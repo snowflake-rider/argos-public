@@ -1,0 +1,44 @@
+{
+  "status": "partial; Pi offline before final video results could be retrieved",
+  "benchmark_directory_on_pi": "/home/pi/argos-pi-dashboard/results/benchmark-20261007T072428Z",
+  "source_commit": "5704f0e",
+  "cpu_convention": "process 100% = one core; system 100% = all four cores",
+  "baseline": {
+    "samples": 300,
+    "system_cpu_mean_percent": 2.17979908634578,
+    "system_cpu_max_percent": 28.927680798004985,
+    "temperature_mean_c": 41.4435,
+    "temperature_max_c": 43.0
+  },
+  "map": {
+    "samples": 600,
+    "system_cpu_mean_percent": 1.6233408504559836,
+    "system_cpu_max_percent": 11.750000000000005,
+    "process_cpu_mean_percent": 1.5949496972264972,
+    "process_cpu_max_percent": 22.987419123455226,
+    "rss_mean_mib": 129.640625,
+    "rss_max_mib": 129.640625,
+    "temperature_mean_c": 41.79275,
+    "temperature_max_c": 43.55
+  },
+  "video_partial_observations": {
+    "full_run_confirmed": false,
+    "last_confirmed_progress_s": 300,
+    "recent_process_cpu_samples_percent": [
+      8.0,
+      7.0
+    ],
+    "recent_rss_mib": 142.9,
+    "sink_counter_observation_elapsed_s": 252.17,
+    "sink_rendered_at_observation": 3766,
+    "sink_dropped_at_observation": 0
+  },
+  "synthetic_cycles": {
+    "completed": 50,
+    "idle_rss_early_mean_mib": 144.14375,
+    "idle_rss_late_mean_mib": 144.69375,
+    "idle_samples": 51,
+    "elapsed_s": 70.048
+  },
+  "encoded_h264_cycles": "not yet run"
+}

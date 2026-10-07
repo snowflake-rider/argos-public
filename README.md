@@ -60,7 +60,7 @@ The default benchmark takes **25 minutes**: five minutes with no dashboard, ten 
 - `video_rendered` and `video_dropped` are the GStreamer sink's cumulative counters for the current preview session. The leaky queue may discard additional frames upstream of the sink, so sink drops are not total stream losses.
 - `event_loop_max_delay_ms` measures lateness of a 20 ms GUI timer, not physical touchscreen latency.
 
-The integration suite uses local loopback RTSP servers (port 18554) for H.264, H.265, and disconnect/recovery tests. These fixtures encode on the same Pi and are **functional tests, not representative performance benchmarks**. The lifecycle check opens/closes preview 50 times, samples RSS/CPU/threads, verifies teardown, and flags more than 16 MiB of late idle RSS growth after allocator warmup. Raw synthetic cycling checks pipeline/resource lifecycle without claiming codec teardown measurements.
+The integration suite uses local loopback RTSP servers (port 18554) for H.264, H.265, and disconnect/recovery tests. These fixtures encode on the same Pi and are **functional tests, not representative performance benchmarks**. The lifecycle checks each open/close preview 50 times with raw synthetic video and with loopback H.264, sample RSS/CPU/threads, verify teardown, and flag more than 16 MiB of late idle RSS growth after allocator warmup. The H.264 check exercises decoder teardown as well as pipeline and GL resources.
 
 See [docs/VALIDATION.md](docs/VALIDATION.md) for measured results and pending hardware checks.
 
