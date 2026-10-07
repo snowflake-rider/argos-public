@@ -31,7 +31,18 @@ def process_stats(pid):
 def temperature():
     try:
         return float(Path('/sys/class/thermal/thermal_zone0/temp').read_text()) / 1000
-    except (FileNotFoundError, ValueError):
+    except (OSError, ValueError):
+        return None
+
+
+def power_watts():
+    # Opt-in to a known sensor: no assumption that the Pi exposes board power.
+    path = os.environ.get('ARGOS_POWER_MICROWATTS_PATH')
+    if not path:
+        return None
+    try:
+        return float(Path(path).read_text()) / 1e6
+    except (OSError, ValueError):
         return None
 
 
@@ -46,7 +57,7 @@ def sample_phase(name, seconds, output, args=None, allow_early_exit=False):
         ticks0 = process_stats(proc.pid)[0] if proc else 0
         rows = []
         with (output / f'{name}.csv').open('w', newline='') as f:
-            writer = csv.DictWriter(f, fieldnames=['elapsed_s', 'system_cpu_percent', 'process_cpu_percent', 'rss_mib', 'threads', 'temperature_c'])
+            writer = csv.DictWriter(f, fieldnames=['elapsed_s', 'system_cpu_percent', 'process_cpu_percent', 'rss_mib', 'threads', 'temperature_c', 'power_watts'])
             writer.writeheader()
             while time.monotonic() - start < seconds:
                 time.sleep(min(1, max(.001, seconds - (time.monotonic() - start))))
@@ -58,7 +69,7 @@ def sample_phase(name, seconds, output, args=None, allow_early_exit=False):
                 total, idle = system_cpu()
                 ticks, rss, threads = process_stats(proc.pid) if proc else (0, 0, 0)
                 row = dict(elapsed_s=round(now-start, 3), system_cpu_percent=100 * (1-(idle-idle0)/max(1,total-total0)),
-                           process_cpu_percent=100*(ticks-ticks0)/TICKS/(now-previous), rss_mib=rss, threads=threads, temperature_c=temperature())
+                           process_cpu_percent=100*(ticks-ticks0)/TICKS/(now-previous), rss_mib=rss, threads=threads, temperature_c=temperature(), power_watts=power_watts())
                 writer.writerow(row); f.flush(); rows.append(row)
                 total0, idle0, ticks0, previous = total, idle, ticks, now
                 if len(rows) % 60 == 0:
@@ -79,7 +90,7 @@ def sample_phase(name, seconds, output, args=None, allow_early_exit=False):
 
 def summarize(rows):
     result = {}
-    for key in ('system_cpu_percent', 'process_cpu_percent', 'rss_mib', 'temperature_c'):
+    for key in ('system_cpu_percent', 'process_cpu_percent', 'rss_mib', 'temperature_c', 'power_watts'):
         values = [r[key] for r in rows if r[key] is not None]
         result[key] = {'mean': statistics.mean(values), 'max': max(values)} if values else None
     result['samples'] = len(rows)
@@ -98,10 +109,19 @@ def main():
     output.mkdir(parents=True)
     print(output, flush=True)
     data = {'cpu_convention': 'process 100% = one core; system 100% = all cores', 'cpu_count': os.cpu_count(), 'video_source': 'RTSP' if opts.real_video else 'raw synthetic (no codec decode)', 'phases': {}}
-    for name, seconds, args in [('baseline', opts.baseline_seconds, None), ('map', opts.phase_seconds, ['--demo']),
-                                ('video', opts.phase_seconds, ( [] if opts.real_video else ['--demo']) + ['--camera', '--expect-video'])]:
+    phases = [('baseline', opts.baseline_seconds, None),
+              ('stationary', opts.phase_seconds, ['--demo', '--stationary']),
+              ('moving', opts.phase_seconds, ['--demo']),
+              ('long-track', opts.phase_seconds, ['--demo', '--history-points', '1000000']),
+              ('recording', opts.phase_seconds, ['--demo', '--record']),
+              ('camera-transitions', opts.phase_seconds, ['--demo', '--record', '--cycles', '10', '--expect-video']),
+              ('video', opts.phase_seconds, ([] if opts.real_video else ['--demo']) + ['--camera', '--expect-video'])]
+    data['power_sensor'] = os.environ.get('ARGOS_POWER_MICROWATTS_PATH')
+    for name, seconds, args in phases:
+        if args is not None:
+            args += ['--recordings-dir', str(output / (name + '-tracks'))]
         print(f'Starting {name}: {seconds}s', flush=True)
-        data['phases'][name] = summarize(sample_phase(name, seconds, output, args))
+        data['phases'][name] = summarize(sample_phase(name, seconds, output, args, allow_early_exit=name == "camera-transitions"))
         (output / 'summary.json').write_text(json.dumps(data, indent=2) + '\n')
     print(json.dumps(data, indent=2), flush=True)
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Runs the real Wayland/QML/GStreamer executable with bounded timeouts."""
 import json
+import datetime
 import os
 from pathlib import Path
 import subprocess
@@ -18,7 +19,7 @@ def run(name, args, uri=None, seconds=10):
     env.pop('ARGOS_VIDEO_URI', None)
     if uri is not None:
         env['ARGOS_VIDEO_URI'] = uri
-    cmd = [str(ROOT/'scripts/run.sh'), '--run-seconds', str(seconds), '--metrics', str(OUT/f'{name}.jsonl'), *args]
+    cmd = [str(ROOT/'scripts/run.sh'), '--run-seconds', str(seconds), '--metrics', str(OUT/f'{name}.jsonl'), '--recordings-dir', str(OUT/f'{name}-tracks'), *args]
     with (OUT/f'{name}.log').open('w') as log:
         result = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=seconds+20)
     text = (OUT/f'{name}.log').read_text()
@@ -46,11 +47,23 @@ def stop(proc):
 
 
 def lifecycle(name, args):
+    # Real RTSP video can use the independent deterministic GPS file adapter.
+    if '--demo' not in args:
+        replay = OUT / f'{name}-gps.ndjson'
+        epoch = datetime.datetime(2026, 10, 7, 12, tzinfo=datetime.timezone.utc)
+        replay.write_text(''.join(json.dumps({
+            'timestamp': (epoch + datetime.timedelta(seconds=i)).isoformat(),
+            'valid': True, 'latitude': 37.5665 + i * .00001, 'longitude': 126.978,
+        }) + '\n' for i in range(300)))
+        args = [*args, '--replay', str(replay)]
     # The process exits only after all 50 cycles and the final idle interval.
-    rows = sample_phase(name, 240, OUT, [*args, '--cycles', '50', '--expect-video'], allow_early_exit=True)
+    rows = sample_phase(name, 240, OUT, [*args, '--record', '--recordings-dir', str(OUT/f'{name}-tracks'), '--cycles', '50', '--expect-video'], allow_early_exit=True)
     (OUT/f'{name}-summary.json').write_text(json.dumps(summarize(rows), indent=2)+'\n')
     metrics = [json.loads(line) for line in (OUT/f'{name}.jsonl').read_text().splitlines()]
     assert max(r['cycles_completed'] for r in metrics) == 50
+    camera = [r for r in metrics if r['preview_active']]
+    assert camera and camera[-1]['recorded_samples'] > camera[0]['recorded_samples']
+    assert all(r['recording_state'] == 'recording' for r in metrics[:-1])
     hidden = [r for r in metrics if r['cycles_completed'] > 0 and not r['preview_requested'] and not r['pipeline_present']]
     assert len(hidden) >= 30, 'insufficient completed teardown samples'
     # RSS includes allocator caching; compare idle samples after warmup.
@@ -77,7 +90,7 @@ if __name__ == '__main__':
     env['ARGOS_VIDEO_URI'] = 'rtsp://127.0.0.1:18554/preview'
     try:
         with (OUT/'recovery.log').open('w') as log:
-            app = subprocess.Popen([str(ROOT/'scripts/run.sh'), '--camera', '--expect-video', '--expect-error', '--expect-recovery', '--run-seconds', '32', '--metrics', str(OUT/'recovery.jsonl')], env=env, stdout=log, stderr=subprocess.STDOUT)
+            app = subprocess.Popen([str(ROOT/'scripts/run.sh'), '--camera', '--expect-video', '--expect-error', '--expect-recovery', '--run-seconds', '32', '--metrics', str(OUT/'recovery.jsonl'), '--recordings-dir', str(OUT/'recovery-tracks')], env=env, stdout=log, stderr=subprocess.STDOUT)
             time.sleep(7); stop(fixture); fixture = None
             time.sleep(10); fixture = server()
             assert app.wait(timeout=35) == 0, (OUT/'recovery.log').read_text()

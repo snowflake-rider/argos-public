@@ -8,3 +8,13 @@
 *.local
 *.log
 __pycache__/
+
+/.deps/
+/config/*.local.json
+*.sqlite3
+*.sqlite3-*
+*.gpx
+!assets/demo/*.gpx
+/work/
+*.ndjson
+*.jsonl

@@ -1,18 +1,21 @@
 # Argos Pi dashboard
 
-A resource-measurement prototype for Raspberry Pi 5: Qt Quick/QML + C++ telemetry and a synthetic moving map, with an on-demand GStreamer camera view. Sensor acquisition, recording, and stream relay remain separate services.
+Qt Quick/QML + C++ ride dashboard for Raspberry Pi 5, with a native MapLibre moving map, read-only GPS telemetry, durable local tracks, GPX routes and an on-demand GStreamer camera view. Existing sensor acquisition, recording and stream-relay services remain independent.
 
 ![Map and telemetry](docs/map.png)
 
-The normal screen is **demo telemetry and a synthetic map**, not live GPS or navigation. Camera uses a raw synthetic test source with `--demo`, or the RTSP endpoint in `ARGOS_VIDEO_URI`. Closing Camera stops and destroys the entire preview pipeline. Nothing is installed as an autostart service.
+The map is the primary screen. Drag to explore; Recenter resumes following. Start/Pause/Resume/Stop controls a separate local recording worker that continues in Camera. Configure a read-only GPS socket for live fixes; `--demo` is entirely offline and uses fictional CC0 streets and deterministic replay. Camera uses a raw synthetic test source with `--demo`, or `ARGOS_VIDEO_URI`. Closing Camera stops and destroys its entire preview pipeline. Nothing is installed as an autostart service.
+
+**Build, GPS/map configuration, recording/export commands, architecture, offline workflow and target checklist:** [Moving map and tracks](docs/TRACKING.md). [Dependency versions/licenses](docs/DEPENDENCIES.md). [Milestone validation](docs/TRACKING_VALIDATION.md).
 
 ## Build on the Pi
 
-Tested on Debian 13 arm64 with Qt 6.8 and GStreamer 1.26. Exact installed versions are in [docs/dependency-versions.txt](docs/dependency-versions.txt).
+The previous video prototype was tested on Debian 13 arm64 with Qt 6.8 and GStreamer 1.26. Its exact versions remain in [docs/dependency-versions.txt](docs/dependency-versions.txt); this milestone’s cloud checks and remaining Pi checks are recorded separately.
 
 ```sh
 ./scripts/setup.sh --tests
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+./scripts/build-maplibre.sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/.deps/maplibre"
 cmake --build build -j2
 ./scripts/run.sh --demo
 ```
@@ -51,12 +54,12 @@ python3 scripts/benchmark.py
 python3 scripts/benchmark.py --real-video
 ```
 
-The default benchmark takes **25 minutes**: five minutes with no dashboard, ten with map/telemetry, ten with synthetic video. It writes CSV samples, per-second application JSONL, logs, and a summary into timestamped `results/` directories. All phases include startup; no warmup is silently removed. Keep the Wayland window visible for representative rendering measurements.
+The benchmark covers a five-minute baseline, ten minutes each of stationary map, moving replay, bounded long-track display, recording and video, plus ten Camera/Back cycles while recording. It writes CSV samples, per-second application JSONL, logs, and a summary into timestamped `results/` directories. All phases include startup; no warmup is silently removed. Keep the Wayland window visible for representative rendering measurements.
 
 - Process CPU: **100% = one CPU core** (maximum about 400% on this four-core Pi). System CPU: **100% = all cores**. System measurements include unrelated services.
 - RSS includes the process's mapped resident pages; it does not account for all GPU/compositor allocations. Temperature is the Pi thermal-zone reading.
 - `render_cpu_p95_ms` measures CPU time between Qt's before/after-render signals, not GPU completion or full input-to-display latency.
-- `present_interval_p95_ms` includes intentional idle intervals in this event-driven UI; it is not a missed-frame count. Map updates at 2 Hz, telemetry at 5 Hz, synthetic video at 15 fps.
+- `present_interval_p95_ms` includes intentional idle intervals in this event-driven UI; it is not a missed-frame count. GPS demo ingestion runs at 1 Hz, UI snapshots at up to 2 Hz, synthetic video at 15 fps. Unchanged positions do not update the map.
 - `video_rendered` and `video_dropped` are the GStreamer sink's cumulative counters for the current preview session. The leaky queue may discard additional frames upstream of the sink, so sink drops are not total stream losses.
 - `event_loop_max_delay_ms` measures lateness of a 20 ms GUI timer, not physical touchscreen latency.
 
@@ -66,10 +69,10 @@ See [docs/VALIDATION.md](docs/VALIDATION.md) for measured results and pending ha
 
 ## Implementation boundaries
 
-- The Qt GUI thread owns controls and telemetry. Pipeline setup, bus polling, and teardown run in a dedicated worker thread. A short render-thread job initializes the video sink's shared GL context before any other pipeline GL element starts.
-- The map fixture draws a fixed street grid, river, and parks. Its route retains at most 120 points; it has no tile downloads or expanding cache. Video hides map updates. Telemetry replay continues.
-- The interface is 800×480 by default, supports a 640×400 minimum window, and uses large Camera/Back targets. An actual touchscreen, its native orientation, and touch calibration are not yet selected.
-- No live GPS adapter, production map provider, routing, recording, relay changes, or service installation is included.
+- GPS ingestion and durable local recording run in a dedicated worker; GPX file jobs run separately. Existing edge services are never reconfigured or claimed.
+- Native MapLibre Qt rendering has bounded display geometry and a 32 MiB in-memory tile cache. The default fictional map is embedded; real/offline regional data requires a licensed provider/package.
+- The interface defaults to 800×480; physical touch, real GPS, real video, relay load and Pi performance require the on-device checklist.
+- Routing, turn-by-turn navigation, rerouting, elevation, Komoot accounts, regional data production and autostart/service installation are out of scope.
 
 Useful diagnostic flags: `--run-seconds N`, `--camera`, `--cycles N`, `--metrics PATH`, and `--screenshot PATH`. The test-only `--expect-video`, `--expect-error`, and `--expect-recovery` flags make failed expectations return a nonzero exit code. SIGINT/SIGTERM request orderly pipeline shutdown.
 

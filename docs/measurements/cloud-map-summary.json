@@ -1,0 +1,205 @@
+{
+  "cpu_convention": "process 100% = one core; system 100% = all cores",
+  "cpu_count": 5,
+  "video_source": "raw synthetic (no codec decode)",
+  "phases": {
+    "baseline": {
+      "system_cpu_percent": {
+        "mean": 1.7030060120240498,
+        "max": 3.006012024048099
+      },
+      "process_cpu_percent": {
+        "mean": 0.0,
+        "max": 0.0
+      },
+      "rss_mib": {
+        "mean": 0,
+        "max": 0
+      },
+      "temperature_c": null,
+      "power_watts": null,
+      "samples": 2
+    },
+    "stationary": {
+      "system_cpu_percent": {
+        "mean": 5.840513469727846,
+        "max": 48.007590132827325
+      },
+      "process_cpu_percent": {
+        "mean": 4.461684892740753,
+        "max": 113.95700288321893
+      },
+      "rss_mib": {
+        "mean": 208.77942708333333,
+        "max": 208.87109375
+      },
+      "temperature_c": null,
+      "power_watts": null,
+      "samples": 30,
+      "application": {
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "median_per_second_render_cpu_p95_ms": 0.899641,
+        "median_per_second_present_interval_p95_ms": 7.938827,
+        "max_gui_timer_lateness_ms": 88,
+        "frames_after_first_5_seconds": 0,
+        "max_display_points": 0,
+        "final_recorded_samples": 0,
+        "final_video_rendered": 0,
+        "final_video_dropped": 0,
+        "max_completed_camera_cycles": 0
+      }
+    },
+    "moving": {
+      "system_cpu_percent": {
+        "mean": 18.962149656392103,
+        "max": 33.20079522862823
+      },
+      "process_cpu_percent": {
+        "mean": 71.53816005766019,
+        "max": 126.94943819692341
+      },
+      "rss_mib": {
+        "mean": 211.06809895833334,
+        "max": 211.46875
+      },
+      "temperature_c": null,
+      "power_watts": null,
+      "samples": 30,
+      "application": {
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "median_per_second_render_cpu_p95_ms": 0.6211125,
+        "median_per_second_present_interval_p95_ms": 8.030549,
+        "max_gui_timer_lateness_ms": 46,
+        "frames_after_first_5_seconds": 1266,
+        "max_display_points": 0,
+        "final_recorded_samples": 0,
+        "final_video_rendered": 0,
+        "final_video_dropped": 0,
+        "max_completed_camera_cycles": 0
+      }
+    },
+    "long-track": {
+      "system_cpu_percent": {
+        "mean": 22.66304900707138,
+        "max": 48.58870967741935
+      },
+      "process_cpu_percent": {
+        "mean": 92.15950360526891,
+        "max": 158.90385649290215
+      },
+      "rss_mib": {
+        "mean": 214.89114583333333,
+        "max": 215.3203125
+      },
+      "temperature_c": null,
+      "power_watts": null,
+      "samples": 30,
+      "application": {
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "median_per_second_render_cpu_p95_ms": 1.167178,
+        "median_per_second_present_interval_p95_ms": 9.0065885,
+        "max_gui_timer_lateness_ms": 8,
+        "frames_after_first_5_seconds": 1110,
+        "max_display_points": 1502,
+        "final_recorded_samples": 0,
+        "final_video_rendered": 0,
+        "final_video_dropped": 0,
+        "max_completed_camera_cycles": 0
+      }
+    },
+    "recording": {
+      "system_cpu_percent": {
+        "mean": 17.68168860604759,
+        "max": 30.66132264529058
+      },
+      "process_cpu_percent": {
+        "mean": 68.80070210859213,
+        "max": 121.9554376050299
+      },
+      "rss_mib": {
+        "mean": 210.21875,
+        "max": 210.76171875
+      },
+      "temperature_c": null,
+      "power_watts": null,
+      "samples": 30,
+      "application": {
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "median_per_second_render_cpu_p95_ms": 0.620304,
+        "median_per_second_present_interval_p95_ms": 7.069276,
+        "max_gui_timer_lateness_ms": 6,
+        "frames_after_first_5_seconds": 1254,
+        "max_display_points": 28,
+        "final_recorded_samples": 28,
+        "final_video_rendered": 0,
+        "final_video_dropped": 0,
+        "max_completed_camera_cycles": 0
+      }
+    },
+    "camera-transitions": {
+      "system_cpu_percent": {
+        "mean": 20.454922341259454,
+        "max": 34.12228796844181
+      },
+      "process_cpu_percent": {
+        "mean": 83.61392365528886,
+        "max": 135.8505959975723
+      },
+      "rss_mib": {
+        "mean": 247.9796875,
+        "max": 253.26171875
+      },
+      "temperature_c": null,
+      "power_watts": null,
+      "samples": 15,
+      "application": {
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "median_per_second_render_cpu_p95_ms": 0.7699385000000001,
+        "median_per_second_present_interval_p95_ms": 60.6430395,
+        "max_gui_timer_lateness_ms": 2,
+        "frames_after_first_5_seconds": 563,
+        "max_display_points": 14,
+        "final_recorded_samples": 14,
+        "final_video_rendered": 5,
+        "final_video_dropped": 0,
+        "max_completed_camera_cycles": 10
+      }
+    },
+    "video": {
+      "system_cpu_percent": {
+        "mean": 8.323116051888867,
+        "max": 31.944444444444443
+      },
+      "process_cpu_percent": {
+        "mean": 25.031602925214386,
+        "max": 110.94652665878898
+      },
+      "rss_mib": {
+        "mean": 236.13033854166667,
+        "max": 237.78515625
+      },
+      "temperature_c": null,
+      "power_watts": null,
+      "samples": 30,
+      "application": {
+        "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "median_per_second_render_cpu_p95_ms": 0.173359,
+        "median_per_second_present_interval_p95_ms": 67.450977,
+        "max_gui_timer_lateness_ms": 4,
+        "frames_after_first_5_seconds": 400,
+        "max_display_points": 0,
+        "final_recorded_samples": 0,
+        "final_video_rendered": 418,
+        "final_video_dropped": 0,
+        "max_completed_camera_cycles": 0
+      }
+    }
+  },
+  "power_sensor": null,
+  "environment": "Debian 13 x86_64 cloud; Qt 6.8.2; llvmpipe software rendering; network disabled",
+  "run_directory": "benchmark-20261007T161322Z",
+  "user_facing_date": "2026-10-08 KST",
+  "scope": "30-second functional smoke phases; not Raspberry Pi, physical touch, real GPS, relay-load, or power qualification",
+  "maplibre_qt_commit": "d929c783737120787b43417d9ef05da88da75dfd",
+  "maplibre_native_commit": "0a4e5a4474b54a36ffbe331a0f058124b5a4783a"
+}

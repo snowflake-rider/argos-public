@@ -1,0 +1,5 @@
+The fictional geometry and style in this directory were created for Argos.
+Dedicated to the public domain under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+No external map data, fonts, sprites, glyphs, or tiles are required.
+This is a demonstration fixture, not a navigational map.
