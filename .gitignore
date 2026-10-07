@@ -1,0 +1,10 @@
+/build*/
+/results/
+/recordings/
+/cache/
+.env
+.env.*
+!.env.example
+*.local
+*.log
+__pycache__/

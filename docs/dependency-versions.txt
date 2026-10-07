@@ -1,0 +1,12 @@
+cmake	3.31.6-2
+gstreamer1.0-libav:arm64	1.26.2-1+deb13u1
+gstreamer1.0-plugins-bad:arm64	1.26.2-3+rpt4+deb13u3
+gstreamer1.0-plugins-good:arm64	1.26.2-1+deb13u2
+gstreamer1.0-plugins-ugly:arm64	1.26.3-4+deb13u1
+gstreamer1.0-qt6:arm64	1.26.2-1+deb13u2
+libgstreamer-plugins-base1.0-dev	1.26.2-1+rpt3+deb13u2
+libgstreamer1.0-dev	1.26.2-2
+ninja-build	1.12.1-1+b1
+qt6-base-dev:arm64	6.8.2+dfsg-9+deb13u2
+qt6-declarative-dev:arm64	6.8.2+dfsg-7
+qt6-wayland:arm64	6.8.2-4
