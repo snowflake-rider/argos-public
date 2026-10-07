@@ -15,6 +15,7 @@ class NativeMap : public QQuickFramebufferObject {
     Q_PROPERTY(bool following READ following NOTIFY followingChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString attribution READ attribution NOTIFY statusChanged)
+    Q_PROPERTY(QString attributionHtml READ attributionHtml NOTIFY statusChanged)
   public:
     NativeMap();
     Renderer *createRenderer() const override;
@@ -25,6 +26,7 @@ class NativeMap : public QQuickFramebufferObject {
     bool following() const { return following_; }
     QString status() const { return status_; }
     QString attribution() const { return attribution_; }
+    QString attributionHtml() const;
     double centerLatitude() const;
     double centerLongitude() const;
     double zoom() const;
@@ -50,7 +52,7 @@ class NativeMap : public QQuickFramebufferObject {
   private:
     mutable std::shared_ptr<QMapLibre::Map> map_;
     QVariantMap config_, position_, trail_, route_;
-    QString status_ = "Loading local map…", attribution_;
+    QString status_ = "Loading map…", attribution_;
     QTimer watchdog_;
     bool following_ = true, loaded_ = false;
     void overlays();

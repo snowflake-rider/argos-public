@@ -58,6 +58,19 @@ Process CPU uses **100% = one CPU core**. System CPU uses 100% across all availa
 
 Run: `benchmark-20261007T161322Z` (timestamps in artifact names are UTC; 8 October in KST). The machine-readable summary is [cloud-map-summary.json](measurements/cloud-map-summary.json). The cloud exposed 5 logical CPUs. The stationary phase presented **0 frames after the first five seconds**. The million-input-point display phase retained **1502 points**, under the 2048-point cap. Full valid recording samples are retained separately in SQLite and GPX. Raw logs, test tracks and per-second files remain in ignored `results/`, not Git.
 
+## OpenStreetMap provider follow-up
+
+Normal startup now selects OpenFreeMap's Liberty vector basemap; `--demo --map online` combines that real geography with explicitly labelled replay. Plain `--demo` remains offline. The map footer provides linked OpenFreeMap, OpenMapTiles and OpenStreetMap attribution.
+
+Validation in the same isolated cloud images:
+
+- Native build and ARM64 cross-build passed; the cross-built executable reports AArch64.
+- QtTest: 14 passed, 0 failed (including offline demo isolation, online map plus replay/recording, and the normal-startup provider).
+- Native UI suite passed pan/recenter, pause/resume/stop, Camera/Back recording continuity, GPX export, provider outage reporting and stationary rendering checks.
+- An additional 18-second `--demo --map online --record` run with container networking disabled exited successfully and retained at least 15 samples while reporting the map unavailable. This validates outage behavior, **not** remote map rendering.
+
+Live style/tile/glyph/sprite downloads and an actual online-map screenshot remain unverified here: the managed environment's enforced host allowlist does not include `tiles.openfreemap.org`. No alternate routing or placeholder tiles were used to claim online success. The earlier screenshot and benchmark table above use the fictional offline fixture. Online map performance and real-map visual/attribution checks still require provider network access and the Pi.
+
 ## Outstanding target checks
 
 Use the focused checklist in [TRACKING.md](TRACKING.md#validation-and-on-device-checks): Pi 5 native runtime/Wayland/V3D, real 800×480 touch and pinch gestures, real GPS publisher and noise calibration, actual Jetson camera/codec/relay load, storage power-cut/low-disk recovery, licensed regional offline data/attribution and full-duration CPU/RSS/frame/temperature/power measurements. None is established by cross-compilation or cloud software rendering. The prior prototype’s Pi measurements in `VALIDATION.md` remain historical evidence for that earlier source only.

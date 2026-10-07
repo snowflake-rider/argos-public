@@ -23,7 +23,9 @@ QByteArray readSmall(const QString &path, qint64 max) {
 }
 QVariantMap configuration(const Options &options) {
     QVariantMap result{{"attribution", "Argos fictional demo map · CC0"}, {"demo", true}};
-    if (!options.demo && !options.configPath.isEmpty()) {
+    if (!options.mapMode.isEmpty() && options.mapMode != "online" && options.mapMode != "offline")
+        throw std::runtime_error("Unknown map mode");
+    if (options.mapMode.isEmpty() && !options.demo && !options.configPath.isEmpty()) {
         QJsonParseError error;
         const auto doc = QJsonDocument::fromJson(readSmall(options.configPath, 65536), &error);
         if (error.error != QJsonParseError::NoError || !doc.isObject())
@@ -43,8 +45,14 @@ QVariantMap configuration(const Options &options) {
                 throw std::runtime_error("Invalid local style JSON");
             // Keep file URL: MapLibre's I/O worker resolves file resources.
         }
-    } else {
+    } else if (options.mapMode == "offline" || (options.mapMode.isEmpty() && options.demo)) {
         result["style_json"] = QString::fromUtf8(readSmall(":/assets/demo/style.json", 1024 * 1024));
+    } else {
+        result = {{"style_url", "https://tiles.openfreemap.org/styles/liberty"},
+                  {"attribution", "OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors"},
+                  {"provider", "openfreemap"},
+                  {"label", "OpenStreetMap · OpenFreeMap"},
+                  {"demo", false}};
     }
     return result;
 }

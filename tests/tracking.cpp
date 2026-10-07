@@ -253,6 +253,42 @@ class TrackingTest : public QObject {
         write(path, QByteArray(10 * 1024 * 1024 + 1, ' '));
         QVERIFY_EXCEPTION_THROWN(importGpx(path), std::runtime_error);
     }
+    void onlineMapWithSimulatedGpsAndOfflineIsolation() {
+        QTemporaryDir dir;
+        Options options;
+        options.demo = true;
+        options.record = true;
+        options.directory = dir.path() + "/offline";
+        // An inherited provider must not make a plain --demo access the network.
+        options.configPath = dir.path() + "/absent.local.json";
+        {
+            TrackingController controller(options);
+            QTRY_VERIFY(controller.mapConfig().contains("style_json"));
+            QVERIFY(controller.mapConfig().value("demo").toBool());
+            QVERIFY(!controller.mapConfig().contains("style_url"));
+            controller.shutdown();
+        }
+        options.mapMode = "online";
+        options.directory = dir.path() + "/online";
+        {
+            TrackingController controller(options);
+            QTRY_COMPARE(controller.mapConfig().value("style_url").toString(),
+                         QString("https://tiles.openfreemap.org/styles/liberty"));
+            QVERIFY(!controller.mapConfig().value("demo").toBool());
+            QTRY_VERIFY(controller.telemetry().value("samples").toInt() > 0);
+            QVERIFY(controller.telemetry().value("demo").toBool());
+            QVERIFY(controller.telemetry().value("fresh").toBool());
+            controller.shutdown();
+        }
+        options.demo = false;
+        options.mapMode.clear();
+        options.configPath.clear();
+        options.directory = dir.path() + "/default";
+        TrackingController controller(options);
+        QTRY_COMPARE(controller.mapConfig().value("provider").toString(), QString("openfreemap"));
+        QVERIFY(!controller.telemetry().value("demo").toBool());
+        controller.shutdown();
+    }
     void malformedReplayDoesNotPlayPrefix() {
         QTemporaryDir dir;
         const auto path = dir.path() + "/bad.ndjson";

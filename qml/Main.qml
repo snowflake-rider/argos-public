@@ -91,7 +91,11 @@ ApplicationWindow {
                 Rectangle {
                     id: credits; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
                     height: attribution.implicitHeight + 10; color: "#eef5f7f1"
-                    Text { id: attribution; anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 5; anchors.verticalCenter: parent.verticalCenter; text: map.attribution; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 10; color: "#2b4a41" }
+                    Text {
+                        id: attribution; anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 5; anchors.verticalCenter: parent.verticalCenter
+                        text: map.attributionHtml; textFormat: Text.StyledText; wrapMode: Text.Wrap; font.pixelSize: 10; color: "#2b4a41"; linkColor: "#205c73"
+                        onLinkActivated: link => Qt.openUrlExternally(link)
+                    }
                 }
             }
         }

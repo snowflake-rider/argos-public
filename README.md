@@ -4,7 +4,7 @@ Qt Quick/QML + C++ ride dashboard for Raspberry Pi 5, with a native MapLibre mov
 
 ![Map and telemetry](docs/map.png)
 
-The map is the primary screen. Drag to explore; Recenter resumes following. Start/Pause/Resume/Stop controls a separate local recording worker that continues in Camera. Configure a read-only GPS socket for live fixes; `--demo` is entirely offline and uses fictional CC0 streets and deterministic replay. Camera uses a raw synthetic test source with `--demo`, or `ARGOS_VIDEO_URI`. Closing Camera stops and destroys its entire preview pipeline. Nothing is installed as an autostart service.
+The map is the primary screen and defaults to **real OpenStreetMap streets through OpenFreeMap**, with no API key. Drag to explore; Recenter resumes following. Start/Pause/Resume/Stop controls a separate local recording worker that continues in Camera. Configure a read-only GPS socket for live fixes; `--demo` alone is entirely offline and uses fictional CC0 streets and deterministic replay (pictured above). Add `--map online` to preview the real map with simulated GPS. Camera uses a raw synthetic test source with `--demo`, or `ARGOS_VIDEO_URI`. Closing Camera stops and destroys its entire preview pipeline. Nothing is installed as an autostart service.
 
 **Build, GPS/map configuration, recording/export commands, architecture, offline workflow and target checklist:** [Moving map and tracks](docs/TRACKING.md). [Dependency versions/licenses](docs/DEPENDENCIES.md). [Milestone validation](docs/TRACKING_VALIDATION.md).
 
@@ -19,6 +19,16 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PW
 cmake --build build -j2
 ./scripts/run.sh --demo
 ```
+
+For a real street map with simulated GPS and video (internet required):
+
+```sh
+./scripts/run.sh --demo --map online
+# Live GPS instead, using ARGOS_GPS_SOCKET or --gps-socket:
+./scripts/run.sh
+```
+
+Online maps load vector tiles, street/place labels, fonts and icons from `tiles.openfreemap.org`. GPS replay remains labelled **REPLAY**; simulated tracks are not road routing. The map footer includes clickable OpenFreeMap, OpenMapTiles and OpenStreetMap credits. If map data is unavailable, Retry reloads it while GPS recording continues.
 
 The setup script installs OS packages with sudo. Omit `--tests` if loopback RTSP fixtures are unnecessary. Run as the user owning the active Wayland session. `run.sh` defaults to `/run/user/$(id -u)` and `wayland-0`, and explicitly selects Qt's Wayland platform. It never stops the desktop. EGLFS/direct-display deployment is not qualified by this prototype.
 
@@ -70,7 +80,7 @@ See [docs/VALIDATION.md](docs/VALIDATION.md) for measured results and pending ha
 ## Implementation boundaries
 
 - GPS ingestion and durable local recording run in a dedicated worker; GPX file jobs run separately. Existing edge services are never reconfigured or claimed.
-- Native MapLibre Qt rendering has bounded display geometry and a 32 MiB in-memory tile cache. The default fictional map is embedded; real/offline regional data requires a licensed provider/package.
+- Native MapLibre Qt rendering has bounded display geometry and a 32 MiB in-memory tile cache. The default OpenStreetMap basemap needs internet; `--demo` or `--map offline` selects the embedded fictional fixture. Real offline regional maps require a separately prepared licensed package.
 - The interface defaults to 800×480; physical touch, real GPS, real video, relay load and Pi performance require the on-device checklist.
 - Routing, turn-by-turn navigation, rerouting, elevation, Komoot accounts, regional data production and autostart/service installation are out of scope.
 

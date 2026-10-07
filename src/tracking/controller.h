@@ -12,7 +12,7 @@ namespace argos {
 struct Options {
     bool demo = false, stationary = false, record = false;
     int history = 0;
-    QString directory, socketPath, replayPath, routePath, configPath;
+    QString directory, socketPath, replayPath, routePath, configPath, mapMode;
 };
 class TrackingWorker : public QObject {
     Q_OBJECT

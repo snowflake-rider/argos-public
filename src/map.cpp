@@ -81,7 +81,8 @@ NativeMap::NativeMap() {
         if (change == QMapLibre::Map::MapChangeDidFinishRenderingMapFullyRendered ||
             change == QMapLibre::Map::MapChangeDidFinishLoadingMap) {
             watchdog_.stop();
-            notifyStatus(config_.value("demo").toBool() ? "Offline demo · fictional streets" : "Map ready");
+            notifyStatus(config_.value("demo").toBool() ? "Offline demo · fictional streets"
+                                                        : config_.value("label", "Map ready").toString());
         }
     });
     connect(map_.get(), &QMapLibre::Map::copyrightsChanged, this, [this](const QString &html) {
@@ -89,7 +90,10 @@ NativeMap::NativeMap() {
         document.setHtml(html);
         const QString provider = document.toPlainText();
         attribution_ = config_.value("attribution").toString();
-        if (!provider.isEmpty() && !attribution_.contains(provider))
+        // The built-in provider's credits are already complete. Avoid repeating
+        // the same credits when TileJSON returns different punctuation/markup.
+        if (config_.value("provider").toString() != "openfreemap" && !provider.isEmpty() &&
+            !attribution_.contains(provider))
             attribution_ += " · " + provider;
         emit statusChanged();
     });
@@ -99,6 +103,14 @@ NativeMap::NativeMap() {
             [this] { notifyStatus("Map data unavailable · Retry when connected"); });
 }
 QQuickFramebufferObject::Renderer *NativeMap::createRenderer() const { return new MapRenderer(map_); }
+QString NativeMap::attributionHtml() const {
+    // Escape provider text; only these known HTTPS links become interactive.
+    auto text = attribution_.toHtmlEscaped();
+    text.replace("OpenFreeMap", "<a href=\"https://openfreemap.org/\">OpenFreeMap</a>");
+    text.replace("OpenMapTiles", "<a href=\"https://www.openmaptiles.org/\">OpenMapTiles</a>");
+    text.replace("OpenStreetMap", "<a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>");
+    return text;
+}
 void NativeMap::geometryChange(const QRectF &next, const QRectF &previous) {
     QQuickFramebufferObject::geometryChange(next, previous);
     if (map_)

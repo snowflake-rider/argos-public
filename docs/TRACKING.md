@@ -16,7 +16,7 @@ ctest --test-dir build --output-on-failure
 ./scripts/run.sh --demo --route "$PWD/assets/demo/planned.gpx"
 ```
 
-`--demo` ignores provider configuration and uses a fixed, deterministic GPS loop, fictional inline local geometry, and synthetic video. It needs no credentials, GPS, glyph server, tiles, sprites, fonts downloaded at runtime, or internet. Map assets are compiled into the executable. DejaVu Sans is supplied by the OS. `--stationary` holds the demo position fixed. Start ride begins recording; Pause excludes paused time and samples, Resume starts a new segment, Stop finalizes the ride. Active recording time includes GPS outages but excludes pauses. Camera/Back does not change recording state.
+`--demo` alone ignores provider configuration and uses a fixed, deterministic GPS loop, fictional inline local geometry, and synthetic video. It needs no credentials, GPS, glyph server, tiles, sprites, fonts downloaded at runtime, or internet. Add `--map online` to use real OpenStreetMap geography with the same clearly labelled GPS replay and synthetic video; that combination requires internet. The simulated loop is not snapped to roads and is not a route recommendation. Offline map assets are compiled into the executable. DejaVu Sans is supplied by the OS. `--stationary` holds the demo position fixed. Start ride begins recording; Pause excludes paused time and samples, Resume starts a new segment, Stop finalizes the ride. Active recording time includes GPS outages but excludes pauses. Camera/Back does not change recording state.
 
 Tracks default to `$XDG_DATA_HOME/argos-dashboard/recordings` (normally `~/.local/share/argos-dashboard/recordings`). Use a **dedicated local directory**, not the history server's storage, sensor recorder directory, network filesystem, or removable media without validated fsync semantics:
 
@@ -77,9 +77,33 @@ The displayed trail retains at most **2048 points / 64 segments**, decimating ea
 
 ## Maps, licensing and offline deployment
 
-MapLibre is the renderer, **not a map-data license or service**. The default map is deliberately fictional CC0 geometry near the replay coordinates. It contains no real OSM/Google data and must not be used for navigation. North is up; latitude at extreme poles is clamped to the Mercator viewport range. Zoom is limited to 2–19. Terrain, pitch, rotation, 3D buildings, decorative animation, route calculation, turn instructions, rerouting, elevation analysis and Komoot integration are outside this milestone.
+MapLibre is the renderer. Normal startup now uses **OpenStreetMap data hosted by OpenFreeMap**, with its Liberty street style, labels, buildings, roads, parks and water. No API key or account is required. The embedded fictional CC0 fixture is used only by plain `--demo` or explicit `--map offline`; it must not be used for navigation. North is up; WGS84 longitude/latitude is projected to Web Mercator, with latitude at extreme poles clamped to the viewport range. Zoom is limited to 2–19. The position marker, trail strokes and route strokes retain screen-stable sizes. Route calculation, turn instructions, rerouting, elevation analysis and Komoot integration remain outside this milestone.
 
-For an actual region, obtain a compatible **MapLibre style v8 plus every referenced resource** from a provider permitting your intended use, or generate a dataset from appropriately licensed source data. Copy `config/map.example.json` to ignored `config/map.local.json` and supply a full local-file or HTTPS style URL with required attribution:
+```sh
+./scripts/run.sh --demo --map online  # Real streets; simulated GPS/video, labelled REPLAY
+./scripts/run.sh                     # Real streets; read-only live GPS adapter
+./scripts/run.sh --demo              # Fully offline fictional fixture
+```
+
+`--map online|offline` explicitly selects a built-in basemap and takes precedence over `--map-config` / `ARGOS_MAP_CONFIG`. Without `--map`, a non-demo run uses custom map configuration if supplied, otherwise OpenFreeMap. Plain `--demo` ignores custom configuration to remain reliably offline. Basemap choice does not select or reconfigure GPS/video sources.
+
+### Source and service record
+
+| Item | Built-in online basemap |
+| --- | --- |
+| Style endpoint | `https://tiles.openfreemap.org/styles/liberty` |
+| Data / rendering | OpenStreetMap → OpenMapTiles vector schema → native MapLibre Qt |
+| Hosting / source | [OpenFreeMap](https://github.com/hyperknot/openfreemap); global coverage, subject to OSM completeness |
+| Updates | Provider advertises weekly planet generation; this app does not guarantee a map-data date |
+| Coordinates | WGS84 longitude/latitude, Web Mercator display; GPS distances remain metres |
+| Attribution | Visible linked OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors; OSM data under ODbL |
+| Requests / limits | On-demand viewport resources; provider currently advertises no API keys or request limits; no bulk download |
+| Cache / outage | 32 MiB memory cache; no persistent offline region; visible unavailable status and Retry; recording continues |
+| GPS overlay | Live fixes from the configured socket, or explicitly labelled deterministic replay; no map matching |
+
+Allow HTTPS to `tiles.openfreemap.org` for styles, TileJSON, vector tiles, glyphs and sprites. If the provider changes resource hosts, those hosts will also need approval in a restricted environment. Follow provider service/license changes before deployment. Map data can be incomplete or stale; the map does not supply turn-by-turn navigation.
+
+For another provider or an offline region, obtain a compatible **MapLibre style v8 plus every referenced resource** from a provider permitting your intended use, or generate a dataset from appropriately licensed source data. Copy `config/map.example.json` to ignored `config/map.local.json` and supply a full local-file or HTTPS style URL with required attribution:
 
 ```sh
 cp config/map.example.json config/map.local.json
@@ -87,7 +111,7 @@ cp config/map.example.json config/map.local.json
 ARGOS_MAP_CONFIG="$PWD/config/map.local.json" ./scripts/run.sh
 ```
 
-The attribution configured here and attribution reported by MapLibre are displayed in the map footer as text. Check your provider's requirements for copyright wording, visible links/logo, font/sprite licenses, tile-use limits, account terms, caching, offline redistribution and required updates before deployment. Providers requiring attribution interactions beyond that footer need additional UI work. Do not use undocumented Google endpoints, or bulk-download the public OpenStreetMap tile service. No bulk downloader is included.
+The attribution configured here and attribution reported by MapLibre are displayed in the map footer. OpenFreeMap, OpenMapTiles and OpenStreetMap names link to their official attribution pages; other provider text is escaped. These links open the system browser when tapped. Check custom providers' requirements for copyright wording, visible links/logo, font/sprite licenses, tile-use limits, account terms, caching, offline redistribution and required updates before deployment. Providers requiring other links/logos need additional UI work. Do not use undocumented Google endpoints, or bulk-download the public OpenStreetMap tile service. No bulk downloader is included.
 
 A reproducible local deployment workflow is to prepare a directory containing `style.json`, tile pyramids (PBF/PNG as appropriate), glyph ranges, sprite JSON/PNG and any GeoJSON. Rewrite **all** style, TileJSON, sprite, glyph and tile URLs to the copied package. For sources using templates, serve the directory on loopback only; remote absolute URLs will not become offline automatically:
 

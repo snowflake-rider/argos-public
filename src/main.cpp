@@ -51,6 +51,7 @@ int main(int argc, char **argv) {
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addOption({"demo", "Use offline deterministic GPS replay, local map, and test video"});
+    parser.addOption({"map", "Basemap: online (OpenStreetMap) or offline (fictional). Overrides map-config; --demo defaults to offline", "mode"});
     parser.addOption({"camera", "Open camera after scene initialization"});
     parser.addOption({"run-seconds", "Exit after N seconds", "N", "0"});
     parser.addOption({"cycles", "Exercise N preview open/close cycles", "N", "0"});
@@ -62,7 +63,7 @@ int main(int argc, char **argv) {
     parser.addOption(
         {"gps-socket", "Read-only NDJSON Unix socket", "path", qEnvironmentVariable("ARGOS_GPS_SOCKET")});
     parser.addOption({"replay", "Ordered NDJSON replay file using a virtual clock", "path"});
-    parser.addOption({"map-config", "Local map configuration JSON (ignored by --demo)", "path",
+    parser.addOption({"map-config", "Custom map configuration JSON (ignored by --demo or --map)", "path",
                       qEnvironmentVariable("ARGOS_MAP_CONFIG")});
     parser.addOption({"route", "Import a planned GPX route", "path"});
     parser.addOption(
@@ -73,6 +74,10 @@ int main(int argc, char **argv) {
     parser.addOption(
         {"history-points", "Preload N demo display points for benchmark (max 1000000)", "N", "0"});
     parser.process(app);
+    if (parser.isSet("map") && parser.value("map") != "online" && parser.value("map") != "offline") {
+        qCritical("--map must be online or offline");
+        return 2;
+    }
     bool secondsOk = false, cyclesOk = false;
     const int seconds = parser.value("run-seconds").toInt(&secondsOk);
     const int cycles = parser.value("cycles").toInt(&cyclesOk);
@@ -92,6 +97,7 @@ int main(int argc, char **argv) {
     options.replayPath = parser.value("replay");
     options.routePath = parser.value("route");
     options.configPath = parser.value("map-config");
+    options.mapMode = parser.value("map");
     argos::TrackingController tracking(options);
     qmlRegisterType<NativeMap>("Argos", 1, 0, "NativeMap");
     GstElement *registration = gst_element_factory_make("qml6glsink", nullptr);
