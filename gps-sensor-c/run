@@ -1,0 +1,13 @@
+#!/bin/bash
+set -e
+
+if [[ "$1" == "-D" ]]; then 
+    xmake f -m debug
+elif [[ "$1" == "-C" ]]; then
+    xmake f -m check
+else 
+    xmake f -m release
+fi
+
+xmake 
+xmake run
