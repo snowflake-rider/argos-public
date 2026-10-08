@@ -197,7 +197,7 @@ class Simulation:
                 self.slave_fd = slave
             env = {**os.environ, 'GPS_SENSOR_DEVICE': os.ttyname(slave),
                    'GPS_SENSOR_TIMEOUT_DS': '20', 'GPS_TELEMETRY': '1'}
-            command = [str(self.binary), '--dry-run', '7']
+            command = [str(self.binary), '--dry-run', '7', '--backend', 'nmea']
             pass_fds = ()
             if self.state['trace_available']:
                 trace_read, trace_write = os.pipe()

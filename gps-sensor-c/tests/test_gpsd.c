@@ -1,7 +1,5 @@
 #include "gpsd_reader.h"
-#ifdef ARGOS_WITH_GPSD
 #include <gps.h>
-#endif
 #ifdef NDEBUG
 #undef NDEBUG
 #endif

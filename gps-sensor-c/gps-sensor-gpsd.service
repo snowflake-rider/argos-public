@@ -1,5 +1,5 @@
 [Unit]
-Description=Argos C GPS recorder using optional GPSD backend
+Description=Argos C GPS recorder using GPSD
 Requires=argos-gpsd.service
 After=argos-gpsd.service
 Conflicts=gps-sensor.service

@@ -14,12 +14,12 @@
 #include <time.h>
 #include <errno.h>
 #include <tailscale.h>
-#include "tcp_tail_server.h"
+#include "pi_server.h"
 
 #define ERRMSG_BUF 256
 static char errmsg[ERRMSG_BUF];
 
-int tcp_tail_server()
+int pi_server()
 {
 }
 

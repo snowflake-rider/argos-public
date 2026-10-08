@@ -1,4 +1,4 @@
-#include "gps_reader.h"
+#include "gpsd_reader.h"
 #include <fcntl.h>
 #include <stdlib.h>
 #include <signal.h>
@@ -31,3 +31,19 @@ int read_gps(int fd, gps_data_point *point)
     ++index;
     return 0;
 }
+
+// Stub only acquisition for fast pipeline tests. test_gpsd_stream.py exercises
+// the actual libgps adapter with an isolated local GPSD feed.
+int prepare_gpsd_reader(const char *port, const char *device)
+{
+    (void)port;
+    (void)device;
+    return 0;
+}
+
+int read_gpsd(gps_data_point *point)
+{
+    return read_gps(-1, point);
+}
+
+void close_gpsd_reader(void) {}

@@ -7,12 +7,14 @@ The recorder retains its `fix` schema in `recorder_db.c`; the newer Argos
 `sessions`/`gps_points` module remains unchanged in `db_writer.c`.
 Do not run a direct NMEA reader while the Python logger or GPSD owns the USB port.
 
-# Optional GPSD backend in C
+# Primary GPSD reader in C
 
 Implementation: `src/gpsd_reader.c` and `src/gpsd_reader.h`, integrated into
 `src/recorder.c`. Uses the official **C libgps API**. The runtime does not use Python.
-`src/gps_reader.c` remains the default direct NMEA reader; its GGA decoder is
-shared for the exact quality, satellite count and HDOP diagnostics.
+The streaming application defaults to GPSD. `src/gps_reader.c` remains available
+with `--backend nmea`; its GGA decoder is shared for exact quality, satellite count
+and HDOP diagnostics. Original copies of `gps_reader.c` and `gps_reader.h` are
+preserved in `backup/`. The optional recorder also defaults to GPSD.
 
 On pi0805 this project is `/home/pi/argos-pi/gps-sensor-c`.
 
@@ -24,7 +26,7 @@ were required. The compiled executable carries an rpath to that libgps directory
 
 ```sh
 cd ~/argos-pi/gps-sensor-c
-xmake f -m release --gpsd=y --gpsd_root=/home/pi/.local/share/argos-gps/gpsd/runtime
+xmake f -m release --gpsd_root=/home/pi/.local/share/argos-gps/gpsd/runtime
 xmake build gps-recorder
 
 # GPSD must own the receiver; stop other direct serial readers first.
@@ -50,16 +52,18 @@ testing; enabling it for boot is a separate `systemctl --user enable` command.
 The C SQLite format is unchanged; this does not feed the Python API's JSON-file
 import directory.
 
-Select direct NMEA with `--backend nmea` or no arguments. First stop the GPSD
+Select the legacy direct NMEA reader explicitly with `--backend nmea`. First stop the GPSD
 recorder and daemon so the device is free:
 
 ```sh
 systemctl --user stop gps-sensor-gpsd.service argos-gpsd.service
-./build/linux/arm64/release/gps-recorder
+./build/linux/arm64/release/gps-recorder --backend nmea
 ```
 
-GPSD is also optional at build time: `xmake f --gpsd=n` builds without libgps.
-A GPSD-disabled executable rejects `--backend gpsd` with a clear error.
+GPSD/libgps is a required build dependency; there is no compile-time backend
+switch or disabled-reader stub. The explicit `--backend nmea` option remains
+for legacy replay and simulation. The `gpsd_root` option selects a user-local
+libgps installation when it is not installed system-wide.
 
 ## Options and behavior
 
@@ -68,7 +72,7 @@ gps-recorder [--backend nmea|gpsd] [--gpsd-port PORT] [--gpsd-device PATH]
              [--count N] [--db PATH] [--json PATH]
 ```
 
-Default: direct NMEA, 1200 samples, `gps.db`, `gps.json`. GPSD connections are
+Default: GPSD, 1200 samples, `gps.db`, `gps.json`. GPSD connections are
 localhost-only. The source filter defaults to the existing u-blox USB path.
 The alternate source and port options allow isolated replay testing.
 
@@ -99,7 +103,7 @@ Replay-only, as requested. No hardware reception or USB unplug/replug test.
 - C unit tests exercise actual libgps decoding, units, MSL altitude, fractional
   UTC seconds, eight quality mappings, 2D/3D/no-fix, zero/nonfinite/missing fields,
   GGA diagnostics and checksum validation.
-- Strict `-Wall -Wextra -Werror` checks; a build without libgps also works.
+- Strict `-Wall -Wextra -Werror` checks. The current build requires libgps.
 - Real GPSD consumed archived NMEA and the compiled C application wrote **60
   SQLite rows and 60 JSON rows**. SQLite integrity check returned `ok`.
 - **40 valid fixes** compared against the original **C** direct parser: saved

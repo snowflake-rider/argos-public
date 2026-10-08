@@ -11,7 +11,7 @@ See [simulator/README.md](simulator/README.md) for metric definitions and contro
 
 ## Streaming application
 
-Reads GPS measurements from the configured u-blox USB receiver and encodes each
+Reads GPS measurements through localhost GPSD for the configured u-blox USB receiver and encodes each
 reading as an `argos.GpsBatch` for a streaming send callback. The server endpoint
 and transport are still undecided. The application currently supports an explicit
 dry run that exercises capture and encoding without transmitting data.
@@ -22,20 +22,31 @@ from the application build. Existing data files are left untouched.
 
 ## Build and dry run
 
-Requires Linux, a C compiler, and Xmake. Nanopb 0.4.9.2 and generated protobuf C
+Requires Linux, a C compiler, Xmake, and libgps (GPSD 3.25 / API 14). Nanopb 0.4.9.2 and generated protobuf C
 files are included. The default streaming target requires neither SQLite nor Python/protoc.
-Optional GPSD and recording targets are described in [README-GPSD.md](README-GPSD.md).
+GPSD setup and optional recording targets are described in [README-GPSD.md](README-GPSD.md).
+
+On this Pi, configure the existing user-local libgps installation first:
 
 ```sh
+xmake f -m release --gpsd_root=/home/pi/.local/share/argos-gps/gpsd/runtime
 xmake
 xmake run gps-sensor-c --dry-run 7
 ```
 
 The user ID defaults to `0` if omitted. Each reading is encoded immediately and
-reported on stderr as **not transmitted**. Press Ctrl+C to stop. GPS read failures
-and timeouts return a nonzero exit status. Running without `--dry-run` reports that
-the server transport is not configured and exits before opening the GPS device.
-The receiver path and baud rate are configured in `src/gps_reader.c`.
+reported on stderr as **not transmitted**. Press Ctrl+C to stop. GPSD is the default
+backend, connecting to localhost port 2947. Use `--gpsd-port` and `--gpsd-device`
+to select another local daemon port or source. GPSD must own the receiver; stop
+other direct serial readers before starting it (see [README-GPSD.md](README-GPSD.md)).
+During GPSD outages, samples are marked invalid and the adapter retries.
+Running without `--dry-run` reports that the server transport is not configured.
+
+Select `--backend nmea` explicitly for the original direct reader; the simulator
+does this automatically. Direct-reader errors and timeouts return a nonzero exit
+status. Its receiver path and baud rate are configured in `src/gps_reader.c`.
+The original reader and header are preserved in `backup/`; active copies remain
+for the NMEA fallback and shared GGA diagnostics.
 
 ## Connecting a server later
 
@@ -52,7 +63,7 @@ The receiver path and baud rate are configured in `src/gps_reader.c`.
 Once the server contract is chosen, replace the dry-run callback with its transport
 adapter. That adapter owns framing, authentication, delivery acknowledgments,
 retries, and reconnect behavior. No wire framing or network protocol has been
-selected, and no network connections are currently opened.
+selected. The GPSD backend opens only a local GPSD connection.
 
 ## Protobuf schema
 
@@ -107,10 +118,10 @@ Nanopb source/license: [upstream](https://github.com/nanopb/nanopb),
 
 `~/argos-pi` is the canonical Pi project. The active Python field logger and its
 archives are in `../gps-logger/`; service names stay unchanged. The old
-`~/gps-sensor` directory has been retired. GPSD is optional at compile time:
+`~/gps-sensor` directory has been retired. GPSD is required at compile time and is the default reader for both C applications:
 
 ```sh
-xmake f -m release --gpsd=y --gpsd_root=/home/pi/.local/share/argos-gps/gpsd/runtime
+xmake f -m release --gpsd_root=/home/pi/.local/share/argos-gps/gpsd/runtime
 xmake
 xmake build gps-recorder test-gpsd nmea-reference
 xmake run test-gpsd

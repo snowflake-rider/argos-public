@@ -1,12 +1,9 @@
 #define _POSIX_C_SOURCE 200809L
 #include "gpsd_reader.h"
-#ifdef ARGOS_WITH_GPSD
 #include <gps.h>
-#endif
 #include <stdio.h>
 #include <string.h>
 
-#ifdef ARGOS_WITH_GPSD
 #include <errno.h>
 #include <math.h>
 #include <poll.h>
@@ -270,18 +267,3 @@ int read_gpsd(gps_data_point *point)
     }
     return 0;
 }
-#else
-int prepare_gpsd_reader(const char *port, const char *device)
-{
-    (void)port;
-    (void)device;
-    fprintf(stderr, "GPSD support not built. Configure xmake with --gpsd=y.\n");
-    return -1;
-}
-int read_gpsd(gps_data_point *point)
-{
-    (void)point;
-    return -1;
-}
-void close_gpsd_reader(void) {}
-#endif

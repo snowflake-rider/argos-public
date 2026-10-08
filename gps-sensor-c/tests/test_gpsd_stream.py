@@ -1,4 +1,4 @@
-"""Exercise the GPSD-to-protobuf application with an isolated JSON feed."""
+"""Exercise the default GPSD-to-protobuf path with an isolated JSON feed."""
 import json
 import os
 from pathlib import Path
@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix='argos-gpsd-stream-') as temp:
         listener.settimeout(5)
         proc = subprocess.Popen([
             str(root/'build/linux/arm64/release/gps-sensor-c'),
-            '--dry-run', '7', '--backend', 'gpsd', '--gpsd-port',
+            '--dry-run', '7', '--gpsd-port',
             str(listener.getsockname()[1]), '--gpsd-device', '/dev/replay'],
             cwd=temp, env={**os.environ, 'GPS_TELEMETRY':'1'},
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

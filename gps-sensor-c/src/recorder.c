@@ -67,7 +67,7 @@ static void make_session_id(char *out, size_t size)
 
 int main(int argc, char **argv)
 {
-    bool use_gpsd = false;
+    bool use_gpsd = true;
     int read_count = READ_COUNT;
     const char *db_path = DB_PATH, *json_path = JSON_PATH;
     const char *gpsd_port = "2947";
@@ -76,7 +76,7 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "--help") == 0) {
             puts("gps-recorder [--backend nmea|gpsd] [--gpsd-port PORT] [--gpsd-device PATH]\n"
                  "             [--count N] [--db PATH] [--json PATH]\n"
-                 "Defaults: direct NMEA, 1200 samples, gps.db, gps.json. GPSD is localhost-only.");
+                 "Defaults: GPSD, 1200 samples, gps.db, gps.json. GPSD is localhost-only.");
             return EXIT_SUCCESS;
         }
         if (i + 1 >= argc) { fprintf(stderr, "Missing argument: %s\n", argv[i]); return EXIT_FAILURE; }

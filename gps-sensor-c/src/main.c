@@ -32,7 +32,7 @@ static int dry_run_sender(void *context, const uint8_t *data, size_t length)
 int main(int argc, char *argv[])
 {
     int user_id = 0;
-    bool dry_run = false, have_user = false, use_gpsd = false;
+    bool dry_run = false, have_user = false, use_gpsd = true;
     const char *gpsd_port = "2947";
     const char *gpsd_device = "/dev/serial/by-id/usb-u-blox_AG_-_www.u-blox.com_u-blox_GNSS_receiver-if00";
     for (int i = 1; i < argc; ++i)

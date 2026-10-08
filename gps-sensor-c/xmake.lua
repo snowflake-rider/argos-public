@@ -1,11 +1,5 @@
 add_rules("mode.debug", "mode.release")
 
-option("gpsd")
-    set_default(false)
-    set_showmenu(true)
-    set_description("Enable optional libgps backend")
-option_end()
-
 option("gpsd_root")
     set_default("")
     set_showmenu(true)
@@ -14,15 +8,12 @@ option_end()
 
 local function gpsd_backend()
     add_files("src/gpsd_reader.c")
-    if has_config("gpsd") then
-        add_defines("ARGOS_WITH_GPSD")
-        add_syslinks("gps", "m")
-        local root = get_config("gpsd_root")
-        if root and #root > 0 then
-            add_includedirs(path.join(root, "usr/include"))
-            add_linkdirs(path.join(root, "usr/lib/aarch64-linux-gnu"))
-            add_rpathdirs(path.join(root, "usr/lib/aarch64-linux-gnu"))
-        end
+    add_syslinks("gps", "m")
+    local root = get_config("gpsd_root")
+    if root and #root > 0 then
+        add_includedirs(path.join(root, "usr/include"))
+        add_linkdirs(path.join(root, "usr/lib/aarch64-linux-gnu"))
+        add_rpathdirs(path.join(root, "usr/lib/aarch64-linux-gnu"))
     end
 end
 
