@@ -1,0 +1,15 @@
+[Unit]
+Description=Argos C GPS recorder using optional GPSD backend
+Requires=argos-gpsd.service
+After=argos-gpsd.service
+Conflicts=gps-sensor.service
+
+[Service]
+WorkingDirectory=%h/argos-pi/gps-sensor-c
+ExecStart=%h/argos-pi/gps-sensor-c/build/linux/arm64/release/gps-recorder --backend gpsd
+Restart=always
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -76,3 +76,7 @@ int prepare_gps_sensor(void);
  * @retval -1 gdp가 NULL이거나, 정해진 시간(1초) 동안 데이터가 안 왔다.
  */
 int read_gps(int gps_fd, gps_data_point *gdp);
+
+/* Decode a checksum-valid GGA using the same parser as the direct reader.
+ * Used by the GPSD adapter only for the original NMEA quality/sky diagnostics. */
+int parse_gga_sentence(const char *sentence, gps_data_point *point);

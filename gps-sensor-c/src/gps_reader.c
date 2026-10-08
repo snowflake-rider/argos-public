@@ -544,7 +544,11 @@ int prepare_gps_sensor(void)
     // O_NOCTTY: GPS 포트를 프로그램의 제어 터미널로 삼지 않는다.
     // O_NONBLOCK: 장치를 열 때 준비 신호를 기다리며 멈춰 있지 않게 한다.
     // |는 옵션을 합친다는 뜻이다. fd는 열린 연결을 가리키는 번호다.
-    int fd = open(GPS_SENSOR_DEVICE_PATH, O_RDONLY | O_NOCTTY | O_NONBLOCK);
+    // A simulator can supply a pseudo-terminal without touching the real receiver.
+    const char *device_path = getenv("GPS_SENSOR_DEVICE");
+    if (device_path == NULL || device_path[0] == '\0')
+        device_path = GPS_SENSOR_DEVICE_PATH;
+    int fd = open(device_path, O_RDONLY | O_NOCTTY | O_NONBLOCK);
     // open()이 -1을 반환하면 장치를 여는 데 실패한 것이다.
     if (fd == -1)
     {
@@ -607,6 +611,20 @@ int prepare_gps_sensor(void)
     // 이 값이 없으면 GPS가 조용할 때 프로그램이 영원히 멈춰 있을 수 있다.
     tty.c_cc[VMIN] = 0;
     tty.c_cc[VTIME] = 10;
+    // Leave room for scheduling jitter when a simulator emits at exactly 1 Hz.
+    const char *timeout = getenv("GPS_SENSOR_TIMEOUT_DS");
+    if (timeout != NULL)
+    {
+        char *end;
+        long value = strtol(timeout, &end, 10);
+        if (end == timeout || *end != '\0' || value < 1 || value > 255)
+        {
+            fprintf(stderr, "GPS_SENSOR_TIMEOUT_DS must be between 1 and 255.\n");
+            close(fd);
+            return -1;
+        }
+        tty.c_cc[VTIME] = (cc_t)value;
+    }
 
     // tty에 담긴 설정을 실제 장치에 적용한다.
     // TCSANOW는 변경한 설정을 지금 바로 적용하라는 뜻이다.
@@ -621,6 +639,7 @@ int prepare_gps_sensor(void)
     }
 
     // 연결을 닫지 않고 번호를 돌려준다. 호출한 쪽에서 읽고, 다 쓰면 close(fd)한다.
+    line_len = 0;
     return fd;
 }
 
@@ -665,6 +684,23 @@ int prepare_gps_sensor(void)
  * read_gps(fd, NULL);  // -1, 화면에 출력: gdp is NULL
  * @endcode
  */
+int parse_gga_sentence(const char *sentence, gps_data_point *point)
+{
+    if (!sentence || !point || strlen(sentence) >= LINE_SIZE || !nmea_checksum_ok(sentence))
+        return -1;
+    char copy[LINE_SIZE];
+    strcpy(copy, sentence);
+    char *fields[NMEA_MAX_FIELDS];
+    int count = split_fields(copy, fields, NMEA_MAX_FIELDS);
+    size_t length = strlen(fields[0]);
+    if (count < 15 || length < 3 || strcmp(fields[0] + length - 3, "GGA") != 0)
+        return -1;
+    memset(point, 0, sizeof *point);
+    handle_gga(fields, point);
+    parse_time(fields[1], point);
+    return 0;
+}
+
 int read_gps(int gps_fd, gps_data_point *gdp)
 {
     // gdp는 결과를 채워 넣을 상자다. 상자가 없으면(NULL) 담을 곳이 없으니 실패로 돌려보낸다.

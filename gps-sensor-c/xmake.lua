@@ -1,13 +1,49 @@
 add_rules("mode.debug", "mode.release")
 
+option("gpsd")
+    set_default(false)
+    set_showmenu(true)
+    set_description("Enable optional libgps backend")
+option_end()
+
+option("gpsd_root")
+    set_default("")
+    set_showmenu(true)
+    set_description("Optional user-local GPSD runtime prefix")
+option_end()
+
+local function gpsd_backend()
+    add_files("src/gpsd_reader.c")
+    if has_config("gpsd") then
+        add_defines("ARGOS_WITH_GPSD")
+        add_syslinks("gps", "m")
+        local root = get_config("gpsd_root")
+        if root and #root > 0 then
+            add_includedirs(path.join(root, "usr/include"))
+            add_linkdirs(path.join(root, "usr/lib/aarch64-linux-gnu"))
+            add_rpathdirs(path.join(root, "usr/lib/aarch64-linux-gnu"))
+        end
+    end
+end
+
+target("nanopb")
+    set_kind("static")
+    set_default(false)
+    add_files("third_party/nanopb/pb_common.c", "third_party/nanopb/pb_encode.c",
+              "third_party/nanopb/pb_decode.c", "src/generated/gps.pb.c")
+    add_includedirs("third_party/nanopb", "src/generated", {public = true})
+
 target("gps-sensor-c")
     set_kind("binary")
-    add_files("src/*.c")
+    add_files("src/main.c", "src/gps_reader.c", "src/gps_protobuf.c",
+              "src/gps_stream.c", "src/gps_session.c")
+    add_deps("nanopb")
+    gpsd_backend()
     set_rundir("$(projectdir)")
-
-    -- SQLite 라이브러리를 함께 묶는다. (sqlite3.h와 libsqlite3.so를 쓴다)
-    add_syslinks("sqlite3")
-
+    add_includedirs("third_party/libtailscale")
+    add_linkdirs("third_party/libtailscale")
+    add_links("tailscale")
+    add_syslinks("pthread", "dl", "m")
 
     if is_mode("debug") then
         add_defines("DEBUG")
@@ -15,6 +51,25 @@ target("gps-sensor-c")
         add_defines("CHECK")
     end
     
+
+target("test-db-writer")
+    set_kind("binary")
+    set_default(false)
+    add_files("tests/test_db_writer.c", "src/db_writer.c")
+    add_includedirs("src")
+    add_syslinks("sqlite3")
+    set_warnings("all", "error")
+    add_cflags("-UNDEBUG")
+
+target("test-gps-protobuf")
+    set_kind("binary")
+    set_default(false)
+    add_files("tests/test_gps_protobuf.c", "src/gps_protobuf.c", "src/gps_stream.c",
+              "src/gps_session.c")
+    add_includedirs("src")
+    add_deps("nanopb")
+    set_warnings("all", "error")
+    add_cflags("-UNDEBUG")
 
 --
 -- If you want to known more usage about xmake, please see https://xmake.io
@@ -61,6 +116,7 @@ target("gps-sensor-c")
 --
 --    -- set warning all as error
 --    set_warnings("all", "error")
+    add_cflags("-UNDEBUG")
 --
 --    -- set language: c99, c++11
 --    set_languages("c99", "c++11")
@@ -85,3 +141,37 @@ target("gps-sensor-c")
 -- @endcode
 --
 
+-- Optional file recorder; kept separate from the no-file-write protobuf streamer.
+target("gps-recorder")
+    set_kind("binary")
+    set_default(false)
+    add_files("src/recorder.c", "src/recorder_db.c", "src/json_writer.c",
+              "src/gps_reader.c", "src/device_enumerator.c")
+    add_syslinks("sqlite3")
+    gpsd_backend()
+    set_rundir("$(projectdir)")
+
+target("test-gpsd")
+    set_kind("binary")
+    set_default(false)
+    add_files("tests/test_gpsd.c", "src/gps_reader.c")
+    add_includedirs("src")
+    gpsd_backend()
+    set_warnings("all", "error")
+    add_cflags("-UNDEBUG")
+
+target("nmea-reference")
+    set_kind("binary")
+    set_default(false)
+    add_files("tests/nmea_reference.c", "src/gps_reader.c", "src/json_writer.c")
+    add_includedirs("src")
+
+target("test-libtailscale")
+    set_kind("binary")
+    set_default(false)
+    add_files("tests/test_libtailscale.c")
+    add_includedirs("third_party/libtailscale")
+    add_linkdirs("third_party/libtailscale")
+    add_links("tailscale")
+    add_syslinks("pthread", "dl", "m")
+    set_warnings("all", "error")

@@ -1,0 +1,15 @@
+{
+    "cmake.sourceDirectory": "/home/pi/argos-pi/dashboard-lvgl-pi-1",
+    "highlight.regexes": {
+        "^[\\t ]*(//[^\\r\\n]*)": {
+            "regexFlags": "gm",
+            "decorations": [
+                {
+                    "borderWidth": "1px",
+                    "borderStyle": "solid",
+                    "borderColor": "#ccccaa"
+                }
+            ]
+        }
+    }
+}

@@ -1,0 +1,55 @@
+#navigation-button{border-color:#53dec0;color:#53dec0}
+#navigation-button[aria-expanded=true]{background:#53dec0;color:#101b2a}
+.navigation-open .leaflet-routing-container,.navigation-open .osrm-directions-inputs,.navigation-open .leaflet-routing-alternatives-container,.navigation-open .argos-legend,.navigation-open #map .leaflet-overlay-pane,.navigation-open #map .leaflet-marker-pane,.navigation-open #map .leaflet-shadow-pane{display:none!important}
+.navigation-open .leaflet-control-zoom,.navigation-open .leaflet-control-locate{left:425px!important;margin-left:10px!important}
+.navigation-open .leaflet-osrm-tools-container{display:none}
+#navigation-panel{position:fixed;top:calc(var(--header-height) + 14px);left:14px;bottom:46px;width:400px;box-sizing:border-box;overflow-y:auto;z-index:1050;padding:22px;background:#101b2af5;color:#ecf2f7;border:1px solid #3b4f65;border-radius:12px;box-shadow:0 8px 30px #0003;font:13px/1.5 Arial,"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+#navigation-panel[hidden]{display:none}
+.navigation-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.navigation-heading small{color:#53dec0;font-size:10px;letter-spacing:1px}.navigation-heading h2{font-size:24px;font-weight:500;margin:3px 0;color:#ecf2f7}
+#navigation-panel button{padding:9px 12px;border:1px solid #3b4f65;border-radius:7px;background:#1a293b;color:#ecf2f7;font:500 12px Arial,"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;cursor:pointer}
+#navigation-panel button:disabled{opacity:.45;cursor:default}
+#navigation-panel button:focus-visible,#navigation-panel input:focus-visible,#navigation-panel select:focus-visible{outline:2px solid #53dec0;outline-offset:2px}
+#navigation-panel label{display:block;font-size:12px;color:#b9c9d9;margin:10px 0 4px}
+#navigation-panel label[hidden]{display:none}
+#navigation-panel input,#navigation-panel select{box-sizing:border-box;width:100%;padding:9px 10px;border:1px solid #3b4f65;border-radius:6px;background:#1a293b;color:#ecf2f7;font:13px Arial,"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+#navigation-panel input:disabled,#navigation-panel select:disabled{opacity:.65}
+.navigation-help{font-size:11px;color:#9aafc3;line-height:1.5;margin:8px 0}
+#navigation-settings{margin:10px 0}#navigation-settings summary{color:#aebfd0;cursor:pointer;font-size:12px}
+.navigation-actions{display:flex;gap:7px;margin:14px 0 8px;flex-wrap:wrap}
+#navigation-plan,#navigation-start{background:#53dec0!important;color:#101b2a!important;border-color:#53dec0!important}
+#navigation-miss{width:100%;border-color:#c69944!important;color:#ffd78b!important}
+#navigation-status{border-left:3px solid #53dec0;padding:9px 12px;background:#1a293b;margin:14px 0;color:#c6f6e9}
+#navigation-panel[data-state=route-error] #navigation-status,#navigation-panel[data-state=gps-lost] #navigation-status{border-color:#e9ae55;color:#ffcc82}
+#navigation-summary{font-size:17px;font-weight:500;color:#ecf2f7}
+.navigation-metrics{display:grid;grid-template-columns:1.2fr .6fr 1fr;gap:10px;margin:14px 0}
+.navigation-metrics small{display:block;color:#9aafc3;font-size:10px}.navigation-metrics strong{display:block;font-size:21px;font-weight:400}
+#navigation-instruction{padding:10px 0;border-top:1px solid #314157;border-bottom:1px solid #314157;color:#e9f1f8}
+.navigation-position{font-size:11px;color:#aebfd0;font-variant-numeric:tabular-nums}
+.navigation-key{font-size:10px;color:#b9c9d9;line-height:2}.navigation-key i{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 3px 0 7px}.navigation-key i:first-child{margin-left:0}.nav-current{background:#00a58b}.nav-route{background:#2679e8}.nav-destination{background:#ff9d42}.nav-previous{background:#72869d}
+@media(max-width:760px){#navigation-panel{top:auto;left:8px;right:8px;bottom:24px;width:auto;max-height:43vh;padding:14px}.navigation-open .leaflet-control-zoom,.navigation-open .leaflet-control-locate{left:0!important;margin-left:10px!important}}
+#simulation-button{background:#367fc9;border-color:#367fc9;color:#fff}
+#navigation-panel [hidden]{display:none!important}
+#simulation-dialog{box-sizing:border-box;width:min(700px,94vw);max-height:90vh;margin:auto;padding:26px;border:1px solid #3b4f65;border-radius:16px;background:#101b2a;color:#ecf2f7;font:14px/1.5 Arial,"Noto Sans KR",sans-serif;overflow:auto}
+#simulation-dialog::backdrop{background:#09111dd9}
+.simulation-intro{color:#b9c9d9;margin:8px 0 20px}
+.simulation-scenarios{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px}
+.simulation-scenarios article{padding:24px;border:1px solid #3b4f65;background:#1a293b;border-radius:12px}
+.simulation-scenarios article>span{font-size:11px;letter-spacing:1px;color:#9aafc3}
+.simulation-scenarios h3{color:#ecf2f7;font-size:36px;font-weight:500;margin:12px 0}
+.simulation-scenarios p{color:#b9c9d9}
+.simulation-scenarios button{width:100%;padding:12px;border:0;border-radius:8px;background:#53dec0;color:#101b2a;font:600 14px Arial,"Noto Sans KR",sans-serif;cursor:pointer}
+.simulation-scenarios button:focus-visible{outline:3px solid #ecf2f7;outline-offset:3px}
+.simulation-scenarios button:disabled{opacity:.5;cursor:wait}
+#simulation-progress{padding:16px;background:#1a293b;border:1px solid #3b4f65;border-radius:9px;margin:14px 0}
+.simulation-progress-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;font-variant-numeric:tabular-nums}
+.simulation-progress-heading strong{font-size:20px;color:#53dec0;font-weight:500}.simulation-progress-heading>span{font-size:12px;color:#b9c9d9;white-space:nowrap}
+#simulation-progress-bar{display:block;width:100%;height:8px;border:0;border-radius:4px;margin:16px 0;accent-color:#53dec0;overflow:hidden}
+#simulation-progress-bar::-webkit-progress-bar{background:#314157}#simulation-progress-bar::-webkit-progress-value{background:#53dec0}
+.simulation-timing{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}.simulation-timing small,.simulation-timing strong{display:block}.simulation-timing small{font-size:11px;color:#9aafc3}.simulation-timing strong{font-size:23px;font-weight:500;color:#ecf2f7}
+@media(max-width:720px){:root{--header-height:208px}.simulation-scenarios{gap:10px}.simulation-scenarios article{padding:16px}.simulation-scenarios h3{font-size:30px}#simulation-dialog{padding:18px}}
+
+/* The Simulation control may wrap the toolbar onto another row. */
+.argos-header{height:auto;min-height:112px}
+@media(max-width:1100px){.argos-header{min-height:132px}}
+@media(max-width:720px){.argos-header{min-height:168px}}

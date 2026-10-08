@@ -1,0 +1,44 @@
+:root{--ink:#101b2a;--panel:#1a293b;--text:#ecf2f7;--muted:#9aafc3;--accent:#53dec0;--header-height:112px}
+html,body{height:100%;margin:0;background:var(--ink);font-family:Arial,"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+.argos-header{box-sizing:border-box;position:fixed;inset:0 0 auto 0;height:var(--header-height);z-index:1100;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 24px;background:var(--ink);color:var(--text);border-bottom:1px solid #314157}
+.argos-heading span,.resources-heading span{font-size:11px;letter-spacing:1.5px;color:var(--accent)}
+.argos-heading h1{font-size:26px;line-height:1.2;margin:5px 0;font-weight:500;color:var(--text)}
+.argos-heading p{font-size:12px;color:var(--muted);margin:0}
+.argos-header nav{display:flex;flex-wrap:wrap;gap:9px;justify-content:flex-end;max-width:900px}
+.argos-header button,.resources-heading button,.sample-popup button{border:1px solid #3b4f65;border-radius:8px;padding:11px 14px;background:var(--panel);color:var(--text);font:500 13px Arial,"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;cursor:pointer;white-space:nowrap}
+.argos-header button:hover,.resources-heading button:hover{border-color:var(--accent)}
+.argos-header button:focus-visible,.resources-heading button:focus-visible,.sample-popup button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+#resources-button,#demo-route{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+#map{position:absolute;top:var(--header-height);bottom:0;width:100%;height:auto}
+.leaflet-top .leaflet-control{margin-top:14px}
+.leaflet-routing-container{max-height:calc(100vh - var(--header-height) - 42px);overflow-y:auto}
+.leaflet-routing-container.dark{top:var(--header-height);max-height:none;box-sizing:border-box}
+.leaflet-routing-alternatives-container{top:calc(var(--header-height) + 60px);height:calc(100vh - var(--header-height) - 60px)}
+.leaflet-routing-alternatives-container h2{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.osrm-directions-inputs{top:calc(var(--header-height) + 10px);max-height:calc(100vh - var(--header-height) - 270px)}
+.argos-legend{position:fixed;bottom:96px;left:16px;z-index:1000;background:rgba(16,27,42,.96);color:var(--text);border:1px solid #304255;border-radius:10px;padding:14px 16px;width:248px;box-shadow:0 3px 18px #0002;font:13px/1.5 Arial,"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+.argos-legend strong,.argos-legend span,.argos-legend small,.argos-legend output{display:block}
+.argos-legend strong{font-weight:500;font-size:16px;margin-bottom:7px}
+.argos-legend small{font-size:11px;color:var(--muted);margin-top:6px}
+.argos-legend output{color:var(--accent);font-size:12px;margin-top:8px}
+.argos-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 4px 0 8px}
+.argos-legend i:first-child{margin-left:0}.active-dot{background:#13a888}.idle-dot{background:#e8a02e}.review-dot{background:#786ce7}
+.sample-popup{font:14px/1.5 Arial,"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;min-width:190px}.sample-popup strong{font-size:17px}.sample-popup p{margin:6px 0}.sample-popup small{color:#5e6c7d}.sample-popup button{padding:8px 9px;margin:6px 6px 0 0;font-size:12px}
+#resources-dialog{box-sizing:border-box;width:min(1320px,96vw);max-height:94vh;margin:auto;padding:26px;border:1px solid #3b4f65;border-radius:16px;background:var(--ink);color:var(--text);font-family:Arial,"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-y:auto}
+#resources-dialog::backdrop{background:#09111dd9}
+#coordinates-dialog{box-sizing:border-box;width:min(950px,94vw);max-height:90vh;margin:auto;padding:26px;border:1px solid #3b4f65;border-radius:16px;background:var(--ink);color:var(--text);font-family:Arial,"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-y:auto}
+#coordinates-dialog::backdrop{background:#09111dd9}#coordinates-dialog table{width:100%;border-collapse:collapse;font-size:13px}#coordinates-dialog td,#coordinates-dialog th{padding:11px;text-align:left;border-bottom:1px solid #304255}#coordinates-dialog th{color:var(--muted)}#coordinates-dialog tbody tr:hover{background:var(--panel)}
+.resources-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
+.resources-heading h2{font-size:28px;color:var(--text);font-weight:500;margin:7px 0}.resources-heading p{color:var(--accent);margin:0;font-size:12px}
+#resource-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.metric-card{background:var(--panel);padding:18px;border-radius:12px;min-height:130px;box-sizing:border-box;overflow:hidden}
+.metric-card h3{color:var(--muted);font-size:12px;line-height:1.2;font-weight:400;letter-spacing:.4px;margin:0 0 14px;text-transform:uppercase}
+.metric-card strong{display:block;color:var(--text);font-weight:400;font-size:27px;line-height:1.15;margin-bottom:16px;white-space:nowrap}
+.metric-card p{color:var(--muted);font-size:11px;line-height:1.45;margin:4px 0;overflow-wrap:anywhere}
+#resource-health,.resource-note{font-size:11px;color:var(--muted);margin:16px 0 0;line-height:1.5}
+.is-error{color:#ffb65e!important}
+@media(max-width:1100px){:root{--header-height:132px}.argos-header{padding:12px 16px;gap:12px}.argos-header nav{max-width:440px}.argos-heading h1{font-size:22px}.argos-header button{padding:9px 11px}#resource-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){:root{--header-height:168px}.argos-header{align-items:flex-start;flex-direction:column;gap:10px}.argos-header nav{justify-content:flex-start;max-width:none;gap:5px}.argos-header button{font-size:11px;padding:8px}.argos-heading h1{font-size:20px}.argos-legend{width:200px;bottom:90px;padding:10px;font-size:11px}.argos-legend small{display:none}#resource-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#resources-dialog{padding:15px}.resources-heading h2{font-size:22px}.metric-card{padding:12px}.metric-card strong{font-size:22px}}
+
+#language-select{padding:8px 10px;border:1px solid #3b4f65;border-radius:8px;background:#1a293b;color:#ecf2f7;font:13px Arial,"Noto Sans KR",sans-serif;min-height:36px}
+#language-select:focus-visible{outline:3px solid #53dec0;outline-offset:2px}
