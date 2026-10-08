@@ -65,6 +65,50 @@ adapter. That adapter owns framing, authentication, delivery acknowledgments,
 retries, and reconnect behavior. No wire framing or network protocol has been
 selected. The GPSD backend opens only a local GPSD connection.
 
+## Calling OSRM from C
+
+`src/osrm_client.h` and `src/osrm_client.c` provide `osrm_request_route()` for
+initial routing and rerouting from a current GPS fix to a destination. The
+`osrm-client` static library is a dependency of the application target. OSRM is
+still managed by `argos-osrm.service`; this client does not start the daemon.
+
+The client calls the existing localhost bicycle engine on port 5000 using the
+installed `curl` executable (7.76 or newer). It passes arguments directly without
+a shell, ignores curl configuration and proxy settings, and uses a ten-second
+timeout by default. No libcurl development package is required.
+
+Given a fresh `gps_data_point fix` from the initialized GPSD reader:
+
+```c
+#include "osrm_client.h"
+
+// Caller-owned storage; reserve space for the full route and turn instructions.
+static char route_json[1024 * 1024];
+size_t route_size;
+osrm_status status = osrm_request_route(
+    &fix, 37.515, 127.105, NULL,
+    route_json, sizeof route_json, &route_size);
+```
+
+The result is OSRM JSON with full GeoJSON geometry, distance, duration, and turn
+steps. `OSRM_OK` reports HTTP success; check JSON `code == "Ok"` and `routes`
+before accepting a route. HTTP error bodies are retained for errors such as
+`NoRoute` and `NoSegment`; other failures clear the output. Keep the previously
+accepted route separately until a replacement succeeds.
+
+Call this blocking function from a routing worker on a route request or confirmed
+departure, using the latest fresh fix and unchanged destination. Off-route
+detection, cooldowns, and sending the result to the iPhone are caller responsibilities;
+the GPS capture loop does not call this function automatically.
+
+```sh
+xmake build test-osrm-client
+python3 tests/test_osrm_client.py
+```
+
+The test uses an isolated HTTP fixture. API reference:
+[OSRM Route service](https://project-osrm.org/docs/v5.24.0/api/#route-service).
+
 ## Protobuf schema
 
 `proto/gps.proto` defines `argos.GpsBatch` (schema version 1). Each batch carries
