@@ -21,5 +21,7 @@ typedef struct
     char ip[20];
     char id[ID_SIZE];
     char pw[ID_SIZE];
-    
+
 } CLIENT;
+
+int err(tailscale ts);

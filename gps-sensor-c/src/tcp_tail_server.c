@@ -14,18 +14,17 @@
 #include <time.h>
 #include <errno.h>
 #include <tailscale.h>
-#include "tcp_server.h"
+#include "tcp_tail_server.h"
 
-// dfdf
-void error_handling(char *msg);
+#define ERRMSG_BUF 256
+static char errmsg[ERRMSG_BUF];
 
-int tcp_server()
+int tcp_tail_server()
 {
 }
 
-void error_handling(char *msg)
+int err(tailscale ts)
 {
-    fputs(msg, stderr);
-    fputs('\n', stderr);
-    exit(1);
+    tailscale_errmsg(ts, errmsg, sizeof(errmsg));
+    return 1;
 }
