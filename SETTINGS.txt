@@ -1,0 +1,38 @@
+Argos Pi / Mac connection settings
+Verified: 2026-10-09 (Asia/Seoul)
+
+MAC NATS REVERSE SSH TUNNEL
+
+Run on the Mac and leave this terminal open:
+
+ssh -N -o ExitOnForwardFailure=yes \
+  -R 127.0.0.1:14223:127.0.0.1:4222 pi0805
+
+Mac broker: nats://127.0.0.1:4222
+Pi client endpoint: nats://127.0.0.1:14223
+SSH destination: pi0805
+
+The command forwards Pi loopback port 14223 to Mac loopback port 4222.
+No terminal output is normal while the tunnel is running. Ctrl+C stops it.
+The Mac NATS broker must already be running. ExitOnForwardFailure detects
+failure to establish the SSH forwarding, not whether NATS is healthy.
+
+VERIFICATION
+
+The Pi connected to 127.0.0.1:14223, received a NATS INFO greeting, and received
+PONG after CONNECT and PING. This confirms the tunnel and broker connection.
+
+GPS BROKER METADATA
+
+JetStream stream: ARGOS_GPS
+Publish subject: argos.gps.batch
+Consumer: argos-postgres
+Consumer filter: argos.gps.batch
+At verification: 436 messages in the stream, 0 pending consumer messages,
+and 0 unacknowledged consumer messages. These counts are a snapshot.
+
+GPS delivery to PostgreSQL has NOT been verified. The C GPS application
+currently only has a dry-run sender. The server message contract and
+PostgreSQL query access still need to be established before an end-to-end
+simulation can confirm stored point counts and values.
+Consumer acknowledgements alone do not verify PostgreSQL rows.
