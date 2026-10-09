@@ -1,0 +1,4 @@
+argos.Counts.source_id max_size:32
+argos.Counts.session_id max_size:40
+argos.Counts.model max_size:64
+argos.Counts.source_kind max_size:16
