@@ -40,8 +40,8 @@ round trip produces **432 samples over 431 seconds**. Intermediate points are
 interpolated along the routed polyline, not a straight line between waypoints.
 The stop holds the same coordinate. Speed is a synthetic constant on moving
 segments, with shorter steps at endpoints; realistic acceleration, traffic,
-altitude, signal loss and GPS noise are not modeled. Frequency and speed are
-adjustable separately; choosing 10 Hz does not accelerate the physical ride.
+altitude, signal loss and GPS noise are not modeled. Speed and stop duration are adjustable; the monitor uses the C reader's fixed
+1 Hz output cadence.
 
 One Hz follows the cadence documented in the existing GPS reader. The physical
 receiver was not available during implementation, so its actual configured
@@ -49,18 +49,18 @@ navigation rate was not measured.
 
 ## How the C application receives points
 
-The supervisor emits checksummed `GNRMC` and `GNGGA` sentences on a pseudo-terminal
-at monotonic-clock deadlines. The real application's normal `read_gps()` parser
-reads the other end, then validates and encodes the resulting point with nanopb.
-No stub reader is used. After the last point is acknowledged, the supervisor sends
-SIGTERM so the app exits cleanly. A missed acknowledgment is an error rather than
-a silently dropped point. Start/Stop only controls the child app it launched.
+The supervisor opens a local TCP listener on an unused port and launches the
+C app with `--gpsd-port PORT --gpsd-device /dev/simulator`. After the app sends
+WATCH, it supplies synthetic GPSD TPV and SKY JSON reports at 1 Hz. The production
+`gps_waiting`/`gps_read` path decodes them and nanopb encodes the measurement.
+The feed includes simulated fix status, speed in m/s, MSL altitude, and SKY
+satellite/HDOP diagnostics. No physical receiver or running gpsd is required.
 
-The sensor reader accepts `GPS_SENSOR_DEVICE` to override the receiver path.
-`GPS_SENSOR_TIMEOUT_DS` controls read timeout in deciseconds (1–255; default 10).
-The simulator uses 20 to tolerate scheduling jitter at precisely 1 Hz. Sampling
-frequency still comes from the simulator. `GPS_TELEMETRY=1` enables JSON status on
-stdout; the monitor captures that pipe in memory. Normal runs are unchanged.
+After the last point is acknowledged, the supervisor sends SIGTERM so the app
+exits cleanly. A missed acknowledgment is an error. Start/Stop only controls
+the child app it launched. `GPS_TELEMETRY=1` enables the in-memory status pipe.
+The old `GPS_SENSOR_DEVICE`, `GPS_SENSOR_TIMEOUT_DS`, and `--backend nmea`
+options are no longer used.
 
 ## Metric definitions and limits
 
@@ -71,7 +71,7 @@ stdout; the monitor captures that pipe in memory. Normal runs are unchanged.
 - **OS page cache:** host-wide `/proc/meminfo` `Cached`; not attributable solely to
   the app. Reports also include available RAM and dirty pages.
 - **App queue:** zero because sending is synchronous and there is no pending
-  application queue. **Serial buffer:** currently unread PTY bytes.
+  application queue. **GPSD send buffer:** bytes queued on the simulator TCP socket.
 - **Protobuf capacity:** the encoder's maximum byte-buffer capacity, not cached
   GPS history or total process memory.
 - **Disk write speed:** delta of process `/proc/PID/io` `write_bytes` per second.
@@ -112,7 +112,7 @@ preparation originally required the existing OSRM backend; replay does not.
 The server binds loopback and rejects cross-origin control requests.
 
 Tests cover the exact two-column table, route endpoints/stop dwell, spacing,
-checksums, trace classification, and a real C app running through a PTY at 1 Hz.
+JSON units, trace classification, and a real C app consuming GPSD JSON at 1 Hz.
 Existing codec/interoperability tests remain available as described in the root README.
 
 Full-run measurements and browser QA: [VALIDATION.md](VALIDATION.md).

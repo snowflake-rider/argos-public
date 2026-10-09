@@ -1,5 +1,5 @@
 #pragma once
-#include "gps_reader.h"
+#include "gps_data.h"
 
 /* Primary GPS reader (requires libgps). Reads only localhost GPSD; it never opens the USB device.
  * read_gpsd emits one sample per second, with invalid flags during outages.
@@ -9,5 +9,5 @@ int read_gpsd(gps_data_point *point);
 void close_gpsd_reader(void);
 
 struct gps_data_t;
-/* Converts one complete TPV report, not libgps's accumulated session state. */
+/* Converts a TPV update using libgps validity masks and finite-value checks. */
 void gpsd_point_from_report(const struct gps_data_t *report, gps_data_point *point);

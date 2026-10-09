@@ -1,17 +1,19 @@
 #include "gpsd_reader.h"
-#include <fcntl.h>
 #include <stdlib.h>
 #include <signal.h>
 
-// Only linked by the simulated integration test, never by the real application.
-int prepare_gps_sensor(void)
+// Stub only acquisition for fast pipeline tests. test_gpsd_stream.py exercises
+// the actual libgps adapter with an isolated local GPSD feed.
+int prepare_gpsd_reader(const char *port, const char *device)
 {
-    return open("/dev/null", O_RDONLY);
+    (void)port;
+    (void)device;
+    return 0;
 }
 
-int read_gps(int fd, gps_data_point *point)
+// Only linked by the simulated integration test, never by the real application.
+int read_gpsd(gps_data_point *point)
 {
-    (void)fd;
     static int index;
     const char *limit = getenv("GPS_TEST_READ_COUNT");
     if (index >= (limit ? atoi(limit) : 1200))
@@ -30,20 +32,6 @@ int read_gps(int fd, gps_data_point *point)
     };
     ++index;
     return 0;
-}
-
-// Stub only acquisition for fast pipeline tests. test_gpsd_stream.py exercises
-// the actual libgps adapter with an isolated local GPSD feed.
-int prepare_gpsd_reader(const char *port, const char *device)
-{
-    (void)port;
-    (void)device;
-    return 0;
-}
-
-int read_gpsd(gps_data_point *point)
-{
-    return read_gps(-1, point);
 }
 
 void close_gpsd_reader(void) {}

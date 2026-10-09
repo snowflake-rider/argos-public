@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local-only simulator: SQLite route -> timed NMEA PTY -> real C application."""
+"""Local-only simulator: SQLite route -> local GPSD JSON feed -> real C application."""
 import argparse
 from collections import deque
 from datetime import datetime, timedelta, timezone
@@ -8,7 +8,7 @@ import json
 import math
 import os
 from pathlib import Path
-import pty
+import socket
 import re
 import shutil
 import signal
@@ -18,11 +18,10 @@ import subprocess
 import termios
 import threading
 import time
-import tty
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from simulator.route import make_route, seed_database, load_database, nmea
+from simulator.route import make_route, seed_database, load_database, gpsd_reports
 from simulator.metrics import ProcessMeter, system_memory, fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,7 +55,7 @@ class Simulation:
     def reset(self):
         self.state = {'status': 'ready', 'sent': 0, 'received': 0, 'encoded_bytes': 0,
                       'elapsed': 0, 'position': None, 'app': None, 'monitor': None,
-                      'system': {}, 'serial_buffer_bytes': 0, 'queue_points': 0,
+                      'system': {}, 'gpsd_buffer_bytes': 0, 'queue_points': 0,
                       'protobuf_capacity_bytes': 8875, 'trace_available': bool(shutil.which('strace')),
                       'sqlite_write_calls': 0, 'sqlite_write_bytes': 0, 'sqlite_paths': [],
                       'files_changed': None, 'audit': 'Not run', 'error': None,
@@ -65,7 +64,7 @@ class Simulation:
         self.last_sent = None
         self.first_sent = None
         self.app_meter = None
-        self.slave_fd = None
+        self.feed_fd = None
         self.before = None
 
     def snapshot(self):
@@ -87,6 +86,8 @@ class Simulation:
             if not self.binary.is_file():
                 raise ValueError('Build the C application with xmake first')
             hz = float(settings.get('hz', 1))
+            if hz != 1:
+                raise ValueError('The GPSD monitor supports 1 Hz output.')
             speed = float(settings.get('speed_kmh', 18))
             stop = float(settings.get('stop_seconds', 15))
             if not math.isfinite(stop):
@@ -163,10 +164,10 @@ class Simulation:
                     self.state['app'] = app
             if self.started and self.state['status'] in ('running', 'stopping'):
                 self.state['elapsed'] = time.monotonic() - self.started
-            if self.slave_fd is not None:
+            if self.feed_fd is not None:
                 try:
-                    self.state['serial_buffer_bytes'] = struct.unpack('i', fcntl.ioctl(
-                        self.slave_fd, termios.TIOCINQ, struct.pack('i', 0)))[0]
+                    self.state['gpsd_buffer_bytes'] = struct.unpack('i', fcntl.ioctl(
+                        self.feed_fd, termios.TIOCOUTQ, struct.pack('i', 0)))[0]
                 except OSError:
                     pass
             if self.state['status'] in ('running', 'stopping'):
@@ -186,18 +187,18 @@ class Simulation:
         self.sampler.join(timeout=2)
 
     def run(self):
-        master = slave = None
+        listener = connection = None
         readers = []
         trace_write = trace_read = None
         completed = False
         try:
-            master, slave = pty.openpty()
-            tty.setraw(slave)
-            with self.lock:
-                self.slave_fd = slave
-            env = {**os.environ, 'GPS_SENSOR_DEVICE': os.ttyname(slave),
-                   'GPS_SENSOR_TIMEOUT_DS': '20', 'GPS_TELEMETRY': '1'}
-            command = [str(self.binary), '--dry-run', '7', '--backend', 'nmea']
+            listener = socket.socket()
+            listener.bind(('127.0.0.1', 0))
+            listener.listen(1)
+            listener.settimeout(5)
+            env = {**os.environ, 'GPS_TELEMETRY': '1'}
+            command = [str(self.binary), '--dry-run', '7', '--gpsd-port',
+                       str(listener.getsockname()[1]), '--gpsd-device', '/dev/simulator']
             pass_fds = ()
             if self.state['trace_available']:
                 trace_read, trace_write = os.pipe()
@@ -225,6 +226,18 @@ class Simulation:
                     raise RuntimeError('Application did not become ready: ' + ' '.join(self.logs))
             if self.cancel.is_set():
                 return
+            connection, _ = listener.accept()
+            connection.settimeout(2)
+            watch = b''
+            while b'\n' not in watch:
+                chunk = connection.recv(4096)
+                if not chunk:
+                    raise RuntimeError('Application disconnected before WATCH')
+                watch += chunk
+            if b'?WATCH=' not in watch:
+                raise RuntimeError('Application did not request GPSD reports')
+            with self.lock:
+                self.feed_fd = connection.fileno()
             self.started = time.monotonic()
             stamp = datetime.now(timezone.utc)
             hz = self.route['hz']
@@ -236,11 +249,9 @@ class Simulation:
                     break
                 if self.proc.poll() is not None:
                     raise RuntimeError('Application exited during replay')
-                payload = nmea(point, self.points[index-1] if index else None,
-                               stamp + timedelta(seconds=index/hz), hz)
-                while payload:
-                    written = os.write(master, payload)
-                    payload = payload[written:]
+                payload = gpsd_reports(point, self.points[index-1] if index else None,
+                                       stamp + timedelta(seconds=index/hz), hz)
+                connection.sendall(payload)
                 now = time.monotonic()
                 with self.lock:
                     self.state['sent'] = index + 1
@@ -281,8 +292,11 @@ class Simulation:
                 self.proc.stdout.close()
                 self.proc.stderr.close()
             with self.lock:
-                self.slave_fd = None
-            for fd in (master, slave, trace_write, trace_read):
+                self.feed_fd = None
+            for sock in (connection, listener):
+                if sock is not None:
+                    sock.close()
+            for fd in (trace_write, trace_read):
                 if fd is not None:
                     os.close(fd)
             after = fingerprint(self.output_dir)

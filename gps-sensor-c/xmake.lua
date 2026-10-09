@@ -6,6 +6,15 @@ option("gpsd_root")
     set_description("Optional user-local GPSD runtime prefix")
 option_end()
 
+-- Shared measurement contract; archived readers are never compiled.
+add_includedirs("src")
+
+local function simulator()
+    add_files("src/sim.c", "third_party/cjson/cJSON.c")
+    add_includedirs("third_party/cjson")
+    add_syslinks("m")
+end
+
 local function gpsd_backend()
     add_files("src/gpsd_reader.c")
     add_syslinks("gps", "m")
@@ -34,8 +43,9 @@ target("osrm-client")
 
 target("gps-sensor-c")
     set_kind("binary")
-    add_files("src/main.c", "src/gps_reader.c", "src/gps_protobuf.c",
+    add_files("src/main.c", "src/gps_protobuf.c",
               "src/gps_stream.c", "src/gps_session.c")
+    simulator()
     add_deps("nanopb", "osrm-client")
     gpsd_backend()
     set_rundir("$(projectdir)")
@@ -153,7 +163,8 @@ target("gps-recorder")
     set_kind("binary")
     set_default(false)
     add_files("src/recorder.c", "src/recorder_db.c", "src/json_writer.c",
-              "src/gps_reader.c", "src/device_enumerator.c")
+              "src/device_enumerator.c")
+    simulator()
     add_syslinks("sqlite3")
     gpsd_backend()
     set_rundir("$(projectdir)")
@@ -161,17 +172,11 @@ target("gps-recorder")
 target("test-gpsd")
     set_kind("binary")
     set_default(false)
-    add_files("tests/test_gpsd.c", "src/gps_reader.c")
+    add_files("tests/test_gpsd.c")
     add_includedirs("src")
     gpsd_backend()
     set_warnings("all", "error")
     add_cflags("-UNDEBUG")
-
-target("nmea-reference")
-    set_kind("binary")
-    set_default(false)
-    add_files("tests/nmea_reference.c", "src/gps_reader.c", "src/json_writer.c")
-    add_includedirs("src")
 
 target("test-libtailscale")
     set_kind("binary")

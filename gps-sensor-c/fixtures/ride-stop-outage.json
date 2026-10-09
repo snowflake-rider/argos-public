@@ -1,0 +1,90 @@
+[
+  {
+    "time_ms": 1791514800000,
+    "latitude_deg": 37.5186875,
+    "longitude_deg": 127.1065625,
+    "altitude_m": 15.0,
+    "speed_kmh": 18.0,
+    "course_deg": 90.0,
+    "satellites_used": 12,
+    "fix_quality": 8,
+    "hdop": 0.9
+  },
+  {
+    "time_ms": 1791514801000,
+    "latitude_deg": 37.5186875,
+    "longitude_deg": 127.1066192,
+    "altitude_m": 15.1,
+    "speed_kmh": 18.0,
+    "course_deg": 90.0,
+    "satellites_used": 12,
+    "fix_quality": 8,
+    "hdop": 0.9
+  },
+  {
+    "time_ms": 1791514802000,
+    "latitude_deg": 37.5186875,
+    "longitude_deg": 127.1066759,
+    "altitude_m": 15.2,
+    "speed_kmh": 18.0,
+    "course_deg": 90.0,
+    "satellites_used": 12,
+    "fix_quality": 8,
+    "hdop": 0.9
+  },
+  {
+    "time_ms": 1791514803000,
+    "latitude_deg": 37.5186875,
+    "longitude_deg": 127.1067326,
+    "altitude_m": 15.3,
+    "speed_kmh": 0.0,
+    "course_deg": 90.0,
+    "satellites_used": 12,
+    "fix_quality": 8,
+    "hdop": 0.9
+  },
+  {
+    "time_ms": 1791514804000,
+    "latitude_deg": 37.5186875,
+    "longitude_deg": 127.1067326,
+    "altitude_m": 15.4,
+    "speed_kmh": 0.0,
+    "course_deg": 90.0,
+    "satellites_used": 12,
+    "fix_quality": 8,
+    "hdop": 0.9
+  },
+  {
+    "time_ms": 1791514805000,
+    "latitude_deg": null,
+    "longitude_deg": null,
+    "altitude_m": null,
+    "speed_kmh": null,
+    "course_deg": null,
+    "satellites_used": 0,
+    "fix_quality": 0,
+    "hdop": null
+  },
+  {
+    "time_ms": 1791514806000,
+    "latitude_deg": null,
+    "longitude_deg": null,
+    "altitude_m": null,
+    "speed_kmh": null,
+    "course_deg": null,
+    "satellites_used": 0,
+    "fix_quality": 0,
+    "hdop": null
+  },
+  {
+    "time_ms": 1791514807000,
+    "latitude_deg": 37.5186875,
+    "longitude_deg": 127.10678929999999,
+    "altitude_m": 15.7,
+    "speed_kmh": 18.0,
+    "course_deg": 90.0,
+    "satellites_used": 12,
+    "fix_quality": 8,
+    "hdop": 0.9
+  }
+]

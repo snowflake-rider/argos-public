@@ -7,3 +7,6 @@ ExecStart=%h/argos-pi/gps-logger/run-gpsd
 Restart=always
 RestartSec=5
 UMask=0077
+
+[Install]
+WantedBy=default.target

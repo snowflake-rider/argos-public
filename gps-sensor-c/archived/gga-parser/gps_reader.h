@@ -3,7 +3,11 @@
 
 /**
  * @file gps_reader.h
- * @brief u-blox GPS 수신기(NEO-M8L)에서 NMEA 문장을 읽어 하나의 측정값으로 만든다.
+ * @brief NMEA 문장을 해석해 하나의 측정값(gps_data_point)으로 만든다.
+ *
+ * gps_data_point는 이 프로젝트의 공통 측정값 타입이고, GPSD/시뮬레이터/기록기가
+ * 모두 이것을 주고받는다. 직렬 포트를 직접 읽던 코드는 GPSD로 대체되어
+ * ../archived/에 참고용으로만 남아 있다.
  *
  * @par 센서가 보내는 문장의 예 (실내: 위치를 아직 못 잡은 상태)
  * @code
@@ -56,27 +60,7 @@ typedef struct
     bool datetime_valid;
 } gps_data_point;
 
-/**
- * @brief GPS 장치를 열고 통신 설정을 맞춘다.
- *
- * @retval >=0 센서 연결 번호(fd)
- * @retval  -1 장치를 열거나 설정하는 데 실패했다.
- *
- * @note 다 쓰면 호출한 쪽에서 close(fd)해야 한다.
- */
-int prepare_gps_sensor(void);
-
-/**
- * @brief gps_fd에서 GPS 데이터를 한 번 읽어 gdp에 채운다.
- *
- * @param[in]  gps_fd prepare_gps_sensor가 돌려준 연결 번호
- * @param[out] gdp    결과를 채울 상자
- *
- * @retval  0 읽었다. (실내처럼 위치를 못 잡은 경우도 0이고, 그때는 *_valid가 false다.)
- * @retval -1 gdp가 NULL이거나, 정해진 시간(1초) 동안 데이터가 안 왔다.
- */
-int read_gps(int gps_fd, gps_data_point *gdp);
-
-/* Decode a checksum-valid GGA using the same parser as the direct reader.
- * Used by the GPSD adapter only for the original NMEA quality/sky diagnostics. */
+/* Decode a checksum-valid GGA sentence. The GPSD adapter calls this for the
+ * NMEA-only quality/sky diagnostics that libgps does not report. The direct
+ * serial reader this parser was written for is retired; see ../archived/. */
 int parse_gga_sentence(const char *sentence, gps_data_point *point);

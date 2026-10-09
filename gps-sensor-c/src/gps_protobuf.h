@@ -1,5 +1,5 @@
 #pragma once
-#include "gps_reader.h"
+#include "gps_data.h"
 #include "generated/gps.pb.h"
 #include <stddef.h>
 #include <stdint.h>

@@ -102,3 +102,16 @@ def nmea(point, previous, stamp: datetime, hz):
     rmc = f'GNRMC,{utc},A,{lat},{ns},{lon},{ew},{speed/1.852:.3f},{course:.3f},{date},,,A'
     gga = f'GNGGA,{utc},{lat},{ns},{lon},{ew},1,12,0.8,20.0,M,0.0,M,,'
     return (sentence(rmc) + sentence(gga)).encode('ascii')
+
+
+def gpsd_reports(point, previous, stamp: datetime, hz):
+    """Synthetic GPSD JSON for exercising the production C/libgps reader."""
+    speed = distance(previous, point) * hz if previous else 0
+    tpv = {'class': 'TPV', 'device': '/dev/simulator', 'mode': 3, 'status': 8,
+           'time': stamp.isoformat().replace('+00:00', 'Z'),
+           'lat': point[0], 'lon': point[1], 'altMSL': 20.0, 'speed': speed,
+           'track': bearing(previous, point) if previous and speed > 0 else 0}
+    sky = {'class': 'SKY', 'device': '/dev/simulator', 'hdop': 0.8, 'nSat': 12,
+           'satellites': [{'PRN': n, 'used': True} for n in range(1, 13)]}
+    return ''.join(json.dumps(report, separators=(',', ':')) + '\n'
+                   for report in (tpv, sky)).encode('ascii')

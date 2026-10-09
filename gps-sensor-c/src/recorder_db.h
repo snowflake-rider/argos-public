@@ -1,7 +1,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
-#include "gps_reader.h"
+#include "gps_data.h"
 
 /**
  * @file db_writer.h
@@ -63,7 +63,7 @@ gps_db *open_gps_db(const char *path, const char *session);
  * size_t n = 0;
  * for (int i = 0; i < 20 * 60; ++i)
  * {
- *     read_gps(fd, &batch[n]);
+ *     read_gpsd(&batch[n]);
  *     ++n;
  *     if (n == 60)                       // 1분치가 모이면 한 번에 저장한다
  *     {

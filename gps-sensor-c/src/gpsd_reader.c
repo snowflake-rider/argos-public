@@ -7,7 +7,7 @@
 #include <errno.h>
 #include <math.h>
 #include <poll.h>
-#include <sys/socket.h>
+#include <fcntl.h>
 #include <time.h>
 
 #if GPSD_API_MAJOR_VERSION != 14
@@ -15,16 +15,12 @@
 #endif
 
 #define FRESH_SECONDS 3.0
-#define LINE_CAPACITY 16384
 
 static struct gps_data_t session;
 static bool connected;
 static char server_port[6], device_path[GPS_PATH_MAX];
-static char line[LINE_CAPACITY];
-static size_t line_length;
-static bool dropping_line;
-static gps_data_point latest, gga;
-static double fix_received, gga_received, sky_received, retry_at;
+static gps_data_point latest;
+static double fix_received, sky_received, dop_received, retry_at;
 static int sky_used;
 static double sky_hdop;
 
@@ -38,12 +34,9 @@ static double monotonic_seconds(void)
 static void reset_measurements(void)
 {
     memset(&latest, 0, sizeof latest);
-    memset(&gga, 0, sizeof gga);
-    fix_received = gga_received = sky_received = -1;
+    fix_received = sky_received = dop_received = -1;
     sky_used = 0;
     sky_hdop = 0;
-    line_length = 0;
-    dropping_line = false;
 }
 
 /* GPSD status is NOT the NMEA GGA quality enum. */
@@ -80,18 +73,18 @@ void gpsd_point_from_report(const struct gps_data_t *report, gps_data_point *poi
     point->position_valid = true;
     point->latitude_deg = fix->latitude;
     point->longitude_deg = fix->longitude;
-    point->fix_quality = nmea_quality(fix->status);
-    if (fix->mode == MODE_3D && isfinite(fix->altMSL))
+    point->fix_quality = (report->set & STATUS_SET) ? nmea_quality(fix->status) : 0;
+    if ((report->set & ALTITUDE_SET) && fix->mode == MODE_3D && isfinite(fix->altMSL))
     {
         point->altitude_valid = true;
         point->altitude_m = fix->altMSL;
     }
-    if (isfinite(fix->speed) && fix->speed >= 0 && isfinite(fix->speed * 3.6))
+    if ((report->set & SPEED_SET) && isfinite(fix->speed) && fix->speed >= 0 && isfinite(fix->speed * 3.6))
     {
         point->speed_valid = true;
         point->speed_kmh = fix->speed * 3.6;
     }
-    if (isfinite(fix->track) && fix->track >= 0 && fix->track < 360)
+    if ((report->set & TRACK_SET) && isfinite(fix->track) && fix->track >= 0 && fix->track < 360)
     {
         point->course_valid = true;
         point->course_deg = fix->track;
@@ -112,77 +105,41 @@ void gpsd_point_from_report(const struct gps_data_t *report, gps_data_point *poi
     }
 }
 
-static void consume_line(char *message, double now)
+/* Only flags from this read may refresh our caches. libgps owns framing and
+ * its private receive buffer; clear public measurements, never the session. */
+static void clear_report(void)
 {
-    if (message[0] == '$')
+    session.set = 0;
+    gps_clear_fix(&session.fix);
+    memset(&session.dev, 0, sizeof session.dev);
+    session.dop.hdop = NAN;
+    session.satellites_used = 0;
+}
+
+static void consume_report(double now)
+{
+    if (!(session.set & PACKET_SET) || strcmp(session.dev.path, device_path) != 0)
+        return;
+    if (session.set & MODE_SET)
     {
-        gps_data_point parsed;
-        if (parse_gga_sentence(message, &parsed) == 0)
-        {
-            gga = parsed;
-            gga_received = now;
-        }
-        return;
-    }
-    if (message[0] != '{')
-        return;
-    /* gps_unpack is the official decoder. A fresh report prevents omitted
-     * fields or a SKY-only update from reviving an old fix. */
-    struct gps_data_t report;
-    memset(&report, 0, sizeof report);
-    gps_clear_fix(&report.fix);
-    report.dop.hdop = NAN;
-    if (gps_unpack(message, &report) != 0)
-        return;
-    if (strcmp(report.dev.path, device_path) != 0)
-        return;
-    if (report.set & MODE_SET)
-    {
-        gpsd_point_from_report(&report, &latest);
+        gpsd_point_from_report(&session, &latest);
         fix_received = now;
     }
-    if (report.set & SATELLITE_SET)
+    if (session.set & SATELLITE_SET)
     {
-        sky_used = report.satellites_used;
-        sky_hdop = report.dop.hdop;
+        sky_used = session.satellites_used;
         sky_received = now;
     }
-    if ((report.set & DEVICE_SET) && report.dev.activated.tv_sec == 0)
+    if (session.set & DOP_SET)
     {
+        sky_hdop = session.dop.hdop;
+        dop_received = now;
+    }
+    if ((session.set & DEVICE_SET) && session.dev.activated.tv_sec == 0)
         reset_measurements();
-    }
 }
 
-static void consume_bytes(const char *bytes, size_t count, double now)
-{
-    for (size_t i = 0; i < count; ++i)
-    {
-        if (bytes[i] == '\n')
-        {
-            if (!dropping_line)
-            {
-                if (line_length && line[line_length - 1] == '\r')
-                    --line_length;
-                line[line_length] = '\0';
-                consume_line(line, now);
-            }
-            line_length = 0;
-            dropping_line = false;
-        }
-        else if (!dropping_line)
-        {
-            if (line_length + 1 < sizeof line)
-                line[line_length++] = bytes[i];
-            else
-            {
-                reset_measurements();
-                dropping_line = true;
-            }
-        }
-    }
-}
-
-void close_gpsd_reader(void)
+static void disconnect_gpsd(void)
 {
     if (connected)
         gps_close(&session);
@@ -190,9 +147,16 @@ void close_gpsd_reader(void)
     reset_measurements();
 }
 
+void close_gpsd_reader(void)
+{
+    if (connected)
+        (void)gps_stream(&session, WATCH_DISABLE, NULL);
+    disconnect_gpsd();
+}
+
 int prepare_gpsd_reader(const char *port, const char *device)
 {
-    if (!port || !device || strlen(port) >= sizeof server_port || !*device || strlen(device) >= sizeof device_path)
+    if (!port || !*port || !device || strlen(port) >= sizeof server_port || !*device || strlen(device) >= sizeof device_path)
         return -1;
     close_gpsd_reader();
     strcpy(server_port, port);
@@ -215,9 +179,15 @@ int read_gpsd(gps_data_point *point)
             if (gps_open("127.0.0.1", server_port, &session) == 0)
             {
                 connected = true;
-                if (gps_stream(&session, WATCH_ENABLE | WATCH_JSON | WATCH_RARE | WATCH_DEVICE,
+                int socket_flags = fcntl(session.gps_fd, F_GETFL);
+                if (socket_flags < 0)
+                    disconnect_gpsd();
+                else if (gps_stream(&session, WATCH_ENABLE | WATCH_JSON | WATCH_DEVICE,
                                device_path) != 0)
-                    close_gpsd_reader();
+                    disconnect_gpsd();
+                else if (fcntl(session.gps_fd, F_SETFL,
+                               socket_flags | O_NONBLOCK) == -1)
+                    disconnect_gpsd();
                 else
                     fprintf(stderr, "GPSD connected: localhost:%s (%s)\n", server_port, device_path);
             }
@@ -227,25 +197,34 @@ int read_gpsd(gps_data_point *point)
             break;
         if (wait_ms > 100)
             wait_ms = 100;
-        struct pollfd fd = {.fd = connected ? session.gps_fd : -1, .events = POLLIN};
-        int ready = poll(&fd, 1, wait_ms);
-        if (ready < 0 && errno == EINTR)
-            continue;
-        if (ready < 0)
-            return -1;
-        if (connected && ready > 0)
+        if (!connected)
         {
-            char buffer[8192];
-            ssize_t count = recv(session.gps_fd, buffer, sizeof buffer, MSG_DONTWAIT);
-            if (count > 0)
-                consume_bytes(buffer, (size_t)count, monotonic_seconds());
-            else if (count == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
-            {
-                fprintf(stderr, "GPSD disconnected; retrying\n");
-                close_gpsd_reader();
-                retry_at = monotonic_seconds() + 2;
-            }
+            if (poll(NULL, 0, wait_ms) < 0 && errno != EINTR)
+                return -1;
+            continue;
         }
+        /* A short wait serves the one-second output cadence, not a failure
+         * timeout. A quiet receiver stays connected and its fix ages out. */
+        if (!gps_waiting(&session, wait_ms * 1000))
+            continue;
+        clear_report();
+        int count = gps_read(&session, NULL, 0);
+        if (count < 0)
+        {
+            fprintf(stderr, "GPSD disconnected; retrying\n");
+            disconnect_gpsd();
+            retry_at = monotonic_seconds() + 2;
+        }
+        else if (count == 0)
+        {
+            /* gps_waiting also sees partial buffered packets. Nonblocking
+             * reads plus this wait avoid hanging or spinning on a fragment. */
+            struct pollfd fd = {.fd = session.gps_fd, .events = POLLIN};
+            if (poll(&fd, 1, wait_ms) < 0 && errno != EINTR)
+                return -1;
+        }
+        else
+            consume_report(monotonic_seconds());
     }
     double now = monotonic_seconds();
     memset(point, 0, sizeof *point);
@@ -253,17 +232,8 @@ int read_gpsd(gps_data_point *point)
         return 0;
     *point = latest;
     if (sky_received >= 0 && now - sky_received < FRESH_SECONDS)
-    {
         point->satellites_used = sky_used >= 0 ? sky_used : 0;
+    if (dop_received >= 0 && now - dop_received < FRESH_SECONDS)
         point->hdop = isfinite(sky_hdop) && sky_hdop > 0 ? sky_hdop : 0;
-    }
-    /* Preserve exact GGA diagnostics when available. Archived GSV without GSA
-     * cannot tell GPSD how many satellites contributed to the position. */
-    if (gga_received >= 0 && now - gga_received < FRESH_SECONDS && (!point->position_valid || (point->datetime_valid && point->hour == gga.hour && point->minute == gga.minute && fabs(point->second - gga.second) < 0.001)))
-    {
-        point->satellites_used = gga.satellites_used;
-        point->hdop = isfinite(gga.hdop) && gga.hdop > 0 ? gga.hdop : 0;
-        point->fix_quality = point->position_valid ? gga.fix_quality : 0;
-    }
     return 0;
 }

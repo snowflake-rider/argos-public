@@ -63,17 +63,13 @@ int main(void)
     gpsd_point_from_report(&report, &point);
     assert(!point.position_valid); /* omitted coordinates never inherited */
 
-    const char *body = "GNGGA,123519,4807.038,N,01131.000,E,4,08,0.9,545.4,M,46.9,M,,";
-    unsigned char checksum = 0;
-    for (const char *p = body; *p; ++p) checksum ^= (unsigned char)*p;
-    char sentence[128];
-    snprintf(sentence, sizeof sentence, "$%s*%02X", body, checksum);
-    assert(parse_gga_sentence(sentence, &point) == 0);
-    assert(point.fix_quality == 4 && point.satellites_used == 8 && point.hdop == 0.9);
-    assert(point.hour == 12 && point.minute == 35 && point.second == 19);
-    sentence[strlen(sentence) - 1] = 'Z';
-    assert(parse_gga_sentence(sentence, &point) == -1);
+    report = decode("{\"class\":\"TPV\",\"mode\":3,\"lat\":1,\"lon\":2,"
+                    "\"altMSL\":10,\"speed\":1,\"track\":90,\"status\":2}");
+    report.set &= ~(ALTITUDE_SET | SPEED_SET | TRACK_SET | STATUS_SET);
+    gpsd_point_from_report(&report, &point);
+    assert(point.position_valid && !point.altitude_valid && !point.speed_valid);
+    assert(!point.course_valid && point.fix_quality == 0);
     puts("PASS: C libgps decode, units, altitude datum, UTC fractions, 8 quality mappings,"
-         " 2D/3D/no-fix, zero/nonfinite/missing values, GGA diagnostics and checksum");
+         " 2D/3D/no-fix, zero/nonfinite/missing values and validity masks");
     return 0;
 }

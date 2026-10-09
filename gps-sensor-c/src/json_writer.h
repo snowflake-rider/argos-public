@@ -1,7 +1,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
-#include "gps_reader.h"
+#include "gps_data.h"
 
 /**
  * @file json_writer.h
@@ -29,7 +29,7 @@
  * gps_data_point points[10];
  * for (int i = 0; i < 10; ++i)
  * {
- *     read_gps(fd, &points[i]);
+ *     read_gpsd(&points[i]);
  * }
  * write_gps_json("gps.json", points, 10); // 반환 0
  * @endcode

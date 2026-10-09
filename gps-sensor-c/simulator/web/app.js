@@ -77,7 +77,7 @@ function render(s) {
   $('cpu-chart-value').textContent = $('cpu').textContent;
   $('ram-chart-value').textContent = $('ram').textContent;
   $('queue').textContent = s.app ? `${s.queue_points} points` : '— points';
-  $('serial').textContent = bytes(s.serial_buffer_bytes);
+  $('gpsd-buffer').textContent = bytes(s.gpsd_buffer_bytes);
   $('capacity').textContent = bytes(s.protobuf_capacity_bytes);
   $('file-ram').textContent = mib(s.app?.file_rss_bytes);
   $('cache').textContent = mib(s.system.page_cache_bytes);
@@ -90,7 +90,7 @@ function render(s) {
   $('verdict').textContent = active ? 'Audit in progress' : s.audit;
   $('verdict').className = s.audit==='No SQLite writes observed'&&!active ? 'good' : s.audit==='Local writes detected'?'bad':'muted';
   $('trace-note').textContent = s.trace_available ? `${s.sqlite_write_calls} successful SQLite-file write calls · ${s.sqlite_write_bytes} bytes traced. Write syscalls above include pipes; storage bytes exclude them. Final hashes cover the app working directory.` : 'Syscall tracing unavailable. Final file hashes can detect persistent changes but cannot prove zero transient writes.';
-  $('database').textContent=`${s.database.path} · gps_sim(lat, lon) · ${s.database.rows} rows · ${s.database.bytes} bytes · simulator reads this table; the C app receives serial NMEA.`;
+  $('database').textContent=`${s.database.path} · gps_sim(lat, lon) · ${s.database.rows} rows · ${s.database.bytes} bytes · simulator reads this table; the C app receives GPSD JSON.`;
   $('logs').textContent = s.logs.join('\n') || 'No application output yet.';
   let phase = s.sent <= s.route.stop_index ? 'Outbound' : s.sent <= s.route.resume_index+1 ? 'At stop' : 'Returning';
   $('phase').textContent = active ? phase : s.status[0].toUpperCase()+s.status.slice(1);

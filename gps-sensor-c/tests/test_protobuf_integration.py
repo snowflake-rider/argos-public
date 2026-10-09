@@ -29,16 +29,16 @@ def main():
                   "third_party/nanopb/pb_encode.c", "third_party/nanopb/pb_decode.c"]
         binary = temp / "streamer"
         codec = temp / "codec-test"
-        for output, sources in [(binary, ["src/main.c", "tests/gps_reader_stub.c"]),
+        for output, sources in [(binary, ["src/main.c", "src/sim.c", "third_party/cjson/cJSON.c",
+                                          "tests/gpsd_reader_stub.c"]),
                                 (codec, ["tests/test_gps_protobuf.c"])]:
             subprocess.run([
                 "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Isrc",
-                "-Ithird_party/nanopb", *common, *sources, "-o", str(output)
+                "-Ithird_party/nanopb", "-Ithird_party/cjson", *common, *sources, "-lm", "-o", str(output)
             ], cwd=ROOT, check=True)
 
-        for count, fail_read, backend in [(1200, False, []), (63, False, []),
-                                          (0, True, []), (63, False, ["--backend", "nmea"])]:
-            run_dir = temp / f"run-{count}-{len(backend)}"
+        for count, fail_read in [(1200, False), (63, False), (0, True)]:
+            run_dir = temp / f"run-{count}"
             run_dir.mkdir()
             # Verify existing files are untouched, and empty directories stay empty.
             expected_files = {}
@@ -51,7 +51,7 @@ def main():
             env.pop("GPS_TEST_READ_FAIL", None)
             if fail_read:
                 env["GPS_TEST_READ_FAIL"] = "1"
-            result = subprocess.run([str(binary), "--dry-run", "7", *backend], cwd=run_dir,
+            result = subprocess.run([str(binary), "--dry-run", "7"], cwd=run_dir,
                                     env=env, capture_output=True, text=True, timeout=10)
             assert result.returncode == int(fail_read), result.stderr
             assert result.stdout == ""

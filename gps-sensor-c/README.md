@@ -1,9 +1,86 @@
 # GPS protobuf streaming
 
+## Built-in sensor simulation and JSON replay
+
+`src/sim.h` and `src/sim.c` supply the same `gps_data_point` as the hardware
+readers. `--sim` produces one valid fix per second around a synthetic 250 m
+radius circle near Jamsil at 18 km/h, using current system UTC. Ctrl+C stops it.
+It opens neither GPSD nor a serial device.
+The build still needs libgps; simulation needs no running GPSD or receiver.
+
+```sh
+xmake build gps-sensor-c gps-recorder
+xmake run gps-sensor-c --dry-run 7 --sim
+
+# Finite, reproducible replay; --sim-file implies --sim.
+xmake run gps-sensor-c --dry-run 7 --sim-file fixtures/ride-stop-outage.json
+xmake run gps-recorder --sim-file fixtures/ride-stop-outage.json \
+  --db /tmp/sim-gps.db --json /tmp/sim-gps.json
+```
+
+The streamer still requires `--dry-run`: the GPS server transport is not yet
+configured. The recorder writes SQLite/JSON through its existing pipeline and
+flushes a partial batch on Ctrl+C or fixture EOF. Use a fresh database path when
+comparing a replay, since repeated recorder runs append separate sessions.
+
+Predefined fixtures:
+
+- `fixtures/ride-stop-outage.json`: 8 points covering movement, a stop, two
+  missing fixes, and recovery.
+- `fixtures/stationary.json`: 3 stationary fixes with valid zero speed.
+
+Fixtures are JSON arrays. Each object requires `time_ms` (UTC Unix milliseconds),
+`latitude_deg`, `longitude_deg`, `altitude_m`, `speed_kmh`, `course_deg`,
+`satellites_used`, `fix_quality`, and `hdop`. Optional measurements use `null`;
+latitude and longitude must both be present or both null. HDOP is positive or
+null. Timestamps are strictly increasing and are preserved exactly; rows replay
+at one per second regardless of their timestamp spacing. Valid sample fixtures
+use NMEA quality 8 (simulated); missing fixes use quality 0. All rows are checked
+before playback, with a 1 MiB file limit and 3,600-point limit. Playback stops at
+EOF; recorder `--count` can stop it sooner. cJSON is vendored for parsing.
+
+```sh
+python3 tests/test_sim.py
+python3 -m unittest discover -s tests -p test_compare_databases.py
+```
+
+## Checking the Mac database and video
+
+The local integration test compares every fixture value with the recorder's
+SQLite `fix` rows. For a real Mac PostgreSQL comparison, use
+`tools/compare_databases.py` after the server has ingested that same session.
+It does **not** transfer or insert data. Both databases are opened read-only.
+
+Prepare two SELECT files against the actual schemas, scoped to the same test
+session. Return the same column aliases, express timestamps as integer UTC Unix
+milliseconds, and cast UUIDs to text on PostgreSQL. Select every sensor column
+you want verified. Keys must uniquely identify rows, for example `time_ms` within
+one session. Configure PostgreSQL through libpq's `PGHOST`, `PGDATABASE`,
+`PGUSER`, and password/service file settings, then run in a Python environment
+with `psycopg[binary]` installed:
+
+```sh
+python3 tools/compare_databases.py --sqlite /tmp/sim-gps.db \
+  --sqlite-query /path/to/sqlite-test-session.sql \
+  --postgres-query /path/to/postgres-test-session.sql \
+  --key time_ms --expected-count 8
+```
+
+The checker reports missing, extra, and changed rows and exits nonzero on a
+mismatch. Null differs from zero; numeric comparisons use an absolute tolerance
+of `1e-9` (override with `--tolerance`). Empty results and duplicate keys fail.
+The Mac's connection details/schema and the GPS ingest transport must be
+confirmed before this can verify the remote server.
+
+Webcam reception and MP4 recording live in
+[`../camera-stream/README.md`](../camera-stream/README.md). JSON GPS fixtures and
+webcam video currently run independently; there is no shared session/timestamp
+alignment between historical fixture timestamps and the live video.
+
 ## Jamsil simulator and monitoring app
 
 Run `./simulate` and open **http://127.0.0.1:9977**. Scenario 1 replays the bicycle
-route G494+FJ → G3CX+WP → G494+FJ at 1 Hz through the real NMEA reader.
+route G494+FJ → G3CX+WP → G494+FJ at 1 Hz through the production libgps reader using a local GPSD JSON feed.
 The `gps_sim(lat, lon)` input table lives in `simulator/runtime/gps_sim.db`.
 The dashboard monitors CPU, RAM, buffers, OS cache, disk-write speed and SQLite
 write evidence. Application SQLite recording stays disabled.
@@ -42,11 +119,13 @@ other direct serial readers before starting it (see [README-GPSD.md](README-GPSD
 During GPSD outages, samples are marked invalid and the adapter retries.
 Running without `--dry-run` reports that the server transport is not configured.
 
-Select `--backend nmea` explicitly for the original direct reader; the simulator
-does this automatically. Direct-reader errors and timeouts return a nonzero exit
-status. Its receiver path and baud rate are configured in `src/gps_reader.c`.
-The original reader and header are preserved in `backup/`; active copies remain
-for the NMEA fallback and shared GGA diagnostics.
+GPSD is the only acquisition backend; `--sim` and `--sim-file` are the only
+alternatives. The hand-rolled direct serial reader that preceded GPSD is
+retired and kept for reference in [`archived/`](archived/README.md).
+The shared `gps_data_point` type lives in `src/gps_data.h`. The old GGA-only
+parser is also archived in `archived/gga-parser/`; no archived code is compiled.
+The reader uses libgps JSON reports exclusively, including TPV status and SKY
+satellite/HDOP diagnostics. See [GPSD behavior](README-GPSD.md#options-and-behavior).
 
 ## Connecting a server later
 
@@ -167,13 +246,13 @@ archives are in `../gps-logger/`; service names stay unchanged. The old
 ```sh
 xmake f -m release --gpsd_root=/home/pi/.local/share/argos-gps/gpsd/runtime
 xmake
-xmake build gps-recorder test-gpsd nmea-reference
+xmake build gps-recorder test-gpsd
 xmake run test-gpsd
 ```
 
-`gps-sensor-c --dry-run 7 --backend gpsd` encodes protobuf without writing files.
-`gps-recorder --backend gpsd --count 60 --db /tmp/gps.db --json /tmp/gps.json`
-is the explicitly selected file recorder. Stop the direct Python logger before
+`gps-sensor-c --dry-run 7` encodes protobuf without writing files.
+`gps-recorder --count 60 --db /tmp/gps.db --json /tmp/gps.json`
+is the file recorder. Stop the direct Python logger before
 starting the GPSD daemon. The optional recorder does not feed the JSON archive API.
 
 GPSD replay: `python3 tests/replay_gpsd.py --output /tmp/argos-gpsd-replay`.
@@ -186,4 +265,10 @@ sh tools/build-libtailscale.sh (Go required). The Xmake application target has
 the include/link settings. xmake run test-libtailscale checks the C ABI without
 starting a network connection. See third_party/libtailscale/ARGOS.md.
 
-Additional GPSD streaming check: python3 tests/test_gpsd_stream.py.
+Additional GPSD checks:
+
+```sh
+python3 tests/test_gpsd_stream.py
+python3 tests/test_gpsd_reader.py
+PYTHONPATH=. python3 -m unittest discover -s tests -p test_simulator.py
+```

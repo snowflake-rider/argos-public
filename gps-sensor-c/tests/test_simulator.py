@@ -1,4 +1,4 @@
-"""Simulator, timing, serial parsing, and write-audit regression tests."""
+"""Simulator, timing, GPSD streaming, and write-audit regression tests."""
 import json
 import os
 from pathlib import Path
@@ -13,7 +13,7 @@ from contextlib import closing
 from unittest.mock import patch
 from datetime import datetime, timezone
 
-from simulator.route import make_route, seed_database, load_database, distance, nmea
+from simulator.route import make_route, seed_database, load_database, distance, nmea, gpsd_reports
 from simulator.app import Simulation, ROOT
 
 
@@ -48,6 +48,17 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(check, int(expected, 16))
         for args in [(0,18,15), (1,0,15), (1,18,-1), (float('nan'),18,15)]:
             with self.assertRaises(ValueError): make_route(*args)
+
+    def test_gpsd_json_units_and_diagnostics(self):
+        a, b = [37.5, 127], [37.5001, 127]
+        tpv, sky = map(json.loads, gpsd_reports(b, a,
+            datetime(2026, 10, 9, tzinfo=timezone.utc), 1).splitlines())
+        self.assertEqual(tpv['class'], 'TPV')
+        self.assertEqual(tpv['status'], 8)
+        self.assertAlmostEqual(tpv['speed'], distance(a, b))
+        self.assertEqual(tpv['track'], 0)
+        self.assertEqual(sky['hdop'], .8)
+        self.assertEqual(sum(s['used'] for s in sky['satellites']), 12)
 
     def test_trace_counts_database_writes_but_not_logs(self):
         # Exercise parser without starting the permanent procfs sampler.
@@ -86,7 +97,7 @@ class RouteTests(unittest.TestCase):
             self.assertIn(str(database), sim.state['sqlite_paths'])
 
 
-class SerialIntegrationTests(unittest.TestCase):
+class GPSDIntegrationTests(unittest.TestCase):
     def test_real_app_at_one_hz_and_no_file_writes(self):
         binary = ROOT/'build/linux/arm64/release/gps-sensor-c'
         if not binary.exists(): self.skipTest('Build application first with xmake')

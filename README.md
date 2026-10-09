@@ -3,7 +3,7 @@
 This is the canonical project directory. The separate ~/gps-sensor tree was
 merged here on 2026-10-08.
 
-- gps-sensor-c/: C GPS application, primary GPSD reader and legacy NMEA support, protobuf,
+- gps-sensor-c/: C GPS application, GPSD reader (the only acquisition backend), protobuf,
   simulator, optional file recorder, and vendored nanopb/libtailscale.
 - gps-logger/: existing Python field logger, its GPSD prototype, replay tools,
   service templates, and preserved data/ recordings.

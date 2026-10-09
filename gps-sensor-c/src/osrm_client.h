@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gps_reader.h"
+#include "gps_data.h"
 #include <stddef.h>
 
 typedef struct

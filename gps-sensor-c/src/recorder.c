@@ -1,8 +1,9 @@
-#include "gps_reader.h"
+#include "gps_data.h"
 #include "json_writer.h"
 #include "recorder_db.h"
 #include "device_enumerator.h"
 #include "gpsd_reader.h"
+#include "sim.h"
 #include <errno.h>
 #include <limits.h>
 #include <signal.h>
@@ -30,7 +31,6 @@
 #define JSON_PATH "gps.json"
 
 // Static data for reading GPS sensor
-static int gps_sensor_fd = -1;
 static volatile sig_atomic_t stopping;
 
 static void stop_recording(int sig) { (void)sig; stopping = 1; }
@@ -67,25 +67,24 @@ static void make_session_id(char *out, size_t size)
 
 int main(int argc, char **argv)
 {
-    bool use_gpsd = true;
+    bool simulate = false;
+    const char *sim_path = NULL;
     int read_count = READ_COUNT;
     const char *db_path = DB_PATH, *json_path = JSON_PATH;
     const char *gpsd_port = "2947";
     const char *gpsd_device = "/dev/serial/by-id/usb-u-blox_AG_-_www.u-blox.com_u-blox_GNSS_receiver-if00";
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--help") == 0) {
-            puts("gps-recorder [--backend nmea|gpsd] [--gpsd-port PORT] [--gpsd-device PATH]\n"
-                 "             [--count N] [--db PATH] [--json PATH]\n"
+            puts("gps-recorder [--sim] [--gpsd-port PORT] [--gpsd-device PATH]\n"
+                 "             [--sim-file PATH] [--count N] [--db PATH] [--json PATH]\n"
                  "Defaults: GPSD, 1200 samples, gps.db, gps.json. GPSD is localhost-only.");
             return EXIT_SUCCESS;
         }
+        if (strcmp(argv[i], "--sim") == 0) { simulate = true; continue; }
         if (i + 1 >= argc) { fprintf(stderr, "Missing argument: %s\n", argv[i]); return EXIT_FAILURE; }
         const char *option = argv[i], *value = argv[++i];
-        if (strcmp(option, "--backend") == 0) {
-            if (strcmp(value, "gpsd") == 0) use_gpsd = true;
-            else if (strcmp(value, "nmea") == 0) use_gpsd = false;
-            else { fprintf(stderr, "Unknown backend: %s\n", value); return EXIT_FAILURE; }
-        } else if (strcmp(option, "--db") == 0) db_path = value;
+        if (strcmp(option, "--sim-file") == 0) { sim_path = value; simulate = true; }
+        else if (strcmp(option, "--db") == 0) db_path = value;
         else if (strcmp(option, "--json") == 0) json_path = value;
         else if (strcmp(option, "--gpsd-device") == 0) gpsd_device = value;
         else if (strcmp(option, "--count") == 0 || strcmp(option, "--gpsd-port") == 0) {
@@ -104,22 +103,14 @@ int main(int argc, char **argv)
     signal(SIGTERM, stop_recording);
     signal(SIGPIPE, SIG_IGN);
 #ifdef DEBUG
-    if (list_devices("/dev/") != EXIT_SUCCESS)
+    if (!simulate && list_devices("/dev/") != EXIT_SUCCESS)
     {
         return EXIT_FAILURE;
     }
 #endif
-    if (use_gpsd) {
-        if (prepare_gpsd_reader(gpsd_port, gpsd_device) != 0) return EXIT_FAILURE;
-    } else gps_sensor_fd = prepare_gps_sensor();
-#ifdef CHECK
-    if (gps_sensor_fd >= 0)
-    {
-        printf("GPS Sensor Ready!");
-    }
-#endif
-    if (!use_gpsd && gps_sensor_fd == -1)
-    {
+    if (simulate) {
+        if (prepare_sim(sim_path) != 0) { perror("Cannot initialize simulator"); return EXIT_FAILURE; }
+    } else if (prepare_gpsd_reader(gpsd_port, gpsd_device) != 0) {
         return EXIT_FAILURE;
     }
 
@@ -130,10 +121,12 @@ int main(int argc, char **argv)
     gps_db *db = open_gps_db(db_path, session);
     if (db == NULL)
     {
-        if (use_gpsd) close_gpsd_reader(); else close(gps_sensor_fd);
+        if (simulate) close_sim();
+        else close_gpsd_reader();
         return EXIT_FAILURE;
     }
-    printf("세션 %s을 %s에 기록한다. (backend=%s)\n", session, db_path, use_gpsd ? "gpsd" : "nmea");
+    printf("세션 %s을 %s에 기록한다. (backend=%s)\n", session, db_path,
+           simulate ? "sim" : "gpsd");
 
     size_t batch_count = 0; // 지금 배열에 모아둔 개수
     size_t saved = 0;       // 데이터베이스에 저장을 마친 개수
@@ -142,11 +135,14 @@ int main(int argc, char **argv)
 
     for (int i = 0; i < read_count && !stopping; ++i)
     {
-        if ((use_gpsd ? read_gpsd(&gdp[batch_count]) : read_gps(gps_sensor_fd, &gdp[batch_count])) == -1)
+        int read_result = simulate ? read_sim(&gdp[batch_count]) : read_gpsd(&gdp[batch_count]);
+        if (read_result == 1) break;
+        if (read_result == -1)
         {
-            read_failed = true;
+            read_failed = !stopping;
             break;
         }
+        if (stopping) break;
         printf("위치 유효: %d, 위도: %.6f, 경도: %.6f, 위성: %d, 시간 유효: %d\n",
                gdp[batch_count].position_valid, gdp[batch_count].latitude_deg,
                gdp[batch_count].longitude_deg, gdp[batch_count].satellites_used,
@@ -192,7 +188,8 @@ int main(int argc, char **argv)
 #endif
 
     // 읽기가 끝났으니 연결을 닫는다.
-    if (use_gpsd) close_gpsd_reader(); else close(gps_sensor_fd);
+    if (simulate) close_sim();
+    else close_gpsd_reader();
 
     if (close_gps_db(db) == -1)
     {

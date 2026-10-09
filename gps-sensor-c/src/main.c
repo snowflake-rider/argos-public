@@ -1,7 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
-#include "gps_reader.h"
+#include "gps_data.h"
 #include "gps_stream.h"
 #include "gpsd_reader.h"
+#include "sim.h"
 #include <errno.h>
 #include <limits.h>
 #include <signal.h>
@@ -32,24 +33,21 @@ static int dry_run_sender(void *context, const uint8_t *data, size_t length)
 int main(int argc, char *argv[])
 {
     int user_id = 0;
-    bool dry_run = false, have_user = false, use_gpsd = true;
+    bool dry_run = false, have_user = false, simulate = false;
+    const char *sim_path = NULL;
     const char *gpsd_port = "2947";
     const char *gpsd_device = "/dev/serial/by-id/usb-u-blox_AG_-_www.u-blox.com_u-blox_GNSS_receiver-if00";
     for (int i = 1; i < argc; ++i)
     {
         const char *arg = argv[i];
+        if (strcmp(arg, "--sim") == 0) { simulate = true; continue; }
         if (strcmp(arg, "--dry-run") == 0 && !dry_run) { dry_run = true; continue; }
-        if (strcmp(arg, "--backend") == 0 || strcmp(arg, "--gpsd-port") == 0 ||
-            strcmp(arg, "--gpsd-device") == 0)
+        if (strcmp(arg, "--gpsd-port") == 0 ||
+            strcmp(arg, "--gpsd-device") == 0 || strcmp(arg, "--sim-file") == 0)
         {
             if (++i == argc) { fprintf(stderr, "Missing argument: %s\n", arg); return EXIT_FAILURE; }
             const char *value = argv[i];
-            if (strcmp(arg, "--backend") == 0)
-            {
-                if (strcmp(value, "gpsd") == 0) use_gpsd = true;
-                else if (strcmp(value, "nmea") == 0) use_gpsd = false;
-                else { fprintf(stderr, "Unknown backend: %s\n", value); return EXIT_FAILURE; }
-            }
+            if (strcmp(arg, "--sim-file") == 0) { sim_path = value; simulate = true; }
             else if (strcmp(arg, "--gpsd-device") == 0) gpsd_device = value;
             else
             {
@@ -73,8 +71,8 @@ int main(int argc, char *argv[])
     if (!dry_run)
     {
         fprintf(stderr, "Server transport is not configured yet.\n"
-                        "Usage: %s --dry-run [user_id] [--backend nmea|gpsd]\n"
-                        "       [--gpsd-port PORT] [--gpsd-device PATH]\n", argv[0]);
+                        "Usage: %s --dry-run [user_id] [--sim]\n"
+                        "       [--sim-file PATH] [--gpsd-port PORT] [--gpsd-device PATH]\n", argv[0]);
         return EXIT_FAILURE;
     }
 
@@ -92,16 +90,13 @@ int main(int argc, char *argv[])
     gps_stream stream;
     if (init_gps_stream(&stream, user_id, dry_run_sender, &encoded) == -1)
         return EXIT_FAILURE;
-    int fd = -1;
-    if (use_gpsd)
+    if (simulate)
     {
-        if (prepare_gpsd_reader(gpsd_port, gpsd_device) != 0) return EXIT_FAILURE;
+        if (prepare_sim(sim_path) != 0) { perror("Cannot initialize simulator"); return EXIT_FAILURE; }
+        fprintf(stderr, "Simulation: synthetic GPS fixes at 1 Hz.\n");
     }
-    else
-    {
-        fd = prepare_gps_sensor();
-        if (fd == -1) return EXIT_FAILURE;
-    }
+    else if (prepare_gpsd_reader(gpsd_port, gpsd_device) != 0)
+        return EXIT_FAILURE;
 
     fprintf(stderr, "Dry-run session %s, user %d. No data will be sent or saved.\n",
             stream.session_id, user_id);
@@ -116,7 +111,9 @@ int main(int argc, char *argv[])
     while (!stopped)
     {
         gps_data_point point;
-        if ((use_gpsd ? read_gpsd(&point) : read_gps(fd, &point)) == -1)
+        int read_result = simulate ? read_sim(&point) : read_gpsd(&point);
+        if (read_result == 1) break;
+        if (read_result == -1)
         {
             if (!stopped)
             {
@@ -144,12 +141,8 @@ int main(int argc, char *argv[])
             fflush(stdout);
         }
     }
-    if (use_gpsd) close_gpsd_reader();
-    else if (close(fd) == -1)
-    {
-        perror("Cannot close GPS sensor");
-        result = EXIT_FAILURE;
-    }
+    if (simulate) close_sim();
+    else close_gpsd_reader();
     fprintf(stderr, "Dry run finished: %zu points encoded, 0 transmitted.\n", encoded);
     return result;
 }
