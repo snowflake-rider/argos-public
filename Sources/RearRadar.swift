@@ -1,0 +1,122 @@
+import Foundation
+import SwiftUI
+
+struct RearRadarSnapshot: Decodable {
+    struct Target: Decodable {
+        let angleDeg: Double
+        let distanceM: Double
+        let direction: Int
+        let speedKmh: Double
+        let snr: Int
+        let ttcSeconds: Double?
+
+        var valid: Bool {
+            angleDeg.isFinite && (-128...127).contains(angleDeg)
+                && distanceM.isFinite && (0...255).contains(distanceM)
+                && speedKmh.isFinite && (0...255).contains(speedKmh)
+                && (direction == 0 || direction == 1) && (0...255).contains(snr)
+                && (ttcSeconds.map { $0.isFinite && $0 >= 0 } ?? true)
+        }
+        var approaching: Bool { direction == 1 && speedKmh > 0 }
+    }
+    let schemaVersion: Int
+    let source: String
+    let status: String
+    let connected: Bool
+    let stale: Bool
+    let radarPresent: Bool?
+    let ageSeconds: Double?
+    let sequence: UInt32?
+    let warning: String
+    let targetCount: Int?
+    let targets: [Target]
+
+    func isFresh(requestStartedAt: Date, now: Date) -> Bool {
+        guard schemaVersion == 1, source == "rear-radar", status == "ok",
+              connected, !stale, radarPresent == true,
+              let ageSeconds, ageSeconds.isFinite, ageSeconds >= 0,
+              now >= requestStartedAt, ageSeconds + now.timeIntervalSince(requestStartedAt) < 2,
+              sequence != nil, targetCount == targets.count, targets.count <= 10,
+              targets.allSatisfy(\.valid),
+              ["SAFE", "CAUTION", "WARNING", "DANGER"].contains(warning) else { return false }
+        return true
+    }
+
+    func unavailableMessage(requestStartedAt: Date, now: Date) -> String {
+        switch status {
+        case "disconnected": return "ESP32 disconnected"
+        case "waiting": return "Waiting for radar readings"
+        case "radar_missing": return "Radar sensor not responding"
+        case "stale": return "Radar data is stale"
+        default:
+            if let ageSeconds, ageSeconds + now.timeIntervalSince(requestStartedAt) >= 2 {
+                return "Radar data is stale"
+            }
+            return "Radar readings unavailable"
+        }
+    }
+}
+
+@MainActor
+final class RearRadarModel: ObservableObject {
+    @Published private(set) var snapshot: RearRadarSnapshot?
+    @Published private(set) var requestStartedAt: Date?
+    @Published private(set) var message = "Connecting to rear radar…"
+    private var task: Task<Void, Never>?
+    private var generation = UUID()
+
+    func start() {
+        guard task == nil else { return }
+        let id = UUID()
+        generation = id
+        message = "Connecting to rear radar…"
+        let client = PiClient(configuration: PiConfiguration.load())
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                let started = Date()
+                do {
+                    let value: RearRadarSnapshot = try await client.get("v1/rear-radar")
+                    try Task.checkCancellation()
+                    guard let self, self.generation == id else { return }
+                    self.snapshot = value
+                    self.requestStartedAt = started
+                    self.message = ""
+                    self.writeDiagnostics(value, started: started)
+                } catch {
+                    guard !Task.isCancelled, let self, self.generation == id else { return }
+                    self.snapshot = nil
+                    self.requestStartedAt = nil
+                    if case PiConnectionError.unauthorized = error {
+                        self.message = "Pi access denied. Check Pi connection in Settings."
+                    } else {
+                        self.message = "Rear radar unavailable. Check the Pi connection and ESP32."
+                    }
+                }
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            }
+        }
+    }
+
+    func stop() {
+        generation = UUID()
+        task?.cancel()
+        task = nil
+        snapshot = nil
+        requestStartedAt = nil
+        message = "Rear radar paused"
+    }
+
+    private func writeDiagnostics(_ value: RearRadarSnapshot, started: Date) {
+        #if DEBUG
+        let report: [String: Any] = ["timestamp": Date().timeIntervalSince1970,
+            "status": value.status, "fresh": value.isFresh(requestStartedAt: started, now: .now),
+            "sequence": value.sequence.map { Int64($0) } ?? -1,
+            "targetCount": value.targetCount ?? -1, "warning": value.warning]
+        let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("RearRadarDiagnostics.json")
+        if let data = try? JSONSerialization.data(withJSONObject: report, options: .prettyPrinted) {
+            try? data.write(to: file, options: .atomic)
+        }
+        #endif
+    }
+}

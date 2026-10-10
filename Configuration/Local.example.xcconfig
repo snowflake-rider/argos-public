@@ -1,0 +1,4 @@
+ARGOS_BUNDLE_ID = com.yourcompany.argos
+DEVELOPMENT_TEAM = YOUR_APPLE_TEAM_ID
+GOOGLE_CLIENT_ID = YOUR_IOS_CLIENT_ID.apps.googleusercontent.com
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.YOUR_IOS_CLIENT_ID

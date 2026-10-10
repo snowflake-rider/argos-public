@@ -1,0 +1,718 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		00FDF048F6F5AC75BDDD8A95 /* LayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01B117627DFFDFE573CFEA9D /* LayoutTests.swift */; };
+		01A94ADD8F0EFC6F1A5ED8EE /* RearRadarLaneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71A9E34FF82393CC3B8EFF28 /* RearRadarLaneView.swift */; };
+		0E92120151F2048FC7C258CB /* CameraReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD64C5234A052FA2747F388 /* CameraReceiver.swift */; };
+		155D9FF2296C7901D097C6B0 /* TeamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A9D5EAF7C195BBD3C6BBA88 /* TeamTests.swift */; };
+		192D3C31F4496A0D12998928 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = B3CE8465205418794C6640DA /* GoogleSignIn */; };
+		1A085A8191EDB0BB57C8F08A /* JetBrainsMono-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A217A72745B46C8F86952726 /* JetBrainsMono-Regular.ttf */; };
+		1B9BC9EEA998DC550C68E375 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EF52A083FE20239421BBD71 /* WelcomeView.swift */; };
+		1EE199DDAF876C0343C3AFBD /* TeamUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB84655BD3B7E0FAEF708BF2 /* TeamUITests.swift */; };
+		22E4F1D2919A2C0CE32CA65B /* WelcomeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E6A86CE3753F7172A270AC /* WelcomeUITests.swift */; };
+		25A7317F80C5728756B39C6E /* PiSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A74CBF06F0AA22EEB063F66F /* PiSourceTests.swift */; };
+		2F932168985FC26FA78A41E6 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 363BF523496948CDB8C0D529 /* OFL.txt */; };
+		31CBF8994A93B67D7535276A /* PiSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F54F2797E24B6C92EEFBDA39 /* PiSelectionTests.swift */; };
+		42BA708D9517421CE3ED1BDF /* CameraConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0223131FFC6A68917E44CFF0 /* CameraConnection.swift */; };
+		50262D24381D99AB728C774F /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = D637C1BA63B21AFBEF28B630 /* WebRTC */; };
+		528EE89077CDDC283916773C /* ArgosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7732E0B96CD07B21D4D992BB /* ArgosApp.swift */; };
+		55A56BA1EAE26A8FFE73699B /* RearRadarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64CCDD5E1D4A4C11DAE25533 /* RearRadarView.swift */; };
+		565FCF285B1F272EF5A7A19A /* MetricsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EA6B0F67F04C2F3870331DF /* MetricsView.swift */; };
+		59B4FC02E7258A6DBE7EF1BD /* GoogleConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F475BB72DF529DB9FF96B2B /* GoogleConfigurationTests.swift */; };
+		5DEB3391B55CCB923B222A7D /* PhoneMapUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 681BAD6ED5F6BDE53418EF2C /* PhoneMapUITests.swift */; };
+		6A88D0B51E2F88FA2DA5B8C4 /* RideMetricsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69F4A587211A0747A9C552D /* RideMetricsTests.swift */; };
+		7137F3DD0FF5C72B7AF55EB2 /* OpticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845374AE67F684263A1577D5 /* OpticsView.swift */; };
+		82174123738429F974C7A017 /* RearRadar.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD20CA94A4E20F8355203F3 /* RearRadar.swift */; };
+		823593B26ABEEFC2717BDC41 /* CameraConnectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6790B07BB7E21B263D8E77BD /* CameraConnectionTests.swift */; };
+		835DD536071D446E9AC8DACD /* PiSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CD72382C7155EF98743B2B6 /* PiSelection.swift */; };
+		8E0BD0DB427750CC617E8FA8 /* PhoneMapLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59F3EA2AEBE346D42F6B8C56 /* PhoneMapLocation.swift */; };
+		9493F142608491CFAF9E606E /* CameraPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 877AE068D162327E4524067A /* CameraPlayer.swift */; };
+		96CA01668A96B3F0BAB1197F /* ArgosStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98E643EA0E5B9EEB8099A172 /* ArgosStyle.swift */; };
+		9D0C631A46EB6781D3AC054D /* PiConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24971EE0F53DC2D19ABC2186 /* PiConnection.swift */; };
+		9D608C8BF76E2754724BCBFF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FBA4F4100AAF410FD8BBCB45 /* Assets.xcassets */; };
+		AF2155412AABF054D2A58ABA /* GoogleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93B4B6C1B76803F0E49DB365 /* GoogleSession.swift */; };
+		C08EAAB84C11D6E21681C1B3 /* RearRadarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 107B6541D92876F1FBA50D6B /* RearRadarTests.swift */; };
+		C3E7D108569545C1BD15AE3A /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28B8DEC5F8A2347A0819CFF6 /* MainTabView.swift */; };
+		C671A4B9BB58FF26BD041056 /* PiRideTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B55CB4E1009130FB8EE21C90 /* PiRideTracker.swift */; };
+		C9C21F8247DDAC5C3BC27799 /* TeamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 251F1ECA21BDEE72F4277D83 /* TeamView.swift */; };
+		CD346E3919B2227BB3681538 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3C187F83222CB02AE7F2440 /* SettingsView.swift */; };
+		D7F7E01D11C77447DA5FB41C /* PiConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C91984D25233E72D49B2F9B /* PiConnectionView.swift */; };
+		D93DE398EC616FEA5A241970 /* PiConnectionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2008B10792F3D7A9C04F9102 /* PiConnectionUITests.swift */; };
+		EBF0D28AEE9CB8A8C4035E32 /* RideMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44DEFC1A319ED1B3BA5E5A85 /* RideMetrics.swift */; };
+		FD928F5FA57424E25DF0864A /* RidingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 663B6CBC163EA1674E1484C1 /* RidingView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		881D5782000D6DBC1AC016C0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7DA10A44D8AFCD295EEFA8BC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5D61FF93EC48A47E4B04BCAB;
+			remoteInfo = Argos;
+		};
+		A65D5E30522E97700CD9CDEB /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7DA10A44D8AFCD295EEFA8BC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5D61FF93EC48A47E4B04BCAB;
+			remoteInfo = Argos;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		01B117627DFFDFE573CFEA9D /* LayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutTests.swift; sourceTree = "<group>"; };
+		0223131FFC6A68917E44CFF0 /* CameraConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraConnection.swift; sourceTree = "<group>"; };
+		107B6541D92876F1FBA50D6B /* RearRadarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadarTests.swift; sourceTree = "<group>"; };
+		2008B10792F3D7A9C04F9102 /* PiConnectionUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiConnectionUITests.swift; sourceTree = "<group>"; };
+		24971EE0F53DC2D19ABC2186 /* PiConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiConnection.swift; sourceTree = "<group>"; };
+		251F1ECA21BDEE72F4277D83 /* TeamView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamView.swift; sourceTree = "<group>"; };
+		28B8DEC5F8A2347A0819CFF6 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
+		2CD72382C7155EF98743B2B6 /* PiSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiSelection.swift; sourceTree = "<group>"; };
+		2EA6B0F67F04C2F3870331DF /* MetricsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricsView.swift; sourceTree = "<group>"; };
+		2EF52A083FE20239421BBD71 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
+		363BF523496948CDB8C0D529 /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
+		3F475BB72DF529DB9FF96B2B /* GoogleConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleConfigurationTests.swift; sourceTree = "<group>"; };
+		44DEFC1A319ED1B3BA5E5A85 /* RideMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideMetrics.swift; sourceTree = "<group>"; };
+		4C91984D25233E72D49B2F9B /* PiConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiConnectionView.swift; sourceTree = "<group>"; };
+		59F3EA2AEBE346D42F6B8C56 /* PhoneMapLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneMapLocation.swift; sourceTree = "<group>"; };
+		64CCDD5E1D4A4C11DAE25533 /* RearRadarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadarView.swift; sourceTree = "<group>"; };
+		663B6CBC163EA1674E1484C1 /* RidingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidingView.swift; sourceTree = "<group>"; };
+		6790B07BB7E21B263D8E77BD /* CameraConnectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraConnectionTests.swift; sourceTree = "<group>"; };
+		681BAD6ED5F6BDE53418EF2C /* PhoneMapUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneMapUITests.swift; sourceTree = "<group>"; };
+		71A9E34FF82393CC3B8EFF28 /* RearRadarLaneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadarLaneView.swift; sourceTree = "<group>"; };
+		75AE7601077EF66F3CBBFC25 /* Argos.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Argos.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7732E0B96CD07B21D4D992BB /* ArgosApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArgosApp.swift; sourceTree = "<group>"; };
+		78F110DC58BB3211882598D6 /* ArgosUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ArgosUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		845374AE67F684263A1577D5 /* OpticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpticsView.swift; sourceTree = "<group>"; };
+		877AE068D162327E4524067A /* CameraPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPlayer.swift; sourceTree = "<group>"; };
+		8A9D5EAF7C195BBD3C6BBA88 /* TeamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamTests.swift; sourceTree = "<group>"; };
+		93B4B6C1B76803F0E49DB365 /* GoogleSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleSession.swift; sourceTree = "<group>"; };
+		98E643EA0E5B9EEB8099A172 /* ArgosStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArgosStyle.swift; sourceTree = "<group>"; };
+		A217A72745B46C8F86952726 /* JetBrainsMono-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "JetBrainsMono-Regular.ttf"; sourceTree = "<group>"; };
+		A69F4A587211A0747A9C552D /* RideMetricsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideMetricsTests.swift; sourceTree = "<group>"; };
+		A74CBF06F0AA22EEB063F66F /* PiSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiSourceTests.swift; sourceTree = "<group>"; };
+		B55CB4E1009130FB8EE21C90 /* PiRideTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiRideTracker.swift; sourceTree = "<group>"; };
+		C88D379ADB1FFB25856F8A11 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		CAD20CA94A4E20F8355203F3 /* RearRadar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadar.swift; sourceTree = "<group>"; };
+		CB84655BD3B7E0FAEF708BF2 /* TeamUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamUITests.swift; sourceTree = "<group>"; };
+		CD3AC653A136E494AD535400 /* ArgosTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ArgosTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CFD64C5234A052FA2747F388 /* CameraReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraReceiver.swift; sourceTree = "<group>"; };
+		D22583BA601946AA098E8B57 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
+		D4E6A86CE3753F7172A270AC /* WelcomeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeUITests.swift; sourceTree = "<group>"; };
+		E3C187F83222CB02AE7F2440 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		F54F2797E24B6C92EEFBDA39 /* PiSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiSelectionTests.swift; sourceTree = "<group>"; };
+		FBA4F4100AAF410FD8BBCB45 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		923F26E4C91EB198F6591C28 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				50262D24381D99AB728C774F /* WebRTC in Frameworks */,
+				192D3C31F4496A0D12998928 /* GoogleSignIn in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		3A1A98094DA95E37D3FD7134 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				75AE7601077EF66F3CBBFC25 /* Argos.app */,
+				CD3AC653A136E494AD535400 /* ArgosTests.xctest */,
+				78F110DC58BB3211882598D6 /* ArgosUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		3DEA4C3BF553DE629BDB6080 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				6790B07BB7E21B263D8E77BD /* CameraConnectionTests.swift */,
+				3F475BB72DF529DB9FF96B2B /* GoogleConfigurationTests.swift */,
+				01B117627DFFDFE573CFEA9D /* LayoutTests.swift */,
+				F54F2797E24B6C92EEFBDA39 /* PiSelectionTests.swift */,
+				A74CBF06F0AA22EEB063F66F /* PiSourceTests.swift */,
+				107B6541D92876F1FBA50D6B /* RearRadarTests.swift */,
+				A69F4A587211A0747A9C552D /* RideMetricsTests.swift */,
+				8A9D5EAF7C195BBD3C6BBA88 /* TeamTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		836A9DE5BDE0C2BF198C32B5 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				7732E0B96CD07B21D4D992BB /* ArgosApp.swift */,
+				98E643EA0E5B9EEB8099A172 /* ArgosStyle.swift */,
+				FBA4F4100AAF410FD8BBCB45 /* Assets.xcassets */,
+				0223131FFC6A68917E44CFF0 /* CameraConnection.swift */,
+				877AE068D162327E4524067A /* CameraPlayer.swift */,
+				CFD64C5234A052FA2747F388 /* CameraReceiver.swift */,
+				93B4B6C1B76803F0E49DB365 /* GoogleSession.swift */,
+				C88D379ADB1FFB25856F8A11 /* Info.plist */,
+				28B8DEC5F8A2347A0819CFF6 /* MainTabView.swift */,
+				2EA6B0F67F04C2F3870331DF /* MetricsView.swift */,
+				845374AE67F684263A1577D5 /* OpticsView.swift */,
+				59F3EA2AEBE346D42F6B8C56 /* PhoneMapLocation.swift */,
+				24971EE0F53DC2D19ABC2186 /* PiConnection.swift */,
+				4C91984D25233E72D49B2F9B /* PiConnectionView.swift */,
+				B55CB4E1009130FB8EE21C90 /* PiRideTracker.swift */,
+				2CD72382C7155EF98743B2B6 /* PiSelection.swift */,
+				CAD20CA94A4E20F8355203F3 /* RearRadar.swift */,
+				71A9E34FF82393CC3B8EFF28 /* RearRadarLaneView.swift */,
+				64CCDD5E1D4A4C11DAE25533 /* RearRadarView.swift */,
+				44DEFC1A319ED1B3BA5E5A85 /* RideMetrics.swift */,
+				663B6CBC163EA1674E1484C1 /* RidingView.swift */,
+				E3C187F83222CB02AE7F2440 /* SettingsView.swift */,
+				251F1ECA21BDEE72F4277D83 /* TeamView.swift */,
+				2EF52A083FE20239421BBD71 /* WelcomeView.swift */,
+				D051F24963F7E11C61C25202 /* Fonts */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		BF2F6D2E0D5AD56A2435CDBA /* Configuration */ = {
+			isa = PBXGroup;
+			children = (
+				D22583BA601946AA098E8B57 /* App.xcconfig */,
+			);
+			path = Configuration;
+			sourceTree = "<group>";
+		};
+		C23853C680ABD34E17F5BE8B = {
+			isa = PBXGroup;
+			children = (
+				BF2F6D2E0D5AD56A2435CDBA /* Configuration */,
+				836A9DE5BDE0C2BF198C32B5 /* Sources */,
+				3DEA4C3BF553DE629BDB6080 /* Tests */,
+				D295F37C00FA1A9936553073 /* UITests */,
+				3A1A98094DA95E37D3FD7134 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D051F24963F7E11C61C25202 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				A217A72745B46C8F86952726 /* JetBrainsMono-Regular.ttf */,
+				363BF523496948CDB8C0D529 /* OFL.txt */,
+			);
+			path = Fonts;
+			sourceTree = "<group>";
+		};
+		D295F37C00FA1A9936553073 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				681BAD6ED5F6BDE53418EF2C /* PhoneMapUITests.swift */,
+				2008B10792F3D7A9C04F9102 /* PiConnectionUITests.swift */,
+				CB84655BD3B7E0FAEF708BF2 /* TeamUITests.swift */,
+				D4E6A86CE3753F7172A270AC /* WelcomeUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5D61FF93EC48A47E4B04BCAB /* Argos */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2EB869143CCE784DEAC7A0EF /* Build configuration list for PBXNativeTarget "Argos" */;
+			buildPhases = (
+				4B08E3150006A9EEF377A247 /* Sources */,
+				0ED80B3FE7AC1CA68E3DEC42 /* Resources */,
+				923F26E4C91EB198F6591C28 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Argos;
+			packageProductDependencies = (
+				D637C1BA63B21AFBEF28B630 /* WebRTC */,
+				B3CE8465205418794C6640DA /* GoogleSignIn */,
+			);
+			productName = Argos;
+			productReference = 75AE7601077EF66F3CBBFC25 /* Argos.app */;
+			productType = "com.apple.product-type.application";
+		};
+		61DEBFEF413C1E0CBE007869 /* ArgosUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ABD13EE2F15CB34C1104BC8B /* Build configuration list for PBXNativeTarget "ArgosUITests" */;
+			buildPhases = (
+				B4CECF8B12EF73C2D403922B /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CDF48340CAD7DBD0FC4FDEF1 /* PBXTargetDependency */,
+			);
+			name = ArgosUITests;
+			packageProductDependencies = (
+			);
+			productName = ArgosUITests;
+			productReference = 78F110DC58BB3211882598D6 /* ArgosUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		9B1C6FF8AB27F22861A9ECE4 /* ArgosTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2C895C758AAC8DDD7B4A138F /* Build configuration list for PBXNativeTarget "ArgosTests" */;
+			buildPhases = (
+				C4036272681DDEDB670F56E5 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3C5C5898288014DC8BC3862A /* PBXTargetDependency */,
+			);
+			name = ArgosTests;
+			packageProductDependencies = (
+			);
+			productName = ArgosTests;
+			productReference = CD3AC653A136E494AD535400 /* ArgosTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		7DA10A44D8AFCD295EEFA8BC /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					5D61FF93EC48A47E4B04BCAB = {
+						ProvisioningStyle = Automatic;
+					};
+					61DEBFEF413C1E0CBE007869 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = 5D61FF93EC48A47E4B04BCAB;
+					};
+					9B1C6FF8AB27F22861A9ECE4 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 35AE2D47A456E118AA240D21 /* Build configuration list for PBXProject "Argos" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = C23853C680ABD34E17F5BE8B;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				3DE43DA4CBFCCBCB3F4F0BC2 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
+				64D549B97D4F5501601E5160 /* XCRemoteSwiftPackageReference "WebRTC" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 3A1A98094DA95E37D3FD7134 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5D61FF93EC48A47E4B04BCAB /* Argos */,
+				9B1C6FF8AB27F22861A9ECE4 /* ArgosTests */,
+				61DEBFEF413C1E0CBE007869 /* ArgosUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0ED80B3FE7AC1CA68E3DEC42 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9D608C8BF76E2754724BCBFF /* Assets.xcassets in Resources */,
+				1A085A8191EDB0BB57C8F08A /* JetBrainsMono-Regular.ttf in Resources */,
+				2F932168985FC26FA78A41E6 /* OFL.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4B08E3150006A9EEF377A247 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				528EE89077CDDC283916773C /* ArgosApp.swift in Sources */,
+				96CA01668A96B3F0BAB1197F /* ArgosStyle.swift in Sources */,
+				42BA708D9517421CE3ED1BDF /* CameraConnection.swift in Sources */,
+				9493F142608491CFAF9E606E /* CameraPlayer.swift in Sources */,
+				0E92120151F2048FC7C258CB /* CameraReceiver.swift in Sources */,
+				AF2155412AABF054D2A58ABA /* GoogleSession.swift in Sources */,
+				C3E7D108569545C1BD15AE3A /* MainTabView.swift in Sources */,
+				565FCF285B1F272EF5A7A19A /* MetricsView.swift in Sources */,
+				7137F3DD0FF5C72B7AF55EB2 /* OpticsView.swift in Sources */,
+				8E0BD0DB427750CC617E8FA8 /* PhoneMapLocation.swift in Sources */,
+				9D0C631A46EB6781D3AC054D /* PiConnection.swift in Sources */,
+				D7F7E01D11C77447DA5FB41C /* PiConnectionView.swift in Sources */,
+				C671A4B9BB58FF26BD041056 /* PiRideTracker.swift in Sources */,
+				835DD536071D446E9AC8DACD /* PiSelection.swift in Sources */,
+				82174123738429F974C7A017 /* RearRadar.swift in Sources */,
+				01A94ADD8F0EFC6F1A5ED8EE /* RearRadarLaneView.swift in Sources */,
+				55A56BA1EAE26A8FFE73699B /* RearRadarView.swift in Sources */,
+				EBF0D28AEE9CB8A8C4035E32 /* RideMetrics.swift in Sources */,
+				FD928F5FA57424E25DF0864A /* RidingView.swift in Sources */,
+				CD346E3919B2227BB3681538 /* SettingsView.swift in Sources */,
+				C9C21F8247DDAC5C3BC27799 /* TeamView.swift in Sources */,
+				1B9BC9EEA998DC550C68E375 /* WelcomeView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B4CECF8B12EF73C2D403922B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5DEB3391B55CCB923B222A7D /* PhoneMapUITests.swift in Sources */,
+				D93DE398EC616FEA5A241970 /* PiConnectionUITests.swift in Sources */,
+				1EE199DDAF876C0343C3AFBD /* TeamUITests.swift in Sources */,
+				22E4F1D2919A2C0CE32CA65B /* WelcomeUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C4036272681DDEDB670F56E5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				823593B26ABEEFC2717BDC41 /* CameraConnectionTests.swift in Sources */,
+				59B4FC02E7258A6DBE7EF1BD /* GoogleConfigurationTests.swift in Sources */,
+				00FDF048F6F5AC75BDDD8A95 /* LayoutTests.swift in Sources */,
+				31CBF8994A93B67D7535276A /* PiSelectionTests.swift in Sources */,
+				25A7317F80C5728756B39C6E /* PiSourceTests.swift in Sources */,
+				C08EAAB84C11D6E21681C1B3 /* RearRadarTests.swift in Sources */,
+				6A88D0B51E2F88FA2DA5B8C4 /* RideMetricsTests.swift in Sources */,
+				155D9FF2296C7901D097C6B0 /* TeamTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		3C5C5898288014DC8BC3862A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5D61FF93EC48A47E4B04BCAB /* Argos */;
+			targetProxy = A65D5E30522E97700CD9CDEB /* PBXContainerItemProxy */;
+		};
+		CDF48340CAD7DBD0FC4FDEF1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5D61FF93EC48A47E4B04BCAB /* Argos */;
+			targetProxy = 881D5782000D6DBC1AC016C0 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2FE90BA57D646485C6B62043 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.argos.ride.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Argos.app/Argos";
+			};
+			name = Debug;
+		};
+		390BBF9736D2545372005913 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D22583BA601946AA098E8B57 /* App.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ARGOS_BUNDLE_ID)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		3FF02419FE791D9FCEA78A63 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D22583BA601946AA098E8B57 /* App.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ARGOS_BUNDLE_ID)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		4ED3CC117FA5C95E80D0C28A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.argos.ride.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Argos.app/Argos";
+			};
+			name = Release;
+		};
+		AE4D576DE497EC42DC2C32A3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.argos.ride.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Argos;
+			};
+			name = Release;
+		};
+		D1A11F620F285D0F8865A523 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		E850911FBD90514F006BED57 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		F40583FC45670DF6384DB503 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.argos.ride.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Argos;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2C895C758AAC8DDD7B4A138F /* Build configuration list for PBXNativeTarget "ArgosTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2FE90BA57D646485C6B62043 /* Debug */,
+				4ED3CC117FA5C95E80D0C28A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		2EB869143CCE784DEAC7A0EF /* Build configuration list for PBXNativeTarget "Argos" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				390BBF9736D2545372005913 /* Debug */,
+				3FF02419FE791D9FCEA78A63 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		35AE2D47A456E118AA240D21 /* Build configuration list for PBXProject "Argos" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D1A11F620F285D0F8865A523 /* Debug */,
+				E850911FBD90514F006BED57 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		ABD13EE2F15CB34C1104BC8B /* Build configuration list for PBXNativeTarget "ArgosUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F40583FC45670DF6384DB503 /* Debug */,
+				AE4D576DE497EC42DC2C32A3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		3DE43DA4CBFCCBCB3F4F0BC2 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/google/GoogleSignIn-iOS";
+			requirement = {
+				kind = exactVersion;
+				version = 10.0.0;
+			};
+		};
+		64D549B97D4F5501601E5160 /* XCRemoteSwiftPackageReference "WebRTC" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/stasel/WebRTC.git";
+			requirement = {
+				kind = exactVersion;
+				version = 154.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B3CE8465205418794C6640DA /* GoogleSignIn */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 3DE43DA4CBFCCBCB3F4F0BC2 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+			productName = GoogleSignIn;
+		};
+		D637C1BA63B21AFBEF28B630 /* WebRTC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 64D549B97D4F5501601E5160 /* XCRemoteSwiftPackageReference "WebRTC" */;
+			productName = WebRTC;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 7DA10A44D8AFCD295EEFA8BC /* Project object */;
+}

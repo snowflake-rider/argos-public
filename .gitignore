@@ -1,0 +1,14 @@
+Configuration/Local.xcconfig
+PiConnection.json
+DerivedData/
+*.xcresult
+xcuserdata/
+.DS_Store
+CameraConnection.json
+CameraDiagnostics.json
+RearRadarDiagnostics.json
+*.xcuserstate
+.env
+.env.*
+*.p12
+*.mobileprovision

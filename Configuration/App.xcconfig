@@ -1,0 +1,5 @@
+ARGOS_BUNDLE_ID = com.argos.ride
+GOOGLE_CLIENT_ID = YOUR_IOS_CLIENT_ID.apps.googleusercontent.com
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.YOUR_IOS_CLIENT_ID
+// Copy Local.example.xcconfig to Local.xcconfig to supply your configuration.
+#include? "Local.xcconfig"
