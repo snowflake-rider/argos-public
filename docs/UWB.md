@@ -21,17 +21,39 @@ power-cycle test was performed. Captures are saved on each Pi under
 
 ## Operation
 
-`src/uwb_sensor.py` supports the EWM550-7G9T10SP one-to-many firmware
-over an EWT550 USB test board (921600 baud, 8N1). It requires Python 3 and
-pyserial (`sudo apt-get install python3-serial`, already present on both Pis).
-Alternatively install `requirements-uwb.txt` in a virtual environment.
+`gps-sensor-c/src/uwb_sensor.c` and `uwb_main.c` support the EWM550-7G9T10SP one-to-many firmware
+over an EWT550 USB test board (921600 baud, 8N1). The Linux C executable uses
+termios, poll, and flock; it needs no Python, GPSD, or third-party libraries.
+The earlier Python tool remains available as a reference.
 
-Run from `~/argos-pi`. Always select a stable USB path explicitly: the webcam
+Build from `~/argos-pi/gps-sensor-c`:
+
+```sh
+# Existing project build system (where xmake is installed):
+xmake build uwb-sensor
+xmake build test-uwb-sensor
+xmake run test-uwb-sensor
+
+# Standalone build supported on both Pis:
+mkdir -p build
+cc -std=c11 -O2 -Wall -Wextra -Werror -Isrc src/uwb_main.c src/uwb_sensor.c -o build/uwb-sensor
+cc -std=c11 -Wall -Wextra -Werror -Isrc tests/test_uwb_sensor.c src/uwb_sensor.c -o build/test-uwb-sensor
+./build/test-uwb-sensor
+```
+
+The reusable header is `src/uwb_sensor.h`. `uwb_parse()` normalizes one packet;
+`uwb_open()`, `uwb_read_line()`, and `uwb_close()` manage the serial connection.
+The reader retains fragmented input, rejects invalid/nonfinite values, drops
+oversized or NUL-containing frames, and detects disconnects. Configuration
+checks readback both before and after resetting the module. Ctrl+C closes the
+port and restores its original terminal settings.
+
+Run these commands from `~/argos-pi/gps-sensor-c` after the standalone build. Always select a stable USB path explicitly: the webcam
 on rider1 also exposes a serial port and must not receive UWB AT commands.
 
 ```sh
-python3 src/uwb_sensor.py ports
-python3 src/uwb_sensor.py --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259119-if00 inspect
+ls -l /dev/serial/by-id/
+./build/uwb-sensor --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259119-if00 inspect
 ```
 
 Rider 1 is the initiator; rider 2 is the responder. Both must use the same
@@ -43,9 +65,9 @@ and a 500 ms reporting interval.
 
 ```sh
 # Rider 1
-python3 src/uwb_sensor.py --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259119-if00 configure --role initiator --address AA01 --peer AA02
+./build/uwb-sensor --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259119-if00 configure --role initiator --address AA01 --peer AA02
 # Rider 2
-python3 src/uwb_sensor.py --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259220-if00 configure --role responder --address AA02 --peer AA01
+./build/uwb-sensor --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259220-if00 configure --role responder --address AA02 --peer AA01
 ```
 
 Read actual range packets on both Pis. `--require-range` exits 2 if the
@@ -55,12 +77,12 @@ RF communication independently of Cloudflare or LAN connectivity.
 
 ```sh
 # Rider 1
-python3 src/uwb_sensor.py --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259119-if00 read --duration 20 --peer AA02 --require-range
+./build/uwb-sensor --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259119-if00 read --duration 20 --peer AA02 --require-range
 # Rider 2
-python3 src/uwb_sensor.py --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259220-if00 read --duration 20 --peer AA01 --require-range
+./build/uwb-sensor --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259220-if00 read --duration 20 --peer AA01 --require-range
 ```
 
-Output is JSON Lines with a UTC receive timestamp, raw packet, peer address,
+Output is JSON Lines with a UTC receive timestamp (`timestamp_ms`, Unix milliseconds), raw packet, peer address,
 distance in centimeters/meters, optional SNR in dB, slot, and sleep flag.
 The tested 7530-0-11 firmware prints addresses low byte first (`02AA` for
 configured peer `AA02`): `peer_address` is normalized to the configured address,
@@ -68,7 +90,7 @@ and `peer_address_raw` retains the packet representation.
 Unrecognized lines are preserved as `serial` events. Omit `--duration` for
 continuous foreground reading. No background service is installed.
 
-Run parser checks with `python3 -m unittest discover -s tests -v`.
+Run C checks with `./build/test-uwb-sensor` or `xmake run test-uwb-sensor`.
 The EBYTE stated 30 cm accuracy is not a calibration result for this setup.
 Keep the antennas clear of metal and facing each other for the initial test.
 

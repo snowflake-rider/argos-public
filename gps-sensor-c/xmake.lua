@@ -9,6 +9,22 @@ option_end()
 -- Shared measurement contract; archived readers are never compiled.
 add_includedirs("src")
 
+-- Independent USB UWB tools; no GPSD, database, or Tailscale dependencies.
+target("uwb-sensor")
+    set_kind("binary")
+    set_default(false)
+    set_languages("c11")
+    add_files("src/uwb_main.c", "src/uwb_sensor.c")
+    set_warnings("all", "extra", "error")
+
+target("test-uwb-sensor")
+    set_kind("binary")
+    set_default(false)
+    set_languages("c11")
+    add_files("tests/test_uwb_sensor.c", "src/uwb_sensor.c")
+    set_warnings("all", "extra", "error")
+    add_cflags("-UNDEBUG")
+
 local function simulator()
     add_files("src/sim.c", "third_party/cjson/cJSON.c")
     add_includedirs("third_party/cjson")
