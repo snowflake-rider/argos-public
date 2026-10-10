@@ -1,6 +1,26 @@
 # EBYTE UWB ranging over USB
 
-## Verified pair (2026-10-10, 15:44 KST)
+## Native C verification (2026-10-10)
+
+Both Pis built and ran the C implementation at commit `1c62b87`. The C tool
+configured the pair, verified all settings before and after module reset,
+and captured 30 seconds of live ranging. Both commands exited successfully,
+each with 59 matching range packets and no unrecognized serial lines.
+
+| Pi | Peer | Samples | Reported distance | Mean |
+| --- | --- | --- | --- | --- |
+| rider1 / pi0805 | AA02 | 59 | 5–27 cm | 17.31 cm |
+| rider2 / pi23 | AA01 | 59 | 5–26 cm | 16.97 cm |
+
+Captures are saved on each Pi as
+`~/.local/state/argos-uwb/verification-c-20261010.jsonl`. These are reported
+ranges, not a calibration result. No Pi reboot or USB power cycle was tested.
+The parser and serial-framing tests passed on both Pis; rider1 also passed
+the xmake release build/test. AddressSanitizer and UndefinedBehaviorSanitizer
+passed on the Mac and rider1. Rider2 passed UndefinedBehaviorSanitizer;
+AddressSanitizer could not initialize its address space on that Pi.
+
+## Earlier Python verification (2026-10-10, 15:44 KST)
 
 Both USB modules detected and ranged to each other using reader commit
 `2891141`. Both report firmware `7530-0-11`, channel 9, one responder, and a
