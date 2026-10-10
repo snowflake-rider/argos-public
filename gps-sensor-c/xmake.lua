@@ -83,6 +83,7 @@ target("test-db-writer")
     add_includedirs("src")
     add_syslinks("sqlite3")
     set_warnings("all", "error")
+    add_cflags("-UNDEBUG")
 
 target("test-osrm-client")
     set_kind("binary")
@@ -90,6 +91,7 @@ target("test-osrm-client")
     add_files("tests/test_osrm_client.c")
     add_deps("osrm-client")
     set_warnings("all", "extra", "error")
+    add_cflags("-UNDEBUG")
 
 target("test-gps-protobuf")
     set_kind("binary")
@@ -99,6 +101,7 @@ target("test-gps-protobuf")
     add_includedirs("src")
     add_deps("nanopb")
     set_warnings("all", "error")
+    add_cflags("-UNDEBUG")
 
 --
 -- If you want to known more usage about xmake, please see https://xmake.io
@@ -145,6 +148,7 @@ target("test-gps-protobuf")
 --
 --    -- set warning all as error
 --    set_warnings("all", "error")
+    add_cflags("-UNDEBUG")
 --
 --    -- set language: c99, c++11
 --    set_languages("c99", "c++11")
@@ -187,6 +191,7 @@ target("test-gpsd")
     add_includedirs("src")
     gpsd_backend()
     set_warnings("all", "error")
+    add_cflags("-UNDEBUG")
 
 target("test-libtailscale")
     set_kind("binary")
