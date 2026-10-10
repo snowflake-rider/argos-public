@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "links": [
+    {
+      "pi": "pi0805",
+      "device_id": "pi0805_radar",
+      "transport": "ble",
+      "address": "44:1B:F6:FF:BA:B5",
+      "advertised_name": "pi0805_radar",
+      "service_uuid": "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+      "notify_uuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+      "policy": "address-only-no-fallback",
+      "bonding_enforced": false,
+      "desired_advertised_name": "pi0805_radar",
+      "enrollment": "registered",
+      "chip": "ESP32-S3",
+      "base_mac": "44:1B:F6:FF:BA:B4",
+      "usb_serial": "44:1B:F6:FF:BA:B4"
+    },
+    {
+      "pi": "pi2304",
+      "device_id": "pi2304_radar",
+      "transport": "ble",
+      "address": "14:C1:9F:CE:F0:D5",
+      "advertised_name": "pi2304_radar",
+      "service_uuid": "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+      "notify_uuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+      "policy": "address-only-no-fallback",
+      "bonding_enforced": false,
+      "desired_advertised_name": "pi2304_radar",
+      "enrollment": "registered",
+      "chip": "ESP32-S3",
+      "base_mac": "14:C1:9F:CE:F0:D4",
+      "usb_serial": "14:C1:9F:CE:F0:D4"
+    }
+  ]
+}

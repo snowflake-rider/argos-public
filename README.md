@@ -13,6 +13,10 @@ Both boards were identified over USB as ESP32-S3 revision 0.2, with 16MB flash
 and 8MB embedded PSRAM. Base MAC is not the Bluetooth address. Read the boot
 message `BLE address:` or verify BLE advertisements before configuring a receiver.
 Serial port names can change; use the USB serial to identify the board.
+`devices.json` records the observed base and BLE addresses and Pi assignments.
+It mirrors the Argos workspace registry at deployment time; update both records
+when replacing a board. BLE addresses were observed in advertisements rather
+than inferred solely from the base MAC.
 
 ## Build
 

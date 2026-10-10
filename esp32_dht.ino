@@ -97,6 +97,8 @@ void setupBle()
 	NimBLEService* svc = srv->createService(NUS_SERVICE);
 	txChr = svc->createCharacteristic(NUS_TX, NIMBLE_PROPERTY::NOTIFY);
 	svc->createCharacteristic(NUS_RX, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
+	// Register the service and characteristics before starting the GATT server.
+	svc->start();
 	srv->start();
 
 	NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
