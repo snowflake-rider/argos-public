@@ -1,3 +1,21 @@
+# Pi webcam implementation: native C
+
+The deployed webcam publisher is built from `src/main.c` and `src/localcloud.c`
+(the latter is the existing TCP adapter name). Build it on the Pi with `make`;
+the executable is `build/argos-camera`. The default transport is TCP to the
+master recorder over the private Mesh/SSH connection. The master publishes
+recording references to JetStream. No Python runs in this capture/publish path.
+
+Legacy Core NATS C code remains in `src/legacy_nats.c`, compiled only with
+`ENABLE_LEGACY_NATS=1` and the existing `ARGOS_ENABLE_LEGACY_NATS` guard.
+The older Python experiment below is retained as historical code, not the
+active Pi implementation. New Pi runtime code belongs in `src/` and must be C.
+
+Run `make test` for native C loopback tests of frame encoding, fragmented replies,
+and rejected handshakes/delivery acknowledgements. These tests need no webcam.
+
+## Historical Python experiment
+
 # Pi camera → Mac: NATS / JetStream latency experiment
 
 Separate from `gps-sensor-c`. Pi source: `/home/pi/argos-pi/camera-stream/camera.py`.
