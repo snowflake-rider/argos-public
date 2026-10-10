@@ -1,5 +1,26 @@
 # EBYTE UWB ranging over USB
 
+## Verified pair (2026-10-10, 15:44 KST)
+
+Both USB modules detected and ranged to each other using reader commit
+`2891141`. Both report firmware `7530-0-11`, channel 9, one responder, and a
+500 ms reporting interval. Each 30-second capture exited successfully with
+60 matching range packets and no unrecognized serial lines.
+
+| Pi | Role / address | Peer | Samples | Reported distance | Mean |
+| --- | --- | --- | --- | --- | --- |
+| rider1 / pi0805 | Initiator AA01 | AA02 | 60 | 16–25 cm | 20.63 cm |
+| rider2 / pi23 | Responder AA02 | AA01 | 60 | 16–24 cm | 20.12 cm |
+
+Example live frames: rider1 `P0,02AA,18cm,16dB`; rider2 `P,01AA,21cm`.
+These are radio-ranging observations, not calibrated ground-truth distances.
+Both Pis passed all seven parser/serial-command tests. The configuration was
+read back and each module reset before this capture. No full Pi reboot or USB
+power-cycle test was performed. Captures are saved on each Pi under
+`~/.local/state/argos-uwb/verification-20261010.jsonl`.
+
+## Operation
+
 `src/uwb_sensor.py` supports the EWM550-7G9T10SP one-to-many firmware
 over an EWT550 USB test board (921600 baud, 8N1). It requires Python 3 and
 pyserial (`sudo apt-get install python3-serial`, already present on both Pis).
