@@ -246,7 +246,10 @@ void logRadarFrame()
 		openNewLogSeg();
 }
 
-// 시리얼 명령 : dump / clear / info
+// Restart only the LD2451, without erasing its settings or ESP32 logs.
+void restartRadar();
+
+// 시리얼 명령 : dump / clear / info / radar-restart
 void handleSerialCommand()
 {
 	static char cmd[16];
@@ -298,6 +301,10 @@ void handleSerialCommand()
 			openNewLogSeg();
 			Serial.println("=== RADAR LOG CLEARED ===");
 		}
+		else if(!strcmp(cmd, "radar-restart"))
+		{
+			restartRadar();
+		}
 		else if(!strcmp(cmd, "info"))
 		{
 			Serial.printf("LOG : 부팅 #%lu, 기록 %lu bytes / 최대 %u bytes (조각 %lu~%lu), 남은 공간 %u bytes\n",
@@ -308,7 +315,7 @@ void handleSerialCommand()
 		}
 		else
 		{
-			Serial.printf("알 수 없는 명령 '%s' (dump / clear / info)\n", cmd);
+			Serial.printf("알 수 없는 명령 '%s' (dump / clear / info / radar-restart)\n", cmd);
 		}
 	}
 }
@@ -532,6 +539,23 @@ void setupRadar()
 
 	if(!radarCommand(0x00FE, nullptr, 0))		// 설정 종료 -> 다시 데이터 출력
 		Serial.println("LD2451 : 설정 종료 응답 없음 (데이터가 안 나오면 레이더 전원을 껐다 켤 것)");
+}
+
+void restartRadar()
+{
+	const uint8_t enable[2] = {0x01, 0x00};
+	if(!radarCommand(0x00FF, enable, sizeof(enable)))
+	{
+		Serial.println("LD2451 restart: configuration enable failed");
+		return;
+	}
+	if(!radarCommand(0x00A3, nullptr, 0))
+	{
+		Serial.println("LD2451 restart: no acknowledgement");
+		radarCommand(0x00FE, nullptr, 0);
+		return;
+	}
+	Serial.println("LD2451 restart: acknowledged; waiting for real UART frames");
 }
 
 void sendRadar()

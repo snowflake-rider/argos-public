@@ -83,6 +83,13 @@ targets are sent. The Pi owns warning calculations. USB serial runs at 115200;
 commands `info`, `dump`, and `clear` inspect, export, and erase local radar logs.
 `tools/radar_log.py` is the optional host-side log reader.
 
+`radar-restart` requests an LD2451 software restart over UART (command `0x00A3`).
+It preserves sensor settings and ESP32 logs. An acknowledgement only confirms
+the command was accepted; compare successive `info` frame counters and frame
+age to verify that real sensor reporting resumes. Failure to enable configuration
+means no valid response was received and does not identify a wiring or power fault
+by itself. No automatic restart or simulated data is used to hide missing frames.
+
 ## Repository contents
 
 Only firmware source, public device identifiers, build configuration and host
