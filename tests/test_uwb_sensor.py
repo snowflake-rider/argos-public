@@ -1,9 +1,29 @@
 import unittest
+from unittest.mock import Mock
 
-from src.uwb_sensor import parse_reading
+from src.uwb_sensor import Module, lines_from_port, parse_reading
 
 
 class RangingPackets(unittest.TestCase):
+    def test_at_commands_have_no_line_ending(self):
+        port = Mock()
+        port.read.side_effect = [b'+OK\r\n'] + [b''] * 100000
+        self.assertEqual(Module(port).command('AT+ROLE=1', '+OK', timeout=.001), ['+OK'])
+        port.write.assert_called_once_with(b'AT+ROLE=1')
+
+    def test_rejected_setting_raises(self):
+        port = Mock()
+        port.read.side_effect = [b'+ERROR 2\r\n'] + [b''] * 100000
+        with self.assertRaisesRegex(RuntimeError, 'ERROR 2'):
+            Module(port).command('AT+ROLE=1', '+OK', timeout=.001)
+
+    def test_fragmented_usb_packets(self):
+        chunks = iter([b'P0,AA', b'02,123cm,20dB\r', b'\nP,AA01,45cm\r\n'])
+        port = Mock()
+        port.read.side_effect = lambda _: next(chunks, b'')
+        self.assertEqual(list(lines_from_port(port, .005)),
+                         ['P0,AA02,123cm,20dB', 'P,AA01,45cm'])
+
     def test_initiator_sample(self):
         sample = parse_reading('P0,AA02,123cm,20dB\r\n')
         self.assertEqual(sample['peer_address'], 'AA02')

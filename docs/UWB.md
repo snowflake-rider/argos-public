@@ -48,7 +48,10 @@ Run parser checks with `python3 -m unittest discover -s tests -v`.
 The EBYTE stated 30 cm accuracy is not a calibration result for this setup.
 Keep the antennas clear of metal and facing each other for the initial test.
 
+AT commands are sent without CR/LF. The tested 7530-0-11 firmware rejects
+line-terminated setters with `+ERROR 2` and ignores line-terminated version
+queries; replies and ranging packets are CRLF-delimited.
+
 Protocol source: [EBYTE English manual](https://www.cdebyte.com/pdf-down.aspx?id=4374),
 sections 5, 6.2, and 8. Older one-to-one firmware is incompatible with the
-one-to-many version. Some firmware does not respond to the documented
-`AT+VERSION`; inspect retains an empty response instead of inventing a version.
+one-to-many version. `inspect` preserves the actual `AT+VERSION` reply.

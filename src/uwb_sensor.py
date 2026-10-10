@@ -45,7 +45,9 @@ class Module:
 
     def command(self, command, expected=None, timeout=1.0):
         self.port.reset_input_buffer()
-        self.port.write(command.encode('ascii') + (b'' if command == '+++' else b'\r\n'))
+        # Firmware 7530-0-11 rejects CR/LF on setters (+ERROR 2), although
+        # queries tolerate it. Responses themselves are CRLF-delimited.
+        self.port.write(command.encode('ascii'))
         self.port.flush()
         response = bytearray()
         deadline = time.monotonic() + timeout
