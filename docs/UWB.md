@@ -1,0 +1,54 @@
+# EBYTE UWB ranging over USB
+
+`src/uwb_sensor.py` supports the EWM550-7G9T10SP one-to-many firmware
+over an EWT550 USB test board (921600 baud, 8N1). It requires Python 3 and
+pyserial (`sudo apt-get install python3-serial`, already present on both Pis).
+Alternatively install `requirements-uwb.txt` in a virtual environment.
+
+Run from `~/argos-pi`. Always select a stable USB path explicitly: the webcam
+on rider1 also exposes a serial port and must not receive UWB AT commands.
+
+```sh
+python3 src/uwb_sensor.py ports
+python3 src/uwb_sensor.py --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259119-if00 inspect
+```
+
+Rider 1 is the initiator; rider 2 is the responder. Both must use the same
+channel. Configuration changes are persistent, logged to stderr before/after,
+and read back before the module reset. Only run one serial reader at a time.
+The command exits AT mode on failure; partial configuration is not rolled back.
+The original modules both used role 0, channel 9, source AA00, peer AA00,
+and a 500 ms reporting interval.
+
+```sh
+# Rider 1
+python3 src/uwb_sensor.py --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259119-if00 configure --role initiator --address AA01 --peer AA02
+# Rider 2
+python3 src/uwb_sensor.py --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259220-if00 configure --role responder --address AA02 --peer AA01
+```
+
+Read actual range packets on both Pis. `--require-range` exits 2 if the
+specified peer does not produce a valid distance during the capture window.
+Status lines or RSSI alone do not count as successful ranging. This verifies
+RF communication independently of Cloudflare or LAN connectivity.
+
+```sh
+# Rider 1
+python3 src/uwb_sensor.py --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259119-if00 read --duration 20 --peer AA02 --require-range
+# Rider 2
+python3 src/uwb_sensor.py --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259220-if00 read --duration 20 --peer AA01 --require-range
+```
+
+Output is JSON Lines with a UTC receive timestamp, raw packet, peer address,
+distance in centimeters/meters, optional SNR in dB, slot, and sleep flag.
+Unrecognized lines are preserved as `serial` events. Omit `--duration` for
+continuous foreground reading. No background service is installed.
+
+Run parser checks with `python3 -m unittest discover -s tests -v`.
+The EBYTE stated 30 cm accuracy is not a calibration result for this setup.
+Keep the antennas clear of metal and facing each other for the initial test.
+
+Protocol source: [EBYTE English manual](https://www.cdebyte.com/pdf-down.aspx?id=4374),
+sections 5, 6.2, and 8. Older one-to-one firmware is incompatible with the
+one-to-many version. Some firmware does not respond to the documented
+`AT+VERSION`; inspect retains an empty response instead of inventing a version.

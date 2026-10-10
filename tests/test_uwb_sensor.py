@@ -1,0 +1,36 @@
+import unittest
+
+from src.uwb_sensor import parse_reading
+
+
+class RangingPackets(unittest.TestCase):
+    def test_initiator_sample(self):
+        sample = parse_reading('P0,AA02,123cm,20dB\r\n')
+        self.assertEqual(sample['peer_address'], 'AA02')
+        self.assertEqual(sample['distance_m'], 1.23)
+        self.assertEqual(sample['snr_db'], 20)
+        self.assertEqual(sample['slot'], 0)
+        self.assertFalse(sample['sleep_mode'])
+
+    def test_responder_sample(self):
+        sample = parse_reading('P,aa01,45cm')
+        self.assertEqual(sample['peer_address'], 'AA01')
+        self.assertEqual(sample['distance_cm'], 45)
+        self.assertIsNone(sample['snr_db'])
+        self.assertIsNone(sample['slot'])
+
+    def test_sleep_sample(self):
+        sample = parse_reading('LP1,2222,20cm,-2.5dB')
+        self.assertTrue(sample['sleep_mode'])
+        self.assertEqual(sample['snr_db'], -2.5)
+
+    def test_non_ranges_are_not_detections(self):
+        for line in ['RSSI:-40', 'AT_MODE', '+OK', 'P0,AA02,-1cm,20dB',
+                     'P0,AA02,nancm,20dB', 'P0,AA02,12',
+                     'P0,AA02,12cm,20dBjunk', 'P5,AA02,12cm,20dB']:
+            with self.subTest(line=line):
+                self.assertIsNone(parse_reading(line))
+
+
+if __name__ == '__main__':
+    unittest.main()
