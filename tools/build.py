@@ -6,7 +6,7 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-FQBN = "esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=default_8MB,PSRAM=disabled"
+FQBN = "esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashSize=4M,FlashMode=dio,PartitionScheme=default"
 
 
 def main():
@@ -14,7 +14,7 @@ def main():
     parser.add_argument("device", choices=("pi0805_radar", "pi2304_radar"))
     parser.add_argument("--arduino-cli", default="arduino-cli")
     args = parser.parse_args()
-    build = ROOT / ".build" / args.device
+    build = ROOT / ".build" / "esp32c3" / args.device
     sketch = build / "argos_radar"
     sketch.mkdir(parents=True, exist_ok=True)
     (sketch / "argos_radar.ino").write_text("// Implementation lives in main.cpp.\n")

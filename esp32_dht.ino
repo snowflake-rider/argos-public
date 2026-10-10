@@ -1,8 +1,8 @@
-// ESP32-S3 + LD2451(후방 감지 레이더) -> BLE -> 라즈베리파이 pi_radar_gui.py (DB 저장 없음, 파이가 경고 판단)
+// ESP32-C3 SuperMini + LD2451 -> BLE -> Raspberry Pi
 // (DHT11, CDS 는 STM32 로 옮김 : STM32 -> LoRa(RYLR896) -> 파이 -> iot_server -> DB)
-// 라이브러리: "NimBLE-Arduino" (h2zero, 2.x) (라이브러리 매니저에서 설치)
-// Arduino IDE 용. VS Code(PlatformIO) 용은 src/main.cpp (내용 같음, 수정 시 둘 다 반영)
-// 배선: LD2451 TX -> GPIO18(ESP32 RX), RX -> GPIO17(ESP32 TX), VCC 5V, GND
+// PlatformIO 용 (라이브러리는 platformio.ini 의 lib_deps 로 자동 설치)
+// Canonical source: src/main.cpp; keep this Arduino IDE sketch in sync.
+// 배선: LD2451 TX -> GPIO4(ESP32 RX), RX -> GPIO5(ESP32 TX), VCC 5V, GND
 //
 // BLE   : T,순번,타깃수,경보[,각도,거리,방향,속도,SNR]...\n  (LD2451 프레임마다, 최대 RADAR_MAX_HZ)
 //         N,순번\n  (LD2451 데이터가 RADAR_TIMEOUT 동안 없을 때 1초마다 -> 파이가 "레이더 없음" 표시)
@@ -12,11 +12,15 @@
 //         한 줄 = 부팅번호,부팅후ms,타깃수,경보,각도,거리,방향,속도,SNR  (타깃마다 한 줄)
 //         시리얼(115200)로 명령 : dump(내용 출력)  clear(지우기)  info(크기)
 //         PC 에서 받기 : python tools/radar_log.py COM5   (CSV 저장 + 경고 단계 요약)
+#include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <LittleFS.h>
 
-#define RADAR_RX 18
-#define RADAR_TX 17
+#if !CONFIG_IDF_TARGET_ESP32C3
+#error "Build for ESP32-C3; the previous ESP32-S3 boards are retired."
+#endif
+#define RADAR_RX 4
+#define RADAR_TX 5
 #define RADAR_BAUD 115200
 #define RADAR_MAX_HZ 10			// BLE 로 보내는 최대 횟수/초 (그 사이에 온 프레임은 마지막 것만 보냄)
 #define RADAR_TIMEOUT 5000		// ms, 이 시간 동안 LD2451 프레임이 없으면 N 전송
@@ -507,7 +511,7 @@ void setupRadar()
 	}
 	if(!ok)
 	{
-		Serial.println("LD2451 : 응답 없음 (배선 TX->GPIO18, RX->GPIO17, 5V 확인)");
+		Serial.println("LD2451 : 응답 없음 (배선 TX->GPIO4, RX->GPIO5, 5V 확인)");
 		return;
 	}
 
@@ -606,6 +610,7 @@ void setup()
 	setupBle();
 	Serial.printf("BLE advertising as %s\n", BLE_NAME);
 	Serial.printf("BLE address: %s\n", NimBLEDevice::getAddress().toString().c_str());
+	Serial.printf("Board: ESP32-C3 SuperMini; radar RX=%d TX=%d baud=%d\n", RADAR_RX, RADAR_TX, RADAR_BAUD);
 }
 
 void loop()

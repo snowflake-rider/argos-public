@@ -1,16 +1,16 @@
 # Argos ESP32 rear radar
 
-ESP32-S3 firmware for LD2451 radar acquisition, BLE notifications to a Raspberry
+ESP32-C3 SuperMini firmware for LD2451 radar acquisition, BLE notifications to a Raspberry
 Pi, and bounded on-device LittleFS logs. Both boards use the same source in
 `src/main.cpp`; only the advertised device name changes between builds.
 
 | Pi assignment | BLE name | Board base MAC / USB serial |
 | --- | --- | --- |
-| pi0805 | `pi0805_radar` | `44:1B:F6:FF:BA:B4` |
-| pi2304 | `pi2304_radar` | `14:C1:9F:CE:F0:D4` |
+| pi0805 | `pi0805_radar` | `7C:E8:B1:D3:8B:4C` |
+| pi2304 | `pi2304_radar` | `7C:E8:B1:D3:A6:A8` |
 
-Both boards were identified over USB as ESP32-S3 revision 0.2, with 16MB flash
-and 8MB embedded PSRAM. Base MAC is not the Bluetooth address. Read the boot
+Both replacement boards were identified over USB as ESP32-C3 revision 0.4, with
+4MB embedded flash. The ESP32-S3 boards are retired. Base MAC is not the Bluetooth address. Read the boot
 message `BLE address:` or verify BLE advertisements before configuring a receiver.
 Serial port names can change; use the USB serial to identify the board.
 `devices.json` records the observed base and BLE addresses and Pi assignments.
@@ -21,9 +21,10 @@ than inferred solely from the base MAC.
 ## Build
 
 The Arduino CLI build uses ESP32 Arduino core **3.3.2**, NimBLE-Arduino **2.3.0**,
-hardware USB CDC/JTAG enabled on boot, 16MB physical flash, and the `default_8MB`
-partition scheme. The remaining flash is unused. PSRAM is not required by this
-application and is disabled in this build configuration.
+hardware USB CDC/JTAG enabled on boot, 4MB flash in DIO mode, and the `default`
+4MB partition scheme (1.25MB application slots, 1.375MB filesystem). Build outputs
+are separated under `.build/esp32c3/` so S3 binaries cannot be confused with C3
+images. Source compilation rejects non-C3 targets.
 
 ```sh
 arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
@@ -34,7 +35,7 @@ python3 tools/build.py pi2304_radar
 ```
 
 `--arduino-cli /path/to/arduino-cli` selects an alternate CLI binary. Outputs are
-under `.build/<device>/output/`, ignored by Git. The script builds canonical
+under `.build/esp32c3/<device>/output/`, ignored by Git. The script builds canonical
 `src/main.cpp` without changing the default name in source. `esp32_dht.ino` is the
 retained Arduino IDE sketch; keep behavioral changes in sync with `src/main.cpp`.
 
@@ -62,7 +63,7 @@ Enforcing an exclusive bonded Pi requires firmware enrollment and security work.
 
 ## Hardware and protocol
 
-LD2451 TX → ESP32 GPIO18 (RX), LD2451 RX → GPIO17 (TX), power 5V and common GND.
+LD2451 TX → ESP32 GPIO4 (RX), LD2451 RX → GPIO5 (TX), power 5V and common GND.
 Radar UART is 115200 baud. Startup configures maximum range 100m and minimum
 speed 2km/h while retaining radar direction and absence delay settings.
 
