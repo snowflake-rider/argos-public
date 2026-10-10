@@ -27,7 +27,11 @@ def parse_reading(line):
     snr = float(match['snr']) if match['snr'] is not None else None
     if snr is not None and not math.isfinite(snr):
         return None
-    return dict(peer_address=match['peer'].upper(), distance_cm=distance,
+    # 7530-0-11 prints the 16-bit address low byte first: configured AA02
+    # appears as 02AA. Keep both representations for auditing raw readings.
+    raw_peer = match['peer'].upper()
+    peer = raw_peer[2:] + raw_peer[:2]
+    return dict(peer_address=peer, peer_address_raw=raw_peer, distance_cm=distance,
                 distance_m=distance / 100, snr_db=snr,
                 slot=int(match['slot']) if match['slot'] is not None else None,
                 sleep_mode=bool(match['sleep']))

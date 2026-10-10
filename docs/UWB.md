@@ -41,6 +41,9 @@ python3 src/uwb_sensor.py --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5C
 
 Output is JSON Lines with a UTC receive timestamp, raw packet, peer address,
 distance in centimeters/meters, optional SNR in dB, slot, and sleep flag.
+The tested 7530-0-11 firmware prints addresses low byte first (`02AA` for
+configured peer `AA02`): `peer_address` is normalized to the configured address,
+and `peer_address_raw` retains the packet representation.
 Unrecognized lines are preserved as `serial` events. Omit `--duration` for
 continuous foreground reading. No background service is installed.
 

@@ -7,13 +7,15 @@ from src.uwb_sensor import Module, lines_from_port, parse_reading
 class RangingPackets(unittest.TestCase):
     def test_at_commands_have_no_line_ending(self):
         port = Mock()
-        port.read.side_effect = [b'+OK\r\n'] + [b''] * 100000
+        chunks = iter([b'+OK\r\n'])
+        port.read.side_effect = lambda _: next(chunks, b'')
         self.assertEqual(Module(port).command('AT+ROLE=1', '+OK', timeout=.001), ['+OK'])
         port.write.assert_called_once_with(b'AT+ROLE=1')
 
     def test_rejected_setting_raises(self):
         port = Mock()
-        port.read.side_effect = [b'+ERROR 2\r\n'] + [b''] * 100000
+        chunks = iter([b'+ERROR 2\r\n'])
+        port.read.side_effect = lambda _: next(chunks, b'')
         with self.assertRaisesRegex(RuntimeError, 'ERROR 2'):
             Module(port).command('AT+ROLE=1', '+OK', timeout=.001)
 
@@ -25,15 +27,16 @@ class RangingPackets(unittest.TestCase):
                          ['P0,AA02,123cm,20dB', 'P,AA01,45cm'])
 
     def test_initiator_sample(self):
-        sample = parse_reading('P0,AA02,123cm,20dB\r\n')
+        sample = parse_reading('P0,02AA,123cm,20dB\r\n')
         self.assertEqual(sample['peer_address'], 'AA02')
+        self.assertEqual(sample['peer_address_raw'], '02AA')
         self.assertEqual(sample['distance_m'], 1.23)
         self.assertEqual(sample['snr_db'], 20)
         self.assertEqual(sample['slot'], 0)
         self.assertFalse(sample['sleep_mode'])
 
     def test_responder_sample(self):
-        sample = parse_reading('P,aa01,45cm')
+        sample = parse_reading('P,01aa,45cm')
         self.assertEqual(sample['peer_address'], 'AA01')
         self.assertEqual(sample['distance_cm'], 45)
         self.assertIsNone(sample['snr_db'])
