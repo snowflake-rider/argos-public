@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { GoogleSignIn } from "@/components/google-sign-in"
+import { DataConnection } from "@/components/data-connection"
 import { readSession, signIn, signOut, type AuthSession } from "@/lib/auth"
 
 export default function App() {
@@ -86,6 +87,8 @@ export default function App() {
               <p className="break-all text-sm text-muted-foreground">{session.user.email}</p>
             </div>
           )}
+
+          {session?.user && <DataConnection key={session.user.id} />}
 
           {loading || busy ? (
             <Button size="welcome" className="w-full" disabled>

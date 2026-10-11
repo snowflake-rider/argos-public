@@ -79,6 +79,9 @@ requests receive `401`; an unavailable API or database returns `503`. API errors
 credentials, and rider records never appear in this response. Requests time out
 after eight seconds and do not follow redirects.
 
+After Google sign-in, the welcome page shows the result of this connection check.
+If the data service is unavailable, **Check again** retries without signing out.
+
 This is the connection foundation; the landing page does not show GPS records.
 The shared upstream token can read all riders, so future rider/session endpoints
 must map the verified Google identity to a database `user_id` and enforce session
