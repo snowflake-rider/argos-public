@@ -97,6 +97,13 @@ final class LayoutTests: XCTestCase {
                     uwb: .init(status: "live", distanceM: 14, sampleAgeS: 0)),
                 localPi: nil, receivedAt: radarTime, now: radarTime)))),
             ("metrics", AnyView(MetricsView().preferredColorScheme(.dark))),
+            ("telemetry", AnyView(NavigationStack {
+                VStack(spacing: 0) {
+                    Text("SIMULATED LAYOUT CHECK").font(.caption.monospaced()).padding()
+                    TelemetrySensorList(gps: true, uwb: false, rearRadar: true)
+                }
+                .background(ArgosStyle.background)
+            }.preferredColorScheme(.dark))),
             ("settings", AnyView(SettingsView(tracker: PiRideTracker(), team: TeamModel(), onSignOut: {}).preferredColorScheme(.dark)))
         ] {
             let host = UIHostingController(rootView: view)

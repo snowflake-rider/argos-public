@@ -14,7 +14,7 @@ final class TeamUITests: XCTestCase {
         }
         XCTAssertFalse(app.tabBars.buttons["Team"].exists)
         XCTAssertFalse(app.tabBars.buttons["Optics"].exists)
-        XCTAssertEqual(app.tabBars.buttons.count, 3)
+        XCTAssertEqual(app.tabBars.buttons.count, 4)
         XCTAssertTrue(app.buttons["startRide"].waitForExistence(timeout: 5))
         settings.tap()
         let toggle = app.switches["shareTeamGPS"]

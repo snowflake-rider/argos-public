@@ -1,5 +1,44 @@
 # Validation
 
+## Telemetry sensor status tab — 2026-10-11
+
+The tab order is Navigation, Metrics, Telemetry, Settings. Telemetry contains
+GPS (Pi), UWB, and Rear Radar rows, each with a green light for a fresh valid
+reading and a red light otherwise. The screen contains no diagnostic text;
+VoiceOver exposes each sensor name and data availability.
+
+Pi GPS and UWB reuse the existing signed-in session feeds and their three- and
+eight-second freshness checks. UWB comes from the existing Team API, which
+does not expose ranges while GPS sharing is off; Telemetry shows red rather
+than changing that preference. Radar is checked independently while Telemetry
+is visible and active, even when its Navigation panel is hidden. Leaving the
+tab or backgrounding stops those radar requests. Switching Pi clears the radar
+reading before polling the new selection. A retained stale radar frame never
+produces a green light, while a fresh zero-target frame does.
+
+- Full iPhone 15 Pro Max simulator suite: 58 executed, 57 passed, one
+  configuration-dependent Google test skipped, zero failures. Expanded radar
+  freshness assertions cover stale retained frames, request failures, stopping,
+  and recovery with a fresh zero-target reading.
+- iPhone SE simulator layout check passed with zero failures. The layout suite
+  includes an explicitly labeled fixture with both green and red sensor lights.
+- All three physical iPhone 15 Pro Max UI checks passed: Telemetry tab order,
+  sensor accessibility values, background/foreground and tab transitions,
+  preserving GPS sharing off; existing Settings/sharing lifecycle; and floating
+  radar minimization, dragging, rotation, and visibility.
+- Inspected the actual iPhone screen: Pi GPS and UWB were red with no fresh
+  readings, and Rear Radar was green. Positive Pi GPS availability is covered
+  by the existing GPS validation tests and labeled layout fixture.
+- Installed the signed app and opened Telemetry on the connected iPhone. The
+  Debug tab-selection argument does not bypass Google authentication.
+
+Simulator result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_14-36-17-+0900.xcresult`.
+SE layout result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_14-38-06-+0900.xcresult`.
+Device result:
+`/tmp/argos-tabs-device-build/Logs/Test/Test-Argos-2026.10.11_14-36-18-+0900.xcresult`.
+
 ## Retain rear radar during data dropouts — 2026-10-11
 
 Removed the radar's status-text footer, including the alternating “No targets”

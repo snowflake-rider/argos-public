@@ -84,6 +84,8 @@ final class RearRadarTests: XCTestCase {
         radar.receive(try snapshot(["targets": [target], "target_count": 1, "warning": "WARNING"]),
                       requestStartedAt: now, now: now)
         XCTAssertTrue(radar.isReceiving)
+        XCTAssertTrue(radar.hasFreshReading(at: now))
+        XCTAssertFalse(radar.hasFreshReading(at: now.addingTimeInterval(3)))
         let interruptions: [RearRadarSnapshot?] = [nil,
             try snapshot(["status": "disconnected"]),
             try snapshot(["stale": true]),
@@ -93,6 +95,7 @@ final class RearRadarTests: XCTestCase {
             radar.receive(interruption, requestStartedAt: now.addingTimeInterval(0.5),
                           now: now.addingTimeInterval(0.5))
             XCTAssertFalse(radar.isReceiving)
+            XCTAssertFalse(radar.hasFreshReading(at: now.addingTimeInterval(0.5)))
             XCTAssertEqual(radar.snapshot?.sequence, 123)
             XCTAssertEqual(radar.snapshot?.targets.first?.distanceM, 24)
             XCTAssertEqual(radar.snapshot?.warning, "WARNING")
@@ -113,6 +116,7 @@ final class RearRadarTests: XCTestCase {
         radar.receive(try snapshot(["sequence": 124]), requestStartedAt: recovered, now: recovered)
         XCTAssertTrue(radar.isReceiving)
         XCTAssertEqual(radar.snapshot?.sequence, 124)
+        XCTAssertTrue(radar.hasFreshReading(at: recovered))
         XCTAssertTrue(try XCTUnwrap(radar.snapshot).targets.isEmpty)
         XCTAssertEqual(radar.snapshot?.warning, "SAFE")
         XCTAssertEqual(radar.requestStartedAt, recovered)
@@ -125,8 +129,10 @@ final class RearRadarTests: XCTestCase {
         XCTAssertNil(radar.snapshot)
         XCTAssertNil(radar.requestStartedAt)
         XCTAssertFalse(radar.isReceiving)
+        XCTAssertFalse(radar.hasFreshReading(at: now))
         radar.receive(try snapshot(), requestStartedAt: now, now: now)
         radar.stop()
+        XCTAssertFalse(radar.hasFreshReading(at: now))
         XCTAssertNil(radar.snapshot)
         XCTAssertNil(radar.requestStartedAt)
         XCTAssertFalse(radar.isReceiving)

@@ -107,6 +107,11 @@ final class RearRadarModel: ObservableObject {
         isReceiving = true
     }
 
+    func hasFreshReading(at now: Date) -> Bool {
+        guard isReceiving, let snapshot, let requestStartedAt else { return false }
+        return snapshot.isFresh(requestStartedAt: requestStartedAt, now: now)
+    }
+
     func stop() {
         generation = UUID()
         task?.cancel()

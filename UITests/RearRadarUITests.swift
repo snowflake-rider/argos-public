@@ -18,7 +18,7 @@ final class RearRadarUITests: XCTestCase {
             if (toggle.value as? String == "On") != initiallyVisible { toggle.tap() }
         }
         XCTAssertFalse(app.tabBars.buttons["Optics"].exists)
-        XCTAssertEqual(app.tabBars.buttons.count, 3)
+        XCTAssertEqual(app.tabBars.buttons.count, 4)
         if !initiallyVisible { toggle.tap() }
         let pip = app.buttons["rearRadarPIP"]
         XCTAssertTrue(pip.waitForExistence(timeout: 5))

@@ -10,7 +10,8 @@ struct MainTabView: View {
 
     private static var initialTab: Int {
         #if DEBUG
-        return ProcessInfo.processInfo.arguments.contains("--pi-settings") ? 2 : 0
+        if ProcessInfo.processInfo.arguments.contains("--pi-settings") { return 3 }
+        return ProcessInfo.processInfo.arguments.contains("--telemetry") ? 2 : 0
         #else
         return 0
         #endif
@@ -26,9 +27,13 @@ struct MainTabView: View {
                 .tabItem { Label("Metrics", systemImage: "chart.bar.fill") }
                 .tag(1)
 
+            TelemetryView(tracker: tracker, team: team)
+                .tabItem { Label("Telemetry", systemImage: "waveform.path.ecg") }
+                .tag(2)
+
             SettingsView(tracker: tracker, team: team, onSignOut: onSignOut)
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
-                .tag(2)
+                .tag(3)
         }
         .tint(.white)
         .task { tracker.activateMap(); team.activate() }

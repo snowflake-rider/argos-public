@@ -1,8 +1,8 @@
 # Argos iOS
 
 Native SwiftUI + MapKit app for iOS 17 and later, with real Google sign-in.
-The signed-in tabs are **Navigation**, **Metrics**, and **Settings**, with
-Navigation first.
+The signed-in tabs are **Navigation**, **Metrics**, **Telemetry**, and
+**Settings**, in that order.
 
 - Settings controls Pi GPS sharing over Tailscale, enabled by default.
 - Navigation uses orange teammate markers and edge glows, with GPS direction
@@ -10,6 +10,7 @@ Navigation first.
   Its arrow follows the iPhone's GPS and compass heading.
 - Navigation can show rear radar in a square picture-in-picture panel;
   camera streaming is disabled.
+- Telemetry shows green/red lights for readable Pi GPS, UWB, and rear radar data.
 - Metrics is a placeholder. The ride controls in Navigation use the iPhone's GPS
   for current speed, moving time, distance, and average speed.
 - Settings accepts Pi MagicDNS, IPv4, or IPv6 and confirms authenticated access.
@@ -94,6 +95,24 @@ The installed development app also supports one-time USB provisioning: place
 Keychain and deletes the provisioning file. Never bundle or commit this file.
 The connected iPhone is provisioned this way so no API token is embedded in the app.
 
+## Telemetry
+
+Telemetry has three sensor rows. Green means the iPhone has a fresh, valid
+reading; red means data is missing, stale, invalid, or unreachable.
+
+- **GPS (Pi)** uses the Pi's GPS fix, independently of iPhone location.
+- **UWB** uses the measured range in the existing team feed. That feed is
+  unavailable when GPS sharing is off, so its light stays red in that state.
+- **Rear Radar** accepts fresh readings even with zero targets. A retained
+  stale Navigation frame does not turn this light green.
+
+The lights use the existing freshness limits: three seconds for Pi GPS, eight
+seconds for UWB, and two seconds for radar. Telemetry reuses the existing GPS
+and team feeds and checks radar while this tab is active, even if the Navigation
+radar panel is hidden. Its radar polling stops when leaving the tab or
+backgrounding. It does not change GPS sharing or the Navigation radar toggle.
+VoiceOver reads each sensor's name and whether current data is being received.
+
 ## Navigation: rear radar picture-in-picture
 
 Tap the radar button beside the map's recenter arrow to show or hide a small
@@ -140,7 +159,7 @@ shows only the lane and rider.
 
 Argos polls the authenticated `/v1/rear-radar` endpoint on the existing Pi GPS
 API at port 8766 twice per second while the radar panel is shown on active
-Navigation. It uses **Settings → Pi connection** and the existing Keychain
+Navigation or while Telemetry is open. It uses **Settings → Pi connection** and the existing Keychain
 token; no new credentials or Bluetooth
 pairing are needed on the iPhone. The Pi remains the ESP32's only BLE consumer.
 The underlying radar receiver stays on loopback port 8768.

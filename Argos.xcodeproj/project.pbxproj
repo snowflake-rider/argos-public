@@ -28,6 +28,7 @@
 		565FCF285B1F272EF5A7A19A /* MetricsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EA6B0F67F04C2F3870331DF /* MetricsView.swift */; };
 		59B4FC02E7258A6DBE7EF1BD /* GoogleConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F475BB72DF529DB9FF96B2B /* GoogleConfigurationTests.swift */; };
 		5DEB3391B55CCB923B222A7D /* PhoneMapUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 681BAD6ED5F6BDE53418EF2C /* PhoneMapUITests.swift */; };
+		6033F916CB1FBDFAB66D7B69 /* TelemetryUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87560395DAFFF9864F636F31 /* TelemetryUITests.swift */; };
 		6A88D0B51E2F88FA2DA5B8C4 /* RideMetricsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69F4A587211A0747A9C552D /* RideMetricsTests.swift */; };
 		82174123738429F974C7A017 /* RearRadar.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD20CA94A4E20F8355203F3 /* RearRadar.swift */; };
 		823593B26ABEEFC2717BDC41 /* CameraConnectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6790B07BB7E21B263D8E77BD /* CameraConnectionTests.swift */; };
@@ -49,6 +50,7 @@
 		D7F7E01D11C77447DA5FB41C /* PiConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C91984D25233E72D49B2F9B /* PiConnectionView.swift */; };
 		D93DE398EC616FEA5A241970 /* PiConnectionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2008B10792F3D7A9C04F9102 /* PiConnectionUITests.swift */; };
 		EBF0D28AEE9CB8A8C4035E32 /* RideMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44DEFC1A319ED1B3BA5E5A85 /* RideMetrics.swift */; };
+		ED6E3A143B8C8A5BFA7A38A8 /* TelemetryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 090E835441B04FE129D8DF34 /* TelemetryView.swift */; };
 		F6C9DA022448835EAC26BC40 /* FloatingRearRadar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03DCFDC8644530824BE7A832 /* FloatingRearRadar.swift */; };
 		FD928F5FA57424E25DF0864A /* RidingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 663B6CBC163EA1674E1484C1 /* RidingView.swift */; };
 /* End PBXBuildFile section */
@@ -75,6 +77,7 @@
 		0223131FFC6A68917E44CFF0 /* CameraConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraConnection.swift; sourceTree = "<group>"; };
 		03DCFDC8644530824BE7A832 /* FloatingRearRadar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingRearRadar.swift; sourceTree = "<group>"; };
 		0609E86DD62B2ABE6EE2A826 /* TeamMapOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMapOverlay.swift; sourceTree = "<group>"; };
+		090E835441B04FE129D8DF34 /* TelemetryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryView.swift; sourceTree = "<group>"; };
 		107B6541D92876F1FBA50D6B /* RearRadarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadarTests.swift; sourceTree = "<group>"; };
 		163A5B738E280CC4A365C835 /* FloatingRearRadarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingRearRadarTests.swift; sourceTree = "<group>"; };
 		2008B10792F3D7A9C04F9102 /* PiConnectionUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiConnectionUITests.swift; sourceTree = "<group>"; };
@@ -98,6 +101,7 @@
 		75AE7601077EF66F3CBBFC25 /* Argos.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Argos.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7732E0B96CD07B21D4D992BB /* ArgosApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArgosApp.swift; sourceTree = "<group>"; };
 		78F110DC58BB3211882598D6 /* ArgosUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ArgosUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		87560395DAFFF9864F636F31 /* TelemetryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryUITests.swift; sourceTree = "<group>"; };
 		877AE068D162327E4524067A /* CameraPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPlayer.swift; sourceTree = "<group>"; };
 		8A9D5EAF7C195BBD3C6BBA88 /* TeamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamTests.swift; sourceTree = "<group>"; };
 		93B4B6C1B76803F0E49DB365 /* GoogleSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleSession.swift; sourceTree = "<group>"; };
@@ -188,6 +192,7 @@
 				0609E86DD62B2ABE6EE2A826 /* TeamMapOverlay.swift */,
 				614F2C4A93511FF0A46FD7E3 /* TeamMapPosition.swift */,
 				251F1ECA21BDEE72F4277D83 /* TeamView.swift */,
+				090E835441B04FE129D8DF34 /* TelemetryView.swift */,
 				2EF52A083FE20239421BBD71 /* WelcomeView.swift */,
 				D051F24963F7E11C61C25202 /* Fonts */,
 			);
@@ -229,6 +234,7 @@
 				2008B10792F3D7A9C04F9102 /* PiConnectionUITests.swift */,
 				FA27236D95ED4CBEC246E3AA /* RearRadarUITests.swift */,
 				CB84655BD3B7E0FAEF708BF2 /* TeamUITests.swift */,
+				87560395DAFFF9864F636F31 /* TelemetryUITests.swift */,
 				D4E6A86CE3753F7172A270AC /* WelcomeUITests.swift */,
 			);
 			path = UITests;
@@ -381,6 +387,7 @@
 				961240867671B24E498F51BD /* TeamMapOverlay.swift in Sources */,
 				2E335FF3CD294E5A6BEE6A8F /* TeamMapPosition.swift in Sources */,
 				C9C21F8247DDAC5C3BC27799 /* TeamView.swift in Sources */,
+				ED6E3A143B8C8A5BFA7A38A8 /* TelemetryView.swift in Sources */,
 				1B9BC9EEA998DC550C68E375 /* WelcomeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -393,6 +400,7 @@
 				D93DE398EC616FEA5A241970 /* PiConnectionUITests.swift in Sources */,
 				955E118DF120A09672C80C2D /* RearRadarUITests.swift in Sources */,
 				1EE199DDAF876C0343C3AFBD /* TeamUITests.swift in Sources */,
+				6033F916CB1FBDFAB66D7B69 /* TelemetryUITests.swift in Sources */,
 				22E4F1D2919A2C0CE32CA65B /* WelcomeUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
