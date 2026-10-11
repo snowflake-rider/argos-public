@@ -2,8 +2,9 @@
 
 This profile records GPS and UWB on the Raspberry Pi 5 named `pi0805` (or
 `rider1-pi`) and receives rear-radar frames over BLE. LoRa is wired but its
-STM32 field-test service is intentionally disabled. Pi-to-Pi LoRa communication
-is not implemented or verified by this profile.
+STM32 field-test service is intentionally disabled. LoRa is a required component
+of the [sensor package](SENSORS-DEPLOY.md); its separate passive receiver never
+starts the STM32 probes. Pi-to-Pi delivery is not yet implemented or verified.
 
 ## Wiring
 
@@ -112,9 +113,9 @@ Keep any unrelated overrides and verify the effective units with `systemctl cat`
 ```sh
 cd ~/argos-pi
 mkdir -p "$HOME/.config/systemd/user"
-cp gps-logger/argos-gpsd.service "$HOME/.config/systemd/user/"
-cp src/gps-sensor-gpsd.service "$HOME/.config/systemd/user/"
-cp rear-radar/systemd/argos-rear-radar.service "$HOME/.config/systemd/user/"
+cp config/systemd/argos-gpsd.service "$HOME/.config/systemd/user/"
+cp config/systemd/gps-sensor-gpsd.service "$HOME/.config/systemd/user/"
+cp config/systemd/argos-rear-radar.service "$HOME/.config/systemd/user/"
 cp -R config/pi0805/argos-gpsd.service.d "$HOME/.config/systemd/user/"
 cp -R config/pi0805/gps-sensor-gpsd.service.d "$HOME/.config/systemd/user/"
 cp -R config/pi0805/argos-rear-radar.service.d "$HOME/.config/systemd/user/"

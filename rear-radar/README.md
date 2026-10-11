@@ -1,6 +1,6 @@
 # Argos rear radar
 
-Data path: **LD2451 → UART → ESP32-S3 → BLE → pi0805**. The supplied source
+Data path: **LD2451 → UART → ESP32-C3 → BLE → pi0805**. The supplied source
 calls the radar LD2451 (rather than LP2451). This independent sensor module
 exposes current readings for other Argos processes without changing GPS acquisition.
 
@@ -16,15 +16,17 @@ curl http://127.0.0.1:8768/latest
 Python 3.11+, BlueZ, and a powered Bluetooth adapter are required. Dependencies
 are isolated in `.venv`. BLE uses [Bleak](https://bleak.readthedocs.io/en/latest/api/client.html).
 No pairing or firmware changes are required. Default discovery selects the
-advertised name `LJH_RADAR`; use `--address 14:C1:9F:CE:F0:D5` to select the
-ESP32 observed on pi0805 on 2026-10-09 when multiple devices are present.
+advertised name `LJH_RADAR`; the current pi0805 profile uses
+`--address 7C:E8:B1:D3:8B:4E --name pi0805_radar`, matching
+`config/device-links.json` at the repository root.
 Only one receiver should connect to the ESP32 at a time.
 
 Install the user service after syncing dependencies:
 
 ```sh
 mkdir -p ~/.config/systemd/user
-cp systemd/argos-rear-radar.service ~/.config/systemd/user/
+cp ../config/systemd/argos-rear-radar.service ~/.config/systemd/user/
+cp -R ../config/pi0805/argos-rear-radar.service.d ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now argos-rear-radar.service
 journalctl --user -u argos-rear-radar.service -n 30 --no-pager

@@ -1,56 +1,68 @@
-# Argos on pi0805
+# Argos Pi Sensors
 
-This is the canonical project directory. The separate ~/gps-sensor tree was
-merged here on 2026-10-08.
+The first deployment profile contains **GPS, UWB, rear radar, LoRa, and GPS
+publishing**. LoRa is required, not an optional package component.
+Start with [deployment](docs/SENSORS-DEPLOY.md) and
+[pi0805 wiring and verification](docs/PI0805-SENSORS.md).
 
-For the current single-Pi GPS/UWB/radar build, wiring, and service configuration,
-start with [docs/PI0805-SENSORS.md](docs/PI0805-SENSORS.md).
-LoRa's STM32 field-test service is intentionally disabled.
+## Build, test, package
 
-- src/: C GPS application, GPSD reader (the only acquisition backend), protobuf,
-  simulator, optional file recorder, and vendored nanopb/libtailscale.
-- refactor-bin/: retained legacy implementations, including the Python UWB tool.
-- gps-logger/: existing Python field logger, its GPSD prototype, replay tools,
-  service templates, and preserved data/ recordings.
-- dashboard-lvgl-pi-1/ and dashboard-osrm-pi-1/: existing dashboards.
+On an ARM64 Pi with the documented dependencies:
 
-The current `gps-sensor-gpsd.service` runs the C GPS/UWB recorder and writes
-`src/gps.db`. GPSD owns UART2; the recorder owns the registered USB UWB
-adapter. The older `gps-sensor.service` and its Python file-import path remain
-legacy components and should not run alongside this recorder.
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+make sensors
+make sensor-deps
+make test-sensors
+make test-package
+```
 
-See src/README.md and README-GPSD.md for C operation.
-The `gps-sensor-c` executable remains an explicit protobuf dry run.
-The project root is now `src/`; C files remain under `src/src/` for this
-directory-only refactor. Executable names and sensor behavior are unchanged.
-The separate [JetStream publisher](jetstream/README.md) forwards committed GPS
-rows from SQLite; UWB remains local. libtailscale is retained for legacy work.
+`make package-sensors` also works on the Mac. It creates the source bundle
+`dist/argos-pi-sensors.tar.gz` using
+[`config/sensors-package.files`](config/sensors-package.files).
+It contains no recordings, credentials, build caches, camera/video apps,
+dashboards, or vendored legacy Tailscale transport. It is not a Pi OS image;
+system dependencies and per-device configuration are separate.
 
-## Checks
+## Layout
 
-    systemctl --user status argos-gpsd.service gps-sensor-gpsd.service argos-rear-radar.service
-    cd ~/argos-pi/src
-    xmake build gps-recorder find-modules test-find-module test-uwb-recorder test-gpsd test-gps-protobuf
-    xmake run find-modules
-    xmake run test-find-module
-    xmake run test-uwb-recorder
-    xmake run test-gpsd
-    xmake run test-gps-protobuf
+| Path | Responsibility |
+| --- | --- |
+| `src/` | C GPS/UWB project, native tests, protobuf and dependencies |
+| `jetstream/` | C SQLite-to-NATS GPS publisher |
+| `rear-radar/` | Existing BLE receiver and locked Python environment |
+| `lora/` | Existing UART receiver; STM32 field test stays disabled |
+| `config/systemd/` | Canonical sensor service templates |
+| `config/pi0805/` | Hardware-specific overrides and boot settings |
+| `docs/` | Deployment, wiring and verification |
+| `refactor-bin/`, `archived/` | Retained legacy code, excluded from deployment |
 
-## Recovery
+The C project moved from `gps-sensor-c/` to `src/`; C files remain under
+`src/src/` for this first, directory-only step. Native executable names and
+sensor logic are unchanged. The root Makefile selects the production targets;
+the full checkout still retains the separate `gps-sensor-c` protobuf dry-run
+and its libtailscale build for legacy work.
 
-Pre-merge source, service units, and recordings are archived under:
-~/.local/share/argos-backups/consolidation-20261008/
+GPSD owns UART2; the recorder owns the USB UWB adapter. GPS and UWB recordings
+remain local in `src/gps.db`, now ignored by Git. GPS publishing uses a separate
+durable outbox under `~/.local/share/argos-jetstream/`. Never replace either
+database during a code deployment. Radar state is available at
+`http://127.0.0.1:8768/latest`; health is HTTP 503 when data is unavailable.
 
-Do not restore the old folder while the new services are recording. Stop the
-logger/API first and deliberately restore the paths if rollback is required.
+The old Python GPS logger, camera/video/vision code, dashboard archives, and
+alternative C radar implementation are retained in the full checkout but are
+not part of this first sensor package. Only the GPSD launcher from `gps-logger/`
+is packaged. Host deployment/orchestration remains outside this repository.
 
-## Rear radar
+## Refactor boundaries
 
-`rear-radar/` integrates the LD2451 → ESP32-C3 → BLE → Pi sensor path.
-The `argos-rear-radar.service` user service automatically reconnects to
-the registered `pi0805_radar` address in `config/device-links.json`.
-Read the latest sensor state at `http://127.0.0.1:8768/latest`;
-`/health` returns HTTP 503 when radar data is unavailable or stale.
-See [rear-radar/README.md](rear-radar/README.md) for setup, firmware, protocol,
-and the Argos JSON consumer contract.
+This pass removes generated sensor recordings from Git tracking, consolidates
+service templates, and defines a tested package boundary. It does not delete
+local recordings, change database schemas, migrate the existing Python radar
+or LoRa receivers to C, or implement the future Pi-to-Pi LoRa protocol.
+The legacy STM32 test is not automatically re-enabled.
+
+Pre-merge backups remain under
+`~/.local/share/argos-backups/consolidation-20261008/` on pi0805. Stop the
+recorder and publisher before any path rollback; preserve their database and
+outbox together.

@@ -3,7 +3,8 @@
 `src/gps_forwarder.c` follows committed rows in `../src/gps.db`, encodes
 them with the existing nanopb GPS encoder, and publishes to JetStream. It stores
 pending bytes and its checkpoint in a separate SQLite file; it does not modify
-the recorder's source DB. User service: `argos-gps-jetstream`.
+the recorder's source DB. User service: `argos-gps-jetstream`; its canonical
+template is `config/systemd/argos-gps-jetstream.service` at the repository root.
 
 Run `make` on pi0805. Dependencies are its existing C compiler, SQLite development
 library, nanopb in `src/third_party`, and the nats.c static library under

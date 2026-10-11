@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+temporary=$(mktemp -d)
+trap 'rm -rf "$temporary"' 0 1 2 3 15
+tar -tzf "$1" | LC_ALL=C sort > "$temporary/actual"
+LC_ALL=C sort config/sensors-package.files > "$temporary/expected"
+diff -u "$temporary/expected" "$temporary/actual"
+while IFS= read -r file; do
+    case "$file" in
+        *.db|*.db-*|*.sqlite3*|*.env|*/private.json|*/received/*|*/build/*|*/.venv/*|.git/*|archived/*|refactor-bin/*|camera-stream/*|video-relay/*|vision-telemetry/*|iphone-stream-ai/*|src/third_party/libtailscale/*)
+            printf 'Unexpected deployment input: %s\n' "$file" >&2
+            exit 1 ;;
+    esac
+done < "$temporary/actual"
+for file in src/src/recorder.c src/src/uwb_sensor.c rear-radar/receiver.py \
+    lora/lora_uart.py jetstream/src/gps_forwarder.c config/systemd/argos-lora.service; do
+    grep -Fxq "$file" "$temporary/actual"
+done
+grep -q '^ExecStart=.*lora_uart.py --no-config$' config/systemd/argos-lora.service
+printf 'Sensor package membership and exclusions passed.\n'

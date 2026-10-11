@@ -1,0 +1,14 @@
+[Unit]
+Description=Argos passive LoRa UART receiver
+Conflicts=argos-lora-field-test.service
+
+[Service]
+WorkingDirectory=%h/argos-pi/lora
+ExecStart=%h/argos-pi/rear-radar/.venv/bin/python -u %h/argos-pi/lora/lora_uart.py --no-config
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target

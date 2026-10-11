@@ -1,5 +1,18 @@
 # Argos Pi 5 LoRa
 
+LoRa is a required part of the [sensor package](../docs/SENSORS-DEPLOY.md).
+Its template is `config/systemd/argos-lora.service` at the repository root.
+After `make sensor-deps`, this passive receiver uses the existing locked
+`rear-radar/.venv` environment and starts `lora_uart.py --no-config`: no radio
+configuration changes, automatic transmissions, or STM32 probes. Packaging
+does not enable the service. The old `argos-lora-field-test.service` stays
+disabled and is excluded from the package.
+
+Pi-to-Pi payload, addressing, acknowledgments, and delivery verification are
+still pending. The settings and STM32 commands below describe the retained
+field-test tool, not a verified Pi-to-Pi link. In particular, do not configure
+both Pis with the same radio address.
+
 RYLR896 on `/dev/ttyAMA0`, UART 115200 baud / 8N1. Install `python3-serial` if needed (already present on pi0805).
 
 The script checks these settings at startup and changes only mismatches:
@@ -18,7 +31,7 @@ Encryption is not changed by the script. Both modules must use compatible encryp
 
 ```bash
 cd /home/pi/argos-pi/lora
-python3 lora_uart.py
+../rear-radar/.venv/bin/python lora_uart.py --no-config
 ```
 
 Use `--duration 30` for a 30-second receive window. Stop with Ctrl+C. Do not run multiple programs on this UART simultaneously.
@@ -33,4 +46,6 @@ python3 lora_uart.py --send 'HELLO' --to 1 --duration 10
 
 The script calculates the byte length automatically, sends once, then listens. Replace HELLO with a message supported by the STM32 firmware. A module `+OK` confirms local command completion, not delivery to the STM32. Application acknowledgment/retry behavior requires a protocol implemented at both ends.
 
-`--no-config` skips configuration checks. UART baud rates are local host-to-module settings and need not match across the radio link.
+`--no-config` skips configuration checks and writes. Omitting it applies the
+legacy field-test settings above. UART baud rates are local host-to-module
+settings and need not match across the radio link.

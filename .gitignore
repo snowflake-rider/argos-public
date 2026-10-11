@@ -1,3 +1,10 @@
 __pycache__/
 *.pyc
 .venv-uwb/
+.venv/
+build/
+dist/
+.DS_Store
+
+# Sensor recordings are local state, never deployment inputs.
+/lora/received/
