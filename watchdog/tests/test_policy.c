@@ -42,18 +42,20 @@ int main(void)
         assert(decide(state, i * minute, true, a, "active", "inactive", "fresh", "fresh", "ok", "fresh") == 0);
     assert(cJSON_GetArraySize(state) == 0);
 
-    /* Frozen UWB: second consecutive check, then 5, 15 and 60 minute waits. */
+    /* Stale UWB: USB power cycle then reader restart on the second consecutive
+     * check, then 5, 15 and 60 minute waits. */
     assert(decide(state, 0, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 0);
-    assert(decide(state, minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 1);
+    assert(decide(state, minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 2);
     assert(a[0].kind == WD_USB_POWER && strstr(a[0].reason, "attempt 1"));
+    assert(a[1].kind == WD_RESTART && !strcmp(a[1].unit, "gps-sensor-gpsd.service"));
     assert(decide(state, 5 * minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 0);
-    assert(decide(state, 6 * minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 1);
+    assert(decide(state, 6 * minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 2);
     assert(decide(state, 20 * minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 0);
-    assert(decide(state, 21 * minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 1);
+    assert(decide(state, 21 * minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 2);
     assert(decide(state, 80 * minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 0);
-    assert(decide(state, 81 * minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 1);
+    assert(decide(state, 81 * minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 2);
     /* A reboot resets the monotonic clock and must not block recovery. */
-    assert(decide(state, minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 1);
+    assert(decide(state, minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 2);
     /* Recovery clears the history. */
     assert(decide(state, 2 * minute, true, a, "active", "active", "fresh", "fresh", "ok", "fresh") == 0);
     assert(cJSON_GetArraySize(state) == 0);

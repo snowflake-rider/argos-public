@@ -8,7 +8,7 @@ pass a minute: it reads `argosctl status --json` and acts on what it finds.
 | --- | --- |
 | Required or enabled service is `failed` or `inactive` | Restart that service |
 | GPS samples stale (no-fix is not a fault) | Restart the recorder, then GPSD |
-| UWB ranges stale while the LoRa peer is fresh | USB power cycle, if configured |
+| UWB ranges stale while the LoRa peer is fresh | USB power cycle, then restart the recorder (only where USB power control is configured) |
 | Radar `disconnected`, `unavailable` or stale | Restart the radar receiver |
 | LoRa peer reports stale or status unavailable | Restart the LoRa service |
 

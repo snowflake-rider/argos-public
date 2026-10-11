@@ -98,10 +98,13 @@ int wd_decide(const cJSON *status, cJSON *state, int64_t now_ms, bool usb_power,
 
     /* A frozen UWB module only recovers from a USB power cycle, which also
      * drops every other USB device. Require a live LoRa peer so that a peer
-     * that is simply switched off does not trigger it. */
+     * that is simply switched off does not trigger it. The owning service is
+     * restarted afterwards in case its reader, not the module, stopped. */
     bool peer_alive = !strcmp(text(lora, "freshness"), "fresh");
-    if ((attempt = due(state, "sensor:uwb", usb_power && ACTIVE("gps") && STALE(uwb) && peer_alive, now_ms)))
+    if ((attempt = due(state, "sensor:uwb", usb_power && ACTIVE("gps") && STALE(uwb) && peer_alive, now_ms))) {
         add(out, max, &count, WD_USB_POWER, "", "UWB ranges are stale while the LoRa peer is alive", attempt);
+        add(out, max, &count, WD_RESTART, text(OWNER("gps"), "unit"), "UWB reader restart after USB power cycle", attempt);
+    }
 
     const char *radar_state = text(radar, "state");
     bool radar_bad = STALE(radar) || !strcmp(radar_state, "disconnected") || !strcmp(radar_state, "unavailable");

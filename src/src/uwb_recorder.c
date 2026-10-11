@@ -126,9 +126,19 @@ static void *record(void *arg)
             nanosleep(&pause, NULL);
         }
         if (count == CAPACITY || uwb_monotonic_ms() - last_flush >= FLUSH_MS) {
-            if (flush(db, insert, r, samples, count) < 0) { failed = true; break; }
-            saved += count;
-            count = 0;
+            if (flush(db, insert, r, samples, count) == 0) {
+                saved += count;
+                count = 0;
+            } else if (sqlite3_errcode(db) != SQLITE_BUSY && sqlite3_errcode(db) != SQLITE_LOCKED) {
+                failed = true; break;
+            } else if (count == CAPACITY) {
+                /* The GPS writer can hold the database longer than the busy
+                 * timeout on a slow card. Keep recording and retry later. */
+                fprintf(stderr, "UWB storage busy; dropped %zu ranges; recording continues\n", count);
+                count = 0;
+            } else {
+                fprintf(stderr, "UWB storage busy; %zu ranges kept for retry\n", count);
+            }
             last_flush = uwb_monotonic_ms();
         }
     }
