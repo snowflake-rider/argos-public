@@ -167,13 +167,8 @@ export default function RecordView({
                 <Satellite data-icon="inline-start" />
                 <span role="status">{liveStatusText[live.status]}</span>
               </Badge>
+              <RiderDistance teammate={teammate} uwb={uwb} />
             </div>
-            <RiderDistance
-              name={riderName}
-              teammate={teammate}
-              point={live.point}
-              uwb={uwb}
-            />
             <TrailLegend />
           </div>
           <div className="explorer-map-actions record-map-actions">
