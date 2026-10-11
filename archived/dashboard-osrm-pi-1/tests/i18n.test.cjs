@@ -10,6 +10,13 @@ test('Korean defaults, explicit English links and saved language preferences',()
   assert.equal(i18n.chooseLanguage(null,'en'),'en');
   assert.equal(i18n.chooseLanguage('invalid','ko'),'ko');
 });
+test('standalone sample source labels are localized',()=>{
+  i18n.setLanguage('ko');
+  assert.equal(i18n.t('Loading GPS sample points.'),'GPS 샘플을 불러오는 중입니다.');
+  assert.equal(i18n.t('Generated samples: CSV unavailable.'),'CSV를 불러올 수 없어 기본 가상 샘플을 생성했습니다.');
+  i18n.setLanguage('en');
+  assert.equal(i18n.t('Generated samples: CSV unavailable.'),'Generated samples: CSV unavailable.');
+});
 test('localizes dynamic GPS, resource and failure messages without changing measurements',()=>{
   i18n.setLanguage('ko');
   assert.equal(i18n.t('Possible missed turn: 2/3 fixes outside the route.'),'경로 이탈 의심: 경로 밖 GPS 위치 2/3회 확인.');

@@ -1,5 +1,4 @@
 {
-    "cmake.sourceDirectory": "/home/pi/argos-pi/dashboard-lvgl-pi-1",
     "highlight.regexes": {
         "^[\\t ]*(//[^\\r\\n]*)": {
             "regexFlags": "gm",

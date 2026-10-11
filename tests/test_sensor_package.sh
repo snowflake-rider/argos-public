@@ -13,8 +13,10 @@ while IFS= read -r file; do
     esac
 done < "$temporary/actual"
 for file in src/src/recorder.c src/src/uwb_sensor.c rear-radar/receiver.py \
-    lora/lora_uart.py jetstream/src/gps_forwarder.c config/systemd/argos-lora.service; do
+    lora/lora_uart.py jetstream/src/gps_forwarder.c config/systemd/argos-lora.service \
+    docs/TAILSCALE.md; do
     grep -Fxq "$file" "$temporary/actual"
 done
 grep -q '^ExecStart=.*lora_uart.py --no-config$' config/systemd/argos-lora.service
+grep -Fxq 'NATS_URL=nats://127.0.0.1:14222' config/jetstream.env.example
 printf 'Sensor package membership and exclusions passed.\n'

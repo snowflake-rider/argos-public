@@ -161,7 +161,7 @@
       points = (await sampleResponse.json()).points;
     } catch(error) {
       points = window.ArgosData.generateSamples(805);
-      label(document.getElementById('sample-source'),'Generated fallback: LVGL CSV unavailable.');
+      label(document.getElementById('sample-source'),'Generated samples: CSV unavailable.');
     }
     renderSamples();
     if(routing.getWaypoints().filter(function(waypoint) { return waypoint.latLng; }).length < 2) routeSamples(false);

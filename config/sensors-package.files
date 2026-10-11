@@ -15,6 +15,7 @@ config/systemd/argos-gps-jetstream.service
 config/systemd/argos-rear-radar.service
 config/systemd/argos-lora.service
 docs/SENSORS-DEPLOY.md
+docs/TAILSCALE.md
 docs/PI0805-SENSORS.md
 docs/UWB.md
 gps-logger/run-gpsd

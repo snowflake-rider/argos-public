@@ -7,7 +7,7 @@ No test messages were sent to the live broker or PostgreSQL database.
 Passed:
 
 - Default C camera build with `-std=c11 -Wall -Wextra -Werror` on both platforms.
-- Optional `ENABLE_LEGACY_NATS=1` camera build on ARM64 Linux.
+- The then-optional camera broker build on ARM64 Linux (since retired).
 - `make -C camera-stream test`: exact frame bytes, fragmented acknowledgements,
   rejected handshake, rejected incomplete delivery acknowledgement, invalid ports.
 - `make -C jetstream test`: canonical UUID session encoding, protobuf compatibility,
@@ -35,6 +35,6 @@ are elsewhere. On macOS, also export `CPPFLAGS=-D_DARWIN_C_SOURCE` before runnin
 make so the POSIX-feature build exposes BSD `flock` declarations.
 
 A fresh physical Pi build/camera test was not completed in this validation run.
-Pi SSH initially responded through Tailscale, then timed out through both
-Tailscale and Cloudflare Mesh. `/dev/video0` was absent during the reachable
+Pi SSH initially responded through Tailscale, then timed out through the
+available remote paths. `/dev/video0` was absent during the reachable
 check. ARM64 Linux container results do not establish physical camera operation.

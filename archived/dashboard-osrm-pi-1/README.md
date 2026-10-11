@@ -1,24 +1,24 @@
 # Argos Seoul bicycle dashboard — OSRM frontend
 
-Separate browser prototype using the actual Project-OSRM/osrm-frontend application, alongside the native LVGL demo. Installed at `/home/pi/argos-pi/dashboard-osrm-pi-1` on `pi0805`.
+Archived browser prototype using the actual Project-OSRM/osrm-frontend application. Source lives at `/home/pi/argos-pi/archived/dashboard-osrm-pi-1` on `pi0805`; it is excluded from the sensor package.
 
 ## Open on the Pi / VNC
 
 ```sh
-cd /home/pi/argos-pi/dashboard-osrm-pi-1
+cd /home/pi/argos-pi/archived/dashboard-osrm-pi-1
 ./start.sh
 ```
 
 This starts the Python web server and a dedicated Chromium app window in the Pi desktop. VNC: `100.64.10.1:5900` over Tailscale. The web dashboard is also available directly at `http://100.64.10.1:9966/` from a device on the same tailnet, or `http://127.0.0.1:9966/` on the Pi.
 
-`./stop.sh` stops only this browser and web server. It leaves the LVGL demo and OSRM backend running. The two transient user services are `argos-osrm-frontend.service` and `argos-osrm-browser.service`; launch again after a reboot. Logs are in `results/server.log` and `results/browser.log`. `./run.sh` runs the web server in the foreground, and `./open.sh` opens the Pi browser separately.
+`./stop.sh` stops only this browser and web server. It leaves the OSRM backend running. The two transient user services are `argos-osrm-frontend.service` and `argos-osrm-browser.service`; launch again after a reboot. Logs are in `results/server.log` and `results/browser.log`. `./run.sh` runs the web server in the foreground, and `./open.sh` opens the Pi browser separately.
 
 ## Map and bicycle routing
 
-- Initial points are read from the native LVGL app's `../dashboard-lvgl-pi-1/results/sample-points.csv`: exactly the same 48 synthetic GPS samples, eight each around Hongdae, City Hall, Jongno, Yongsan, Gangnam, and Seongsu.
+- Initial points use the browser's deterministic 48-point synthetic dataset, eight each around Hongdae, City Hall, Jongno, Yongsan, Gangnam, and Seongsu. An optional dashboard-local `data/sample-points.csv` overrides it; use `server/app.py --sample-csv PATH` for a different CSV. Input must contain 48 valid Seoul-area samples with `id,zone,latitude,longitude,status` columns.
 - The first view calculates a six-stop bicycle route, using one actual sample from each zone. **All 48 bike route** visits every sample, grouped by zone and ordered by nearest neighbor within each zone. This is a demonstration ordering, not a globally optimized tour.
 - **GPS coordinates** shows original latitude/longitude values. Clicking a sample shows its coordinates and provides route-start/end buttons. The upstream routing panel supports editing waypoints, route instructions, distance and estimated duration. Routing snaps GPS points onto the bicycle network, so route endpoints can differ from the original marker locations.
-- **Resample** makes another synthetic set in this browser only and calculates a six-stop route. Reload without a route query to return to the current LVGL CSV. If the CSV is unavailable, a deterministic 48-point fallback is used.
+- **Resample** makes another synthetic set in this browser only and calculates a six-stop route. Reload without a route query to return to the configured CSV or deterministic default. No other dashboard supplies this application's samples.
 - The backend is the existing `argos-osrm.service` on `127.0.0.1:5000`, prepared with the Seoul bicycle profile. The frontend proxies through `/osrm` to that local backend. It does not change or install that service. Override the backend with `OSRM_BACKEND_URL` when starting the web server if needed.
 - Routes are computed locally. OpenStreetMap base tiles require internet access and normal browser caching. This is not an offline tile package. GPS data is synthetic; routes are demonstrations, not live tracking.
 
@@ -69,7 +69,7 @@ Use the 한국어 / English selector in the header. New visits default to Korean
 
 Korean controls, resource details, sample labels and turn instructions are supported. Roads retain the names supplied by OSM/OSRM. Noto Sans KR is installed for the Pi user; a fresh Pi can run `python3 scripts/install-korean-font.py`, then restart this dashboard's Chromium service.
 
-Reduced map effects are enabled by default. `?effects=standard` restores the original map animation options for that loaded session. GPS markers and text skip unchanged updates; the trail uses incremental appends and bounded history. See [RENDERING.md](RENDERING.md) for researched trade-offs, measured operation counts and the on-Pi profiling procedure. The separate native LVGL prototype is unchanged.
+Reduced map effects are enabled by default. `?effects=standard` restores the original map animation options for that loaded session. GPS markers and text skip unchanged updates; the trail uses incremental appends and bounded history. See [RENDERING.md](RENDERING.md) for researched trade-offs, measured operation counts and the on-Pi profiling procedure.
 
 `locales/ko.json` and `locales/osrm-ko.json` hold translations. `scripts/prepare_frontend.py` generates `web/i18n.js`, registers the upstream locale and applies reproducible integration/display hooks before the normal build.
 

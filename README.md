@@ -4,6 +4,10 @@ The first deployment profile contains **GPS, UWB, rear radar, LoRa, and GPS
 publishing**. LoRa is required, not an optional package component.
 Start with [deployment](docs/SENSORS-DEPLOY.md) and
 [pi0805 wiring and verification](docs/PI0805-SENSORS.md).
+Remote connectivity uses [Tailscale only](docs/TAILSCALE.md). GPS publishing
+reaches the Mac broker through a loopback SSH tunnel over the tailnet.
+NATS JetStream is the only supported messaging backend. GPS batches and camera
+recording events use JetStream; the separate camera adapter stores video files.
 
 ## Build, test, package
 

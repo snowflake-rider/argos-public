@@ -20,7 +20,7 @@ FRAME = None
 FRAME_LOCK = threading.Lock()
 BACKEND = "http://127.0.0.1:5000"
 GPS_STATE_URL = "http://127.0.0.1:8766/v1/state"
-SAMPLE_CSV = ROOT.parent / "dashboard-lvgl-pi-1/results/sample-points.csv"
+SAMPLE_CSV = ROOT / "data/sample-points.csv"
 
 
 def process_metrics(pid, proportional=False):
@@ -165,7 +165,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(200, result)
         if path == "/api/samples":
             try:
-                return self.send_json(200, {"source": "LVGL sample CSV", "points": read_samples(SAMPLE_CSV)})
+                return self.send_json(200, {"source": "Sample CSV", "points": read_samples(SAMPLE_CSV)})
             except (OSError, ValueError, KeyError) as error:
                 return self.send_json(503, {"error": str(error)})
         if path == "/api/health":

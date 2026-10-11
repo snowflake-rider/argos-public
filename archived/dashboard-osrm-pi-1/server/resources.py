@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read local Pi metrics in a helper process; never run probes on LVGL's thread."""
+"""Read local Pi metrics in a background sampler, outside request handling."""
 import argparse
 import json
 import math

@@ -11,8 +11,11 @@ library, nanopb in `src/third_party`, and the nats.c static library under
 `~/.local/share/argos-stream-test` (override `NATS_ROOT` for another installation).
 
 Credentials come from `~/.config/argos/jetstream.env`, not command-line arguments.
-The Mac maintains Pi loopback port 14222 through SSH over Cloudflare Mesh. Source
-code is here under `src`; the deployed publisher is a native C executable.
+The Mac maintains Pi loopback port 14222 through SSH over Tailscale only. The
+publisher is independent of the VPN implementation; its broker URL stays
+`nats://127.0.0.1:14222`. See [Tailscale networking](../docs/TAILSCALE.md) for the
+verified path, host-side tunnel setup, and delivery checks. Source code is here
+under `src`; the deployed publisher is a native C executable.
 Do not add Python runtime code or Python-dependent on-Pi tests to this pipeline.
 Deployment and orchestration scripts run on the master only.
 
@@ -37,4 +40,6 @@ JetStream enabled and no authentication. The test creates and deletes
 `ARGOS_RIDER1_GPS`; never point it at the live broker. It checks first-start tailing,
 retention without a PubAck, restart replay, and distinct identical no-fix samples.
 
-See `mac-server/nats/README.md` in the master workspace for the full deployment.
+The Mac tunnel template lives in `mac-server/network/` in the parent workspace,
+outside this Pi source package. The broker and its consumer must be provisioned
+separately; the tunnel does not create them.

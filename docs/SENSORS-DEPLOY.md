@@ -17,9 +17,10 @@ not a prebuilt image or an unattended machine-provisioning tool.
   dependencies are excluded. No new Python runtime implementation is added.
 - Serial-device permissions, normally the `dialout` group, and the UART wiring
   and boot settings in [PI0805-SENSORS.md](PI0805-SENSORS.md).
-- Provisioned NATS credentials, stream/consumer configuration on the master,
-  and the existing encrypted tunnel exposing the broker on Pi loopback 14222.
-  This package does not create or manage that tunnel.
+- Tailscale connected on the Pi and master, provisioned NATS credentials and
+  stream/consumer configuration, and SSH over Tailscale exposing the broker on
+  Pi loopback 14222. [TAILSCALE.md](TAILSCALE.md) documents this required path.
+  This package does not create or manage the host-side tunnel.
 
 The root Makefile detects the existing user-local GPSD prefix. With a system
 libgps installation use `make sensors GPSD_ROOT=`. An alternative NATS dependency
@@ -40,7 +41,7 @@ cmake -S "$deps/nats.c" -B "$deps/nats-build" \
 cmake --build "$deps/nats-build" --target nats_static
 ```
 
-This reproduces the existing loopback/tunnel deployment. It is not suitable for
+This reproduces the existing loopback/SSH-over-Tailscale deployment. It is not suitable for
 sending credentials over an unencrypted remote broker connection. Reuse an
 existing dependency checkout rather than cloning over it.
 
@@ -83,8 +84,8 @@ service templates, and the pi0805 profile are included.
 Excluded: live GPS databases/JSON, LoRa captures, credentials, virtual
 environments, compiled binaries, caches, `.git`, old readers, the STM32 probe
 service, libtailscale/Go bindings, camera/video/vision apps, GUI dashboards,
-and alternative sensor implementations. The full checkout retains those
-implementations for later review; they have not been declared safe to delete.
+and alternative sensor implementations. Retained implementations in the full
+checkout remain separate from this sensor deployment profile.
 
 Recordings previously tracked at `src/gps.db` and `lora/received/` are now
 ignored and kept on disk. On an existing installation, back up those files

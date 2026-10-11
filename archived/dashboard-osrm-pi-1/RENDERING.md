@@ -11,7 +11,7 @@ Keep the current OSRM + Leaflet browser dashboard for interactive bicycle naviga
 - Raspberry Pi 5 Model B Rev 1.0, 8 GB; Debian 13; Chromium 154.0.8037.92.
 - Leaflet 1.9.4, Leaflet Routing Machine 3.2.12, OSRM text instructions 0.15.0.
 - Chromium already launches with GPU rasterization, ANGLE GLES and Wayland. Its GPU process opens `/dev/dri/renderD128` and `/dev/dri/card1` and loads Mesa EGL/GBM. This confirms GPU-device access; it does **not** prove every drawing operation is accelerated or establish FPS. No additional GPU flags were added. Raspberry Pi describes its supported labwc/Wayland desktop path in its [OS release notes](https://www.raspberrypi.com/news/a-new-release-of-raspberry-pi-os/).
-- One post-deployment idle sample reported browser PSS 482.1 MiB, OSRM RSS 316.0 MiB and web server RSS 28.7 MiB. These are different memory accounting methods and not a controlled before/after performance benchmark. Other services, including LVGL, remain running.
+- One post-deployment idle sample reported browser PSS 482.1 MiB, OSRM RSS 316.0 MiB and web server RSS 28.7 MiB. These are different memory accounting methods and not a controlled before/after performance benchmark. Other services were running during that sample.
 
 ## Changes applied
 
@@ -47,10 +47,6 @@ A moving 2,100-fix workload performs 2,098 incremental appends and one history t
 4. **VNC versus local display:** profile at the same 1500×960 application window, route, zoom and warm tile cache. Compare actual Pi screen frame delivery separately from the VNC client's perceived smoothness. VNC encoding and network latency can dominate even when page rendering is fast.
 
 For a repeatable on-Pi graphics measurement: enable Chrome DevTools Rendering → Frame rendering stats and Paint flashing; capture a Performance trace for idle, 30 seconds of pan/zoom, the 48-stop route, GPS simulation, and one missed turn. Compare normal effects with reduced effects. Record dropped frames, frame-time percentiles, main-thread tasks, CPU/PSS, temperature and throttling. Chrome documents what those overlays measure in [Rendering performance](https://developer.chrome.com/docs/devtools/rendering/performance). No Pi FPS result is claimed by this change.
-
-## Separate LVGL prototype
-
-The native `/home/pi/argos-pi/dashboard-lvgl-pi-1` app still exists independently. This release changes the OSRM browser app. For future LVGL work, retain decoded tile caching, update changed labels/markers only, and measure flush time versus drawing time before changing buffers. LVGL distinguishes partial, direct and full render modes, with different buffer requirements; two buffers help overlap work only when the display transfer can proceed independently. Choose based on the actual X11/Wayland/DRM driver, not an MCU-only assumption. See [LVGL 9.3 display setup](https://lvgl.github.io/open-docs/HTML/9.3/details/main-modules/display/setup.html).
 
 ## Korean support
 

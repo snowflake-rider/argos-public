@@ -116,7 +116,7 @@ and a 500 ms reporting interval.
 Read actual range packets on both Pis. `--require-range` exits 2 if the
 specified peer does not produce a valid distance during the capture window.
 Status lines or RSSI alone do not count as successful ranging. This verifies
-RF communication independently of Cloudflare or LAN connectivity.
+RF communication independently of Tailscale or LAN connectivity.
 
 ```sh
 # Rider 1

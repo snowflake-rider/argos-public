@@ -5,11 +5,11 @@
 - JavaScript sample/navigation tests: 15 passed. Coverage includes sparse route geometry, normal GPS jitter, three-fix confirmation, stale/invalid/future/duplicate fixes, motion jumps, accuracy thresholds, GPS gaps, fixed destinations, reroute cooldown, in-flight requests, Stop/changed-destination races, backend failures/retries and arrival.
 - Python tests: 5 passed locally and on the Pi, including real HTTP proxy tests proving missing/wrong GPS credentials receive 401 and valid callers receive only the current-position fields with no caching. The existing hardware API was also verified through the deployed proxy without printing or storing its token.
 - Upstream frontend after adding the navigator click guard: lint, all 637 tests, and production build passed.
-- Browser test with the current LVGL CSV: planned an origin/destination bicycle route, started synthetic GPS, moved it onto another routable road, confirmed three off-route fixes, and received a replacement route. Reroute count incremented to 1, GPS returned to 0 m offset on the new path, and destination stayed `37.553242, 127.054365`.
+- Browser test with the then-current sample CSV: planned an origin/destination bicycle route, started synthetic GPS, moved it onto another routable road, confirmed three off-route fixes, and received a replacement route. Reroute count incremented to 1, GPS returned to 0 m offset on the new path, and destination stayed `37.553242, 127.054365`.
 - The simulation is labeled and uses a deliberate GPS relocation for the missed-turn button. This does not establish real GPS accuracy or prove an outdoor ride.
 - Map background clicks while navigating leave the explorer's existing waypoints unchanged.
 - Browser live-mode checks: missing token is rejected before polling; an intentionally invalid test token receives a visible authentication error and shows no current GPS position. Stop clears the credential field. No real token was entered into the test browser.
-- Navigation sample visibility toggled from 48 markers to 0 and back, independently of route/GPS layers. Chromium on the Pi was restarted with the final assets; LVGL, browser and web services remained active.
+- Navigation sample visibility toggled from 48 markers to 0 and back, independently of route/GPS layers. Chromium on the Pi was restarted with the final assets; browser and web services remained active.
 - At validation the physical GPS API reported `mode=GPS`, `stale=true`, `fix_valid=false` and no current position. Hardware moving-bike validation remains pending a fresh outdoor GPS fix.
 - The pre-change application source is saved on the Pi as `results/before-dynamic-rerouting-20261008.tar.gz`.
 
@@ -18,12 +18,12 @@
 - Upstream OSRM frontend: lint passed, 38 suites / 637 tests passed, Vite production build passed.
 - Argos sample ordering and CSV parsing: 5 tests passed; Python parser tests also passed on the Pi.
 - Pi backend confirmed healthy via `/api/health`, with its existing local bicycle profile. Direct API responses include `cycling` and `pushing bike` modes.
-- Browser loaded the 48 points from the LVGL CSV and displayed 48 coordinate-table rows.
+- Browser loaded the 48 points from the then-current sample CSV and displayed 48 coordinate-table rows.
 - Browser six-stop bicycle route rendered: 30.56 km / 137 minutes with the current sample set.
 - Browser all-48 bicycle route rendered: 72.15 km / 358 minutes using the zone-grouped nearest-neighbor order. This is a demonstration tour, not an optimized itinerary.
 - Verified sample visibility toggle, GPS dialog, browser-only resampling and recalculated routing, and live Resources dialog. No browser console errors or warnings were recorded.
 - Every Chromium process in the tracked process tree exposed PSS memory. At the final check Chromium used approximately 489 MiB PSS and the OSRM engine approximately 316 MiB RSS; values vary with map activity and other processes.
-- Web server listens on loopback and the Pi's Tailscale address, port 9966. VNC remains on Tailscale port 5900. LVGL, web server, Chromium and bicycle backend were running at handoff.
+- Web server listens on loopback and the Pi's Tailscale address, port 9966. VNC remains on Tailscale port 5900. Web server, Chromium and bicycle backend were running at handoff.
 - Chromium was restarted with the final assets and left showing the six-stop route in the Pi desktop. The browser UI was exercised through the same Pi-hosted web server from the connected desktop.
 
 ## 2026-10-08 Korean and rendering update

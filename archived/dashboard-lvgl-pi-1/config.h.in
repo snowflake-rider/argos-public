@@ -1,7 +1,0 @@
-#pragma once
-#define CENTER_LAT @center_lat@
-#define CENTER_LON @center_lon@
-#define MAP_ZOOM @zoom@
-#define MAP_W @map_width@
-#define MAP_H @map_height@
-#define SAMPLE_COUNT @sample_count@
