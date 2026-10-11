@@ -44,6 +44,7 @@ function RoutePin({
   const ref = useRef<LeafletMarker>(null)
   return (
     <Marker
+      key={point.label}
       ref={ref}
       position={[point.lat, point.lng]}
       icon={pinIcons[index]}
