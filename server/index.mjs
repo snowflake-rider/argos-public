@@ -7,6 +7,7 @@ import { createAuth } from "./auth.mjs"
 import { createData } from "./data.mjs"
 import { createRouting } from "./routing.mjs"
 import { createLiveGps } from "./live-gps.mjs"
+import { createRider } from "./rider.mjs"
 
 const { values } = parseArgs({
   options: {
@@ -65,6 +66,10 @@ app.use("/api/gps/live", createLiveGps({
   token: process.env.ARGOS_API_TOKEN,
   secret,
   secure,
+}).router)
+for (const resource of ["ride", "sensors"]) app.use(`/api/${resource}`, createRider({
+  resource, baseUrl: process.env.ARGOS_API_BASE_URL, token: process.env.ARGOS_API_TOKEN,
+  secret, secure, origins,
 }).router)
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }))
 

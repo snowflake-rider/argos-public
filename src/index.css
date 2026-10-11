@@ -751,7 +751,8 @@
   gap: 0;
   padding-bottom: var(--app-tab-space);
 }
-.app-shell[data-view="routes"] {
+.app-shell[data-view="routes"],
+.app-shell[data-view="record"] {
   padding-bottom: 0;
 }
 .app-tab-panel {
@@ -1126,3 +1127,49 @@
   max-width: calc(100vw - 12px);
   font-size: 9px;
 }
+
+.trail-legend {
+  display: flex;
+  align-self: flex-start;
+  gap: 16px;
+  padding: 9px 13px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  box-shadow: 0 2px 12px #25302612;
+}
+.trail-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.trail-key-raw { width: 7px; height: 7px; border-radius: 50%; background: #2563eb; }
+.trail-key-estimated { width: 18px; height: 4px; border-radius: 3px; background: #197954; }
+.record-control[data-slot="card"] {
+  position: absolute;
+  z-index: 500;
+  bottom: calc(var(--app-tab-space) + 12px);
+  left: 14px;
+  right: 14px;
+  gap: 14px;
+  border-radius: 26px;
+  padding-block: 18px;
+  box-shadow: 0 4px 24px #25302620;
+}
+.record-control [data-slot="card-header"],
+.record-control [data-slot="card-content"],
+.record-control [data-slot="card-footer"] { padding-inline: 20px; }
+.record-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.record-metrics { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 12px; margin: 0; }
+.record-metrics dt { color: var(--muted-foreground); font-size: 11px; }
+.record-metrics dd { margin: 4px 0 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.record-map-actions { bottom: calc(var(--app-tab-space) + 300px); }
+.record-control [data-slot="alert"] { margin-top: 12px; }
+.sensor-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
+.sensor-list li { display: flex; align-items: center; gap: 12px; padding-block: 16px; }
+.sensor-list li + li { border-top: 1px solid var(--border); }
+.sensor-light { flex-shrink: 0; width: 10px; height: 10px; border-radius: 50%; background: #c83e37; box-shadow: 0 0 0 4px #c83e3715; }
+.sensor-light[data-available="true"] { background: #19804a; box-shadow: 0 0 0 4px #19804a15; }
+.sensor-copy { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.sensor-copy strong { font-size: 14px; }
+.sensor-copy > span { font-size: 11px; color: var(--muted-foreground); line-height: 1.5; }
+.sensor-value { font-size: 14px; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.sensor-message { font-size: 12px; color: var(--destructive); }

@@ -13,6 +13,9 @@ import {
 import { DataConnection } from "@/components/data-connection"
 import { GpsStatus } from "@/components/gps-status"
 import { useLiveGps } from "@/hooks/use-live-gps"
+import { useRide } from "@/hooks/use-ride"
+import { useSensors } from "@/hooks/use-sensors"
+import { SensorReadings } from "@/components/sensor-readings"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -24,18 +27,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { User } from "@/lib/auth"
 
 const RoutePlanner = lazy(() => import("@/components/route-planner"))
+const RecordView = lazy(() => import("@/components/record-view"))
 
 const views = [
   { value: "home", label: "Home", icon: House },
@@ -63,6 +59,8 @@ export default function AppShell(props: Props) {
   const { user, onSignOut, busy, authError } = props
   const [view, setView] = useState<View>(readView)
   const live = useLiveGps()
+  const recording = useRide()
+  const sensors = useSensors()
   const firstName = user.name.trim().split(/\s+/)[0] || "rider"
 
   useEffect(() => {
@@ -88,7 +86,7 @@ export default function AppShell(props: Props) {
       className="app-shell planner"
       data-view={view}
     >
-      {view !== "routes" && (
+      {view !== "routes" && view !== "record" && (
         <header className="planner-header">
           <a
             className="planner-brand"
@@ -185,50 +183,20 @@ export default function AppShell(props: Props) {
             </div>
           }
         >
-          <RoutePlanner live={live} />
+          <RoutePlanner live={live} trail={recording.trail} uwb={sensors.uwb} />
         </Suspense>
       </TabsContent>
 
-      <TabsContent value="record" className="app-tab-panel">
-        <main className="app-page" aria-labelledby="record-title">
-          <div className="app-page-heading">
-            <p className="app-eyebrow">EVERY RIDE HAS A STORY</p>
-            <h1 id="record-title">Record</h1>
-            <p>A place for the miles you make.</p>
-          </div>
-          <section aria-label="Live Pi GPS">
-            <GpsStatus live={live} />
-          </section>
-          <Card>
-            <CardHeader>
-              <CardTitle>Ride recording</CardTitle>
-              <CardDescription>
-                A home for your future activities.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Empty className="record-empty">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <CircleDot />
-                  </EmptyMedia>
-                  <EmptyTitle>Ride recording is coming soon</EmptyTitle>
-                  <EmptyDescription>
-                    Starting, stopping, and saving rides from the webapp isn’t
-                    available yet. You can plan your next ride in Routes.
-                  </EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent>
-                  <Badge variant="secondary">Coming soon</Badge>
-                  <Button variant="outline" onClick={() => openView("routes")}>
-                    <Route data-icon="inline-start" />
-                    Plan a route
-                  </Button>
-                </EmptyContent>
-              </Empty>
-            </CardContent>
-          </Card>
-        </main>
+      <TabsContent value="record" keepMounted className="app-tab-panel">
+        <Suspense
+          fallback={
+            <div className="planner-loading" role="status">
+              Opening your ride map…
+            </div>
+          }
+        >
+          <RecordView live={live} recording={recording} uwb={sensors.uwb} />
+        </Suspense>
       </TabsContent>
 
       <TabsContent value="profile" className="app-tab-panel">
@@ -274,6 +242,7 @@ export default function AppShell(props: Props) {
             <p className="app-eyebrow">SET UP FOR YOUR RIDE</p>
             <h1 id="settings-title">Settings</h1>
           </div>
+          <SensorReadings readings={sensors} />
           <Card>
             <CardHeader>
               <CardTitle>Map &amp; routing</CardTitle>

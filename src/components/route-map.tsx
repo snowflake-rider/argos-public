@@ -18,6 +18,8 @@ import {
 } from "react-leaflet"
 import type { BicycleRoute, Point } from "@/lib/routing"
 import type { LivePoint } from "@/lib/live-gps"
+import type { Trail } from "@/lib/ride"
+import { TrailLayer, LiveMarker } from "@/components/trail-layer"
 import "leaflet/dist/leaflet.css"
 
 const pinIcons = ["A", "B"].map((letter) =>
@@ -28,12 +30,6 @@ const pinIcons = ["A", "B"].map((letter) =>
     iconAnchor: [18, 44],
   })
 )
-const liveIcon = divIcon({
-  className: "gps-position",
-  html: "<span></span>",
-  iconSize: [44, 44],
-  iconAnchor: [22, 22],
-})
 
 function fitOptions(map: LeafletMap): FitBoundsOptions {
   const height = map.getSize().y
@@ -46,6 +42,7 @@ function fitOptions(map: LeafletMap): FitBoundsOptions {
 }
 
 type Props = {
+  trail: Trail
   points: [Point, Point]
   route: BicycleRoute | null
   picking: 0 | 1 | null
@@ -171,7 +168,12 @@ function RouteLine({ route }: { route: BicycleRoute }) {
       />
       <Polyline
         positions={positions}
-        pathOptions={{ color: "#197954", weight: 5, opacity: 1 }}
+        pathOptions={{
+          color: "#8b79b7",
+          weight: 4,
+          opacity: 0.7,
+          dashArray: "8 8",
+        }}
         eventHandlers={{
           click: () => map.fitBounds(positions, fitOptions(map)),
         }}
@@ -186,6 +188,7 @@ export function RouteMap(props: Props) {
       center={[37.65425, 126.772092]}
       zoom={16}
       zoomControl={false}
+      preferCanvas
       className="route-map"
       aria-label="Bicycle route map. Drag markers A and B, or use the coordinate fields to move them."
     >
@@ -198,20 +201,10 @@ export function RouteMap(props: Props) {
       <ScaleControl position="bottomleft" imperial={false} />
       <MapBehavior {...props} />
       {props.route && <RouteLine route={props.route} />}
+      <TrailLayer trail={props.trail} />
       <RoutePin point={props.points[0]} index={0} onMove={props.onMove} />
       <RoutePin point={props.points[1]} index={1} onMove={props.onMove} />
-      {props.livePoint && (
-        <Marker
-          position={[props.livePoint.lat, props.livePoint.lng]}
-          icon={liveIcon}
-          zIndexOffset={1000}
-          title="Your Pi's live GPS position"
-        >
-          <Tooltip direction="top" offset={[0, -16]}>
-            Live Pi location
-          </Tooltip>
-        </Marker>
-      )}
+      <LiveMarker point={props.livePoint} />
     </MapContainer>
   )
 }

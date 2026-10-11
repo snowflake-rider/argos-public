@@ -33,6 +33,9 @@ import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { RouteMap } from "@/components/route-map"
 import { GpsStatus } from "@/components/gps-status"
+import { TrailLegend, UwbBadge } from "@/components/trail-layer"
+import type { Trail } from "@/lib/ride"
+import type { Sensor } from "@/hooks/use-sensors"
 import type { useLiveGps } from "@/hooks/use-live-gps"
 import { liveStatusText } from "@/lib/live-gps"
 import {
@@ -66,8 +69,12 @@ type Result = { key: string; route: BicycleRoute | null; error: string }
 
 export default function RoutePlanner({
   live,
+  trail,
+  uwb,
 }: {
   live: ReturnType<typeof useLiveGps>
+  trail: Trail
+  uwb: Sensor | null
 }) {
   const [panelOpen, setPanelOpen] = useState(false)
   const panelHeading = useRef<HTMLHeadingElement>(null)
@@ -402,6 +409,7 @@ export default function RoutePlanner({
           aria-label="Route map"
         >
           <RouteMap
+            trail={trail}
             points={points}
             route={route}
             picking={picking}
@@ -445,7 +453,9 @@ export default function RoutePlanner({
                 <Satellite data-icon="inline-start" />
                 <span role="status">{liveStatusText[live.status]}</span>
               </Badge>
+              <UwbBadge uwb={uwb} />
             </div>
+            <TrailLegend />
           </div>
           <div className="explorer-map-actions">
             <Button

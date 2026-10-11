@@ -12,8 +12,43 @@ Settings. Routes keeps its map, coordinates, and planning state when switching
 tabs. URL hashes preserve the selected tab on reload and support browser Back.
 Home and Record share the same live GPS subscription as the map. Profile shows
 the signed-in account and its assigned device; Settings includes the data
-connection and sign-out. Record is an explicitly labeled placeholder: starting,
-stopping, and saving rides from the webapp are not implemented.
+connection, fresh sensor indicators, UWB range, and sign-out. Record is a map
+with Start recording and Stop & save; it has no route planning controls.
+
+## Ride recording and combined map
+
+Routes and Record combine blue measured GPS points and the green OSRM estimated
+road path. Planned directions in Routes are a separate dashed purple line.
+The estimates retain their inferred position/time labels and never replace the
+raw readings. No-fix samples and rejected matches do not manufacture a path.
+
+`GET /api/ride` restores the registered rider's latest ride and incrementally
+loads its raw and matched points. Before the first ride, it previews the last
+five minutes. `POST /api/ride` accepts `{action: "start"|"stop", id: UUID}` with
+same-origin and Google-session checks. Repeated Start/Stop requests are
+idempotent, and simultaneous starts share one active ride. The Mac stores ride
+boundaries in `web_recording.rides` and reads existing `app.gps_points` and
+`app.matched_gps_points`; it does not alter the Pi recorder or publish fake GPS.
+The existing Pi matcher uses the Mac OSRM engine and publishes its timestamped
+estimates through JetStream into PostgreSQL. Raw/estimate arrival times may differ.
+
+The phone polls while visible. Switching tabs, refreshing, locking the phone,
+or an expired Google session does not stop the Pi's ingestion or lose the saved
+ride boundary. Reopen Record (sign in again if needed) to stop the ride. The Mac,
+Pi, and their network connection must be available; rides are limited to 12 hours.
+Latest ride restoration is implemented; a browseable past-rides library is not.
+
+## Sensor readings
+
+`GET /api/sensors` shows only the verified user's assigned Pi. A Mac launch agent
+runs the native read-only `argosctl status` command via SSH over Tailscale and
+exposes sanitized results through the same authenticated API. The browser never
+runs shell commands or opens SPI/UART ports. Green means a recent reading; red
+means stale/unavailable. GPS can report fresh no-fix readings while indoors.
+UWB is the physical range to the paired rider, independent of GPS. Its 8-second
+expiry matches the iPhone feature and allows the recorder's 5-second commit cycle.
+Rear radar expires after 2 seconds. LoRa stays red while it is not reporting.
+The bridge and deployment steps are documented in `../mac-server/api/README.md`.
 
 ## Run locally
 
