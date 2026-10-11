@@ -1,0 +1,14 @@
+[Unit]
+Description=Argos LD2451 rear radar BLE receiver
+
+[Service]
+Type=simple
+WorkingDirectory=%h/argos-pi/rear-radar
+ExecStart=%h/argos-pi/rear-radar/.venv/bin/python -u receiver.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

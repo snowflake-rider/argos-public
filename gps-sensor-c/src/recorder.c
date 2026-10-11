@@ -1,3 +1,14 @@
+/**
+ * @file recorder.c
+ * @brief GPS를 일정 개수씩 모아 SQLite와 JSON에 기록하는 실행 파일이다.
+ *
+ * 기본값은 약 1초마다 1200번 읽고, 60개가 모일 때마다 DB에 저장하는 것이다.
+ * SQLite에는 전체 기록이 쌓이고 JSON에는 최근 묶음만 남는다.
+ * 사용자가 종료 신호를 보내면 반복문을 끝낸 뒤 남은 점들도 저장하려고 시도한다.
+ *
+ * @note 강제 종료나 전원 차단 때는 정리 코드가 실행되지 않을 수 있다.
+ * 아직 메모리에만 있는 점은 다음 COMMIT 전에 사라질 수 있다.
+ */
 #include "gps_data.h"
 #include "json_writer.h"
 #include "recorder_db.h"
@@ -13,26 +24,29 @@
 #include <time.h>
 #include <unistd.h>
 
-// 한 세션에서 몇 번 읽을지. read_gps가 1초에 한 번 돌아오므로 초 단위와 거의 같다.
+// 한 세션에서 몇 번 읽을지. 입력이 약 1초에 한 번 반환하므로 초 단위와 거의 같다.
 // 20분 = 20 * 60 = 1200번
 #define READ_COUNT (20 * 60)
 
 // 몇 개를 모아서 한 번에 저장할지.
-// 1초에 한 번씩 따로 저장하면 SD 카드가 빨리 닳는다. 60개(1분치)를 모아 한 번에 저장한다.
-// 전원이 갑자기 꺼지면 아직 저장 안 한 1분치만 잃는다.
+// 60개(약 1분치)를 모아 COMMIT 횟수와 동기화 비용을 줄인다.
+// 아직 메모리에 있는 묶음은 전원 차단 때 잃을 수 있다.
 #define BATCH_SIZE 60
 
 // 저장할 데이터베이스 파일 (프로그램을 실행한 곳에 만들어진다)
 #define DB_PATH "gps.db"
 
-// 마지막 묶음을 눈으로 확인하려고 JSON으로도 남긴다. 필요 없으면 이 줄을 지우면 된다.
+// 최근 묶음을 JSON으로도 남긴다. 다음 매크로 정의를 제거하면 조건부 컴파일에서 빠진다.
 // 전체 기록은 데이터베이스에 있고, 이 파일에는 가장 최근 묶음만 들어간다.
 #define WRITE_JSON_SNAPSHOT
 #define JSON_PATH "gps.json"
 
-// Static data for reading GPS sensor
+// 신호 처리 함수와 반복문이 공유하는 종료 요청 표시.
 static volatile sig_atomic_t stopping;
 
+/**
+ * @brief 종료 요청을 표시하고 저장 작업은 정상 실행 흐름에 맡긴다.
+ */
 static void stop_recording(int sig) { (void)sig; stopping = 1; }
 // 측정값을 모아둘 배열. BATCH_SIZE만큼 차면 데이터베이스에 저장하고 다시 처음부터 채운다.
 // READ_COUNT 전체를 담아두지 않는 이유: 1200개를 메모리에 들고 있다가 마지막에 저장하면,
@@ -65,6 +79,11 @@ static void make_session_id(char *out, size_t size)
     snprintf(out, size, "%s-%06x", stamp, (unsigned int)getpid() & 0xffffffu);
 }
 
+/**
+ * @brief 입력 옵션을 해석하고 읽기·묶음 저장·남은 점 저장·자원 정리를 수행한다.
+ * @note DB 저장이 성공한 뒤 JSON 쓰기가 실패할 수도 있다.
+ * 이 경우 DB에 저장된 행은 남아 있으며 프로그램은 실패 상태로 종료한다.
+ */
 int main(int argc, char **argv)
 {
     bool simulate = false;

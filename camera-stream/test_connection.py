@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-import camera
+import camera_nats as camera
 
 
 class ConnectionTests(unittest.IsolatedAsyncioTestCase):

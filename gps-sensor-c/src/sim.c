@@ -1,3 +1,15 @@
+/**
+ * @file sim.c
+ * @brief 약 1초 간격으로 가상의 GPS 측정값을 만들거나 시험 파일을 재생한다.
+ *
+ * 기본 경로는 잠실 부근의 반지름 250m 원이며 속도는 5m/s(18km/h)다.
+ * 파일 입력은 모든 행을 먼저 검사해 메모리에 올리고 한 행씩 반환한다.
+ *
+ * @par 서로 다른 두 시계
+ * CLOCK_MONOTONIC은 대기 간격과 경과 시간을 재는 데 쓴다.
+ * CLOCK_REALTIME은 생성한 점에 현재 UTC 날짜를 붙이는 데 쓴다.
+ * 파일 재생에서는 파일에 있던 날짜와 값을 유지한다.
+ */
 #define _POSIX_C_SOURCE 200809L
 #include "sim.h"
 #include "cJSON.h"
@@ -20,6 +32,9 @@ static bool initialized;
 static gps_data_point *fixture;
 static size_t fixture_count, fixture_index;
 
+/**
+ * @brief 시험 파일을 위해 할당한 메모리를 반환하고 재생 위치를 초기화한다.
+ */
 void close_sim(void)
 {
     free(fixture);
@@ -28,6 +43,15 @@ void close_sim(void)
     initialized = false;
 }
 
+/**
+ * @brief JSON 객체 한 개의 이름·자료형·범위를 검사해 측정값으로 옮긴다.
+ *
+ * 정해진 9개 키가 모두 있어야 하고, 모르는 키나 같은 키의 중복은 거부한다.
+ * null은 선택 값의 부재로 처리한다. 위도와 경도는 함께 있거나 함께 없어야 한다.
+ * @param[out] timestamp 행 순서 검사에 사용할 원래 Unix 밀리초.
+ * @retval 0 올바른 행이다.
+ * @retval -1 필드, 값 또는 시각이 올바르지 않다.
+ */
 static int parse_point(const cJSON *row, gps_data_point *point, double *timestamp)
 {
     static const char *keys[] = {"time_ms", "latitude_deg", "longitude_deg",
@@ -76,9 +100,16 @@ static int parse_point(const cJSON *row, gps_data_point *point, double *timestam
     return 0;
 }
 
+/**
+ * @brief 크기가 제한된 시험 파일을 읽어 모든 행을 미리 검증한다.
+ *
+ * 파일 크기는 1MiB 미만, 행 수는 1~3600개로 제한한다.
+ * 각 행의 time_ms는 이전 행보다 커야 한다. 하나라도 실패하면 읽어 둔 점도 해제한다.
+ * @note fixture는 같은 입력으로 시험을 반복하기 위해 준비한 데이터라는 뜻이다.
+ */
 static int load_fixture(const char *path)
 {
-    // Bound both parsing memory and the number of retained readings.
+    // 파싱용 글자 배열과 보관할 측정값 수에 모두 상한을 둔다.
     const size_t limit = 1024 * 1024;
     FILE *file = fopen(path, "rb");
     if (!file) return -1;
@@ -118,6 +149,9 @@ static int load_fixture(const char *path)
     return 0;
 }
 
+/**
+ * @brief 이전 상태를 정리하고 첫 출력 시점을 현재부터 1초 뒤로 정한다.
+ */
 int prepare_sim(const char *path)
 {
     close_sim();
@@ -133,6 +167,10 @@ int prepare_sim(const char *path)
     return 0;
 }
 
+/**
+ * @brief 예정된 시각까지 기다린 뒤 파일의 다음 점 또는 원 위의 점을 반환한다.
+ * @note 처리 지연으로 놓친 출력 시점은 건너뛴다. 밀린 점을 한꺼번에 생성하지 않는다.
+ */
 int read_sim(gps_data_point *point)
 {
     if (!point || !initialized)
@@ -141,7 +179,7 @@ int read_sim(gps_data_point *point)
         return -1;
     }
     if (fixture && fixture_index == fixture_count) return 1;
-    // Absolute monotonic deadlines avoid drift and wall-clock adjustments.
+    // 매번 1초를 더 기다리는 대신 미리 정한 시각까지 기다려 처리 시간 누적을 줄인다.
     int error = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_tick, NULL);
     if (error != 0)
     {
@@ -156,7 +194,7 @@ int read_sim(gps_data_point *point)
         return -1;
 
     ++next_tick.tv_sec;
-    // If processing fell behind, skip missed ticks instead of flooding callers.
+    // 처리가 늦어졌으면 지난 출력 시점은 건너뛰고 다음 시점을 1초 뒤로 잡는다.
     if (next_tick.tv_sec < now.tv_sec ||
         (next_tick.tv_sec == now.tv_sec && next_tick.tv_nsec <= now.tv_nsec))
     {
@@ -172,8 +210,10 @@ int read_sim(gps_data_point *point)
 
     double elapsed = difftime(now.tv_sec, started.tv_sec) +
                      (now.tv_nsec - started.tv_nsec) / 1e9;
+    // 이동 거리 = 시간 × 속도, 원의 각도(라디안) = 이동 거리 ÷ 반지름이다.
     double angle = fmod(elapsed * SPEED_MPS / ROUTE_RADIUS_M, 2 * PI);
     double radius_deg = ROUTE_RADIUS_M / EARTH_RADIUS_M * 180 / PI;
+    // 경도 1도의 길이는 위도에 따라 달라지므로 cos(중심 위도)로 보정한다.
     *point = (gps_data_point){
         .latitude_deg = CENTER_LAT + radius_deg * cos(angle),
         .longitude_deg = CENTER_LON + radius_deg * sin(angle) / cos(CENTER_LAT * PI / 180),
@@ -187,7 +227,7 @@ int read_sim(gps_data_point *point)
         .minute = utc.tm_min,
         .second = utc.tm_sec,
         .satellites_used = 12,
-        .fix_quality = 8, // NMEA simulated fix, distinguishable in recorded data.
+        .fix_quality = 8, // NMEA의 가상 측정 코드. 저장 후에도 실제 측정과 구분할 수 있다.
         .hdop = 0.9,
         .position_valid = true,
         .altitude_valid = true,

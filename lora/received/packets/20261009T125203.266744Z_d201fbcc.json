@@ -1,0 +1,15 @@
+{
+  "time": "2026-10-09T12:52:03.266701+00:00",
+  "sender": 1,
+  "length": 24,
+  "payload": "ACK:PING,eae3949ac65e,22",
+  "rssi_dbm": -34,
+  "snr_reported": 42,
+  "run_id": "eae3949ac65e",
+  "confirmed_stm32_received": true,
+  "probe_sequence": 22,
+  "probe_sent_at": "2026-10-09T12:52:02.622196+00:00",
+  "round_trip_ms": 644.5,
+  "duplicate_ack": false,
+  "late_ack": false
+}

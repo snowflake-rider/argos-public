@@ -1,0 +1,16 @@
+{
+  "time": "2026-10-10T05:35:27.148979+00:00",
+  "sender": 1,
+  "length": 15,
+  "payload": "D,14,31.2,65,71",
+  "rssi_dbm": -45,
+  "snr_reported": 53,
+  "sensor": {
+    "sequence": 14,
+    "temperature_c": 31.2,
+    "humidity_percent": 65.0,
+    "brightness_percent": 71.0
+  },
+  "run_id": "5c12ca77866f",
+  "confirmed_stm32_received": false
+}

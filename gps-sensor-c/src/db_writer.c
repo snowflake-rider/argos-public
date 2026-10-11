@@ -1,3 +1,16 @@
+/**
+ * @file db_writer.c
+ * @brief sessions와 gps_points 표에 GPS 측정값을 트랜잭션 단위로 저장한다.
+ *
+ * sessions는 측정 묶음의 소유자와 시작·종료 시각을 담고,
+ * gps_points는 그 세션에 속한 점들을 담는다. 외래 키는 존재하지 않는
+ * 세션에 점이 연결되지 않게 하고, 복합 기본 키는 같은 점의 중복 저장을 막는다.
+ *
+ * @par 저장 순서
+ * BEGIN IMMEDIATE로 쓰기를 시작하고, 준비한 INSERT에 점마다 값을 바꿔 넣는다.
+ * 모두 성공하면 COMMIT하고, 중간에 실패하면 ROLLBACK으로 이번 묶음을 취소한다.
+ * recorder_db.c의 기존 fix 표와는 별개의 저장 형식이다.
+ */
 // timegm을 쓰려면 이 줄이 다른 #include보다 먼저 와야 한다.
 // timegm은 C 표준이 아니라 리눅스가 더해준 함수라서, 쓰겠다고 미리 알려줘야 한다.
 #define _GNU_SOURCE
@@ -10,12 +23,16 @@
 #include <time.h>
 #include <math.h>
 
+/**
+ * @brief DB 연결, 재사용할 INSERT, 세션 ID와 마지막 대체 시각을 보관한다.
+ * @note 헤더에서는 이 구조체의 이름만 공개한다. 내부 필드를 직접 바꾸지 않고 함수로 사용한다.
+ */
 struct argos_sqdb
 {
     sqlite3 *handle;
-    sqlite3_stmt *insert;
-    char session_id[37]; // UUID text: 36 characters plus the terminating '\0'.
-    sqlite3_int64 last_fallback_ms;
+    sqlite3_stmt *insert; // SQL을 한 번 해석해 두고 점마다 값만 바꿔 넣는다.
+    char session_id[37]; // UUID 36글자와 문자열 끝 NUL.
+    sqlite3_int64 last_fallback_ms; // 마지막으로 COMMIT한 대체 시각. 실패한 묶음은 반영하지 않는다.
 };
 
 static const char sessions_sql[] =
@@ -43,6 +60,7 @@ static const char gps_points_sql[] =
     "FOREIGN KEY (session_id) REFERENCES sessions(session_id)"
     ");";
 
+// ?1부터 ?11은 값이 들어갈 자리다. 같은 세션·시각·원본 여부가 있으면 기존 행을 유지한다.
 static const char gps_insert_sql[] =
     "INSERT INTO gps_points ("
     "session_id, point_time, is_raw, lat, lon,"
@@ -52,6 +70,11 @@ static const char gps_insert_sql[] =
     "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11"
     ") ON CONFLICT (session_id, point_time, is_raw) DO NOTHING;";
 
+/**
+ * @brief 결과 행을 읽을 필요가 없는 SQL을 실행한다.
+ * @retval 0 실행했다.
+ * @retval -1 SQLite 오류를 표준 오류에 출력했다.
+ */
 static int execute_sql(argos_sqdb *db, const char *sql)
 {
     if (sqlite3_exec(db->handle, sql, NULL, NULL, NULL) != SQLITE_OK)
@@ -62,6 +85,10 @@ static int execute_sql(argos_sqdb *db, const char *sql)
     return 0;
 }
 
+/**
+ * @brief 시스템 UTC 시각을 Unix 밀리초로 변환해 out에 쓴다.
+ * @note GPS 시각이 없을 때의 대체값과 세션 시작·종료 시각에 사용한다.
+ */
 static int now_ms(sqlite3_int64 *out)
 {
     struct timespec now;
@@ -74,6 +101,10 @@ static int now_ms(sqlite3_int64 *out)
     return 0;
 }
 
+/**
+ * @brief SQLite 난수로 저장 세션의 UUID v4를 만든다.
+ * @note 16바이트에서 버전과 변형을 나타내는 비트를 맞추고 36글자로 변환한다.
+ */
 static void make_session_id(char out[37])
 {
     unsigned char bytes[16];
@@ -92,7 +123,11 @@ static void make_session_id(char out[37])
     out[pos] = '\0';
 }
 
-// timegm normalizes invalid dates, so compare its result with the input.
+/**
+ * @brief GPS 날짜를 검증하고 소수 초를 반올림해 Unix 밀리초를 만든다.
+ * @note timegm은 2월 30일 같은 날짜를 다음 달로 고칠 수 있다.
+ * 변환 후 날짜를 원본과 비교해 이런 잘못된 입력을 거부한다.
+ */
 static int point_time_ms(const gps_data_point *point, sqlite3_int64 *out)
 {
     if (point->year < 1970 || point->year > 9999 ||
@@ -115,11 +150,16 @@ static int point_time_ms(const gps_data_point *point, sqlite3_int64 *out)
     return 0;
 }
 
+/**
+ * @brief INSERT의 지정한 물음표에 실수 또는 SQL NULL을 연결한다.
+ * @note valid가 true인데 NaN이나 무한대이면 오류로 처리한다.
+ * 입력 오류를 값이 없다는 뜻의 NULL로 숨기지 않기 위해서다.
+ */
 static int bind_number(sqlite3_stmt *stmt, int column, bool valid, double value)
 {
     if (!valid)
         return sqlite3_bind_null(stmt, column);
-    // SQLite converts NaN to NULL; reject it rather than hiding invalid input.
+    // SQLite에 맡기면 NaN이 NULL로 바뀔 수 있어, 여기서 잘못된 입력으로 거부한다.
     if (!isfinite(value))
     {
         fprintf(stderr, "GPS value for database column %d must be finite.\n", column);
@@ -128,6 +168,11 @@ static int bind_number(sqlite3_stmt *stmt, int column, bool valid, double value)
     return sqlite3_bind_double(stmt, column, value);
 }
 
+/**
+ * @brief DB를 열고 새 세션 행과 재사용할 INSERT 문장을 준비한다.
+ * @note 표 생성과 세션 시작을 한 트랜잭션으로 묶는다.
+ * 초기화 도중 실패하면 준비된 자원을 해제하고 트랜잭션을 취소한다.
+ */
 argos_sqdb *open_argos_sqdb(const char *path, int user_id)
 {
     if (path == NULL || path[0] == '\0' || user_id < 0)
@@ -190,11 +235,21 @@ fail:
     return NULL;
 }
 
+/**
+ * @brief 내부 UUID의 주소를 반환한다. 새 문자열을 할당하지 않는다.
+ */
 const char *argos_sqdb_session_id(const argos_sqdb *db)
 {
     return db == NULL ? NULL : db->session_id;
 }
 
+/**
+ * @brief 점들을 하나의 트랜잭션으로 저장하고 성공한 뒤 대체 시각 상태를 갱신한다.
+ *
+ * GPS 시각이 있는 중복 점은 건너뛴다. GPS 시각이 없는 점의 대체 시각이
+ * 이미 저장된 점과 겹치면 1ms씩 증가시켜 그 점 자체가 사라지지 않게 한다.
+ * @note 이 1ms 차이는 키를 구분하기 위한 것이며 실제 측정 간격이 아니다.
+ */
 int write_argos_sqdb(argos_sqdb *db, const gps_data_point *points, size_t count)
 {
     if (db == NULL || (count > 0 && points == NULL))
@@ -221,7 +276,7 @@ int write_argos_sqdb(argos_sqdb *db, const gps_data_point *points, size_t count)
         {
             if (now_ms(&timestamp) == -1)
                 goto fail;
-            // Keep untimed points distinct when a batch is written in one millisecond.
+            // 같은 밀리초에 저장하더라도 GPS 시각이 없는 점끼리는 키가 겹치지 않게 한다.
             if (timestamp <= fallback_ms)
                 timestamp = fallback_ms + 1;
             fallback_ms = timestamp;
@@ -244,8 +299,8 @@ int write_argos_sqdb(argos_sqdb *db, const gps_data_point *points, size_t count)
             fprintf(stderr, "Cannot store GPS point %zu: %s\n", i, sqlite3_errmsg(db->handle));
             goto fail;
         }
-        // A fallback time may also collide with a previously stored GPS time.
-        // Only actual GPS-time duplicates should be discarded.
+        // 대체 시각이 실제 GPS 시각을 가진 기존 행과도 겹칠 수 있다.
+        // 실제 GPS 시각의 중복만 건너뛰고, 대체 시각은 증가시켜 다시 넣는다.
         while (!p->datetime_valid && sqlite3_changes(db->handle) == 0)
         {
             sqlite3_reset(stmt);
@@ -258,6 +313,7 @@ int write_argos_sqdb(argos_sqdb *db, const gps_data_point *points, size_t count)
                 goto fail;
             }
         }
+        // 실행 상태와 연결한 값을 모두 비워 다음 점에 이전 값이 남지 않게 한다.
         sqlite3_reset(stmt);
         sqlite3_clear_bindings(stmt);
     }
@@ -274,6 +330,10 @@ fail:
     return -1;
 }
 
+/**
+ * @brief 세션 종료 시각을 기록하고 SQL 문장, 연결, 손잡이 순서로 해제한다.
+ * @note 중간에 오류가 있어도 나머지 정리를 시도한다. 반환값과 관계없이 db는 재사용하지 않는다.
+ */
 int close_argos_sqdb(argos_sqdb *db)
 {
     if (db == NULL)

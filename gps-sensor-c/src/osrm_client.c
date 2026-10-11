@@ -1,3 +1,13 @@
+/**
+ * @file osrm_client.c
+ * @brief curl 자식 프로세스로 로컬 OSRM에 HTTP 요청을 보낸다.
+ *
+ * 자식 프로세스의 표준 출력을 파이프로 받아 호출자가 준 JSON 버퍼에 담는다.
+ * 쉘 명령 문자열을 만들지 않고 인자 배열을 직접 넘긴다.
+ * 응답이 너무 크거나 읽기에 실패하면 자식 프로세스를 종료하고 회수한다.
+ *
+ * @note 응답을 기다리는 동안 호출이 멈추므로 GPS 수집 반복문과 분리해서 사용한다.
+ */
 #define _GNU_SOURCE
 #include "osrm_client.h"
 
@@ -13,14 +23,20 @@
 
 extern char **environ;
 
+/**
+ * @brief 위도·경도가 유한한 수이고 지구 좌표 범위 안인지 검사한다.
+ */
 static int valid_position(double latitude, double longitude)
 {
     return isfinite(latitude) && fabs(latitude) <= 90 &&
            isfinite(longitude) && fabs(longitude) <= 180;
 }
 
-/* Keep pipe descriptors separate from stdin/stdout/stderr, even in a daemon
- * whose standard descriptors have been closed. */
+/**
+ * @brief curl의 표준 출력을 받을 파이프를 만들고 양 끝을 파일 번호 3 이상으로 옮긴다.
+ * @note 표준 입력·출력·오류의 번호 0, 1, 2와 겹치면 자식의 출력 연결 과정에서
+ * 잘못 닫힐 수 있다. O_CLOEXEC는 실행된 프로그램에 불필요한 핸들이 남는 것을 막는다.
+ */
 static int response_pipe(int descriptors[2])
 {
     if (pipe2(descriptors, O_CLOEXEC) != 0)
@@ -43,6 +59,13 @@ static int response_pipe(int descriptors[2])
     return 0;
 }
 
+/**
+ * @brief 좌표로 요청 URL을 만들고 curl 응답을 크기 제한 안에서 읽는다.
+ *
+ * 입력 검사 → 숫자 형식 고정 → 파이프 연결 → curl 실행 → 응답 읽기 → 자식 회수 순서다.
+ * HTTP 오류의 응답 본문은 호출자가 원인을 확인할 수 있도록 남긴다.
+ * 다른 오류에서는 결과 길이를 0으로 비운다.
+ */
 osrm_status osrm_request_route(const gps_data_point *current,
                                double destination_latitude_deg,
                                double destination_longitude_deg,
@@ -62,8 +85,8 @@ osrm_status osrm_request_route(const gps_data_point *current,
         config.snap_radius_m == 0 || config.snap_radius_m > 10000)
         return OSRM_INVALID_ARGUMENT;
 
-    /* OSRM expects longitude,latitude and decimal dots regardless of locale.
-     * A thread-local locale avoids changing the rest of the application's locale. */
+    // OSRM 좌표 순서는 경도,위도다. 숫자의 소수점이 항상 점(.)이 되도록
+    // 현재 스레드에서만 잠시 C 숫자 형식을 적용하고 원래 설정으로 복원한다.
     locale_t numeric = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
     if (!numeric) return OSRM_IO_ERROR;
     locale_t previous = uselocale(numeric);
@@ -100,8 +123,8 @@ osrm_status osrm_request_route(const gps_data_point *current,
     if (!error) error = posix_spawn_file_actions_addclose(&actions, descriptors[1]);
     if (!error) error = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
 
-    /* --disable must be first: ignore curlrc. Bypass proxy environment variables
-     * for this local service. Arguments are passed directly, never to a shell. */
+    // 첫 인자 --disable로 사용자 curl 설정을 무시하고 프록시도 건너뛴다.
+    // 쉘을 거치지 않는 인자 배열이며 리다이렉트도 허용하지 않는다.
     char *argv[] = {"curl", "--disable", "--silent", "--fail-with-body",
                     "--globoff", "--noproxy", "*", "--proto", "=http",
                     "--location", "--max-redirs", "0",
@@ -121,7 +144,7 @@ osrm_status osrm_request_route(const gps_data_point *current,
     osrm_status result = OSRM_OK;
     for (;;)
     {
-        // Read one extra byte at the limit to distinguish exact fit from overflow.
+        // 꽉 찼을 때 한 바이트를 더 읽어 정확히 맞는 응답과 넘치는 응답을 구분한다.
         char extra;
         size_t remaining = json_capacity - 1 - used;
         ssize_t count = read(descriptors[0], remaining ? json + used : &extra,
@@ -133,7 +156,7 @@ osrm_status osrm_request_route(const gps_data_point *current,
         used += (size_t)count;
     }
     close(descriptors[0]);
-    // Stop and reap the child even when the caller's buffer is too small.
+    // 버퍼 부족 등으로 중단했어도 자식을 종료하고 waitpid로 종료 상태를 회수한다.
     if (result != OSRM_OK) kill(child, SIGKILL);
     int status;
     pid_t waited;
@@ -151,6 +174,10 @@ osrm_status osrm_request_route(const gps_data_point *current,
     return result;
 }
 
+/**
+ * @brief 상태 코드를 로그에 사용할 고정 문자열로 바꾼다.
+ * @note 반환된 문자열은 정적 데이터이므로 수정하거나 free하지 않는다.
+ */
 const char *osrm_status_message(osrm_status status)
 {
     switch (status)

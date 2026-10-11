@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+# Allow only the authenticated GPS API through CloudflareWARP before
+# Tailscale's overlapping 100.64.0.0/10 anti-spoofing drop.
+rule() {
+  /usr/sbin/iptables -w "$@" INPUT -i CloudflareWARP -d 100.96.0.2/32 \
+    -p tcp --dport 8766 -m comment --comment argos-mesh-gps -j ACCEPT
+}
+case "${1:-apply}" in
+  apply)
+    if rule -C 2>/dev/null; then rule -D; fi
+    /usr/sbin/iptables -w -I INPUT 1 -i CloudflareWARP -d 100.96.0.2/32 \
+      -p tcp --dport 8766 -m comment --comment argos-mesh-gps -j ACCEPT
+    ;;
+  remove) if rule -C 2>/dev/null; then rule -D; fi ;;
+  *) exit 2 ;;
+esac

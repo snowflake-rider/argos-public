@@ -1,3 +1,14 @@
+/**
+ * @file json_writer.c
+ * @brief 측정값 배열을 사람이 확인할 수 있는 JSON 목록으로 쓴다.
+ *
+ * 파일 전체를 한 번의 스냅샷으로 덮어쓴다. 누적 기록은 SQLite가 담당하고,
+ * 이 파일은 가장 최근 묶음을 눈으로 확인하는 데 사용한다.
+ * 유효 여부에 따라 숫자 또는 null을 출력하고 마지막에 쓰기 오류를 확인한다.
+ *
+ * @note 입력 수치의 범위나 NaN 여부를 별도로 검사하지 않는다.
+ * 유효하다고 표시한 값은 호출자가 정상적인 값으로 준비해야 한다.
+ */
 #include "json_writer.h"
 #include <stdio.h>
 /**
@@ -83,7 +94,7 @@ static void write_one_point(FILE *out, const gps_data_point *gdp)
     // JSON의 참/거짓은 true와 false로 쓴다. (C의 1과 0이 아니다.)
     fprintf(out, "    \"fix_valid\": %s,\n", gdp->position_valid ? "true" : "false");
 
-    // 위도와 경도는 소수점 아래 8자리까지 쓴다. (약 1mm까지 구분할 수 있는 정밀도)
+    // 위도와 경도는 소수점 아래 8자리까지 표시한다. 실제 GPS 측정 정확도를 뜻하지는 않는다.
     fprintf(out, "    \"latitude\": ");
     write_number_or_null(out, gdp->position_valid, gdp->latitude_deg, 8);
     fprintf(out, ",\n");
@@ -104,11 +115,11 @@ static void write_one_point(FILE *out, const gps_data_point *gdp)
     write_number_or_null(out, gdp->course_valid, gdp->course_deg, 1);
     fprintf(out, ",\n");
 
-    // 위성 수와 상태 코드는 위치를 못 잡았을 때도 0이 진짜 값이다. (0개를 썼다는 뜻)
-    // 그래서 null이 아니라 숫자로 그대로 쓴다.
+    // 위성 수와 상태 코드는 입력 숫자를 그대로 쓴다.
+    // 0은 입력 상황에 따라 미상이나 측위 실패를 뜻할 수도 있다.
     fprintf(out, "    \"satellites_used\": %d,\n", gdp->satellites_used);
 
-    // hdop은 0일 수가 없는 값이라서, 0이면 아직 모른다는 뜻으로 보고 null로 쓴다.
+    // 이 프로젝트에서는 HDOP가 양수일 때만 유효한 값으로 출력한다.
     fprintf(out, "    \"hdop\": ");
     write_number_or_null(out, gdp->hdop > 0, gdp->hdop, 2);
     fprintf(out, ",\n");
@@ -118,6 +129,11 @@ static void write_one_point(FILE *out, const gps_data_point *gdp)
     fprintf(out, "  }");
 }
 
+/**
+ * @brief 파일을 덮어쓰기 모드로 열고 배열 전체를 JSON 목록으로 기록한다.
+ * @note 각 fprintf의 반환값 대신 마지막 ferror와 fclose 결과를 확인한다.
+ * 이 함수의 성공은 파일 스트림 쓰기 성공이며 저장 장치 동기화까지 보장하지 않는다.
+ */
 int write_gps_json(const char *path, const gps_data_point *points, size_t count)
 {
     if (path == NULL || points == NULL)
@@ -150,8 +166,8 @@ int write_gps_json(const char *path, const gps_data_point *points, size_t count)
     fprintf(out, "]\n");
 
     // ferror: 지금까지 쓰는 동안 오류가 있었는지 확인한다.
-    // fprintf는 실패해도 그 자리에서 알려주지 않으므로(예: 저장 공간이 꽉 찼을 때)
-    // 다 쓰고 나서 한 번 확인한다.
+    // fprintf도 실패 시 음수를 반환하지만, 여기서는 각 반환값 대신
+    // 파일 스트림에 남은 오류 표시를 한 번에 확인한다.
     if (ferror(out) != 0)
     {
         fprintf(stderr, "Failed to write JSON file\n");
@@ -159,7 +175,7 @@ int write_gps_json(const char *path, const gps_data_point *points, size_t count)
         return -1;
     }
 
-    // fclose: 파일을 닫는다. 닫을 때 실제로 저장 장치에 기록되므로, 여기서도 실패할 수 있다.
+    // fclose는 C 라이브러리의 출력 버퍼를 비우므로 여기서도 쓰기 실패가 드러날 수 있다.
     if (fclose(out) != 0)
     {
         perror("Failed to close JSON file");

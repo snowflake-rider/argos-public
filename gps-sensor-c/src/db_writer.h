@@ -7,13 +7,15 @@
  * @file db_writer.h
  * @brief GPS 측정값(gps_data_point)을 SQLite 데이터베이스에 저장한다.
  *
- * SQLite는 서버가 따로 없는 데이터베이스다. 파일 하나가 데이터베이스 전체이고,
- * 우리 프로그램 안에서 직접 돌아간다. 그래서 켜고 끌 것도, 접속할 주소도 없다.
+ * SQLite는 별도 서버 없이 우리 프로그램 안에서 실행되는 데이터베이스다.
+ * 주 데이터는 파일에 담고, 저장 도중에는 저널 같은 보조 파일도 사용할 수 있다.
+ * 서버를 따로 시작하거나 접속 주소를 지정할 필요는 없다.
  *
  * @par JSON 파일과 다른 점
- * - JSON은 파일을 열 때마다 처음부터 다 쓴다. 여기서는 측정값을 뒤에 덧붙인다.
+ * - 이 프로젝트의 JSON 저장 함수는 파일을 덮어쓴다. 여기서는 기존 행을 두고 새 행을 추가한다.
  * - "2026-10-07T05:40:22Z" 같은 글자 대신 1970년부터 센 밀리초(point_time)로 저장한다.
- *   숫자라서 크기를 비교할 수 있고, 24바이트가 아니라 8바이트만 쓴다.
+ *   정수라서 시간 순서대로 비교하기 쉽다. C에서는 64비트 값으로 다루며,
+ *   SQLite 파일에서 정수가 차지하는 크기는 값에 따라 달라진다.
  * - 값을 모를 때는 JSON의 null처럼 SQL의 NULL로 저장한다.
  *
  * @par 용어: 트랜잭션(transaction)
@@ -47,7 +49,12 @@ typedef struct argos_sqdb argos_sqdb;
  */
 argos_sqdb *open_argos_sqdb(const char *path, int user_id);
 
-// Borrowed session UUID, valid until close_argos_sqdb(). NULL if db is NULL.
+/**
+ * @brief DB가 보관 중인 세션 UUID 문자열을 빌려준다.
+ *
+ * @return db가 NULL이면 NULL, 그 외에는 내부 문자열의 주소.
+ * @note 복사본이 아니므로 free하면 안 된다. close_argos_sqdb 이후에는 사용할 수 없다.
+ */
 const char *argos_sqdb_session_id(const argos_sqdb *db);
 
 /**

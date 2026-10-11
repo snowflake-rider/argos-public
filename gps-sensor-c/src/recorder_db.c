@@ -1,3 +1,14 @@
+/**
+ * @file recorder_db.c
+ * @brief 기존 GPS 로거와 함께 읽을 수 있는 fix 표에 측정값을 누적한다.
+ *
+ * 각 행에는 측정 세션 이름, GPS 시각, 저장 당시의 시스템 시각이 들어간다.
+ * GPS 시각을 모를 때는 ts_ms를 NULL로 남긴다. 이는 시스템 시각으로 대체하는
+ * db_writer.c의 gps_points 저장 방식과 다르다.
+ *
+ * @note nmea 표도 준비하지만 이 모듈은 원본 NMEA 문장을 저장하지 않는다.
+ * WAL 모드에서는 데이터베이스 파일 옆에 -wal, -shm 보조 파일이 생길 수 있다.
+ */
 // timegm을 쓰려면 이 줄이 다른 #include보다 먼저 와야 한다.
 // timegm은 C 표준이 아니라 리눅스가 더해준 함수라서, 쓰겠다고 미리 알려줘야 한다.
 #define _GNU_SOURCE
@@ -35,10 +46,10 @@ struct gps_db
 //   대신 SQLite가 자동으로 붙여주는 rowid를 번호로 쓴다.
 static const char *SCHEMA_SQL =
     // WAL: 저장할 때 원본 파일을 바로 고치지 않고 옆의 기록장에 먼저 적는 방식.
-    //      전원이 갑자기 꺼져도 파일이 깨지지 않고, 다음에 열 때 자동으로 복구된다.
+    //      정상적인 저장 장치 동작을 전제로 다음에 열 때 기록을 이용해 복구한다.
     "PRAGMA journal_mode=WAL;"
     // FULL: COMMIT할 때마다 저장 장치에 확실히 적었는지 확인하고 넘어간다.
-    //       1분에 한 번만 COMMIT하므로 느려지지 않고, 전원이 꺼져도 잃는 게 없다.
+    //       동기화 비용이 있으므로 묶음으로 저장한다. 메모리에만 있는 점은 보호하지 못한다.
     "PRAGMA synchronous=FULL;"
     "CREATE TABLE IF NOT EXISTS fix ("
     "  session         TEXT    NOT NULL," // 측정 묶음의 이름
@@ -61,7 +72,7 @@ static const char *SCHEMA_SQL =
     // 전부 훑지 않고 바로 찾아가게 해준다.
     "CREATE INDEX IF NOT EXISTS idx_fix_ts      ON fix(ts_ms);"
     "CREATE INDEX IF NOT EXISTS idx_fix_session ON fix(session, ts_ms);"
-    // 원본 NMEA 문장은 양이 많아서(전체의 40% 정도) 따로 둔다.
+    // 원본 NMEA 문장을 저장하는 다른 로거와 호환되도록 별도 표도 준비한다.
     // 위치만 볼 때 이 글자들을 같이 읽지 않게 하려는 것이다.
     "CREATE TABLE IF NOT EXISTS nmea ("
     "  fix_id   INTEGER NOT NULL," // fix 표의 rowid
@@ -117,11 +128,11 @@ static int bind_number_or_null(sqlite3_stmt *stmt, int index, bool valid, double
  * @param[out] out_ms 바꾼 결과를 담을 곳
  *
  * @retval true  바꿨다.
- * @retval false 시간을 아직 모르거나(datetime_valid가 false), 날짜가 이상한 값이다.
+ * @retval false 시간을 아직 모르거나(datetime_valid가 false), timegm이 -1을 반환했다.
  *
  * @note timegm은 받은 날짜를 UTC로 보고 계산한다. 비슷한 이름의 mktime은 이 컴퓨터의
  *       표준시(한국이면 +9시간)로 보기 때문에, 그걸 쓰면 9시간 어긋난 값이 저장된다.
- *       GPS는 항상 UTC로 알려주므로 timegm이 맞다.
+ *       이 측정값의 날짜는 UTC이므로 timegm을 쓴다. 날짜 범위를 엄격하게 검사하는 함수는 아니다.
  *
  * @par 예제
  * @code
@@ -156,7 +167,7 @@ static bool point_epoch_ms(const gps_data_point *gdp, long long *out_ms)
     }
 
     // 1초 = 1000밀리초. 0.5를 더하고 자르는 것은 가장 가까운 정수로 반올림하려는 것이다.
-    // (19.999초가 19999가 아니라 20000이 되게 한다.)
+    // 예를 들어 19.9996초는 반올림하여 20000밀리초가 된다.
     *out_ms = (long long)whole * 1000 + (long long)(gdp->second * 1000.0 + 0.5);
     return true;
 }
@@ -222,7 +233,7 @@ static int insert_one_point(gps_db *db, const gps_data_point *gdp)
 
     sqlite3_bind_int64(stmt, 4, host_epoch_ms());
 
-    // SQL에는 true/false가 없으므로 1과 0으로 넣는다.
+    // 이 스키마의 fix_valid는 INTEGER 칸이므로 참과 거짓을 1과 0으로 저장한다.
     sqlite3_bind_int(stmt, 5, gdp->position_valid ? 1 : 0);
 
     bind_number_or_null(stmt, 6, gdp->position_valid, gdp->latitude_deg);
@@ -231,10 +242,10 @@ static int insert_one_point(gps_db *db, const gps_data_point *gdp)
     bind_number_or_null(stmt, 9, gdp->speed_valid, gdp->speed_kmh);
     bind_number_or_null(stmt, 10, gdp->course_valid, gdp->course_deg);
 
-    // 위성 수와 상태 코드는 위치를 못 잡았을 때도 0이 진짜 값이다. (0개를 썼다는 뜻)
+    // 위성 수와 상태 코드는 숫자로 저장한다. 입력에 따라 0은 미상 또는 측위 실패를 뜻할 수도 있다.
     sqlite3_bind_int(stmt, 11, gdp->satellites_used);
 
-    // hdop은 0일 수가 없는 값이라서, 0이면 아직 모른다는 뜻으로 보고 NULL로 넣는다.
+    // 이 프로젝트에서는 양수 HDOP만 유효하게 저장하고, 0 이하이면 NULL로 넣는다.
     bind_number_or_null(stmt, 12, gdp->hdop > 0, gdp->hdop);
 
     sqlite3_bind_int(stmt, 13, gdp->fix_quality);
@@ -250,6 +261,11 @@ static int insert_one_point(gps_db *db, const gps_data_point *gdp)
     return 0;
 }
 
+/**
+ * @brief DB를 열고 WAL 스키마와 재사용할 INSERT를 준비한다.
+ * @note 세션 이름은 내부 64바이트 배열에 복사한다. 너무 긴 이름은 잘린다.
+ * 초기화 실패 때도 close_gps_db로 이미 얻은 자원을 정리한다.
+ */
 gps_db *open_gps_db(const char *path, const char *session)
 {
     if (path == NULL || session == NULL)
@@ -308,6 +324,10 @@ gps_db *open_gps_db(const char *path, const char *session)
     return db;
 }
 
+/**
+ * @brief 배열의 점을 한 트랜잭션에 넣고 오류가 나면 이번 묶음을 취소한다.
+ * @note 이전 COMMIT으로 저장한 기록은 유지된다. count가 0이어도 포인터 검사는 수행한다.
+ */
 int write_gps_db(gps_db *db, const gps_data_point *points, size_t count)
 {
     if (db == NULL || points == NULL)
@@ -342,7 +362,7 @@ int write_gps_db(gps_db *db, const gps_data_point *points, size_t count)
         }
     }
 
-    // COMMIT: 묶음을 끝내고 저장 장치에 기록한다. 여기까지 와야 실제로 저장된다.
+    // COMMIT: 이번 묶음의 변경을 확정한다. 앞선 INSERT만으로 저장 완료를 판단하지 않는다.
     if (sqlite3_exec(db->handle, "COMMIT", NULL, NULL, &errmsg) != SQLITE_OK)
     {
         fprintf(stderr, "Failed to commit transaction: %s\n", errmsg);
@@ -354,6 +374,10 @@ int write_gps_db(gps_db *db, const gps_data_point *points, size_t count)
     return 0;
 }
 
+/**
+ * @brief 준비된 SQL 문장을 해제한 뒤 DB를 닫고 손잡이 메모리를 반환한다.
+ * @note 이 기존 저장 형식에는 별도의 세션 종료 행을 기록하지 않는다.
+ */
 int close_gps_db(gps_db *db)
 {
     if (db == NULL)

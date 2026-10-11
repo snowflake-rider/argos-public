@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "links": [
+    {
+      "pi": "pi0805",
+      "device_id": "pi0805_radar",
+      "transport": "ble",
+      "address": "7C:E8:B1:D3:8B:4E",
+      "advertised_name": "pi0805_radar",
+      "service_uuid": "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+      "notify_uuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+      "policy": "address-only-no-fallback",
+      "bonding_enforced": false,
+      "desired_advertised_name": "pi0805_radar",
+      "enrollment": "registered",
+      "chip": "ESP32-C3",
+      "base_mac": "7C:E8:B1:D3:8B:4C",
+      "usb_serial": "7C:E8:B1:D3:8B:4C",
+      "board": "ESP32-C3 SuperMini",
+      "receiver_runtime": "legacy-python",
+      "radar_rx_gpio": 4,
+      "radar_tx_gpio": 5,
+      "radar_baud": 115200,
+      "flash_mb": 4
+    },
+    {
+      "pi": "pi2304",
+      "device_id": "pi2304_radar",
+      "transport": "ble",
+      "address": "7C:E8:B1:D3:A6:AA",
+      "advertised_name": "pi2304_radar",
+      "service_uuid": "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+      "notify_uuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+      "policy": "address-only-no-fallback",
+      "bonding_enforced": false,
+      "desired_advertised_name": "pi2304_radar",
+      "enrollment": "registered",
+      "chip": "ESP32-C3",
+      "base_mac": "7C:E8:B1:D3:A6:A8",
+      "usb_serial": "7C:E8:B1:D3:A6:A8",
+      "board": "ESP32-C3 SuperMini",
+      "receiver_runtime": "c",
+      "radar_rx_gpio": 4,
+      "radar_tx_gpio": 5,
+      "radar_baud": 115200,
+      "flash_mb": 4
+    }
+  ]
+}

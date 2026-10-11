@@ -34,3 +34,12 @@ Pre-merge source, service units, and recordings are archived under:
 
 Do not restore the old folder while the new services are recording. Stop the
 logger/API first and deliberately restore the paths if rollback is required.
+
+## Rear radar
+
+`rear-radar/` integrates the LD2451 → ESP32-S3 → BLE → Pi sensor path.
+The `argos-rear-radar.service` user service automatically reconnects to
+`LJH_RADAR`. Read the latest sensor state at `http://127.0.0.1:8768/latest`;
+`/health` returns HTTP 503 when radar data is unavailable or stale.
+See [rear-radar/README.md](rear-radar/README.md) for setup, firmware, protocol,
+and the Argos JSON consumer contract.

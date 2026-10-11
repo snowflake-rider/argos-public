@@ -6,12 +6,15 @@ requires-python = ">=3.11"
 name = "argos-camera-stream"
 version = "0.1.0"
 source = { virtual = "." }
-dependencies = [
+
+[package.optional-dependencies]
+legacy-nats = [
     { name = "nats-py" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "nats-py", specifier = "==2.16.0" }]
+requires-dist = [{ name = "nats-py", marker = "extra == 'legacy-nats'", specifier = "==2.16.0" }]
+provides-extras = ["legacy-nats"]
 
 [[package]]
 name = "nats-py"

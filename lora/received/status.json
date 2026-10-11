@@ -1,0 +1,22 @@
+{
+  "updated_at": "2026-10-11T03:05:26.256248+00:00",
+  "started_at": "2026-10-11T02:53:23.489036+00:00",
+  "run_id": "fbeaf5b5b05b",
+  "state": "stopped",
+  "receive_only": false,
+  "probe_interval_seconds": 5,
+  "ack_timeout_seconds": 4,
+  "pi_address": 2,
+  "stm32_address": 1,
+  "probes_sent": 46,
+  "acks_received": 0,
+  "ack_timeouts": 45,
+  "late_acks": 0,
+  "packets_received": 0,
+  "last_send_at": "2026-10-11T03:05:22.350760+00:00",
+  "last_receive_at": null,
+  "last_ack_at": null,
+  "seconds_since_last_ack": null,
+  "last_error": null,
+  "note": "Counters reset on service restart. Missing ACK does not prove STM32 missed the probe. Check updated_at and Mac sync-status.json for freshness."
+}
