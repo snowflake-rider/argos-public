@@ -1,0 +1,14 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+*.log
+*.sqlite3*
+*.osm.pbf*
+*.osrm*
+*.tar*
+/data/
+/runtime/
+/validation/

@@ -1,0 +1,32 @@
+name: argos-osrm
+services:
+  osrm:
+    image: sha256:b8807dabbac0ab088ed1e358718a1bf374ecf88e49f3266eb65be9b203da1dc7
+    platform: linux/arm64
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 4
+    mem_limit: 4g
+    memswap_limit: 4g
+    ports:
+      - "127.0.0.1:${OSRM_HOST_PORT:-15000}:5000"
+    volumes:
+      - type: bind
+        source: ${OSRM_DATA_DIR:?Set OSRM_DATA_DIR to the verified runtime directory}
+        target: /data
+        read_only: true
+    command: [osrm-routed, --algorithm, mld, --threads, "4", --ip, 0.0.0.0, --port, "5000", --verbosity, WARNING, /data/south-korea.osrm]
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, "5", "http://127.0.0.1:5000/nearest/v1/bike/126.832,37.6584?number=1"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

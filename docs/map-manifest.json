@@ -1,0 +1,12 @@
+{
+  "source": "https://download.geofabrik.de/asia/south-korea-261009.osm.pbf",
+  "source_sha256": "70007aa979f8e362ca609fdc2d6302164c2f1379f11c8fc5fd39a7a2e79d3c17",
+  "profile": "bicycle-no-transit",
+  "profile_sha256": "8998054688c94004a8f756c5d1fdc78c55d22d5aa5adc09aa2a08e8cf80601e5",
+  "image": "sha256:b8807dabbac0ab088ed1e358718a1bf374ecf88e49f3266eb65be9b203da1dc7",
+  "version": "v26.10.0",
+  "binary_sha256": "494968ea33f9cb8af3803edd2a80c76ba1c2334cc99c6b84ce47623c0c0eb9fe",
+  "algorithm": "mld",
+  "built_at": "2026-10-11T05:23:24Z",
+  "attribution": "OpenStreetMap contributors, ODbL 1.0; extract by Geofabrik"
+}
