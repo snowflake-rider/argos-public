@@ -8,6 +8,11 @@ Remote connectivity uses [Tailscale only](docs/TAILSCALE.md). GPS publishing
 reaches the Mac broker through a loopback SSH tunnel over the tailnet.
 NATS JetStream is the only supported messaging backend. GPS batches and camera
 recording events use JetStream; the separate camera adapter stores video files.
+The Pi also hosts [offline South Korea bicycle routing and gap matching](docs/OSRM.md).
+New GPSD readings publish immediately on a dedicated live JetStream subject.
+History recording/publishing is unchanged; a separate C worker follows committed
+GPS rows and publishes OSRM-inferred bicycle geometry without changing raw fixes.
+The map is deployed separately from the source package.
 
 ## Build, test, package
 
@@ -28,12 +33,21 @@ It contains no recordings, credentials, build caches, camera/video apps,
 dashboards, or vendored legacy Tailscale transport. It is not a Pi OS image;
 system dependencies and per-device configuration are separate.
 
+## Read-only CLI
+
+Build `argosctl` with `make cli` and test with `make test-cli`. On the Pi,
+`./cli/build/argosctl status --json` collects services, sensor freshness, storage
+and publishing state; `doctor` adds diagnostic evidence. Discover all commands
+with `schema --json`. The Mac launcher in the parent workspace supports
+`argosctl --host pi0805 status --json` over Tailscale SSH. See
+[the CLI contract and installation guide](cli/README.md).
+
 ## Layout
 
 | Path | Responsibility |
 | --- | --- |
 | `src/` | C GPS/UWB project, native tests, protobuf and dependencies |
-| `jetstream/` | C SQLite-to-NATS GPS publisher |
+| `jetstream/` | C GPS history publisher, immediate live publisher, OSRM matcher |
 | `rear-radar/` | Existing BLE receiver and locked Python environment |
 | `lora/` | Existing UART receiver; STM32 field test stays disabled |
 | `config/systemd/` | Canonical sensor service templates |
