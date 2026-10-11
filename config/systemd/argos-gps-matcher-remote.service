@@ -1,0 +1,15 @@
+[Unit]
+Description=Argos bicycle GPS gap matching through the Mac OSRM tunnel
+After=gps-sensor-gpsd.service
+
+[Service]
+EnvironmentFile=%h/.config/argos/jetstream.env
+ExecStartPre=/usr/bin/mkdir -p %h/.local/share/argos-gps-matcher
+ExecStart=%h/argos-pi/jetstream/build/argos-gps-matcher %h/argos-pi/src/gps.db %h/.local/share/argos-gps-matcher/matches.sqlite3 --osrm-port 15000 --manifest %h/.local/share/argos-gps/osrm/shared-mac/manifest.json
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

@@ -17,6 +17,7 @@ for file in src/src/recorder.c src/tests/test_recorder_streaming.c src/src/uwb_s
     lora/lora_uart.py jetstream/src/gps_forwarder.c config/systemd/argos-lora.service \
     jetstream/src/gps_live.c jetstream/src/gps_matcher.c \
     config/systemd/argos-gps-live.service config/systemd/argos-gps-matcher.service \
+    config/systemd/argos-gps-matcher-remote.service \
     jetstream/fixtures/ilsan-100.json docs/TAILSCALE.md docs/OSRM.md; do
     grep -Fxq "$file" "$temporary/actual"
 done

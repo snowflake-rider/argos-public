@@ -23,6 +23,7 @@ config/systemd/gps-sensor-gpsd.service
 config/systemd/argos-gps-jetstream.service
 config/systemd/argos-gps-live.service
 config/systemd/argos-gps-matcher.service
+config/systemd/argos-gps-matcher-remote.service
 config/systemd/argos-rear-radar.service
 config/systemd/argos-lora.service
 config/systemd/argos-osrm.service

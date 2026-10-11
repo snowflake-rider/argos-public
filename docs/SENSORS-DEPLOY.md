@@ -1,7 +1,7 @@
 # Sensor source package
 
 Scope: GPS + USB UWB recording, rear-radar BLE reception, LoRa UART reception,
-and GPS JetStream history/live publishing plus automatic local OSRM matching.
+and GPS JetStream history/live publishing plus automatic OSRM matching.
 All sensors are included. This first profile targets
 the existing **pi0805, Pi 5, Debian 13 ARM64** setup. It is a source package,
 not a prebuilt image or an unattended machine-provisioning tool.
@@ -22,8 +22,9 @@ not a prebuilt image or an unattended machine-provisioning tool.
   stream/consumer configuration, and SSH over Tailscale exposing the broker on
   Pi loopback 14222. [TAILSCALE.md](TAILSCALE.md) documents this required path.
   This package does not create or manage the host-side tunnel.
-- For gap matching, the separately installed native OSRM executable, prepared
-  bicycle map, and `argos-osrm` unit described in [OSRM.md](OSRM.md).
+- For gap matching, the shared Mac OSRM service and loopback SSH tunnel
+  described in [OSRM.md](OSRM.md). The native matcher remains on the Pi.
+  A Pi-local OSRM executable/map is an optional deployment for larger devices.
 - Provision the new live/matched JetStream streams and rider grants with the
   host-only script in [OSRM.md](OSRM.md) before enabling the new publishers.
 
@@ -138,7 +139,10 @@ systemctl --user daemon-reload
 systemctl --user enable --now gps-sensor-gpsd.service argos-rear-radar.service \
   argos-lora.service argos-gps-jetstream.service
 systemctl --user enable --now argos-gps-live.service
-# Only after the separate bicycle map/OSRM deployment is healthy:
+# For shared Mac OSRM, first provision the tunnel and matching map manifest,
+# then install the remote template under the existing matcher unit name:
+cp config/systemd/argos-gps-matcher-remote.service "$HOME/.config/systemd/user/argos-gps-matcher.service"
+systemctl --user daemon-reload
 systemctl --user enable --now argos-gps-matcher.service
 ```
 

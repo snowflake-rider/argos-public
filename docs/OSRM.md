@@ -1,4 +1,47 @@
-# Offline bicycle routing and matching
+# Bicycle routing and matching
+
+## Shared Mac deployment
+
+As of 2026-10-11, production OSRM runs once on the Mac in the pinned ARM64
+container. Both pi0805 and pi2304 retain their native C matcher, source SQLite
+database, and durable matching state. Only matching/route requests cross the
+Tailscale SSH connection. The 2 GB pi2304 does not load the country graph.
+
+```text
+Pi matcher -> Pi 127.0.0.1:15000 -> SSH over Tailscale -> Mac 127.0.0.1:15000
+                                                         -> OSRM container
+Pi legacy routing callers -> Pi 127.0.0.1:5000 -----------^
+```
+
+The Mac keeps the verified South Korea bicycle graph under
+`~/.local/share/argos-osrm/releases/south-korea-09dde8629b9d5fd2/`.
+Host deployment files are in `mac-server/osrm/` in the parent workspace:
+`compose.yaml`, `install-tunnels.py`, and `activate-remote-matcher.sh`.
+Separate OSRM-only LaunchAgents reconnect each Pi tunnel; the existing NATS
+and video tunnels are independent. The previous Mac-to-Pi OSRM forward is retired.
+
+Install `config/systemd/argos-gps-matcher-remote.service` under the existing
+unit name `~/.config/systemd/user/argos-gps-matcher.service`. This is a replacement
+unit, not a second matcher. It deliberately has no dependency on a local
+`argos-osrm.service`. Its manifest is the exact served map manifest copied to
+`~/.local/share/argos-gps/osrm/shared-mac/manifest.json`. When changing maps,
+update that manifest and restart each matcher to reload provenance.
+
+Preserve the existing source database, outbox, and matcher state. pi2304 retains
+its source at `~/.local/state/argos-gps/gps.db`, with a symlink at `src/gps.db`;
+pi0805 retains `src/gps.db`. The matcher resolves the source path before binding
+its state, so these locations must not be replaced or reset during migration.
+
+Local `argos-osrm.service` is disabled on pi0805; its binary, graph, and prior
+unit remain available for rollback. If the Mac sleeps or connectivity fails,
+GPS/UWB recording continues and matching retries without discarding its source
+checkpoint. Matching resumes from retained data when connectivity returns.
+This deployment provides no offline route computation while the Mac is unreachable.
+
+`argosctl logs osrm` still reads the optional local service journal. Inspect
+the Mac container and OSRM tunnel logs for the active shared backend.
+
+## Optional Pi-local runtime
 
 The `argos-osrm.service` user-unit template serves a prepared South Korea
 bicycle MLD graph using the existing native OSRM v26.10.0 ARM64 executable.
@@ -30,7 +73,7 @@ binary and prepared graph; copying the template alone is insufficient.
 GPSD TPV -> argos-gps-live -> argos.rider1.gps.live (immediate JSON)
 GPSD -> existing recorder -> src/gps.db -> existing .gps.batch (protobuf)
                                   |
-                         argos-gps-matcher -> local OSRM /match
+                         argos-gps-matcher -> Mac OSRM /match
                                   |
                          matches.sqlite3 -> .gps.matched (JSON + PubAck)
                                   |                 |
@@ -40,8 +83,10 @@ GPSD -> existing recorder -> src/gps.db -> existing .gps.batch (protobuf)
 ```
 
 `argos-gps-matcher` independently follows the same committed SQLite rows used
-by the history JetStream publisher. It does not round-trip data to the Mac
-before matching. Recording commits each approximately 1 Hz sample immediately.
+by the history JetStream publisher. In the shared deployment it sends matching
+windows to Mac OSRM while keeping its cursor and derived history on the Pi;
+it does not wait for PostgreSQL ingestion. Recording commits each approximately
+1 Hz sample immediately.
 The history publisher and matcher poll committed rows every 100 ms while idle.
 Matching starts with the available valid observations once there are at least
 two; it does not wait for a full 24-point window. OSRM computation and transport
@@ -121,7 +166,7 @@ as its event and checkpoint. The Mac preserves those exact values and ACKs
 only after PostgreSQL commits. No v1 timestamps are backfilled: v1 events do
 not retain every observation pair's leg geometry.
 
-## Enable live and matched channels
+## Enable live and matched channels (Pi-local OSRM alternative)
 
 On the Mac, after existing broker setup, run the host-only
 `mac-server/osrm/provision-gps-channels.mjs --apply` with Node. It creates the
@@ -129,8 +174,8 @@ bounded live/matched streams, adds only the two publish subjects to each rider,
 backs up the private broker config and reloads it. It does not restart/purge
 history consumers. Reapply it if legacy provisioning regenerates broker ACLs.
 
-After separately deploying the bicycle graph/native OSRM binary and building
-the Pi package:
+For the optional Pi-local deployment, after separately deploying the bicycle
+graph/native OSRM binary and building the Pi package:
 
 ```sh
 cp config/systemd/argos-gps-live.service config/systemd/argos-gps-matcher.service \

@@ -8,7 +8,8 @@ Remote connectivity uses [Tailscale only](docs/TAILSCALE.md). GPS publishing
 reaches the Mac broker through a loopback SSH tunnel over the tailnet.
 NATS JetStream is the only supported messaging backend. GPS batches and camera
 recording events use JetStream; the separate camera adapter stores video files.
-The Pi also hosts [offline South Korea bicycle routing and gap matching](docs/OSRM.md).
+Both Pis use [Mac-hosted South Korea bicycle routing and gap matching](docs/OSRM.md).
+The native matcher stays on each Pi; OSRM and the country graph run once on the Mac.
 New GPSD readings publish immediately on a dedicated live JetStream subject.
 History recording/publishing is unchanged; a separate C worker follows committed
 GPS rows and publishes OSRM-inferred bicycle geometry without changing raw fixes.
