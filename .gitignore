@@ -12,3 +12,5 @@ RearRadarDiagnostics.json
 .env.*
 *.p12
 *.mobileprovision
+__pycache__/
+*.pyc
