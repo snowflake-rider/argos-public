@@ -6,11 +6,12 @@ Current flow on both Pis:
 
 `UWB / rear radar / LoRa -> argos-sensor-stream (C) -> Mac JetStream (ARGOS_EVENTS)`
 
-One `argos-jetstream` user service publishes GPS protobuf on
+One `argos-jetstream` user service runs one process with a thread per sensor
+(GPS via GPSD, UWB, LoRa, rear radar) and publishes GPS protobuf on
 `argos.riderN.gps.batch`. The Mac raw GPS consumer stores every point in
 `app.gps_points` within about a second, so there is no separate live channel;
-the `gps.live` subject and its publisher were removed on 2026-10-12. UWB ranges, radar snapshots (`RADAR_PORT`) and LoRa link
-snapshots (`LORA_STATUS`) are published as JSON on
+the `gps.live` subject and its publisher were removed on 2026-10-12. UWB ranges, radar snapshots and LoRa link
+snapshots are published as JSON on
 `argos.riderN.telemetry.uwb|radar|lora` in `ARGOS_EVENTS`. Radar and LoRa are
 sent at most once a second and only when they change. Telemetry is best effort:
 a refused event is dropped and that kind is skipped for a minute, so it never
@@ -38,8 +39,29 @@ The untracked `config/direct-jetstream` marker of earlier deployments is no long
 
 Deploy the canonical `config/systemd/argos-jetstream.service` together with
 `~/.config/argos/direct-stream.env` (see the example). The service retains
-the existing private rider NATS credential and GPSD device ownership. LoRa and
-radar are separate components; this change does not enable or reconfigure LoRa.
+the existing private rider NATS credential and GPSD device ownership.
+
+## Sensors in one process
+
+| Sensor | Thread | Required | On failure |
+| --- | --- | --- | --- |
+| GPS | GPSD client | GPSD (`Requires=`) | No fix is not a failure; no-fix readings still stream |
+| UWB | `UWB_DEVICE` serial reader | Yes | Exit 1 at start or on I/O error |
+| LoRa | `lora/src/link.c` on `LORA_PORT` | Yes | Exit 1 at start, on module reset or 3 failed commands |
+| Rear radar | `rear-radar-c/src/receiver.c`, GLib/BlueZ | No (`RADAR_ADDRESS`) | Reconnects by itself; status `disabled` when unset |
+
+The threads share the latest readings in memory, so there is no local HTTP or
+status-file polling between components. LoRa sends the stream's latest GPS
+point, so only one GPSD client runs. LoRa reads `LORA_PORT` (and optionally
+`LORA_RIDER`, which must equal `ARGOS_RIDER_ID`) from the existing
+`~/.config/argos-lora/device.env`, and its key from
+`~/.config/argos-lora/pair.key`. The unit's `Conflicts=` stops the former
+`argos-lora` and `argos-rear-radar` services, which would hold the same UART
+and BLE link. Fail-fast restarts lose unpublished RAM messages, as any restart
+does.
+
+The status snapshot carries `gps`, `uwb`, `lora`, `radar` and `publishing`.
+`lora` and `radar` keep the field names of the former standalone services.
 
 Build with `make` and run `make test`. The binary uses libgps API 14 and the
 nats.c static library under `~/.local/share/argos-stream-test` (override
@@ -50,9 +72,10 @@ a loopback SSH tunnel kept by the Mac ([Tailscale networking](../docs/TAILSCALE.
 `build/test-direct-runtime` is a separate test-only build hardwired to
 `sim.direct.*`, `SIM_DIRECT_*` streams and `synthetic=true`. It rejects the normal
 broker ports. `build/test-direct-pipeline` uses this executable with fake GPSD,
-a pseudo-terminal UWB source, simulator CLI fixtures and an empty
-disposable JetStream broker. It checks buffering without an available stream,
-subsequent GPS PubAck delivery and local UWB status.
+pseudo-terminal UWB and LoRa sources (a fake REYAX module), simulator CLI
+fixtures and an empty disposable JetStream broker. It checks buffering without
+an available stream, subsequent GPS PubAck delivery, one UWB event per range,
+and the UWB, LoRa and disabled-radar status sections.
 Never run native pipeline integration tests against production NATS.
 
 ## Phone feed (UDP)

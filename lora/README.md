@@ -50,10 +50,11 @@ message. Counters reset when the service restarts.
 
 ## Status and read-only verification
 
-The service atomically replaces `%t/argos-lora/status.json` (normally
-`/run/user/1000/argos-lora/status.json`) while running and removes it on a
-clean exit. Consumers must check `observed_at_ms` as well as peer freshness;
-a saved file is not proof that the process is still running.
+The radio runs on a thread of the sensor stream (`src/link.c`). The stream
+writes the link state as the `lora` section of
+`/run/user/<uid>/argos-stream/status.json`, refreshed every 250 ms in memory and
+written every second. Consumers must check `observed_at_ms` as well as peer
+freshness; a saved file is not proof that the process is still running.
 
 | Field | Meaning |
 | --- | --- |
@@ -74,7 +75,7 @@ From the Mac workspace:
 mac-server/argosctl/argosctl --host pi0805 status --json
 mac-server/argosctl/argosctl --host pi2304 status --json
 mac-server/argosctl/argosctl --host pi0805 logs lora --since 3m --limit 25 --json
-ssh pi0805 'systemctl --user is-active argos-lora.service; systemctl --user is-enabled argos-lora.service; cat /run/user/1000/argos-lora/status.json'
+ssh pi0805 'systemctl --user is-active argos-jetstream.service; cat /run/user/1000/argos-stream/status.json'
 ```
 
 Compare two status snapshots on each Pi to verify that received and ACK
@@ -84,40 +85,33 @@ valid coordinates. Coordinate delivery requires actual satellite fixes.
 
 ## Build and deployment
 
-The runtime is C and reuses `src/src/gpsd_reader.c`, bundled cJSON, and the
-existing GPSD 3.25/libgps API 14 runtime. Protocol tests run on the Mac:
+The protocol is C and built into `jetstream/build/argos-sensor-stream`, which
+also owns GPSD; the radio receives the stream's latest GPS point instead of
+running its own GPSD client. Protocol tests run on the Mac or the Pi:
 
 ```bash
 make -C argos-pi/lora test
 ```
 
-On a provisioned Pi, `make -C ~/argos-pi/lora all test` builds the native
-runtime and runs the protocol tests. The normal deployment entry point is
-the host-side script, run from the Mac workspace:
+The in-process radio (configuration, peer ACK and reset handling) is tested
+against a fake REYAX module in `make -C jetstream test`.
 
-```bash
-python3 mac-server/lora/deploy.py
-```
+Per-device UART and rider stay in `~/.config/argos-lora/device.env` (`LORA_PORT`,
+`LORA_RIDER`); the stream unit reads that file. `LORA_GPS_DEVICE` is no longer
+used. The pairing key stays at `~/.config/argos-lora/pair.key`: generated or
+reused from the Mac's `~/.config/argos/lora-pair.key` and transferred through
+SSH standard input. Keep these files private. The key and raw GPS packets are
+not printed in service logs. The key is reapplied at each startup because REYAX
+clears it on reset.
 
-The script deploys the same LoRa source to both Pis, builds/tests before
-stopping the prior LoRa service, and enables the **user** unit
-`argos-lora.service`. It backs up existing LoRa source and configuration
-under `~/.local/state/argos-lora/<UTC timestamp>/` on each Pi. Per-device UART,
-rider, and GPSD paths live in `~/.config/argos-lora/device.env`.
+The former `argos-lora.service` and `lora/build/argos-lora` (including
+`--probe`) are removed. Disable the old unit before deploying; the stream's
+`Conflicts=` also stops it. The Mac-side `mac-server/lora/deploy.py` still
+targets the old unit and must be updated separately.
 
-The deployment generates or reuses the private Mac pairing key at
-`~/.config/argos/lora-pair.key` and transfers it through SSH standard input
-to `~/.config/argos-lora/pair.key`. Keep these files private. The key and raw
-GPS packets are not printed in service logs. The key is reapplied at each
-startup because REYAX clears it on reset.
-
-The unit uses `Restart=on-failure` with a five-second delay. After a radio
-`+READY`/`+RESET` indication, the process stops transmitting and exits with a
-failure so systemd can reapply the paired settings and encryption. Three
-consecutive failed send commands also trigger recovery. Peer silence alone
-does not restart or reconfigure the radio; peer status expires normally.
-SIGINT/SIGTERM shut down the GPSD reader and remove the status file.
-
-This reset behavior follows the [REYAX AT command guide](https://reyax.com/upload/products_download/download_file/LoRa%20AT%20Command%20RYLR40x_RYLR89x_EN.pdf):
-the radio reports `+READY` after reset, and its encryption key, frequency,
-and RF parameters must be reapplied after initialization.
+LoRa is required and fail-fast. The stream does not start publishing unless the
+module answers, accepts the paired settings and the key. After a radio
+`+READY`/`+RESET` indication, or three consecutive failed send commands, the
+stream exits with status 1 and systemd restarts it after five seconds, which
+reapplies the paired settings and encryption. Peer silence alone does not
+restart or reconfigure the radio; peer status expires normally.

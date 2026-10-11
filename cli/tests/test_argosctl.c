@@ -33,26 +33,13 @@ static ctl_process fake_run(const char *const *argv, int timeout, size_t cap)
         if (services_mode == 2) { out.timed_out = true; return out; }
         out.text = strdup(
             "Id=argos-gpsd.service\nLoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n\n"
-            "Id=argos-jetstream.service\nLoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n\n"
-            "Id=argos-rear-radar.service\nLoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n\n"
-            "Id=argos-lora.service\nLoadState=loaded\nActiveState=inactive\nSubState=dead\nUnitFileState=disabled\n");
+            "Id=argos-jetstream.service\nLoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n");
     } else if (strstr(argv[0], "/find-modules")) {
         assert(!strcmp(argv[1], "--json"));
         out.text = strdup("{\"schema_version\":1,\"profile\":\"pi0805\",\"sensors\":{"
             "\"gps\":{\"state\":\"found\",\"path\":\"/dev/ttyAMA2\",\"baud\":115200},"
             "\"uwb\":{\"state\":\"found\",\"path\":\"/dev/serial/by-id/test\",\"baud\":921600},"
             "\"lora\":{\"state\":\"configured\",\"path\":\"/dev/ttyAMA0\",\"baud\":115200}}}");
-    } else if (!strcmp(argv[0], "curl")) {
-        if (radar_mode == 1) { out.exit_code = 7; out.text = strdup(""); return out; }
-        if (radar_mode == 2) { out.text = strdup("{\"status\":\"ok\"}"); return out; }
-        if (radar_mode == 3) { out.text = strdup("{\"status\":\"ok\",\"connected\":false,\"stale\":false,\"radar_present\":true,\"age_seconds\":0,\"received_at_ms\":1}"); return out; }
-        char text[1024];
-        snprintf(text, sizeof text,
-            "{\"status\":\"ok\",\"connected\":true,\"stale\":false,\"radar_present\":true,"
-            "\"age_seconds\":0.1,\"received_at_ms\":%lld,\"target_count\":1,"
-            "\"last_error\":\"secret should never escape\",\"targets\":[{\"distance_m\":3,\"speed_kmh\":4,\"untrusted\":\"omit\"}]}",
-            (long long)ctl_wall_ms() - 100);
-        out.text = strdup(text);
     } else if (!strcmp(argv[0], "journalctl")) {
         bool user_unit = false;
         for (size_t i = 1; argv[i]; i++) {
@@ -78,13 +65,27 @@ static ctl_context context(const char *root)
     return ctx;
 }
 
-/* The stream's volatile status file is the only source of GPS/UWB readings. */
+/* The stream's volatile status file is the only source of every reading:
+ * GPS, UWB, LoRa and radar. radar_mode 1-3 write broken radar sections and
+ * 4 an unconfigured (disabled) radar. */
 static void snapshot(const char *path, int fix_valid, long long gps_ms, bool uwb, long long observed_ms)
 {
     FILE *f = fopen(path, "w"); assert(f);
+    long long now = ctl_wall_ms();
     fprintf(f, "{\"mode\":\"direct-jetstream\",\"observed_at_ms\":%lld,"
         "\"gps\":{\"fix_valid\":%d,\"received_at_ms\":%lld},", observed_ms, fix_valid, gps_ms);
-    if (uwb) fprintf(f, "\"uwb\":{\"distance_m\":0,\"received_at_ms\":%lld},", (long long)ctl_wall_ms());
+    if (uwb) fprintf(f, "\"uwb\":{\"distance_m\":0,\"received_at_ms\":%lld},", now);
+    fprintf(f, "\"lora\":{\"schema_version\":1,\"rider_id\":1,\"peer_rider_id\":2,\"observed_at_ms\":%lld,"
+        "\"transport\":\"lora\",\"connected\":true,\"received_at_ms\":%lld,\"age_ms\":500,\"sent_at_ms\":%lld,"
+        "\"rssi_dbm\":-40,\"fix_valid\":false},", now, now - 500, now - 600);
+    if (radar_mode == 2) fputs("\"radar\":{\"status\":\"ok\"},", f);
+    else if (radar_mode == 3) fprintf(f, "\"radar\":{\"status\":\"ok\",\"connected\":false,\"stale\":false,"
+        "\"radar_present\":true,\"age_seconds\":0,\"received_at_ms\":1},");
+    else if (radar_mode == 4) fputs("\"radar\":{\"status\":\"disabled\",\"connected\":false,\"stale\":true},", f);
+    else if (radar_mode == 0) fprintf(f, "\"radar\":{\"status\":\"ok\",\"connected\":true,\"stale\":false,"
+        "\"radar_present\":true,\"age_seconds\":0.1,\"received_at_ms\":%lld,\"target_count\":1,"
+        "\"last_error\":\"secret should never escape\",\"targets\":[{\"distance_m\":3,\"speed_kmh\":4,\"untrusted\":\"omit\"}]},",
+        now - 100);
     fputs("\"publishing\":{\"state\":\"available\",\"mode\":\"direct-jetstream\","
         "\"queued_messages\":0,\"dropped_messages\":0,\"downstream_commit\":\"not_checked\"}}", f);
     fclose(f);
@@ -115,8 +116,11 @@ int main(void)
     cJSON *value = ctl_status(&ctx, true);
     assert(!cJSON_GetArraySize(ctx.errors));
     eq(value, "health", "healthy");
-    assert(has_check(value, "LORA_OBSERVE_ONLY") && !has_check(value, "STREAM_DISCONNECTED"));
+    assert(!has_check(value, "STREAM_DISCONNECTED") && !has_check(value, "SERVICE_INACTIVE"));
     eq(get(get(value, "services"), "gps"), "unit", "argos-jetstream.service");
+    assert(!get(get(value, "services"), "radar") && !get(get(value, "services"), "lora"));
+    eq(get(get(value, "sensors"), "radar"), "state", "ok"); eq(get(get(value, "sensors"), "radar"), "freshness", "fresh");
+    eq(get(get(value, "sensors"), "lora"), "state", "available"); eq(get(get(value, "sensors"), "lora"), "freshness", "fresh");
     const cJSON *gps = get(get(value, "sensors"), "gps");
     eq(gps, "state", "fix"); eq(gps, "freshness", "fresh");
     eq(get(get(value, "sensors"), "uwb"), "freshness", "fresh");
@@ -140,13 +144,22 @@ int main(void)
     snapshot(status, 1, now, true, now);
 
     for (radar_mode = 1; radar_mode <= 3; radar_mode++) {
+        snapshot(status, 1, now, true, now);
         ctx = context(root); value = ctl_status(&ctx, false);
         assert(cJSON_IsTrue(get(value, "partial")) && cJSON_GetArraySize(ctx.errors));
         assert(cJSON_IsObject(get(get(get(value, "sensors"), "gps"), "sample")));
         eq(get(get(value, "sensors"), "radar"), "state", "unavailable");
         cJSON_Delete(value); cJSON_Delete(ctx.errors);
     }
-    radar_mode = 0;
+    /* An unconfigured radar is optional: informational, not degraded. */
+    radar_mode = 4; snapshot(status, 1, ctl_wall_ms(), true, ctl_wall_ms());
+    ctx = context(root); value = ctl_status(&ctx, true);
+    eq(get(get(value, "sensors"), "radar"), "state", "disabled"); eq(value, "health", "healthy");
+    assert(has_check(value, "RADAR_DISABLED") && !has_check(value, "FRESHNESS_UNKNOWN") && !cJSON_GetArraySize(ctx.errors));
+    cJSON_Delete(value); cJSON_Delete(ctx.errors);
+    radar_mode = 0; snapshot(status, 1, now, true, now);
+    /* Radar and LoRa logs come from the stream journal. */
+    assert(!strcmp(ctl_unit("radar"), "argos-jetstream.service") && !strcmp(ctl_unit("lora"), "argos-jetstream.service"));
     for (services_mode = 1; services_mode <= 2; services_mode++) {
         ctx = context(root); value = ctl_services(&ctx);
         eq(get(value, "gps"), "active_state", "unknown"); assert(cJSON_GetArraySize(ctx.errors));

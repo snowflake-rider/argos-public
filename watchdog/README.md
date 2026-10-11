@@ -9,8 +9,11 @@ pass a minute: it reads `argosctl status --json` and acts on what it finds.
 | Required or enabled service is `failed` or `inactive` | Restart that service |
 | GPS samples stale (no-fix is not a fault) | Restart the sensor stream, then GPSD |
 | UWB ranges stale while the LoRa peer is fresh | USB power cycle, then restart the sensor stream (only where USB power control is configured) |
-| Radar `disconnected`, `unavailable` or stale | Restart the radar receiver |
-| LoRa peer reports stale or status unavailable | Restart the LoRa service |
+
+LoRa and the radar run inside the sensor stream. A LoRa module reset or a lost
+UWB adapter exits the stream (fail-fast), and `Restart=always` brings it back,
+so the watchdog does not act on them. The optional radar reconnects by itself,
+and a stale LoRa peer alone is not a fault of this Pi.
 
 A finding must appear on two consecutive passes before the first action.
 Further attempts for the same finding wait 5, 15 and then 60 minutes; the

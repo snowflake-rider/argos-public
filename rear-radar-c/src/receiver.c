@@ -1,17 +1,20 @@
-/* Address-pinned BlueZ NUS receiver. All BLE/state updates run in the GLib loop. */
+/* Address-pinned BlueZ NUS receiver. All BLE/state updates run in this
+ * thread's GLib context; `lock` guards what the stream reads. */
+#include "receiver.h"
+#include "protocol.h"
 #include <gio/gio.h>
-#include <glib-unix.h>
-#include <signal.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include "protocol.h"
 #define SERVICE "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 #define NOTIFY "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 static GDBusObjectManager *manager;
 static GMainLoop *loop;
 static GMutex lock;
+static GMainContext *context;
+static const atomic_bool *stopping;
 static char *address, *device_path, *notify_path, *adapter_path;
-static gboolean pending, subscribed, scanning, connected, have_frame, operation_error;
+static gboolean configured, pending, subscribed, scanning, connected, have_frame, operation_error;
 static guint64 connections, frames;
 static gint64 received_mono, received_wall;
 static struct radar_frame frame;
@@ -144,66 +147,84 @@ static gboolean tick(gpointer unused) {
     g_list_free_full(objects,g_object_unref);
     return G_SOURCE_CONTINUE;
 }
-static char *snapshot(gboolean *healthy) {
+cJSON *radar_receiver_snapshot(void) {
     g_mutex_lock(&lock);
     double age=have_frame?(g_get_monotonic_time()-received_mono)/1000000.0:-1;
     gboolean stale=age<0 || age>=2.0;
-    const char *status=!connected?"disconnected":!have_frame?"waiting":stale?"stale":!frame.present?"radar_missing":"ok";
-    gboolean ok=!strcmp(status,"ok");*healthy=ok;
-    GString *targets=g_string_new("[");unsigned level=0;
+    const char *status=!configured?"disabled":!connected?"disconnected":!have_frame?"waiting":stale?"stale":!frame.present?"radar_missing":"ok";
+    gboolean ok=!strcmp(status,"ok");
+    cJSON *out=cJSON_CreateObject(),*targets=cJSON_CreateArray();unsigned level=0;
     if(ok) for(unsigned i=0;i<frame.count;i++) {
         struct radar_target *t=&frame.targets[i];double ttc=-1;unsigned severity=0;
         if(t->direction==1 && t->speed>0) { ttc=t->distance*3.6/t->speed;severity=t->distance<=10 || ttc<=2?3:t->distance<=30 || ttc<=4?2:1; }
         if(severity>level)level=severity;
-        g_string_append_printf(targets,"%s{\"angle_deg\":%d,\"distance_m\":%d,\"direction\":%d,\"speed_kmh\":%d,\"snr\":%d,\"ttc_seconds\":",i?",":"",t->angle,t->distance,t->direction,t->speed,t->snr);
-        if(ttc<0)g_string_append(targets,"null}");else g_string_append_printf(targets,"%.3f}",ttc);
+        cJSON *target=cJSON_CreateObject();
+        cJSON_AddNumberToObject(target,"angle_deg",t->angle);cJSON_AddNumberToObject(target,"distance_m",t->distance);
+        cJSON_AddNumberToObject(target,"direction",t->direction);cJSON_AddNumberToObject(target,"speed_kmh",t->speed);
+        cJSON_AddNumberToObject(target,"snr",t->snr);
+        if(ttc<0)cJSON_AddNullToObject(target,"ttc_seconds");else cJSON_AddNumberToObject(target,"ttc_seconds",round(ttc*1000)/1000);
+        cJSON_AddItemToArray(targets,target);
     }
-    g_string_append(targets,"]");
     const char *warnings[]={"SAFE","CAUTION","WARNING","DANGER"};
-    char *age_s=have_frame?g_strdup_printf("%.3f",age):g_strdup("null");
-    char *time_s=have_frame?g_strdup_printf("%"G_GINT64_FORMAT,received_wall):g_strdup("null");
-    char *sequence=have_frame?g_strdup_printf("%u",frame.sequence):g_strdup("null");
-    char *alarm=ok?g_strdup_printf("%u",frame.alarm):g_strdup("null");
-    char *count=ok?g_strdup_printf("%u",frame.count):g_strdup("null");
-    char *result=g_strdup_printf("{\"schema_version\":1,\"source\":\"rear-radar\",\"sensor\":\"LD2451\",\"status\":\"%s\",\"connected\":%s,\"device_address\":\"%s\",\"stale\":%s,\"radar_present\":%s,\"received_at_ms\":%s,\"age_seconds\":%s,\"sequence\":%s,\"alarm\":%s,\"warning\":\"%s\",\"target_count\":%s,\"targets\":%s,\"frames_received\":%"G_GUINT64_FORMAT",\"invalid_frames\":%"G_GUINT64_FORMAT",\"connections\":%"G_GUINT64_FORMAT",\"last_error\":%s}\n",status,connected?"true":"false",address,stale?"true":"false",connected&&!stale?(frame.present?"true":"false"):"null",time_s,age_s,sequence,alarm,ok?warnings[level]:"UNKNOWN",count,targets->str,frames,(guint64)decoder.errors,connections,operation_error?"\"BLE operation failed\"":"null");
-    g_free(age_s);g_free(time_s);g_free(sequence);g_free(alarm);g_free(count);g_string_free(targets,TRUE);
-    g_mutex_unlock(&lock);return result;
+    cJSON_AddNumberToObject(out,"schema_version",1);cJSON_AddStringToObject(out,"source","rear-radar");
+    cJSON_AddStringToObject(out,"sensor","LD2451");cJSON_AddStringToObject(out,"status",status);
+    cJSON_AddBoolToObject(out,"connected",connected);cJSON_AddStringToObject(out,"device_address",address?address:"");
+    cJSON_AddBoolToObject(out,"stale",stale);
+    if(connected&&!stale)cJSON_AddBoolToObject(out,"radar_present",frame.present);else cJSON_AddNullToObject(out,"radar_present");
+    if(have_frame) {
+        cJSON_AddNumberToObject(out,"received_at_ms",(double)received_wall);
+        cJSON_AddNumberToObject(out,"age_seconds",round(age*1000)/1000);
+        cJSON_AddNumberToObject(out,"sequence",frame.sequence);
+    } else { cJSON_AddNullToObject(out,"received_at_ms");cJSON_AddNullToObject(out,"age_seconds");cJSON_AddNullToObject(out,"sequence"); }
+    if(ok)cJSON_AddNumberToObject(out,"alarm",frame.alarm);else cJSON_AddNullToObject(out,"alarm");
+    cJSON_AddStringToObject(out,"warning",ok?warnings[level]:"UNKNOWN");
+    if(ok)cJSON_AddNumberToObject(out,"target_count",frame.count);else cJSON_AddNullToObject(out,"target_count");
+    cJSON_AddItemToObject(out,"targets",targets);
+    cJSON_AddNumberToObject(out,"frames_received",(double)frames);cJSON_AddNumberToObject(out,"invalid_frames",(double)decoder.errors);
+    cJSON_AddNumberToObject(out,"connections",(double)connections);
+    if(operation_error)cJSON_AddStringToObject(out,"last_error","BLE operation failed");else cJSON_AddNullToObject(out,"last_error");
+    g_mutex_unlock(&lock);
+    return out;
 }
-static gboolean http_request(GThreadedSocketService *service,GSocketConnection *conn,GObject *source,gpointer data) {
-    (void)service;(void)source;(void)data;
-    g_socket_set_timeout(g_socket_connection_get_socket(conn),2);
-    GInputStream *in=g_io_stream_get_input_stream(G_IO_STREAM(conn));
-    char request[1024];gsize used=0;
-    while(used<sizeof(request)-1) { gssize n=g_input_stream_read(in,request+used,1,NULL,NULL);if(n!=1)break;if(request[used++]=='\n')break; }
-    request[used]=0;
-    gboolean health=g_str_has_prefix(request,"GET /health ");
-    gboolean known=health || g_str_has_prefix(request,"GET /latest ") || g_str_has_prefix(request,"GET /v1/rear-radar ");
-    gboolean healthy=FALSE;char *body=known?snapshot(&healthy):g_strdup("{\"error\":\"not found\"}\n");
-    int code=known?(health&&!healthy?503:200):404;
-    char *response=g_strdup_printf("HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n%s",code,code==200?"OK":code==503?"Service Unavailable":"Not Found",strlen(body),body);
-    g_output_stream_write_all(g_io_stream_get_output_stream(G_IO_STREAM(conn)),response,strlen(response),NULL,NULL,NULL);
-    g_io_stream_close(G_IO_STREAM(conn),NULL,NULL);g_free(response);g_free(body);return TRUE;
+bool radar_address_valid(const char *text) {
+    if(!text || strlen(text)!=17) return false;
+    for(int i=0;i<17;i++) if((i%3==2 && text[i]!=':') || (i%3!=2 && !g_ascii_isxdigit(text[i]))) return false;
+    return true;
 }
-static gboolean stop(gpointer unused) {(void)unused;g_main_loop_quit(loop);return G_SOURCE_REMOVE;}
-int main(int argc,char **argv) {
-    if(argc!=3 || strcmp(argv[1],"--address") || strlen(argv[2])!=17) { fprintf(stderr,"Usage: %s --address XX:XX:XX:XX:XX:XX\n",argv[0]);return 2; }
-    for(int i=0;i<17;i++) if((i%3==2 && argv[2][i]!=':') || (i%3!=2 && !g_ascii_isxdigit(argv[2][i])))return 2;
-    address=g_ascii_strup(argv[2],-1);g_mutex_init(&lock);signal(SIGPIPE,SIG_IGN);
-    GError *error=NULL;
-    manager=g_dbus_object_manager_client_new_for_bus_sync(G_BUS_TYPE_SYSTEM,G_DBUS_OBJECT_MANAGER_CLIENT_FLAGS_DO_NOT_AUTO_START,"org.bluez","/",NULL,NULL,NULL,NULL,&error);
-    if(!manager) { g_printerr("BlueZ: %s\n",error->message);return 1; }
-    g_signal_connect(manager,"interface-proxy-properties-changed",G_CALLBACK(properties_changed),NULL);
-    g_signal_connect(manager,"object-removed",G_CALLBACK(object_removed),NULL);
-    g_signal_connect(manager,"notify::name-owner",G_CALLBACK(owner_changed),NULL);
-    GSocketService *server=g_threaded_socket_service_new(4);
-    GInetAddress *ip=g_inet_address_new_from_string("127.0.0.1");
-    GSocketAddress *bind=g_inet_socket_address_new(ip,8768);
-    if(!g_socket_listener_add_address(G_SOCKET_LISTENER(server),bind,G_SOCKET_TYPE_STREAM,G_SOCKET_PROTOCOL_TCP,NULL,NULL,&error)) { g_printerr("HTTP: %s\n",error->message);return 1; }
-    g_object_unref(bind);g_object_unref(ip);
-    g_signal_connect(server,"run",G_CALLBACK(http_request),NULL);g_socket_service_start(server);
-    loop=g_main_loop_new(NULL,FALSE);g_timeout_add_seconds(2,tick,NULL);
-    g_unix_signal_add(SIGTERM,stop,NULL);g_unix_signal_add(SIGINT,stop,NULL);
-    g_print("Address-pinned radar %s; API 127.0.0.1:8768\n",address);tick(NULL);g_main_loop_run(loop);
-    /* Closing this client's D-Bus connection releases its discovery/notify sessions. */
-    return 0;
+static gboolean check_stop(gpointer unused) {
+    (void)unused;
+    if(!atomic_load(stopping)) return G_SOURCE_CONTINUE;
+    g_main_loop_quit(loop);return G_SOURCE_REMOVE;
+}
+static void attach(GSource *source,GSourceFunc callback) {
+    g_source_set_callback(source,callback,NULL,NULL);g_source_attach(source,context);g_source_unref(source);
+}
+void radar_receiver_run(const char *pinned,const atomic_bool *stop) {
+    stopping=stop;
+    context=g_main_context_new();g_main_context_push_thread_default(context);
+    g_mutex_lock(&lock);address=g_ascii_strup(pinned,-1);configured=TRUE;g_mutex_unlock(&lock);
+    loop=g_main_loop_new(context,FALSE);
+    /* The client's signals and D-Bus replies are delivered to this thread's context. */
+    for(gboolean reported=FALSE;!manager && !atomic_load(stop);) {
+        GError *error=NULL;
+        manager=g_dbus_object_manager_client_new_for_bus_sync(G_BUS_TYPE_SYSTEM,G_DBUS_OBJECT_MANAGER_CLIENT_FLAGS_DO_NOT_AUTO_START,"org.bluez","/",NULL,NULL,NULL,NULL,&error);
+        if(manager) break;
+        if(!reported) { fprintf(stderr,"Radar: BlueZ unavailable (%s); retrying every 5 s\n",error->message);reported=TRUE; }
+        g_error_free(error);
+        for(int i=0;i<50 && !atomic_load(stop);i++) g_usleep(100000);
+    }
+    if(manager) {
+        g_signal_connect(manager,"interface-proxy-properties-changed",G_CALLBACK(properties_changed),NULL);
+        g_signal_connect(manager,"object-removed",G_CALLBACK(object_removed),NULL);
+        g_signal_connect(manager,"notify::name-owner",G_CALLBACK(owner_changed),NULL);
+        attach(g_timeout_source_new_seconds(2),tick);
+        attach(g_timeout_source_new(200),check_stop);
+        fprintf(stderr,"Address-pinned radar %s\n",address);
+        tick(NULL);g_main_loop_run(loop);
+        /* Releasing this client's D-Bus connection ends its discovery/notify sessions. */
+        g_clear_object(&manager);
+    }
+    reset_link();
+    g_main_loop_unref(loop);loop=NULL;
+    g_main_context_pop_thread_default(context);g_main_context_unref(context);context=NULL;
 }

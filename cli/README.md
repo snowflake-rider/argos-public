@@ -74,17 +74,18 @@ performs those actions. Healthy means the inspected required checks passed;
 it does not certify overall hardware safety or end-to-end delivery.
 
 `sensors list` reports registered GPS/UWB/LoRa discovery and radar availability.
-Found/configured hardware does not verify a measurement or a radio link. LoRa
-is reported but its intentionally disabled service is informational. The first
-profile uses user units for GPSD, the sensor stream, radar and LoRa. `logs osrm`
+Found/configured hardware does not verify a measurement or a radio link. The
+profile uses two user units: GPSD and the sensor stream, which also runs LoRa
+and the radar. A radar without a configured address is `disabled`
+(`RADAR_DISABLED`, informational). `logs osrm`
 remains an alias for the stream's journal; matching itself now runs on the Mac
 and is not part of the health checks; video services are outside this v1 snapshot.
 
-`sensors latest` supports GPS, UWB, radar and LoRa. GPS/UWB values come from the
+`sensors latest` supports GPS, UWB, radar and LoRa. All values come from the
 stream's volatile `/run/user/<uid>/argos-stream/status.json`; nothing is read
 from disk. GPS samples older than 5 seconds and UWB samples older than 15 seconds
-are stale. Radar uses the receiver's monotonic age and a 2-second
-threshold. A wall-clock timestamp over 5 seconds in the future is `clock_skew`.
+are stale. Radar uses the receiver's monotonic age plus the snapshot's age and a
+2-second threshold. A wall-clock timestamp over 5 seconds in the future is `clock_skew`.
 Missing timestamps are `unknown`. A new no-fix GPS reading is fresh but has no valid
 position. A sensor absent from the snapshot is `no_data`; a missing snapshot is
 `unavailable`.
@@ -94,8 +95,8 @@ dropped readings and GPS/UWB/radar/LoRa PubAck counts from the same
 snapshot, never payloads or credentials. A PubAck
 does not prove a master PostgreSQL commit; `downstream_commit` is `not_checked`.
 
-Logs support `gpsd`, `gps`, `uwb` (the stream journal), `publisher`, `radar`,
-`lora` and `osrm`. Defaults are 5 minutes/50 entries; maximums are 7 days/1000
+Logs support `gpsd`, `gps`, `uwb`, `publisher`, `radar`, `lora` and `osrm`; all
+but `gpsd` read the stream journal. Defaults are 5 minutes/50 entries; maximums are 7 days/1000
 entries. Results include only selected journal fields. Non-text and common
 credential-like messages are redacted as whole messages, but arbitrary secrets
 cannot be reliably recognized. Treat log contents as untrusted text.

@@ -1,10 +1,13 @@
-/* Native test harness: fake GPSD and PTY UWB, disposable JetStream.
+/* Native test harness: fake GPSD, PTY UWB and PTY LoRa module, disposable JetStream.
  * The test runtime is compiled for sim.direct.* and synthetic=true only. */
 #define _GNU_SOURCE
 #include <nats.h>
 #include "cJSON.h"
 #include <assert.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <termios.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,6 +38,24 @@ static uint64_t messages(jsCtx *js,const char *name) {
     assert(js_GetStreamInfo(&info,js,name,NULL,&error)==NATS_OK);
     uint64_t n=info->State.Msgs; jsStreamInfo_Destroy(info); return n;
 }
+/* Answers the paired-configuration AT queries so the stream can start. */
+static atomic_bool radio_done;
+static void *fake_lora(void *arg) {
+    int fd=*(int *)arg; char line[512]; size_t used=0;
+    while (!atomic_load(&radio_done)) {
+        char c; ssize_t n=read(fd,&c,1);
+        if (n!=1) { delay(5); continue; }
+        if (c=='\r') continue;
+        if (c!='\n') { if (used<sizeof line-1) line[used++]=c; continue; }
+        line[used]=0; used=0;
+        const char *r=!strcmp(line,"AT") || !strncmp(line,"AT+CPIN=",8) || !strncmp(line,"AT+SEND=",8) ? "+OK" :
+            !strcmp(line,"AT+ADDRESS?") ? "+ADDRESS=202" : !strcmp(line,"AT+NETWORKID?") ? "+NETWORKID=6" :
+            !strcmp(line,"AT+BAND?") ? "+BAND=920900000" : !strcmp(line,"AT+PARAMETER?") ? "+PARAMETER=9,7,1,4" :
+            !strcmp(line,"AT+MODE?") ? "+MODE=0" : "+ERR=4";
+        dprintf(fd,"%s\r\n",r);
+    }
+    return NULL;
+}
 static void send_line(int fd,const char *line) { assert(send(fd,line,strlen(line),0)==(ssize_t)strlen(line)); }
 int main(void) {
     const char *url=getenv("NATS_TEST_URL"),*fixture=getenv("DIRECT_TEST_FIXTURE"),*status=getenv("ARGOS_STREAM_STATUS");
@@ -53,8 +74,14 @@ int main(void) {
     setenv("GPSD_PORT",port,1); setenv("GPSD_DEVICE","/dev/test",1);
     int uart=posix_openpt(O_RDWR|O_NOCTTY); assert(uart>=0 && !grantpt(uart) && !unlockpt(uart));
     setenv("UWB_DEVICE",ptsname(uart),1);
+    int radio=posix_openpt(O_RDWR|O_NOCTTY|O_NONBLOCK); assert(radio>=0 && !grantpt(radio) && !unlockpt(radio));
+    struct termios raw; assert(!tcgetattr(radio,&raw)); cfmakeraw(&raw); assert(!tcsetattr(radio,TCSANOW,&raw));
+    setenv("LORA_PORT",ptsname(radio),1);
+    char key[]="/tmp/argos-pipeline-key.XXXXXX"; int kf=mkstemp(key);
+    assert(kf>=0 && write(kf,"0123456789ABCDEF0123456789ABCDEF",32)==32); close(kf); setenv("LORA_KEY_FILE",key,1);
+    pthread_t module; assert(!pthread_create(&module,NULL,fake_lora,&radio));
     child=fork(); assert(child>=0);
-    if (!child) { close(listener); close(uart); execl("./build/test-direct-runtime","test-direct-runtime",(char *)NULL); _exit(127); }
+    if (!child) { close(listener); close(uart); close(radio); execl("./build/test-direct-runtime","test-direct-runtime",(char *)NULL); _exit(127); }
     struct timeval timeout={10,0}; setsockopt(listener,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof timeout);
     int fd=accept(listener,NULL,NULL); assert(fd>=0); close(listener);
     setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof timeout);
@@ -80,10 +107,12 @@ int main(void) {
     }
     fclose(input); delay(3000);
     assert(messages(js,"SIM_DIRECT_RIDER2_GPS")>=(uint64_t)fixes);
-    assert(ranges>0 && messages(js,"SIM_DIRECT_EVENTS")==0);
+    /* Every peer range is forwarded once as a UWB telemetry event. */
+    assert(ranges>0 && messages(js,"SIM_DIRECT_EVENTS")==(uint64_t)ranges);
     printf("PASS direct pipeline: GPS=%llu UWB=%llu; retry survived missing raw stream\n",
         (unsigned long long)messages(js,"SIM_DIRECT_RIDER2_GPS"),(unsigned long long)messages(js,"SIM_DIRECT_EVENTS"));
     cleanup(); close(fd); close(uart);
+    atomic_store(&radio_done,true); pthread_join(module,NULL); close(radio); unlink(key);
     FILE *f=fopen(status,"r"); assert(f); size_t bytes=fread(line,1,sizeof line-1,f); fclose(f); line[bytes]=0;
     cJSON *event=cJSON_Parse(line); assert(event);
     cJSON *publishing=cJSON_GetObjectItem(event,"publishing");
@@ -92,7 +121,12 @@ int main(void) {
     assert(cJSON_GetObjectItem(uwb,"sequence")->valueint==ranges);
     assert(!strcmp(cJSON_GetObjectItem(uwb,"peer_address")->valuestring,"AA01"));
     assert(cJSON_GetObjectItem(publishing,"dropped_messages")->valuedouble==0);
-    assert(cJSON_GetObjectItem(publishing,"queued_messages")->valuedouble==0); cJSON_Delete(event);
+    assert(cJSON_GetObjectItem(publishing,"queued_messages")->valuedouble==0);
+    /* LoRa and radar now share this snapshot; no radar is configured here. */
+    cJSON *lora=cJSON_GetObjectItem(event,"lora");
+    assert(cJSON_GetObjectItem(lora,"rider_id")->valueint==2 && cJSON_GetObjectItem(lora,"sent_count")->valueint>0);
+    assert(!strcmp(cJSON_GetObjectItem(cJSON_GetObjectItem(event,"radar"),"status")->valuestring,"disabled"));
+    cJSON_Delete(event);
     const char *names[]={"SIM_DIRECT_RIDER2_GPS","SIM_DIRECT_EVENTS"};
     for (int i=0;i<2;i++) assert(js_DeleteStream(js,names[i],NULL,&error)==NATS_OK);
     jsCtx_Destroy(js); natsConnection_Destroy(nc); nats_Close(); unlink(status); return 0;

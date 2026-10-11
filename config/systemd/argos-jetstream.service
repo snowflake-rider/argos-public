@@ -1,20 +1,24 @@
 [Unit]
-Description=Argos GPS, UWB, radar and LoRa directly to NATS JetStream
+Description=Argos GPS, UWB, LoRa and rear radar directly to NATS JetStream
 Requires=argos-gpsd.service
 After=argos-gpsd.service
-# Older units that owned the same GPS and UWB devices; never run alongside them.
-Conflicts=argos-gps-jetstream.service gps-sensor-gpsd.service argos-gps-live.service argos-gps-matcher.service
+# Older units that owned the same GPS, UWB, LoRa UART or radar link; never run
+# alongside them. LoRa and radar now run inside this service.
+Conflicts=argos-gps-jetstream.service gps-sensor-gpsd.service argos-gps-live.service argos-gps-matcher.service argos-lora.service argos-rear-radar.service
 
 [Service]
 EnvironmentFile=%h/.config/argos/jetstream.env
 EnvironmentFile=%h/.config/argos/direct-stream.env
 Environment=ARGOS_STREAM_STATUS=%t/argos-stream/status.json
 Environment=NATS_CONNECTION_NAME=argos-sensor-stream
-Environment=RADAR_PORT=8768
-Environment=LORA_STATUS=%t/argos-lora/status.json
+# LORA_PORT (and optionally LORA_RIDER) come from the existing per-device file.
+EnvironmentFile=%h/.config/argos-lora/device.env
+Environment=LORA_KEY_FILE=%h/.config/argos-lora/pair.key
 RuntimeDirectory=argos-stream
 RuntimeDirectoryMode=0700
 ExecStart=%h/argos-pi/jetstream/build/argos-sensor-stream
+# Fail-fast: a lost UWB adapter or LoRa module exits with status 1 and the
+# whole stream restarts. RADAR_ADDRESS (direct-stream.env) is optional.
 Restart=always
 RestartSec=5
 UMask=0077

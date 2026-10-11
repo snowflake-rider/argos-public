@@ -58,9 +58,9 @@ make test-sensors
 ```
 
 The build produces `src/build/linux/arm64/release/find-modules` and
-`uwb-sensor`, `jetstream/build/argos-sensor-stream`,
-and `lora/build/argos-lora`.
-Both Pis use the native radar receiver `rear-radar-c/build/argos-radar`.
+`uwb-sensor` and `jetstream/build/argos-sensor-stream`. The stream contains
+the LoRa radio (`lora/src/link.c`) and the BLE radar receiver
+(`rear-radar-c/src/receiver.c`); there are no separate LoRa or radar binaries.
 Native tests do not open physical sensor ports or connect to a broker; the
 separate broker-backed test is described in [jetstream/README.md](../jetstream/README.md).
 
@@ -107,11 +107,11 @@ units, back them up and inspect existing overrides with `systemctl --user cat`.
 
 ```sh
 mkdir -p "$HOME/.config/systemd/user" "$HOME/.config/argos"
-for unit in argos-gpsd argos-jetstream argos-rear-radar argos-lora; do
+for unit in argos-gpsd argos-jetstream; do
   cp "config/systemd/$unit.service" "$HOME/.config/systemd/user/"
 done
 cp -R config/pi0805/argos-gpsd.service.d "$HOME/.config/systemd/user/"
-cp -R config/pi0805/argos-rear-radar.service.d "$HOME/.config/systemd/user/"
+cp -R config/pi0805/argos-jetstream.service.d "$HOME/.config/systemd/user/"
 cp -n config/jetstream.env.example "$HOME/.config/argos/jetstream.env"
 cp -n config/direct-stream.env.example "$HOME/.config/argos/direct-stream.env"
 chmod 600 "$HOME/.config/argos/jetstream.env"
@@ -127,14 +127,16 @@ After reviewing the effective units and configuration, start the complete
 sensor profile:
 
 ```sh
+systemctl --user disable --now argos-rear-radar.service argos-lora.service 2>/dev/null || true
 systemctl --user daemon-reload
-systemctl --user enable --now argos-rear-radar.service \
-  argos-lora.service argos-jetstream.service
+systemctl --user enable --now argos-jetstream.service
 ```
 
-GPSD starts through the stream's dependency. User services require lingering
-for unattended boot. Building or packaging alone never installs, enables, or
-restarts any service; the existing pi0805 LoRa test remains disabled.
+The stream also reads `~/.config/argos-lora/device.env` (`LORA_PORT`) and
+`~/.config/argos-lora/pair.key`; it does not start without them. GPSD starts
+through the stream's dependency. User services require lingering for
+unattended boot. Building or packaging alone never installs, enables, or
+restarts any service.
 
 ## LoRa and state
 

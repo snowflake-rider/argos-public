@@ -41,15 +41,16 @@ Both desired names were applied by USB firmware flashing and verified by BLE sca
 The existing receiver scans for exactly this address, connects, checks its NUS
 service and notify characteristic, and subscribes to radar notifications.
 If unavailable, it retries that address; it never falls back to another device
-with the same advertised name. GPS, UWB, and publishing services are unaffected.
-Only this receiver should own the BLE connection; other Argos consumers use
-`http://127.0.0.1:8768/latest`.
+with the same advertised name. GPS, UWB and LoRa are unaffected: the receiver
+is an optional thread of the sensor stream, configured with `RADAR_ADDRESS`.
+Only this receiver should own the BLE connection; other Argos consumers read
+the `radar` section of the stream's status snapshot.
 
 Verify on the Pi:
 
 ```sh
-systemctl --user show argos-rear-radar.service -p ExecStart
-curl -s http://127.0.0.1:8768/latest
+systemctl --user show argos-jetstream.service -p Environment
+~/argos-pi/cli/build/argosctl sensors latest radar --json
 ```
 
 Fresh data requires `status: ok`, the registered address, and an advancing

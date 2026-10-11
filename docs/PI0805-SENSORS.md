@@ -100,12 +100,13 @@ cd ~/argos-pi
 mkdir -p "$HOME/.config/systemd/user"
 cp config/systemd/argos-gpsd.service "$HOME/.config/systemd/user/"
 cp config/systemd/argos-jetstream.service "$HOME/.config/systemd/user/"
-cp config/systemd/argos-rear-radar.service "$HOME/.config/systemd/user/"
 cp -R config/pi0805/argos-gpsd.service.d "$HOME/.config/systemd/user/"
-cp -R config/pi0805/argos-rear-radar.service.d "$HOME/.config/systemd/user/"
+cp -R config/pi0805/argos-jetstream.service.d "$HOME/.config/systemd/user/"
+systemctl --user disable --now argos-rear-radar.service argos-lora.service 2>/dev/null || true
+rm -rf "$HOME/.config/systemd/user/argos-rear-radar.service.d"
 systemctl --user daemon-reload
-systemctl --user enable argos-jetstream.service argos-rear-radar.service
-systemctl --user restart argos-gpsd.service argos-jetstream.service argos-rear-radar.service
+systemctl --user enable argos-jetstream.service
+systemctl --user restart argos-gpsd.service argos-jetstream.service
 ```
 
 The stream also needs `~/.config/argos/jetstream.env` and
@@ -113,16 +114,18 @@ The stream also needs `~/.config/argos/jetstream.env` and
 GPSD is started by the stream's `Requires=` dependency. Enable user lingering with `sudo loginctl enable-linger
 pi` if user services must run from boot without an interactive login.
 
-The stream publishes each GPS and UWB reading to JetStream and writes nothing
-to disk. A missing UWB peer produces no range events and does not stop GPS.
+The stream runs GPS, UWB, LoRa and the radar (address in the pi0805 drop-in)
+in one process, publishes to JetStream and writes nothing to disk. A missing UWB
+peer produces no range events and does not stop GPS. A missing UWB adapter or
+LoRa module stops the whole stream until it is present (fail-fast).
 
 ## Verification and limits
 
 ```sh
 cd ~/argos-pi/src
 ./build/linux/arm64/release/find-modules
-systemctl --user is-active argos-gpsd.service argos-jetstream.service argos-rear-radar.service
-curl --fail http://127.0.0.1:8768/health
+systemctl --user is-active argos-gpsd.service argos-jetstream.service
+~/argos-pi/cli/build/argosctl sensors latest radar --json
 ~/argos-pi/cli/build/argosctl sensors latest gps --json
 ~/argos-pi/cli/build/argosctl sensors latest uwb --json
 ```

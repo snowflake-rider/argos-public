@@ -49,9 +49,9 @@ with `schema --json`. The Mac launcher in the parent workspace supports
 | Path | Responsibility |
 | --- | --- |
 | `src/` | C GPS/UWB project, native tests, protobuf and dependencies |
-| `jetstream/` | C sensor stream to JetStream |
-| `rear-radar-c/` | Native BLE rear-radar receiver used by both Pis |
-| `lora/` | Native C paired GPS exchange |
+| `jetstream/` | The single C sensor stream to JetStream; links the modules below |
+| `rear-radar-c/` | BLE rear-radar receiver module, run on a stream thread |
+| `lora/` | Paired LoRa GPS exchange module, run on a stream thread |
 | `watchdog/` | Temporary per-minute sensor auto-recovery ([details](watchdog/README.md)) |
 | `config/systemd/` | Canonical sensor service templates |
 | `config/pi0805/` | Hardware-specific overrides and boot settings |
@@ -66,8 +66,16 @@ and its libtailscale build for legacy work.
 GPSD owns the GPS UART and the stream owns the USB UWB adapter, retaining only
 its latest reading in RAM. Database files left by the removed recorder
 (`src/gps.db`, `~/.local/share/argos-jetstream/`, `~/.local/share/argos-gps-matcher/`)
-are old data; delete them only with the owner's go-ahead. Radar state is available at
-`http://127.0.0.1:8768/latest`; health is HTTP 503 when data is unavailable.
+are old data; delete them only with the owner's go-ahead.
+
+One process, `argos-sensor-stream` (`argos-jetstream.service`), runs every
+sensor on its own thread: GPS from GPSD, UWB, the LoRa radio and the optional
+BLE rear radar. They share their latest readings in memory, and the stream
+writes one status snapshot, `/run/user/<uid>/argos-stream/status.json`. It is
+fail-fast: UWB and LoRa must open at start, and losing either later exits the
+process so systemd restarts it. The radar is optional (`RADAR_ADDRESS`) and
+reconnects on its own. The phone's own GPS remains the primary position
+source; the Pi's sensors add to it.
 
 Camera, video and vision code is retained in the full checkout but is not
 part of the sensor package. The old Python GPS logger, dashboard archives and

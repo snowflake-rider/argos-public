@@ -82,14 +82,16 @@ int wd_decide(const cJSON *status, cJSON *state, int64_t now_ms, bool usb_power,
         }
     }
 
-    /* Running services whose sensor stopped producing data. A sensor is only
-     * judged while its owning service is active; no_fix GPS is not a fault. */
+    /* A running stream whose sensor silently stopped producing data. Hardware
+     * faults the stream detects itself (UWB or LoRa lost, LoRa module reset)
+     * exit it for a systemd restart, and the optional radar reconnects on its
+     * own, so neither needs action here. A sensor is only judged while the
+     * stream is active; no_fix GPS is not a fault. */
 #define OWNER(name) cJSON_GetObjectItemCaseSensitive(services, name)
 #define ACTIVE(name) (!strcmp(text(OWNER(name), "active_state"), "active"))
 #define STALE(sensor) (!strcmp(text(sensor, "freshness"), "stale"))
     const cJSON *gps = cJSON_GetObjectItemCaseSensitive(sensors, "gps");
     const cJSON *uwb = cJSON_GetObjectItemCaseSensitive(sensors, "uwb");
-    const cJSON *radar = cJSON_GetObjectItemCaseSensitive(sensors, "radar");
     const cJSON *lora = cJSON_GetObjectItemCaseSensitive(sensors, "lora");
 
     if ((attempt = due(state, "sensor:gps", ACTIVE("gps") && STALE(gps), now_ms)))
@@ -106,16 +108,5 @@ int wd_decide(const cJSON *status, cJSON *state, int64_t now_ms, bool usb_power,
         add(out, max, &count, WD_RESTART, text(OWNER("gps"), "unit"), "UWB reader restart after USB power cycle", attempt);
     }
 
-    const char *radar_state = text(radar, "state");
-    bool radar_bad = STALE(radar) || !strcmp(radar_state, "disconnected") || !strcmp(radar_state, "unavailable");
-    if ((attempt = due(state, "sensor:radar", ACTIVE("radar") && radar_bad, now_ms))) {
-        snprintf(why, sizeof why, "radar is %s", STALE(radar) ? "stale" : radar_state);
-        add(out, max, &count, WD_RESTART, text(OWNER("radar"), "unit"), why, attempt);
-    }
-
-    bool lora_bad = STALE(lora) || !strcmp(text(lora, "state"), "unavailable");
-    if ((attempt = due(state, "sensor:lora", ACTIVE("lora") && lora_bad, now_ms)))
-        add(out, max, &count, WD_RESTART, text(OWNER("lora"), "unit"),
-            STALE(lora) ? "LoRa peer reports are stale" : "LoRa status is unavailable", attempt);
     return count;
 }

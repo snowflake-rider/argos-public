@@ -12,13 +12,16 @@ while IFS= read -r file; do
             exit 1 ;;
     esac
 done < "$temporary/actual"
-for file in src/src/uwb_sensor.c rear-radar-c/src/main.c \
+for file in src/src/uwb_sensor.c rear-radar-c/src/receiver.c \
     cli/Makefile cli/schema.json cli/src/main.c cli/tests/test_argosctl.c \
-    lora/src/main.c jetstream/src/sensor_stream.c config/systemd/argos-lora.service \
+    lora/src/link.c jetstream/src/sensor_stream.c \
     config/systemd/argos-jetstream.service \
     jetstream/fixtures/ilsan-100.json docs/TAILSCALE.md docs/OSRM.md; do
     grep -Fxq "$file" "$temporary/actual"
 done
-grep -q '^ExecStart=.*argos-lora .*--key-file .*--configure$' config/systemd/argos-lora.service
+# LoRa and radar run inside the one stream service; their old units are gone.
+grep -q '^Environment=LORA_KEY_FILE=' config/systemd/argos-jetstream.service
+grep -q '^Conflicts=.*argos-lora.service argos-rear-radar.service' config/systemd/argos-jetstream.service
+! grep -Eq 'argos-lora.service$|argos-rear-radar.service$|rear-radar-c/src/main.c|lora/src/main.c' config/sensors-package.files
 grep -Fxq 'NATS_URL=nats://127.0.0.1:14222' config/jetstream.env.example
 printf 'Sensor package membership and exclusions passed.\n'

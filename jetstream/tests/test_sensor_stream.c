@@ -2,6 +2,38 @@
 #include "../src/sensor_stream.c"
 #undef main
 #include <assert.h>
+#include <fcntl.h>
+
+/* A fake REYAX module on a PTY: answers AT queries from a settings table and
+ * records the last AT+SEND payload. */
+static struct { int fd; char address[16], last_send[300]; int sends; atomic_bool done; } module;
+static void reply(const char *text) { dprintf(module.fd,"%s\r\n",text); }
+static void *fake_module(void *unused) {
+    (void)unused; char line[512]; size_t used=0;
+    while (!atomic_load(&module.done)) {
+        char c; ssize_t n=read(module.fd,&c,1);
+        if (n!=1) { if (n<0 && errno!=EAGAIN && errno!=EIO) break; pause_ms(5); continue; }
+        if (c=='\r') continue;
+        if (c!='\n') { if (used<sizeof line-1) line[used++]=c; continue; }
+        line[used]=0; used=0;
+        if (!strcmp(line,"AT") || !strncmp(line,"AT+CPIN=",8)) reply("+OK");
+        else if (!strncmp(line,"AT+SEND=",8)) { snprintf(module.last_send,sizeof module.last_send,"%.299s",line+8); module.sends++; reply("+OK"); }
+        else if (!strcmp(line,"AT+ADDRESS?")) { char r[48]; snprintf(r,sizeof r,"+ADDRESS=%s",module.address); reply(r); }
+        else if (!strncmp(line,"AT+ADDRESS=",11)) { snprintf(module.address,sizeof module.address,"%.15s",line+11); reply("+OK"); }
+        else if (!strcmp(line,"AT+NETWORKID?")) reply("+NETWORKID=6");
+        else if (!strcmp(line,"AT+BAND?")) reply("+BAND=920900000");
+        else if (!strcmp(line,"AT+PARAMETER?")) reply("+PARAMETER=9,7,1,4");
+        else if (!strcmp(line,"AT+MODE?")) reply("+MODE=0");
+        else reply("+ERR=4");
+    }
+    return NULL;
+}
+static int pty(char *slave, size_t size) {
+    int fd=posix_openpt(O_RDWR|O_NOCTTY); assert(fd>=0 && !grantpt(fd) && !unlockpt(fd));
+    snprintf(slave,size,"%s",ptsname(fd));
+    struct termios t; assert(!tcgetattr(fd,&t)); cfmakeraw(&t); assert(!tcsetattr(fd,TCSANOW,&t));
+    return fd;
+}
 
 int main(void) {
     static stream_state s={.mutex=PTHREAD_MUTEX_INITIALIZER,.rider=2,.push_fd=-1,
@@ -46,7 +78,11 @@ int main(void) {
     cJSON *link=cJSON_Parse("{\"connected\":true,\"received_at_ms\":5}"); last[0]=0;
     assert(changed(link,"connected",last,sizeof last) && !changed(link,"connected",last,sizeof last));
     cJSON_Delete(link);
-    assert(!local_json(1,"/latest") && !file_json("/nonexistent-argos-status"));
+    /* An unconfigured radar is reported as disabled, not as a lost link. */
+    cJSON *rear=radar_receiver_snapshot();
+    assert(!strcmp(cJSON_GetObjectItem(rear,"status")->valuestring,"disabled") && cJSON_IsFalse(cJSON_GetObjectItem(rear,"connected")));
+    cJSON_Delete(rear);
+    assert(radar_address_valid("7C:E8:B1:D3:8B:4E") && !radar_address_valid("7C:E8:B1:D3:8B") && !radar_address_valid("7C-E8-B1-D3-8B-4E"));
     /* A full queue counts refused telemetry separately from lost GPS. */
     assert(!enqueue(&s,RAW,"first",strdup("original"),8));
     for (int i=1;i<QUEUE_CAP;i++) assert(!enqueue(&s,RAW,"gps",strdup("point"),5));
@@ -92,6 +128,43 @@ int main(void) {
     assert(cJSON_GetObjectItem(json,"seq")->valueint==2 && cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetObjectItem(json,"body"),"fix_valid")));
     cJSON_Delete(json); close(receiver); close(s.push_fd);
     assert(atomic_load(&s.push_sent)==2 && !atomic_load(&s.push_failed));
-    puts("PASS direct stream: protobuf contracts, distinct no-fix identity, real GPS time, UWB zero range, radar/LoRa telemetry events and change detection, bounded RAM overflow preserves pending bytes, Tailscale-only phone datagrams");
+    /* LoRa in-process: configure a fake module, accept and acknowledge a peer
+     * report, and fail fast when the module resets. */
+    char slave[64],keyfile[]="/tmp/argos-lora-key.XXXXXX";
+    module.fd=pty(slave,sizeof slave); strcpy(module.address,"999");
+    int key=mkstemp(keyfile); assert(key>=0 && write(key,"0123456789ABCDEF0123456789ABCDEF",32)==32); close(key);
+    pthread_t radio; assert(!pthread_create(&radio,NULL,fake_module,NULL));
+    lora_link radio_link; char reason[128];
+    assert(lora_link_open(&radio_link,"/nonexistent-lora",1,keyfile,&stopping,reason,sizeof reason)==-1 && strstr(reason,"busy"));
+    assert(!lora_link_open(&radio_link,slave,1,keyfile,&stopping,reason,sizeof reason));
+    assert(!strcmp(module.address,"201") && radio_link.peer_address==202);
+    struct lora_packet report={.kind='G',.rider=2,.session=0x1234,.sequence=1,.sent_ms=milliseconds()};
+    char payload[LORA_PAYLOAD_MAX+1],frame_line[400]; int length=lora_encode(payload,sizeof payload,&report); assert(length>0);
+    snprintf(frame_line,sizeof frame_line,"+RCV=202,%d,%s,-40,10",length,payload); reply(frame_line);
+    for (int i=0;i<40 && !module.sends;i++) assert(!lora_link_step(&radio_link,NULL,0));
+    assert(module.sends==1 && strstr(module.last_send,"202,") && strstr(module.last_send,"AG1,A,1,0000000000001234,1,"));
+    cJSON *radio_status=lora_link_status(&radio_link);
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(radio_status,"connected")) && cJSON_GetObjectItem(radio_status,"received_count")->valueint==1);
+    assert(cJSON_GetObjectItem(radio_status,"rssi_dbm")->valueint==-40 && cJSON_IsFalse(cJSON_GetObjectItem(radio_status,"fix_valid")));
+    cJSON_Delete(radio_status);
+    reply("+RESET");
+    int step=0; for (int i=0;i<40 && !step;i++) step=lora_link_step(&radio_link,NULL,0);
+    assert(step==-1);
+    lora_link_close(&radio_link); atomic_store(&module.done,true); pthread_join(radio,NULL); close(module.fd); unlink(keyfile);
+
+    /* UWB: readings from the configured peer are kept; losing the adapter
+     * fails the whole stream for a systemd restart. */
+    int adapter=pty(slave,sizeof slave);
+    assert(!uwb_open(&s.uwb_device,slave));
+    pthread_t uwb; assert(!pthread_create(&uwb,NULL,read_uwb,&s));
+    s.peer=0xAA01; assert(write(adapter,"P0,01AA,250cm\n",14)==14);
+    for (int i=0;i<100;i++) { pthread_mutex_lock(&s.mutex); bool seen=s.uwb!=NULL; pthread_mutex_unlock(&s.mutex); if (seen) break; pause_ms(10); }
+    assert(s.uwb && cJSON_GetObjectItem(s.uwb,"distance_m")->valuedouble==2.5);
+    assert(!atomic_load(&exit_status));
+    close(adapter); pthread_join(uwb,NULL);
+    assert(atomic_load(&exit_status)==1 && atomic_load(&stopping));
+    cJSON_Delete(s.uwb);
+
+    puts("PASS direct stream: protobuf contracts, distinct no-fix identity, real GPS time, UWB zero range, radar/LoRa telemetry events and change detection, bounded RAM overflow preserves pending bytes, Tailscale-only phone datagrams, disabled radar, in-process LoRa configure/ACK/reset fail-fast, UWB loss fail-fast");
     return 0;
 }
