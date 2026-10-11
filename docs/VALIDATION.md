@@ -1,5 +1,47 @@
 # Validation
 
+## Rear radar picture-in-picture on Navigation — 2026-10-11
+
+The `feature/merge-navigation-optics` branch merges Optics into Navigation.
+The tab bar now contains Navigation, Metrics, and Settings. The radar button
+beside the recenter arrow toggles a square panel over the map. Visibility
+defaults off and persists across launches. Tapping the panel opens the full
+radar lane and target list using the same polling model.
+
+Polling runs only while radar is shown and Navigation is active. Hiding it,
+switching tabs, and backgrounding stop polling and discard readings. Selecting
+another Pi restarts the connection. The panel retains the existing validation,
+two-second freshness limit, target placement, and warning colors. Unavailable
+readings never render as clear-road data.
+
+- iPhone 15 Pro Max simulator: 44 tests executed, 43 passed, one Google
+  configuration test skipped, zero failures.
+- iPhone SE simulator: layout check passed. Inspected both phone sizes and
+  labeled simulated approaching-target/stale-data fixtures.
+- Physical iPhone 15 Pro Max: radar UI test passed for square dimensions,
+  show/hide, full details, map recentering and dragging, tab changes,
+  background/foreground transitions, and saved on/off choices after relaunch.
+- The existing physical GPS sharing test also passed with the three-tab layout.
+- The Pi reported its ESP32 disconnected during the device check. The panel
+  and detail view displayed unavailable; live moving targets were verified
+  only as explicitly labeled test fixtures, not as a hardware field test.
+
+Screenshot: [Navigation radar panel](screenshots/navigation-radar-pip-15-pro-max.png).
+Simulator result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_13-00-05-+0900.xcresult`.
+SE layout result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_13-01-36-+0900.xcresult`.
+Final radar device result:
+`/tmp/argos-tabs-device-build/Logs/Test/Test-Argos-2026.10.11_13-06-35-+0900.xcresult`.
+GPS sharing device result (the TeamUITests test passed):
+`/tmp/argos-tabs-device-build/Logs/Test/Test-Argos-2026.10.11_13-00-53-+0900.xcresult`.
+
+The branch carries the existing iPhone GPS edits in a separate baseline commit;
+the original checkout remains unchanged. Xcode stalled in NSFileCoordinator
+while reading the Dropbox project after regeneration. Builds used an exact
+local copy at `/tmp/argos-navigation-build-source`, with the existing ignored
+local signing configuration. Source edits remain in the feature worktree.
+
 ## GPS sharing in Settings and interface text cleanup — 2026-10-11
 
 The signed-in tab bar now contains Navigation, Optics, Metrics, and Settings.

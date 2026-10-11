@@ -4,6 +4,9 @@ import MapKit
 struct RidingView: View {
     @ObservedObject var tracker: PiRideTracker
     @ObservedObject var team: TeamModel = TeamModel()
+    @StateObject private var radar = RearRadarModel()
+    @AppStorage("showRearRadar") private var showRearRadar = false
+    @State private var showRadarDetails = false
     @State private var camera: MapCameraPosition = .region(MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 37.5397, longitude: 126.8473),
         span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)))
@@ -67,16 +70,7 @@ struct RidingView: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tracker.status(at: context.date))
-                    }
-                        .font(.footnote)
-                        .padding(12)
-                        .background(ArgosStyle.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 10))
-                        .padding(12)
-                        .padding(.trailing, 48)
-                }
+                navigationOverlays
             }
             .overlay(alignment: .bottomLeading) {
                 if team.sharing && !team.members.isEmpty {
@@ -97,12 +91,21 @@ struct RidingView: View {
                     .padding(12)
                     .background(ArgosStyle.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 12))
                     .padding(.leading, 12)
-                    .padding(.trailing, 76)
+                    .padding(.trailing, 128)
                     .padding(.bottom, 28)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button { showRearRadar.toggle() } label: {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .foregroundStyle(showRearRadar ? Color.cyan : .white)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(showRearRadar ? "Hide rear radar" : "Show rear radar")
+                    .accessibilityValue(showRearRadar ? "On" : "Off")
+                    .accessibilityIdentifier("toggleRearRadar")
+
                     Button {
                         following = false
                         wantsPhoneTracking = true
@@ -129,20 +132,34 @@ struct RidingView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { controls }
         .onAppear {
             isVisible = true
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--camera-stream") { showRearRadar = true }
+            #endif
+            updateRadar()
             tracker.requestPhoneAccess()
             if wantsPhoneTracking { followPhone() }
             else if following { recenter() }
         }
         .onDisappear {
             isVisible = false
+            radar.stop()
             if let visibleCamera { camera = .camera(visibleCamera) }
         }
         .onChange(of: tracker.authorization) { _, _ in
             if wantsPhoneTracking && isVisible { followPhone() }
         }
         .onChange(of: scenePhase) { _, phase in
+            updateRadar()
             if phase == .active && isVisible && wantsPhoneTracking { followPhone() }
             else if phase == .background, let visibleCamera { camera = .camera(visibleCamera) }
+        }
+        .onChange(of: showRearRadar) { _, _ in updateRadar() }
+        .onChange(of: tracker.address) { _, _ in
+            radar.stop()
+            updateRadar()
+        }
+        .sheet(isPresented: $showRadarDetails) {
+            RearRadarDetailView(radar: radar)
         }
         .alert("Allow iPhone location", isPresented: $showLocationSettings) {
             Button("Open Settings") {
@@ -159,6 +176,42 @@ struct RidingView: View {
             Button("Finish ride") { tracker.finish() }
             Button("Cancel", role: .cancel) { }
         }
+    }
+
+    private var navigationOverlays: some View {
+        GeometryReader { geometry in
+            let side = min(176, geometry.size.width * 0.45, max(96, geometry.size.height - 156))
+            VStack(alignment: .trailing, spacing: 8) {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(tracker.status(at: context.date))
+                        .font(.footnote)
+                        .lineLimit(2)
+                        .padding(8)
+                        .background(ArgosStyle.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 10))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.trailing, 48)
+                }
+                if showRearRadar {
+                    Button { showRadarDetails = true } label: {
+                        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+                            RearRadarPictureInPicture(snapshot: radar.snapshot,
+                                                      requestStartedAt: radar.requestStartedAt, now: context.date)
+                        }
+                        .frame(width: side, height: side)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Rear radar details")
+                    .accessibilityHint("Opens the full radar view and target distances")
+                    .accessibilityIdentifier("rearRadarPIP")
+                }
+            }
+            .padding(12)
+        }
+    }
+
+    private func updateRadar() {
+        if showRearRadar && isVisible && scenePhase == .active { radar.start() }
+        else { radar.stop() }
     }
 
     private var controls: some View {

@@ -1,13 +1,14 @@
 # Argos iOS
 
 Native SwiftUI + MapKit app for iOS 17 and later, with real Google sign-in.
-The signed-in tabs are **Navigation**, **Optics**, **Metrics**, and **Settings**,
-with Navigation first.
+The signed-in tabs are **Navigation**, **Metrics**, and **Settings**, with
+Navigation first.
 
 - Settings controls Pi GPS sharing over Tailscale, enabled by default.
 - Navigation displays teammate GPS positions and UWB radio-to-radio distance.
   Its arrow follows the iPhone's GPS and compass heading.
-- Optics currently shows rear radar only; camera streaming is disabled.
+- Navigation can show rear radar in a square picture-in-picture panel;
+  camera streaming is disabled.
 - Metrics is a placeholder. The ride controls in Navigation use the iPhone's GPS
   for current speed, moving time, distance, and average speed.
 - Settings accepts Pi MagicDNS, IPv4, or IPv6 and confirms authenticated access.
@@ -92,18 +93,27 @@ The installed development app also supports one-time USB provisioning: place
 Keychain and deletes the provisioning file. Never bundle or commit this file.
 The connected iPhone is provisioned this way so no API token is embedded in the app.
 
-## Optics: rear radar only
+## Navigation: rear radar picture-in-picture
 
-Camera streaming is temporarily disabled. Optics does not instantiate a camera
-player, make a WHEP connection, or offer camera controls. Its radar lane remains
-visible even when sensor readings are unavailable.
+Tap the radar button beside the map's recenter arrow to show or hide a small
+square rear-view panel. Visibility defaults off and is remembered on this phone.
+The panel stays over the map and scales down on smaller screens. Tap the square
+to open the full radar lane and target list; Done returns to Navigation.
+Navigation now includes the former Optics view, so there is no separate Optics
+tab. Ride controls, map interaction, and teammate cards remain available.
+
+Camera streaming is temporarily disabled. Navigation does not instantiate a
+camera player, make a WHEP connection, or offer camera controls. The radar lane
+remains visible when readings are unavailable, with an explicit unavailable
+status and no stale targets.
 
 Camera receiver, configuration, Keychain and native WebRTC components remain in
 source for a future re-enable. WebRTC is pinned to
 [stasel/WebRTC 154.0.0](https://github.com/stasel/WebRTC/tree/154.0.0).
 Camera provisioning is inactive while this feature is disabled.
-The legacy Debug argument `--camera-stream` selects Optics after real Google
-authentication; it does not enable streaming or bypass login.
+The legacy Debug argument `--camera-stream` opens Navigation with the radar
+panel visible after real Google authentication; it does not enable streaming
+or bypass login.
 
 ### Rear radar
 
@@ -123,14 +133,17 @@ empty lane. The lane and rider remain visible while readings are missing or stal
 with an unavailable status and no target markers or warning illumination.
 
 Argos polls the authenticated `/v1/rear-radar` endpoint on the existing Pi GPS
-API at port 8766 twice per second while Optics is active. It uses **Settings → Pi
-connection** and the existing Keychain token; no new credentials or Bluetooth
+API at port 8766 twice per second while the radar panel is shown on active
+Navigation. It uses **Settings → Pi connection** and the existing Keychain
+token; no new credentials or Bluetooth
 pairing are needed on the iPhone. The Pi remains the ESP32's only BLE consumer.
 The underlying radar receiver stays on loopback port 8768.
 
 The card only renders targets from validated, connected, fresh readings. The
 2-second freshness limit includes server sample age, network transit and time
-since the request; leaving Optics or backgrounding clears the readings. Missing
+since the request; hiding the panel, leaving Navigation, or backgrounding stops
+polling and clears the readings. Changing Pi restarts polling against the new
+selection. The compact panel and detail sheet share one polling model. Missing
 radar, disconnected ESP32, invalid payloads and stale samples display unavailable,
 never a clear-road indication. Zero targets is shown only for a fresh zero-target
 frame. Approach warning levels retain the receiver's documented prototype

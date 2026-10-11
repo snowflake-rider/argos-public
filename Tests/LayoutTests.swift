@@ -21,10 +21,36 @@ final class LayoutTests: XCTestCase {
         window.overrideUserInterfaceStyle = .dark
         defer { window.isHidden = true }
 
+        let originalRadarPreference = UserDefaults.standard.object(forKey: "showRearRadar")
+        UserDefaults.standard.set(true, forKey: "showRearRadar")
+        defer {
+            if let originalRadarPreference {
+                UserDefaults.standard.set(originalRadarPreference, forKey: "showRearRadar")
+            } else { UserDefaults.standard.removeObject(forKey: "showRearRadar") }
+        }
+        let radarTime = Date()
+        let sampleRadar = RearRadarSnapshot(schemaVersion: 1, source: "rear-radar", status: "ok",
+            connected: true, stale: false, radarPresent: true, ageSeconds: 0.1, sequence: 1,
+            warning: "DANGER", targetCount: 2, targets: [
+                .init(angleDeg: -42, distanceM: 8, direction: 1, speedKmh: 22, snr: 15, ttcSeconds: 1.3),
+                .init(angleDeg: 48, distanceM: 32, direction: 0, speedKmh: 14, snr: 18, ttcSeconds: nil)
+            ])
+
         for (name, view) in [
             ("welcome", AnyView(WelcomeView(session: GoogleSession()).preferredColorScheme(.dark))),
             ("navigation-tabs", AnyView(MainTabView(onSignOut: {}).preferredColorScheme(.dark))),
-            ("optics", AnyView(OpticsView().preferredColorScheme(.dark))),
+            ("radar-details", AnyView(RearRadarDetailView(radar: RearRadarModel()).preferredColorScheme(.dark))),
+            ("radar-pip-states", AnyView(VStack(spacing: 24) {
+                Text("SIMULATED LAYOUT CHECK").font(.caption.monospaced())
+                HStack {
+                    RearRadarPictureInPicture(snapshot: sampleRadar, requestStartedAt: radarTime, now: radarTime)
+                        .frame(width: 176, height: 176)
+                    RearRadarPictureInPicture(snapshot: sampleRadar, requestStartedAt: radarTime,
+                                              now: radarTime.addingTimeInterval(3))
+                        .frame(width: 128, height: 128)
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(ArgosStyle.background)
+                .preferredColorScheme(.dark))),
             ("rear-lane-sample", AnyView(VStack(alignment: .leading, spacing: 16) {
                 Text("SIMULATED LAYOUT CHECK").font(.caption.monospaced()).foregroundStyle(.secondary)
                 Text("Rear radar").font(.title2.bold())

@@ -13,7 +13,8 @@ final class TeamUITests: XCTestCase {
             throw XCTSkip("Requires an existing Google session.")
         }
         XCTAssertFalse(app.tabBars.buttons["Team"].exists)
-        XCTAssertEqual(app.tabBars.buttons.count, 4)
+        XCTAssertFalse(app.tabBars.buttons["Optics"].exists)
+        XCTAssertEqual(app.tabBars.buttons.count, 3)
         XCTAssertTrue(app.buttons["startRide"].waitForExistence(timeout: 5))
         settings.tap()
         let toggle = app.switches["shareTeamGPS"]
