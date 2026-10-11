@@ -1,5 +1,5 @@
 /* Pi webcam publisher. FFmpeg only captures native MJPEG; C owns framing,
- * transport selection, backpressure, signal handling and child lifecycle. */
+ * TCP ingress, backpressure, signal handling and child lifecycle. */
 #define _POSIX_C_SOURCE 200809L
 #include "transport.h"
 #include <ctype.h>
@@ -25,19 +25,16 @@ static double now(void) {
     return (double)ts.tv_sec + (double)ts.tv_nsec/1e9;
 }
 static void usage(void) {
-    puts("argos-camera [--transport tcp|nats] [--run ID] [--seconds N]\n"
+    puts("argos-camera [--transport tcp] [--run ID] [--seconds N]\n"
          "  [--size 640x480] [--fps 30] [--device /dev/video0]\n"
-         "  [--port 18091] [--check] [--nats-url nats://127.0.0.1:14223]\n"
-         "TCP is the default. Port is the Pi loopback Mesh/SSH tunnel to the\n"
+         "  [--port 18091] [--check]\n"
+         "TCP is the default. Port is the Pi loopback SSH-over-Tailscale tunnel to the\n"
          "Mac recorder. MP4 references are published by the recorder to JetStream.\n"
-         "--check does not capture. localcloud remains an alias for tcp.");
+         "--check validates ingress only and does not capture.");
 }
 int main(int argc, char **argv) {
     const char *transport="tcp", *port="18091", *run=NULL;
     const char *size="640x480", *fps="30", *device="/dev/video0";
-#ifdef ARGOS_ENABLE_LEGACY_NATS
-    const char *nats_url="nats://127.0.0.1:14223";
-#endif
     double seconds=600; bool check=false;
     for (int i=1; i<argc; ++i) {
         const char *key=argv[i];
@@ -55,9 +52,6 @@ int main(int argc, char **argv) {
             char *end; seconds=strtod(value,&end);
             if (*end || !isfinite(seconds) || seconds<=0) { fprintf(stderr,"Invalid seconds\n"); return 2; }
         }
-#ifdef ARGOS_ENABLE_LEGACY_NATS
-        else if (!strcmp(key,"--nats-url")) nats_url=value;
-#endif
         else { fprintf(stderr,"Unknown option: %s\n",key); return 2; }
     }
     unsigned int width,height; char tail;
@@ -76,25 +70,17 @@ int main(int argc, char **argv) {
     for (const char *p=run; *p; ++p) if (!isalnum((unsigned char)*p) && *p!='-' && *p!='_') {
         fprintf(stderr,"Invalid run ID\n"); return 2;
     }
-    int (*publish)(const unsigned char *,size_t,uint64_t)=localcloud_frame;
-    int (*close_transport)(void)=localcloud_close;
+    if (strcmp(transport,"tcp")) {
+        fprintf(stderr,"Only TCP ingress to the JetStream recording adapter is supported.\n"); return 2;
+    }
     signal(SIGPIPE,SIG_IGN);
     struct sigaction action={0}; action.sa_handler=stop; sigemptyset(&action.sa_mask);
     sigaction(SIGINT,&action,NULL); sigaction(SIGTERM,&action,NULL);
-    int opened;
-    if (!strcmp(transport,"tcp") || !strcmp(transport,"localcloud")) opened=localcloud_open(port,run);
-    else if (!strcmp(transport,"nats")) {
-#ifdef ARGOS_ENABLE_LEGACY_NATS
-        publish=legacy_nats_frame; close_transport=legacy_nats_close;
-        opened=legacy_nats_open(nats_url,run);
-#else
-        fprintf(stderr,"Legacy NATS is excluded from this build. Use make ENABLE_LEGACY_NATS=1.\n"); return 2;
-#endif
-    } else { fprintf(stderr,"Unknown transport\n"); return 2; }
+    int opened=tcp_ingest_open(port,run);
     if (opened) { fprintf(stderr,"Cannot connect to %s; check adapter/receiver and SSH tunnel.\n",transport); return 1; }
-    if (check) { printf("{\"check\":\"ok\",\"transport\":\"%s\"}\n",transport); return close_transport() ? 1 : 0; }
+    if (check) { printf("{\"check\":\"ok\",\"transport\":\"%s\"}\n",transport); return tcp_ingest_close() ? 1 : 0; }
     int pipes[2];
-    if (pipe(pipes)) { perror("pipe"); close_transport(); return 1; }
+    if (pipe(pipes)) { perror("pipe"); tcp_ingest_close(); return 1; }
     pid_t child=fork();
     if (child==0) {
         close(pipes[0]); dup2(pipes[1],STDOUT_FILENO); close(pipes[1]);
@@ -104,7 +90,7 @@ int main(int argc, char **argv) {
         perror("ffmpeg"); _exit(127);
     }
     close(pipes[1]);
-    if (child<0) { perror("fork"); close(pipes[0]); close_transport(); return 1; }
+    if (child<0) { perror("fork"); close(pipes[0]); tcp_ingest_close(); return 1; }
     unsigned char *jpeg=malloc(MAX_JPEG); size_t used=0;
     uint64_t sequence=0; bool inside=false; int previous=-1, result=0;
     double deadline=now()+seconds;
@@ -126,7 +112,7 @@ int main(int argc, char **argv) {
                 if (used==MAX_JPEG) { fprintf(stderr,"JPEG exceeds 4 MiB\n"); result=1; stopping=1; break; }
                 jpeg[used++]=byte;
                 if (previous==0xff && byte==0xd9) {
-                    if (publish(jpeg,used,++sequence)) { fprintf(stderr,"Transport failed; recording may have pending clips\n"); result=1; stopping=1; break; }
+                    if (tcp_ingest_frame(jpeg,used,++sequence)) { fprintf(stderr,"Transport failed; recording may have pending clips\n"); result=1; stopping=1; break; }
                     inside=false; used=0;
                 }
             }
@@ -143,7 +129,7 @@ int main(int argc, char **argv) {
         struct timespec pause={.tv_nsec=20000000}; nanosleep(&pause,NULL);
     }
     close(pipes[0]);
-    if (close_transport()) {
+    if (tcp_ingest_close()) {
         fprintf(stderr,"Adapter did not confirm all frames before disconnect\n"); result=1;
     }
     if (!sequence && !result) { fprintf(stderr,"No webcam frames captured\n"); result=1; }

@@ -1,6 +1,6 @@
-/* Private framed TCP ingress to the recording adapter, through Mesh/SSH.
+/* Private framed TCP ingress to the recording adapter, through SSH over Tailscale.
  * The adapter owns storage and metadata publication; this client has no NATS
- * dependency. The filename is retained from the earlier LocalCloud pilot. */
+ * dependency. Recording events are published by the adapter to JetStream. */
 #define _POSIX_C_SOURCE 200809L
 #include "transport.h"
 #include <arpa/inet.h>
@@ -23,7 +23,7 @@ static int send_all(const void *data, size_t length) {
     }
     return 0;
 }
-int localcloud_open(const char *port, const char *run) {
+int tcp_ingest_open(const char *port, const char *run) {
     struct sockaddr_in address = {.sin_family = AF_INET};
     char *end; long number = strtol(port, &end, 10);
     if (*end || number < 1 || number > 65535) return -1;
@@ -50,7 +50,7 @@ int localcloud_open(const char *port, const char *run) {
 fail:
     close(connection); connection = -1; return -1;
 }
-int localcloud_frame(const unsigned char *jpeg, size_t length, uint64_t sequence) {
+int tcp_ingest_frame(const unsigned char *jpeg, size_t length, uint64_t sequence) {
     unsigned char header[12];
     for (int i=0; i<4; ++i) header[i] = (unsigned char)(length >> (24-8*i));
     for (int i=0; i<8; ++i) header[4+i] = (unsigned char)(sequence >> (56-8*i));
@@ -58,10 +58,10 @@ int localcloud_frame(const unsigned char *jpeg, size_t length, uint64_t sequence
     last_sequence = sequence;
     return 0;
 }
-int localcloud_close(void) {
+int tcp_ingest_close(void) {
     if (connection < 0) return 0;
     /* Keep the SSH tunnel alive until the adapter has read every frame. This
-     * confirms ingress delivery, not MP4 finalization or cloud persistence. */
+     * confirms ingress delivery, not MP4 finalization or a JetStream ACK. */
     shutdown(connection, SHUT_WR);
     char reply[64]; size_t used = 0;
     while (used < sizeof(reply)-1) {

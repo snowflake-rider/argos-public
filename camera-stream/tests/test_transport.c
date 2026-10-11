@@ -33,21 +33,21 @@ static void scenario(int kind) {
         for (size_t i=0;i<strlen(reply);++i) assert(write(fd,reply+i,1)==1);
         close(fd); _exit(0);
     }
-    if (kind==2) assert(localcloud_open(port,"test")==-1);
+    if (kind==2) assert(tcp_ingest_open(port,"test")==-1);
     else {
-        assert(!localcloud_open(port,"test"));
+        assert(!tcp_ingest_open(port,"test"));
         const unsigned char jpeg[]={255,216,255,217};
-        assert(!localcloud_frame(jpeg,sizeof jpeg,1));
-        assert(localcloud_close()==(kind==1 ? -1 : 0));
+        assert(!tcp_ingest_frame(jpeg,sizeof jpeg,1));
+        assert(tcp_ingest_close()==(kind==1 ? -1 : 0));
     }
     close(server); int status; assert(waitpid(child,&status,0)==child);
     assert(WIFEXITED(status) && !WEXITSTATUS(status));
 }
 int main(void) {
     signal(SIGPIPE,SIG_IGN);
-    assert(localcloud_open("0","test")==-1);
-    assert(localcloud_open("65536","test")==-1);
-    assert(localcloud_open("invalid","test")==-1);
+    assert(tcp_ingest_open("0","test")==-1);
+    assert(tcp_ingest_open("65536","test")==-1);
+    assert(tcp_ingest_open("invalid","test")==-1);
     scenario(0); scenario(1); scenario(2);
     puts("PASS: framed TCP bytes, fragmented replies, rejected handshake, rejected incomplete acknowledgement, invalid ports");
     return 0;
