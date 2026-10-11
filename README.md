@@ -106,3 +106,14 @@ cookies, cross-instance restoration, and sign-out. A real Google account flow
 still needs the configured Web client and an interactive account selection.
 
 The globe artwork is copied from the Argos iOS app's `WelcomeBackground` asset.
+
+### Design-system lint configuration
+
+`@shadcn/lint` is registered in the TypeScript/TSX block of `eslint.config.js`.
+Run it through the existing `npm run lint` command. No shadcn rules are enabled
+yet; the existing ESLint rules and parser are preserved. Add chosen `shadcn/*`
+rules to that block's `rules` object when defining the design-system policy.
+Components and the Tailwind v4 theme are discovered through `components.json`.
+
+See the [available rules](https://github.com/shadcn-ui/lint/blob/main/README.md#rules)
+and [configuration examples](https://github.com/shadcn-ui/lint/blob/main/README.md#settings).
