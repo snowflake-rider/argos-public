@@ -14,6 +14,7 @@ function request(service, coordinates, options) {
   const output = execFileSync(local ? 'curl' : 'ssh', local
     ? ['--fail-with-body', '--silent', '--show-error', '--max-time', '20', '-w', '\n%{time_total}', url]
     : ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=8',
+      '-o', 'ControlMaster=no', '-o', 'ControlPath=none',
       target, `curl --fail-with-body --silent --show-error --max-time 20 -w '\n%{time_total}' ${quote(url)}`],
   { encoding: 'utf8', timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
   const split = output.lastIndexOf('\n');

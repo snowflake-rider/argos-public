@@ -10,5 +10,6 @@ __pycache__/
 *.osrm*
 *.tar*
 /data/
+/artifacts/
 /runtime/
 /validation/

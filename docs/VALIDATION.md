@@ -17,3 +17,22 @@ Docker reports healthy, and its Compose labels point to this standalone project.
 Generated reports are retained locally in `validation/` and excluded from Git.
 The previous Compose configuration and container metadata are saved under
 `~/.local/state/argos-osrm/backups/standalone-20261011T084413Z/`.
+
+## All project assets in Dropbox
+
+The active map, original build directory, local configuration and state were
+moved into this project. Existing Mac locations now symlink here. Both serving
+and cached-build runtime checksums passed. Docker's actual bind mount points to
+`data/releases/`; its environment file is this project's `.env`.
+
+The pinned image was exported to `artifacts/images/`, SHA-256 checked, and loaded
+back into Docker successfully with the exact expected image ID. After moving
+the map and reinstalling the tunnel agents, all 12 API checks passed again on
+the Mac and on each Pi. Both legacy Pi port-5000 endpoints also returned `Ok`.
+Pi matchers stayed active with zero restarts.
+
+macOS rejected direct background log-file writes to CloudStorage. The final
+LaunchAgents use SSH system logging and run successfully; `make snapshot-logs`
+saves diagnostics in `runtime/logs/`. No privacy permissions were changed.
+The project occupies approximately 9.3 GiB, including generated assets excluded
+from Git. Cloud sync completion is not part of these local checks.

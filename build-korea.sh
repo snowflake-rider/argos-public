@@ -4,8 +4,8 @@ set -euo pipefail
 # Use the same ARM64 build as the installed Pi runtime, not a floating image tag.
 IMAGE=sha256:b8807dabbac0ab088ed1e358718a1bf374ecf88e49f3266eb65be9b203da1dc7
 SOURCE=https://download.geofabrik.de/asia/south-korea-261009.osm.pbf
-DATA=${1:-"$HOME/Library/Caches/argos/osrm/south-korea-261009-bicycle"}
 HERE=$(cd "$(dirname "$0")" && pwd)
+DATA=${1:-"$HERE/data/build/south-korea-261009-bicycle"}
 mkdir -p "$DATA"
 DATA=$(cd "$DATA" && pwd)
 if [[ -e "$DATA/manifest.json" ]]; then

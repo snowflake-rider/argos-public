@@ -2,7 +2,8 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 IMAGE=sha256:b8807dabbac0ab088ed1e358718a1bf374ecf88e49f3266eb65be9b203da1dc7
-DATA=$(mktemp -d /tmp/argos-osrm-profile.XXXXXX)
+mkdir -p "$HERE/runtime/tests"
+DATA=$(mktemp -d "$HERE/runtime/tests/profile.XXXXXX")
 name="argos-osrm-profile-$$"
 trap 'docker stop "$name" >/dev/null 2>&1 || true' EXIT
 cp "$HERE/tests/access.osm" "$HERE/bicycle.lua" "$DATA/"

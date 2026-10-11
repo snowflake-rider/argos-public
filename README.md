@@ -31,34 +31,51 @@ recording continues during outages and matching resumes from its saved cursor.
 
 ## Local configuration
 
-`make` reads `~/.config/argos/osrm/compose.env`, already configured on this Mac.
-For another environment, copy `.env.example` there or use
-`make OSRM_ENV_FILE=.env up` with a local `.env` file. The shared Pi tunnel
+`make` reads this project's `.env`, already configured on this Mac. If restoring
+from Git alone, copy `.env.example` to `.env`. The shared Pi tunnel
 configuration expects Mac port 15000; changing it also requires tunnel changes.
 
-Map data lives at
-`~/.local/share/argos-osrm/releases/south-korea-09dde8629b9d5fd2/` (about 2.2 GiB).
-Build intermediates live under `~/Library/Caches/argos/osrm/`. Neither belongs
-in Dropbox or Git. [The map manifest](docs/map-manifest.json) records provenance;
-the serving directory's `SHA256SUMS` verifies the complete graph.
+All OSRM project assets live in this Dropbox folder, ready for its next sync:
+
+| Path | Contents |
+| --- | --- |
+| `data/releases/south-korea-09dde8629b9d5fd2/` | Active map, about 2.2 GiB |
+| `data/build/south-korea-261009-bicycle/` | Source PBF, build intermediates and reports, about 6.2 GiB |
+| `artifacts/images/` | Compressed pinned Docker image, checksum and metadata |
+| `.env` | Compose configuration with a project-relative map path |
+| `runtime/` | Tunnel LaunchAgents, log snapshots, tests and deployment backups |
+| `validation/` | Generated API and deployment evidence |
+
+These generated artifacts and local settings are excluded from Git; Dropbox
+still syncs them. [The map manifest](docs/map-manifest.json) records provenance;
+the serving directory's `SHA256SUMS` verifies the complete graph. Former Mac
+data/cache/config paths symlink into this project for compatibility.
 
 This Mac already has the pinned local image `argos-osrm-raspios:local`, selected
 by its immutable image ID in `compose.yaml`. It is a local image, not a public
-registry dependency. A fresh Mac must receive that exact image with Docker
-save/load and the verified map release before `make up` can work. Merely copying
-this repository does not install either artifact.
+registry dependency. After Dropbox has synced this folder onto another Mac
+with Docker installed, restore the archived image with `make restore-image`,
+then use `make up`. Git alone does not include the image or map. The Docker
+engine keeps its own working storage; the portable image archive is in Dropbox.
+Keep this project available offline while serving routes.
 
 ## Commands and maintenance
 
 - `make logs` shows bounded container logs; `make stop` stops routing.
+- `make snapshot-logs` saves container logs, tunnel status and recent SSH system
+  messages under `runtime/logs/`. macOS denies background log-file writes inside
+  CloudStorage, so tunnel processes use macOS system logging while running.
 - `make verify` checks six cities, five bicycle routes and a synthetic match.
 - `make verify-pis` repeats the API checks through both Pi tunnels without
   changing Pi services or publishing data to NATS.
 - `make test-profile` builds a tiny synthetic map and checks bicycle access.
-- `make build-map` builds the pinned country graph on the Mac; it needs up to
+- `make build-map` builds the pinned country graph under `data/build/`; it needs up to
   6 GiB RAM, Docker, curl, jq and Node.js. It does not activate the new map.
+- `make backup-image` saves and checksums the pinned image in `artifacts/images/`.
+- `make restore-image` verifies and imports that archive into Docker.
 - `make install-tunnels` reinstalls just the two OSRM LaunchAgents, with backups.
-  It expects the Pis' local ports 5000 and 15000 to be available for forwarding.
+  Their files live in `runtime/launchagents/`, with symlinks from the Mac's
+  LaunchAgents directory. It expects Pi ports 5000 and 15000 to be available.
 
 See [operations and rollback](docs/OPERATIONS.md) for service ownership, map
 changes and the migration record. The native matcher service and its policy

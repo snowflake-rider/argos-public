@@ -4,12 +4,16 @@
 
 - Canonical project: `~/Dropbox/Argos/argos-osrm`.
 - Compose project/container: `argos-osrm` / `argos-osrm-osrm-1`.
-- Environment: `~/.config/argos/osrm/compose.env`.
-- Map release: `~/.local/share/argos-osrm/releases/south-korea-09dde8629b9d5fd2`.
+- Environment: `.env` in this project.
+- Map release: `data/releases/south-korea-09dde8629b9d5fd2/` in this project.
 - Mac HTTP: `127.0.0.1:15000`; container HTTP: port 5000.
 - Mac LaunchAgents: `com.argos.osrm-pi0805-tunnel` and
-  `com.argos.osrm-pi2304-tunnel`, in `~/Library/LaunchAgents/`.
-- Tunnel logs: `~/.local/state/argos-osrm/logs/{pi0805,pi2304}.log`.
+  `com.argos.osrm-pi2304-tunnel`, stored in `runtime/launchagents/` and symlinked
+  from `~/Library/LaunchAgents/`.
+- Tunnel diagnostics: macOS system logging (`ssh -y`); `make snapshot-logs`
+  saves recent messages and service status under `runtime/logs/` here.
+- Image archive and SHA-256 checksum: `artifacts/images/` in this project.
+- Build source/intermediates: `data/build/` in this project.
 - Pi matcher: `argos-gps-matcher.service`, using `--osrm-port 15000` and
   `~/.local/share/argos-gps/osrm/shared-mac/manifest.json`.
 
@@ -25,15 +29,15 @@ matcher remains maintained and packaged in argos-pi.
 
 ## Updating a map
 
-1. Build into a new directory with `bash build-korea.sh /absolute/build/path`.
+1. Build into a new directory with `bash build-korea.sh "$PWD/data/build/NEW-RELEASE"`.
    The build source, image and profile are pinned; update these together when
    intentionally changing the source or OSRM version.
 2. Verify `runtime/SHA256SUMS` and the manifest, and copy the runtime into a new
-   persistent release directory. Keep the previous release available.
+   release directory under `data/releases/`. Keep the previous release available.
 3. Run a separate candidate container on an unused loopback port and check it
    with `node verify.mjs local PORT`. Check the pinned image compatibility.
 4. Pause the Pi matcher services while switching provenance. Point the Compose
-   environment to the new release, run `make up`, and copy that release's exact
+   `.env` to the new release, run `make up`, and copy that release's exact
    manifest to each Pi's `shared-mac/manifest.json`.
 5. Restart the two matcher services and run `make verify` and `make verify-pis`.
    Preserve all source databases, matcher state and publisher outboxes.
@@ -68,6 +72,26 @@ container before restoring the old `com.argos.osrm-tunnel` agent, which also
 binds Mac port 15000. No database restore is needed for a service rollback.
 
 To undo only the folder relocation, the previous Compose file is retained in
-the local relocation backup under `~/.local/state/argos-osrm/backups/`. It uses
+the local relocation backup under `runtime/backups/`. It uses
 the same project, image, map and endpoint. Pi units and tunnels are independent
 of the Mac project directory.
+
+## Dropbox relocation
+
+The active map, original build directory, local configuration and state were
+moved into this project on 2026-10-11. The old Mac paths now contain symlinks,
+so they do not retain separate external copies. The Compose bind mount points
+directly to the map here. LaunchAgent files are also here; macOS loads them
+through symlinks in its required system directory. macOS blocks background
+log-file writes to CloudStorage, so SSH uses system logging; `make snapshot-logs`
+saves diagnostics into the project without changing macOS privacy permissions.
+
+`make backup-image` exports the exact pinned image and verifies the archive.
+`make restore-image` checks SHA-256 before loading it. Restore requires Docker;
+Pi connectivity also requires the existing SSH identity, known hosts and
+Tailscale access on the destination Mac. Those account credentials are not
+copied into this project. Historical migration evidence elsewhere under
+`~/Dropbox/Iot-Project-Prototype/Argos/` is already in Dropbox.
+
+Dropbox synchronization is independent of service health. The migration checks
+local files and live routing; it does not claim that cloud sync has completed.
