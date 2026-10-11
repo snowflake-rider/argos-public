@@ -53,63 +53,146 @@ struct PiRideAccumulator {
     }
 }
 
+/// Owns the iPhone ride and an independent, supplementary Pi position feed.
 @MainActor
 final class PiRideTracker: ObservableObject {
     private static let logger = Logger(subsystem: "com.argos.ride", category: "PiConnection")
     enum State { case ready, recording, paused, finished }
     @Published private(set) var state: State = .ready
+    @Published private(set) var metrics = RideMetrics()
+    @Published private(set) var phoneLocation: CLLocation?
+    @Published private(set) var authorization: CLAuthorizationStatus
+    @Published private(set) var phoneNotice: String?
     @Published private(set) var source: PiState?
     @Published private(set) var receivedAt: Date?
     @Published private(set) var connected = false
-    @Published private(set) var accumulator = PiRideAccumulator()
     @Published private(set) var notice: String?
-    @Published private(set) var catchingUp = false
     @Published private(set) var address = PiConfiguration.load().address
+    private let phone: any PhoneLocationSource
+    private let now: () -> Date
+    private let fetchPiState: (PiConfiguration) async throws -> PiState
     private var polling: Task<Void, Never>?
     private var connectionGeneration = UUID()
-    private var recordingGeneration = UUID()
-    var metrics: RideMetrics { accumulator.metrics }
+    private var recordingSince: Date?
+    private var foreground = true
+    private var phoneRequested = false
+    private var running = true
 
-    func currentPoint(at now: Date) -> PiPoint? {
-        guard connected, let source, let receivedAt else { return nil }
-        return source.livePoint(receivedAt: receivedAt, now: now)
+    init(phone: (any PhoneLocationSource)? = nil, now: @escaping () -> Date = Date.init,
+         fetchPiState: ((PiConfiguration) async throws -> PiState)? = nil) {
+        let locationSource = phone ?? PhoneMapLocation()
+        self.phone = locationSource
+        self.now = now
+        self.fetchPiState = fetchPiState ?? { try await PiClient(configuration: $0).get("v1/state") }
+        authorization = locationSource.authorization
+        locationSource.onLocations = { [weak self] in self?.receivePhoneLocations($0) }
+        locationSource.onAuthorization = { [weak self] status in
+            guard let self else { return }
+            self.authorization = status
+            if !self.phoneAuthorized {
+                self.phoneLocation = nil
+                self.metrics.breakContinuity()
+            }
+            self.updatePhoneCapture()
+        }
+        locationSource.onFailure = { [weak self] in
+            guard let self, self.running else { return }
+            self.phoneLocation = nil
+            self.metrics.breakContinuity()
+            self.phoneNotice = "iPhone GPS unavailable · waiting for a fresh location"
+        }
     }
 
-    func currentSpeed(at now: Date) -> Double? {
-        guard state == .recording, let speed = currentPoint(at: now)?.speedKmh,
-              speed.isFinite, (0...162).contains(speed) else { return nil }
-        return speed
+    var phoneAuthorized: Bool {
+        authorization == .authorizedWhenInUse || authorization == .authorizedAlways
+    }
+
+    func requestPhoneAccess() {
+        phoneRequested = true
+        authorization = phone.authorization
+        phone.requestAccess()
+        updatePhoneCapture()
+    }
+
+    private func updatePhoneCapture() {
+        guard running, phoneRequested, phoneAuthorized, foreground || state == .recording else {
+            phone.stop()
+            return
+        }
+        phone.start(background: state == .recording)
+    }
+
+    func currentPhoneLocation(at date: Date) -> CLLocation? {
+        guard phoneAuthorized, let phoneLocation, RideMetrics.isUsable(phoneLocation, now: date) else { return nil }
+        return phoneLocation
+    }
+
+    private func receivePhoneLocations(_ locations: [CLLocation]) {
+        guard running, phoneRequested, phoneAuthorized, foreground || state == .recording else { return }
+        let date = now()
+        for location in locations.sorted(by: { $0.timestamp < $1.timestamp }) {
+            // Delayed callbacks must never include travel before Start or Resume.
+            if state == .recording, let recordingSince, location.timestamp < recordingSince { continue }
+            if let previous = phoneLocation, location.timestamp <= previous.timestamp { continue }
+            guard RideMetrics.isUsable(location, now: date) else {
+                phoneLocation = nil
+                metrics.breakContinuity()
+                continue
+            }
+            if state == .recording, !metrics.ingest(location, now: date) {
+                phoneLocation = nil
+                continue
+            }
+            phoneLocation = location
+            phoneNotice = nil
+        }
+    }
+
+    /// Optional Pi marker only. Never contributes to the iPhone ride totals.
+    func currentPoint(at date: Date) -> PiPoint? {
+        guard connected, let source, let receivedAt else { return nil }
+        return source.livePoint(receivedAt: receivedAt, now: date)
+    }
+
+    func currentSpeed(at date: Date) -> Double? {
+        guard state == .recording, currentPhoneLocation(at: date) != nil else { return nil }
+        return metrics.currentKilometersPerHour(at: date)
     }
 
     func activateMap() {
+        foreground = true
+        running = true
+        updatePhoneCapture()
         guard polling == nil else { return }
-        catchingUp = state == .recording
         do { try PiConfiguration.importProvisioningFile() }
         catch { notice = error.localizedDescription }
         let config = PiConfiguration.load()
         address = config.address
-        let client = PiClient(configuration: config)
         let generation = UUID()
         connectionGeneration = generation
         polling = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.refresh(client: client, generation: generation)
+                await self?.refresh(configuration: config, generation: generation)
                 do { try await Task.sleep(for: .seconds(1)) } catch { break }
             }
         }
     }
 
     func suspendMap() {
+        foreground = false
         connectionGeneration = UUID()
         polling?.cancel()
         polling = nil
         connected = false
-        catchingUp = state == .recording
-        // Retain the Pi track cursor. The logger continues without the phone.
+        // An active iPhone ride continues with background location updates.
+        updatePhoneCapture()
     }
 
     func shutDown() {
+        running = false
         suspendMap()
+        phoneLocation = nil
+        metrics.breakContinuity()
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
@@ -126,106 +209,89 @@ final class PiRideTracker: ObservableObject {
     /// Persist only after the selected Pi authenticates and returns valid state.
     func connect(address: String, token: String) async throws {
         let config = PiConfiguration(address: address, token: token.trimmingCharacters(in: .whitespacesAndNewlines))
-        let state: PiState = try await PiClient(configuration: config).get("v1/state")
+        let state = try await fetchPiState(config)
         try Task.checkCancellation()
         guard self.state != .recording, self.state != .paused else { return }
         try configure(address: address, token: config.token)
         source = state
-        receivedAt = .now
+        receivedAt = now()
         connected = true
     }
 
     func start() {
-        guard state != .recording else { return }
-        guard let source, currentPoint(at: .now) != nil, source.ride != nil else {
-            notice = "Start needs a fresh Pi GPS fix. Check the connection and move the receiver outdoors."
+        guard running, foreground, state != .recording else { return }
+        requestPhoneAccess()
+        guard phoneAuthorized else {
+            phoneNotice = "Allow iPhone location access to record a ride."
             return
         }
-        recordingGeneration = UUID()
-        let cutoff = source.timestamp + max(0, Date().timeIntervalSince(receivedAt ?? .now))
-        accumulator.begin(source, reset: state != .paused, cutoff: cutoff)
+        let date = now()
+        guard currentPhoneLocation(at: date) != nil else {
+            phoneNotice = "Start needs a fresh iPhone GPS fix. Wait for a location, then tap Start or Resume."
+            return
+        }
+        if state != .paused { metrics = RideMetrics() }
+        metrics.breakContinuity()
+        recordingSince = date
         state = .recording
-        notice = nil
+        phoneNotice = nil
+        updatePhoneCapture()
         UIApplication.shared.isIdleTimerDisabled = true
     }
 
     func pause() {
         guard state == .recording else { return }
-        recordingGeneration = UUID()
         state = .paused
-        catchingUp = false
+        recordingSince = nil
+        metrics.breakContinuity()
+        updatePhoneCapture()
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
     func finish() {
-        recordingGeneration = UUID()
         state = .finished
-        notice = nil
-        catchingUp = false
+        recordingSince = nil
+        phoneNotice = nil
+        metrics.breakContinuity()
+        updatePhoneCapture()
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
-    private func refresh(client: PiClient, generation: UUID) async {
+    private func refresh(configuration: PiConfiguration, generation: UUID) async {
         do {
-            let value: PiState = try await client.get("v1/state")
+            let value = try await fetchPiState(configuration)
             try Task.checkCancellation()
             guard connectionGeneration == generation else { return }
             source = value
-            receivedAt = .now
+            receivedAt = now()
             connected = true
             notice = nil
-            guard state == .recording else { return }
-            guard value.mode == "GPS" else {
-                pause()
-                notice = "The Pi is serving replay data. Ride recording has been paused."
-                return
-            }
-            guard value.storeId == accumulator.storeID else {
-                pause()
-                notice = "The Pi GPS database changed. Check the receiver, then resume."
-                return
-            }
-            let recording = recordingGeneration
-            // Limit each cycle to keep the UI responsive on a large catch-up.
-            for _ in 0..<4 {
-                guard let id = accumulator.rideID else { break }
-                let page: PiTrackPage = try await client.get("v1/rides/\(id)/track", query: [
-                    .init(name: "after", value: String(accumulator.cursor)), .init(name: "limit", value: "500")
-                ])
-                try Task.checkCancellation()
-                guard connectionGeneration == generation, recordingGeneration == recording, state == .recording else { return }
-                try accumulator.append(page)
-                catchingUp = page.more
-                if page.more { continue }
-                if let nextID = value.ride?.id, nextID != id {
-                    accumulator.switchLoggerRide(to: nextID)
-                    catchingUp = true
-                    continue
-                }
-                break
-            }
         } catch {
             guard !Task.isCancelled, connectionGeneration == generation else { return }
             Self.logger.error("Pi request failed: \(error.localizedDescription, privacy: .public)")
             connected = false
-            catchingUp = false
             notice = error is PiConnectionError ? error.localizedDescription
-                : "Cannot reach the Pi. Check its GPS API and the address in Pi connection. For Tailscale, connect both devices; for local Wi-Fi, allow Argos’s Local Network access."
+                : "Optional Pi unavailable. Check its GPS API, address and network connection. iPhone ride tracking is independent."
         }
     }
 
-    func status(at now: Date) -> String {
+    func piStatus(at date: Date) -> String {
         if let notice { return notice }
-        guard connected, let source else { return "Connecting to Raspberry Pi…" }
-        if source.mode != "GPS" { return "Pi replay data · live GPS required" }
+        guard connected, let source else { return "Optional Pi not connected" }
+        if source.mode != "GPS" { return "Pi replay data · supplementary position unavailable" }
         if source.importError != nil { return "Pi GPS logger needs attention" }
-        guard currentPoint(at: now) != nil else { return "Pi connected · waiting for a fresh GPS fix" }
-        if catchingUp { return "Pi GPS · syncing recorded ride points…" }
-        switch state {
-        case .recording: return "Pi GPS · recording ride"
-        case .paused: return "Pi GPS · ride paused"
-        case .finished: return "Pi GPS · ride complete"
-        case .ready: return "Pi GPS · live position"
+        guard currentPoint(at: date) != nil else { return "Pi connected · waiting for a fresh GPS fix" }
+        return "Supplementary Pi GPS available"
+    }
+
+    func status(at date: Date) -> String {
+        if authorization == .denied || authorization == .restricted {
+            return "iPhone location access is off · enable it in Settings"
         }
+        if state == .paused { return "iPhone GPS · ride paused" }
+        if state == .finished { return "iPhone GPS · ride complete" }
+        if let phoneNotice { return phoneNotice }
+        guard currentPhoneLocation(at: date) != nil else { return "iPhone GPS · waiting for a fresh location" }
+        return state == .recording ? "iPhone GPS · recording ride" : "iPhone GPS · ready to start"
     }
 }

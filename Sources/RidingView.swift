@@ -7,7 +7,6 @@ struct RidingView: View {
     @State private var camera: MapCameraPosition = .region(MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 37.5397, longitude: 126.8473),
         span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)))
-    @StateObject private var phoneLocation = PhoneMapLocation()
     @Environment(\.scenePhase) private var scenePhase
     @State private var visibleCamera: MapCamera?
     @State private var isVisible = false
@@ -24,7 +23,7 @@ struct RidingView: View {
             }
             TimelineView(.periodic(from: .now, by: 1)) { mapContext in
             Map(position: $camera) {
-                if phoneLocation.authorized && isVisible && scenePhase == .active {
+                if tracker.phoneAuthorized && isVisible && scenePhase == .active {
                     UserAnnotation()
                 }
                 if team.sharing {
@@ -42,11 +41,11 @@ struct RidingView: View {
                         }
                     }
                 }
-                if let point = tracker.currentPoint(at: .now), let coordinate = point.coordinate {
+                if let point = tracker.currentPoint(at: mapContext.date), let coordinate = point.coordinate {
                     Annotation("Pi GPS", coordinate: coordinate) {
-                        Circle().fill(.blue).frame(width: 16, height: 16)
+                        Circle().fill(.purple).frame(width: 16, height: 16)
                             .overlay(Circle().stroke(.white, lineWidth: 3))
-                            .padding(12).background(.blue.opacity(0.18), in: Circle())
+                            .padding(12).background(.purple.opacity(0.18), in: Circle())
                             .accessibilityLabel("Raspberry Pi GPS position")
                     }
                 }
@@ -69,7 +68,9 @@ struct RidingView: View {
             }
             .overlay(alignment: .topLeading) {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(tracker.status(at: context.date))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(tracker.status(at: context.date))
+                    }
                         .font(.footnote)
                         .padding(12)
                         .background(ArgosStyle.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 10))
@@ -105,7 +106,7 @@ struct RidingView: View {
                     Button {
                         following = false
                         wantsPhoneTracking = true
-                        phoneLocation.requestAccess()
+                        tracker.requestPhoneAccess()
                         followPhone()
                     } label: {
                         Image(systemName: camera.followsUserHeading ? "location.north.line.fill" : "location")
@@ -128,6 +129,7 @@ struct RidingView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { controls }
         .onAppear {
             isVisible = true
+            tracker.requestPhoneAccess()
             if wantsPhoneTracking { followPhone() }
             else if following { recenter() }
         }
@@ -135,7 +137,7 @@ struct RidingView: View {
             isVisible = false
             if let visibleCamera { camera = .camera(visibleCamera) }
         }
-        .onChange(of: phoneLocation.authorization) { _, _ in
+        .onChange(of: tracker.authorization) { _, _ in
             if wantsPhoneTracking && isVisible { followPhone() }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -148,9 +150,9 @@ struct RidingView: View {
             }
             Button("Cancel", role: .cancel) { wantsPhoneTracking = false }
         } message: {
-            Text("Enable location access for Argos to center Navigation on your iPhone and follow its compass heading.")
+            Text("Enable location access for Argos to record your ride using iPhone GPS and follow your location and compass heading.")
         }
-        .onChange(of: tracker.source?.position?.timestamp) { _, _ in
+        .onChange(of: tracker.phoneLocation?.timestamp) { _, _ in
             if following { recenter() }
         }
         .confirmationDialog("Finish this ride?", isPresented: $showFinish, titleVisibility: .visible) {
@@ -162,13 +164,15 @@ struct RidingView: View {
     private var controls: some View {
         HStack(spacing: 12) {
             if tracker.state == .recording {
-                Button(tracker.catchingUp ? "Syncing…" : "Pause") { tracker.pause() }
+                Button("Pause") { tracker.pause() }
                     .buttonStyle(ArgosButtonStyle())
-                    .disabled(tracker.catchingUp)
                     .accessibilityIdentifier("pauseRide")
             } else {
                 Button(tracker.state == .paused ? "Resume" : "Start") {
                     tracker.start()
+                    if tracker.authorization == .denied || tracker.authorization == .restricted {
+                        showLocationSettings = true
+                    }
                 }
                 .buttonStyle(ArgosButtonStyle())
                 .accessibilityIdentifier("startRide")
@@ -186,8 +190,8 @@ struct RidingView: View {
 
     private func followPhone() {
         guard wantsPhoneTracking else { return }
-        guard phoneLocation.authorized else {
-            if phoneLocation.authorization == .denied || phoneLocation.authorization == .restricted {
+        guard tracker.phoneAuthorized else {
+            if tracker.authorization == .denied || tracker.authorization == .restricted {
                 if let visibleCamera { camera = .camera(visibleCamera) }
                 showLocationSettings = true
             }
@@ -198,7 +202,7 @@ struct RidingView: View {
     }
 
     private func recenter() {
-        guard let coordinate = tracker.currentPoint(at: .now)?.coordinate else { return }
+        guard let coordinate = tracker.currentPhoneLocation(at: .now)?.coordinate else { return }
         camera = .region(MKCoordinateRegion(center: coordinate,
                           span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006)))
     }

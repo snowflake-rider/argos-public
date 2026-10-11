@@ -38,8 +38,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor
             CFBundleURLSchemes: [$(GOOGLE_REVERSED_CLIENT_ID)]
-        NSLocationWhenInUseUsageDescription: Argos uses your iPhone location and compass to recenter and reorient the Navigation map when you tap the arrow.
-        NSLocalNetworkUsageDescription: Argos connects to your Raspberry Pi to display its GPS position, retrieve your ride measurements and receive live camera video.
+        NSLocationWhenInUseUsageDescription: Argos uses your iPhone GPS to record your ride, speed and distance, including while an active ride continues with the screen locked, and to follow your location and heading on the map.
+        NSLocalNetworkUsageDescription: Argos connects to your Raspberry Pi to display supplementary GPS points and receive rear radar and camera data.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           NSExceptionDomains:
@@ -58,6 +58,7 @@ targets:
               NSExceptionAllowsInsecureHTTPLoads: true
             fc00::/7:
               NSExceptionAllowsInsecureHTTPLoads: true
+        UIBackgroundModes: [location]
         UIAppFonts: [JetBrainsMono-Regular.ttf]
     settings:
       base:

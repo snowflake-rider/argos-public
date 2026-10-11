@@ -18,6 +18,15 @@ struct RideMetrics {
         speedMetersPerSecond = nil
     }
 
+    static func isUsable(_ location: CLLocation, now: Date) -> Bool {
+        CLLocationCoordinate2DIsValid(location.coordinate)
+            && location.coordinate.latitude.isFinite && location.coordinate.longitude.isFinite
+            && location.horizontalAccuracy.isFinite && (0...25).contains(location.horizontalAccuracy)
+            && location.speed.isFinite && location.speed <= 45
+            && location.timestamp.timeIntervalSince1970.isFinite
+            && (-2...10).contains(now.timeIntervalSince(location.timestamp))
+    }
+
     /// Returns false for stale, inaccurate, out-of-order or implausible fixes.
     @discardableResult
     mutating func ingest(_ location: CLLocation, now: Date) -> Bool {
@@ -40,7 +49,7 @@ struct RideMetrics {
 
     private mutating func ingest(_ location: CLLocation, now: Date, requiresAccuracy: Bool) -> Bool {
         guard CLLocationCoordinate2DIsValid(location.coordinate),
-              !requiresAccuracy || (location.horizontalAccuracy >= 0 && location.horizontalAccuracy <= 25),
+              !requiresAccuracy || Self.isUsable(location, now: now),
               now.timeIntervalSince(location.timestamp) >= -2,
               now.timeIntervalSince(location.timestamp) <= 10,
               location.speed <= 45 else {

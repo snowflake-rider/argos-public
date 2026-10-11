@@ -76,7 +76,7 @@ struct PiConnectionControls: View {
             .accessibilityIdentifier("piConnectionStatus")
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
             if connected {
-                Text(tracker.status(at: .now)).font(.footnote).foregroundStyle(.secondary)
+                Text(tracker.piStatus(at: .now)).font(.footnote).foregroundStyle(.secondary)
             }
         } header: { Text("Raspberry Pi") }
         .onAppear {

@@ -79,12 +79,16 @@
 		</dict>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Argos connects to your Raspberry Pi to display its GPS position, retrieve your ride measurements and receive live camera video.</string>
+	<string>Argos connects to your Raspberry Pi to display supplementary GPS points and receive rear radar and camera data.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Argos uses your iPhone location and compass to recenter and reorient the Navigation map when you tap the arrow.</string>
+	<string>Argos uses your iPhone GPS to record your ride, speed and distance, including while an active ride continues with the screen locked, and to follow your location and heading on the map.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>JetBrainsMono-Regular.ttf</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

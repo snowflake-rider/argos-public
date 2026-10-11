@@ -8,7 +8,7 @@ with Navigation first.
 - Navigation displays teammate GPS positions and UWB radio-to-radio distance.
   Its arrow follows the iPhone's GPS and compass heading.
 - Optics currently shows rear radar only; camera streaming is disabled.
-- Metrics is a placeholder. The ride controls in Navigation use the Pi's GPS
+- Metrics is a placeholder. The ride controls in Navigation use the iPhone's GPS
   for current speed, moving time, distance, and average speed.
 - Settings accepts Pi MagicDNS, IPv4, or IPv6 and confirms authenticated access.
 
@@ -30,7 +30,7 @@ firmware are separate dependencies and are not included here.
 6. Open **Settings** to enter your Pi address/token and tap **Connect Pi**, or sign out
    from the Settings tab after finishing a ride.
 7. Tap the Navigation arrow to use iPhone GPS and compass; allow location access
-   when prompted. A fresh **Pi** fix is separately required to **Start** a ride.
+   when prompted. A fresh **iPhone** fix is required to **Start** a ride.
    Use **Pause → Resume** or **Finish** for the ride session.
 
 ## Raspberry Pi connection
@@ -142,27 +142,26 @@ credentials, video or location data.
 
 ## Ride measurement and background behavior
 
-- **Start requires a fresh Pi fix.** The first new reading anchors the ride.
-  No Pi archive from before Start is counted.
-- Current speed is the receiver's `speed_kmh`; distance sums geographic movement
-  while speed is at least 0.8 m/s. Moving time uses GPS timestamp intervals.
-  Average speed is distance divided by moving time.
-- The API does not supply horizontal accuracy. Argos does not invent it or infer
-  moving speed when the receiver provides no speed. Invalid fixes, missing speed,
-  logger segment changes, gaps over ten seconds, and movement above 45 m/s break
-  the recorded line and do not bridge distance/time.
-- `/v1/rides/{id}/track` provides paginated readings. Persistent Pi sequence IDs
-  prevent double counting. Start/Resume establish a new cursor so paused travel
-  is excluded. A new logger session starts a new route segment.
-- **When the phone is locked/backgrounded, app polling stops but the Pi logger
-  continues.** Reopening Argos catches up from the last cursor. The map/current
-  speed are live again once a fresh response arrives. Pause is temporarily
-  unavailable while a background backlog is being synchronized. A network outage
-  is shown explicitly and automatically retried.
-- A Pi database replacement or replay feed pauses the ride rather than combining
-  unrelated data. Finish retains the metrics until a new ride starts.
+- **iPhone GPS is the default ride source.** Start and Resume require location
+  permission and a fresh, accurate iPhone fix. A Pi connection is optional.
+  Navigation requests When In Use access; if a fix is still pending, wait for
+  the ready status and tap Start. Denied access offers a link to Settings.
+- Speed, moving time, distance and the cyan route use only iPhone readings.
+  Optional Pi GPS is shown as a separate purple marker; a missing, stale,
+  replaying or restarted Pi does not pause a ride or alter its totals.
+- Fixes older than ten seconds or with horizontal accuracy worse than 25 m are
+  rejected. Impossible movement above 45 m/s and signal gaps break the route.
+  Distance and time count while moving at least 0.8 m/s. Core Location speed is
+  preferred; unknown speed is inferred only beyond the accuracy uncertainty.
+- Start/Resume exclude fixes from before the button tap. Pause preserves totals
+  and breaks route continuity, so paused travel is excluded. Finish keeps final
+  metrics visible until a new Start clears them.
+- **An active ride continues using iPhone background location while locked.**
+  Only recording enables background updates, with the system location indicator.
+  Pi polling stops in the background. Pause, Finish and sign-out end background
+  tracking; no Pi archive is merged into iPhone metrics on return.
 - The iPhone session is in memory only: force-quitting/relaunching does not restore
-  its Start/Pause boundaries. The Pi's own independent recordings remain on the Pi.
+  the ride. The Pi's independent recordings remain on the Pi.
 - Pi connection changes and sign-out are available after finishing a ride.
 
 Apple MapKit needs no native API key; uncached map tiles require connectivity.
