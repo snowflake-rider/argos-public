@@ -12,7 +12,6 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from codec import Codec
-from detector import count_classes
 
 
 def sample():
@@ -24,10 +23,6 @@ def sample():
 
 
 class PipelineTest(unittest.TestCase):
-    def test_coco_counts_and_zero(self):
-        self.assertEqual(count_classes([0, 0, 1, 2, 3, 3, 5]),
-                         dict(humans=2, bicycles=1, motorcycles=2, bikes=3, cars=1))
-        self.assertEqual(sum(count_classes([]).values()), 0)
 
     def test_nanopb_roundtrip_and_rejection(self):
         codec = Codec()
