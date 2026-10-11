@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import MapKit
 @testable import Argos
 
 /// Hosts views directly in the test process. This does not sign in or add an
@@ -68,6 +69,20 @@ final class LayoutTests: XCTestCase {
                     .init(angleDeg: 18, distanceM: 45, direction: 0, speedKmh: 8, snr: 12, ttcSeconds: nil)
                 ], warning: "DANGER")
             }.padding(24).background(ArgosStyle.background).preferredColorScheme(.dark))),
+            ("team-map-gps-uwb", AnyView(TeamMapFixture(rider: TeamMapRider(
+                member: TeamMember(id: "rider2", name: "Rider 2", status: "live",
+                    position: .init(lat: 37.5407, lon: 126.8473), sampleAgeS: 0,
+                    uwb: .init(status: "live", distanceM: 40, sampleAgeS: 0)),
+                localPi: .init(latitude: 37.5397, longitude: 126.8473), receivedAt: radarTime, now: radarTime)))),
+            ("team-map-offscreen", AnyView(TeamMapFixture(rider: TeamMapRider(
+                member: TeamMember(id: "rider2", name: "Rider 2", status: "live",
+                    position: .init(lat: 37.57, lon: 126.8473), sampleAgeS: 0),
+                localPi: nil, receivedAt: radarTime, now: radarTime)))),
+            ("team-map-unavailable", AnyView(TeamMapFixture(rider: TeamMapRider(
+                member: TeamMember(id: "rider2", name: "Rider 2", status: "waiting_for_gps",
+                    position: nil, sampleAgeS: nil,
+                    uwb: .init(status: "live", distanceM: 14, sampleAgeS: 0)),
+                localPi: nil, receivedAt: radarTime, now: radarTime)))),
             ("metrics", AnyView(MetricsView().preferredColorScheme(.dark))),
             ("settings", AnyView(SettingsView(tracker: PiRideTracker(), team: TeamModel(), onSignOut: {}).preferredColorScheme(.dark)))
         ] {
@@ -88,5 +103,33 @@ final class LayoutTests: XCTestCase {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("argos-\(name).png")
             try image.pngData()?.write(to: url)
         }
+    }
+}
+
+private struct TeamMapFixture: View {
+    let rider: TeamMapRider
+    @State private var camera: MapCameraPosition = .region(.init(
+        center: .init(latitude: 37.5397, longitude: 126.8473),
+        span: .init(latitudeDelta: 0.003, longitudeDelta: 0.003)))
+    @State private var visibleCamera: MapCamera?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("SIMULATED LAYOUT CHECK").font(.caption.monospaced()).padding()
+            MapReader { proxy in
+                Map(position: $camera) {
+                    if let coordinate = rider.coordinate {
+                        Annotation(rider.name, coordinate: coordinate) { TeamMapMarker(rider: rider) }
+                            .annotationTitles(.hidden)
+                    }
+                }
+                .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+                .onMapCameraChange(frequency: .continuous) { visibleCamera = $0.camera }
+                .coordinateSpace(name: "teamMapViewport")
+                .overlay { TeamMapEdgeOverlay(riders: [rider], proxy: proxy, camera: visibleCamera) }
+            }
+        }
+        .background(ArgosStyle.background)
+        .preferredColorScheme(.dark)
     }
 }

@@ -28,19 +28,27 @@ final class TeamUITests: XCTestCase {
         }
         if !initiallySharing { toggle.switches.firstMatch.tap() }
         XCTAssertTrue(app.staticTexts["Sharing on"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Navigation"].tap()
-        XCTAssertTrue(app.buttons["startRide"].waitForExistence(timeout: 5))
         let distance = app.staticTexts["teamDistance-rider2"]
         XCTAssertTrue(distance.waitForExistence(timeout: 10))
         XCTAssertTrue(distance.label == "No recent UWB data" || distance.label.hasPrefix("UWB · "))
-        let navigationScreenshot = XCTAttachment(screenshot: app.screenshot())
-        navigationScreenshot.name = "Navigation teammate and UWB distance card"
+        app.tabBars.buttons["Navigation"].tap()
+        XCTAssertTrue(app.buttons["startRide"].waitForExistence(timeout: 5))
+        XCTAssertFalse(distance.exists)
+        XCTAssertFalse(app.buttons["teamDistance-rider2"].exists)
+        let riderIndicator = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier IN %@", ["teamMapMarker-rider2", "teamMapEdge-rider2"])).firstMatch
+        if riderIndicator.exists { XCTAssertTrue(riderIndicator.label.contains("Rider 2")) }
+        let navigationScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        navigationScreenshot.name = "Navigation orange teammate marker or edge glow"
         navigationScreenshot.lifetime = .keepAlways
         add(navigationScreenshot)
         settings.tap()
         XCTAssertEqual(toggle.value as? String, "1")
         toggle.switches.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Sharing off"].firstMatch.waitForExistence(timeout: 5))
+        app.tabBars.buttons["Navigation"].tap()
+        XCTAssertFalse(riderIndicator.exists)
+        settings.tap()
         XCUIDevice.shared.press(.home)
         app.activate()
         XCTAssertEqual(toggle.value as? String, "0")

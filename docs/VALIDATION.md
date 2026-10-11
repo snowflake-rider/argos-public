@@ -1,5 +1,46 @@
 # Validation
 
+## Orange teammate position and directional edge glow — 2026-10-11
+
+Removed the large Rider 2 GPS/UWB card from Navigation. Detailed readings stay
+in Settings. Navigation now shows a small orange marker and rider name. Fresh
+GPS from both Pis supplies the bearing, and a fresh UWB radio-to-radio range
+sets the approximate distance from the local Pi. Missing local GPS or UWB falls
+back to the peer GPS fix. Near-coincident GPS fixes do not supply a bearing;
+valid measured zero ranges are retained.
+
+An off-screen rider produces a localized orange glow where the direction to
+that rider intersects the map edge. It follows map panning and heading. There
+is no full-map border glow: without a fresh peer GPS position, both marker and
+glow stay hidden. A scalar UWB range alone never invents a direction. The overlay
+does not consume map or floating-radar gestures.
+
+- Full iPhone 15 Pro Max simulator suite: 55 executed, 54 passed, one
+  configuration-dependent Google test skipped, zero failures. Seven new tests
+  cover GPS/UWB estimation, stale and missing sources, measured zero, coincident
+  fixes, antimeridian wrapping, all four edges/corners, map heading, and hiding
+  the glow when direction is unavailable.
+- Visually inspected labeled map fixtures: orange GPS/UWB marker, localized
+  off-screen glow, and no glow when GPS is unavailable.
+- Final iPhone SE simulator layout check passed with zero failures.
+- Physical iPhone 15 Pro Max sharing UI test passed: distance stays in Settings,
+  the large Navigation card is absent, sharing off removes teammate indicators,
+  and the saved preference survives backgrounding and relaunch.
+- The floating/minimizable radar UI regression also passed during this change,
+  including dragging, rotation, and map interaction.
+- The connected phone had no fresh peer GPS during validation. Real peer
+  positioning still needs an outdoor field check; positive position/glow states
+  were verified using labeled fixtures. The updated signed app is installed.
+
+Full simulator result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_14-07-02-+0900.xcresult`.
+Final SE layout result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_14-08-17-+0900.xcresult`.
+Final sharing device result:
+`/tmp/argos-tabs-device-build/Logs/Test/Test-Argos-2026.10.11_14-07-03-+0900.xcresult`.
+Radar regression result:
+`/tmp/argos-tabs-device-build/Logs/Test/Test-Argos-2026.10.11_14-01-47-+0900.xcresult`.
+
 ## Floating, minimizable rear radar — 2026-10-11
 
 Tapping the Navigation radar now switches between its existing square panel

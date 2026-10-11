@@ -5,7 +5,8 @@ The signed-in tabs are **Navigation**, **Metrics**, and **Settings**, with
 Navigation first.
 
 - Settings controls Pi GPS sharing over Tailscale, enabled by default.
-- Navigation displays teammate GPS positions and UWB radio-to-radio distance.
+- Navigation uses orange teammate markers and edge glows, with GPS direction
+  and fresh UWB radio-to-radio distance for approximate positioning.
   Its arrow follows the iPhone's GPS and compass heading.
 - Navigation can show rear radar in a square picture-in-picture panel;
   camera streaming is disabled.
@@ -104,7 +105,7 @@ map, clear of the status and bottom controls. Size and position stay in place
 while switching tabs or hiding and showing the panel; a new launch starts
 expanded at the top right. The full-screen radar view has been removed.
 Navigation now includes the former Optics view, so there is no separate Optics
-tab. Ride controls, map interaction, and teammate cards remain available.
+tab. Ride controls, map interaction, and teammate indicators remain available.
 
 Camera streaming is temporarily disabled. Navigation does not instantiate a
 camera player, make a WHEP connection, or offer camera controls. The radar lane
@@ -260,18 +261,28 @@ phone location is unavailable, it keeps the current view as its fallback.
 Phone location display stops when Navigation is hidden/backgrounded. Pi ride
 metrics and Team GPS sharing remain on their existing Pi data paths.
 
-### Teammate distance on Navigation
+### Teammate position on Navigation
 
-With Team sharing enabled, Navigation shows a teammate card containing their
-GPS availability and the range measured by your Pi's UWB radio to their radio.
-A fresh GPS fix places their marker on the map; its label includes the UWB range.
-Tap the teammate card to center the map on their GPS position. The iPhone arrow
-returns to following your own phone.
+With GPS sharing enabled, Navigation shows Rider 2 as a small orange dot with
+a soft halo and name. The large GPS/UWB card is removed; detailed status and
+measured distance remain in **Settings → Team members**.
 
-UWB and GPS have independent availability: a range can appear while GPS is
-waiting, and a GPS marker can appear without a range. Missing/stale UWB is shown
-as `No recent UWB data`, never zero or a GPS-derived estimate. Valid measured zero
-is retained. Readings expire after eight seconds, including time spent in transit
-and on screen. The existing recorder commits ranges in five-second batches;
-the card displays the range age. UWB measures radio-to-radio distance, not a
-bearing or a road distance. It does not change the GPS-derived map position.
+A fresh peer GPS fix supplies the position. When both Pis have fresh GPS fixes
+and UWB has a fresh range, the app projects that range from the local Pi along
+the GPS bearing to Rider 2. This is an approximate position: UWB supplies distance,
+not direction. The iPhone is not used as the UWB radio's origin. If a local Pi
+fix or range is missing, the marker uses the peer's GPS fix directly. GPS fixes
+less than five meters apart do not supply a stable bearing, so the app retains
+the peer GPS position; a valid measured zero range can place it at the local Pi.
+This affects only the teammate marker, never ride metrics or map centering.
+
+An off-screen rider produces an orange glow on the corresponding map edge.
+It follows map panning and rotation. Only the edge facing Rider 2 glows. When
+GPS is missing or stale, the marker and glow stay hidden until a direction is
+available. No direction is inferred from a scalar UWB range. Turning GPS
+sharing off removes both markers and glows. The glow does not intercept map
+or radar gestures.
+
+GPS expires after three seconds and UWB after eight seconds, including network
+transit and time on screen. Missing or stale ranges never become zero; a real
+measured zero is retained. The recorder commits ranges in five-second batches.

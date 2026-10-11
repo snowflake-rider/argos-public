@@ -24,23 +24,21 @@ struct RidingView: View {
                                currentSpeed: tracker.currentSpeed(at: context.date))
             }
             TimelineView(.periodic(from: .now, by: 1)) { mapContext in
+            MapReader { proxy in
+            let riders = team.sharing ? team.members.map {
+                TeamMapRider(member: $0, localPi: tracker.currentPoint(at: mapContext.date)?.coordinate,
+                             receivedAt: team.receivedAt, now: mapContext.date)
+            } : []
             Map(position: $camera) {
                 if tracker.phoneAuthorized && isVisible && scenePhase == .active {
                     UserAnnotation()
                 }
-                if team.sharing {
-                    ForEach(team.members) { member in
-                        if let coordinate = member.coordinate(receivedAt: team.receivedAt, now: mapContext.date) {
-                            Annotation(member.name, coordinate: coordinate) {
-                                VStack(spacing: 3) {
-                                    Label(member.name, systemImage: "person.fill").font(.caption.bold())
-                                    Text(member.distanceText(receivedAt: team.receivedAt, now: mapContext.date))
-                                        .font(.caption2.monospacedDigit())
-                                }.padding(8)
-                                    .background(.cyan, in: Capsule()).foregroundStyle(.black)
-                                    .accessibilityLabel("Team member \(member.name), \(member.distanceText(receivedAt: team.receivedAt, now: mapContext.date))")
-                            }
+                ForEach(riders) { rider in
+                    if let coordinate = rider.coordinate {
+                        Annotation(rider.name, coordinate: coordinate) {
+                            TeamMapMarker(rider: rider)
                         }
+                        .annotationTitles(.hidden)
                     }
                 }
                 if let point = tracker.currentPoint(at: mapContext.date), let coordinate = point.coordinate {
@@ -61,35 +59,16 @@ struct RidingView: View {
             .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
             .accessibilityIdentifier("rideMap")
             .mapControls { MapCompass() }
-            .onMapCameraChange(frequency: .onEnd) { context in
+            .onMapCameraChange(frequency: .continuous) { context in
                 visibleCamera = context.camera
                 if camera.positionedByUser {
                     following = false
                     wantsPhoneTracking = false
                 }
             }
-            .overlay(alignment: .bottomLeading) {
-                if team.sharing && !team.members.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(team.members) { member in
-                            Button {
-                                guard let coordinate = member.coordinate(receivedAt: team.receivedAt, now: mapContext.date) else { return }
-                                following = false
-                                wantsPhoneTracking = false
-                                camera = .camera(MapCamera(centerCoordinate: coordinate, distance: 800))
-                            } label: {
-                                TeamMemberRow(member: member, receivedAt: team.receivedAt, now: mapContext.date)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityHint("Shows this teammate on the map when GPS is available")
-                        }
-                    }
-                    .padding(12)
-                    .background(ArgosStyle.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 12))
-                    .padding(.leading, 12)
-                    .padding(.trailing, 128)
-                    .padding(.bottom, 28)
-                }
+            .coordinateSpace(name: "teamMapViewport")
+            .overlay {
+                TeamMapEdgeOverlay(riders: riders, proxy: proxy, camera: visibleCamera)
             }
             .overlay(alignment: .bottomTrailing) {
                 HStack(spacing: 8) {
@@ -123,6 +102,7 @@ struct RidingView: View {
             }
             .overlay(alignment: .topLeading) {
                 navigationOverlays
+            }
             }
             }
         }
