@@ -5,17 +5,15 @@
 #include <errno.h>
 #include <limits.h>
 #include <math.h>
-#include <sqlite3.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
 
 static const struct { const char *name, *unit; bool required; } services[] = {
     {"gpsd", "argos-gpsd.service", true},
-    {"gps", "gps-sensor-gpsd.service", true},
+    {"gps", "argos-gps-jetstream.service", true},
     {"publisher", "argos-gps-jetstream.service", true},
     {"radar", "argos-rear-radar.service", true},
     {"lora", "argos-lora.service", false},
@@ -69,8 +67,8 @@ cJSON *ctl_schema(void)
 
 const char *ctl_unit(const char *component)
 {
-    if (!strcmp(component, "uwb")) return "gps-sensor-gpsd.service";
-    if (!strcmp(component, "osrm")) return "argos-osrm.service";
+    /* UWB reading and OSRM matching both run inside the sensor stream. */
+    if (!strcmp(component, "uwb") || !strcmp(component, "osrm")) return "argos-gps-jetstream.service";
     for (size_t i = 0; i < sizeof services / sizeof *services; ++i)
         if (!strcmp(component, services[i].name)) return services[i].unit;
     return NULL;
@@ -106,15 +104,8 @@ static cJSON *parse(ctl_context *ctx, const char *component, const char *text)
     return value;
 }
 
-/* A persistent mode marker prevents a stopped stream from falling back to old
- * SQLite history. Only the latest diagnostic snapshot lives in volatile /run. */
-static bool direct_mode(const ctl_context *ctx)
-{
-    char path[CTL_PATH_MAX + 64];
-    snprintf(path, sizeof path, "%s/config/direct-jetstream", ctx->root);
-    return access(path, F_OK) == 0;
-}
-
+/* Only the latest diagnostic snapshot exists, in volatile /run; a stopped
+ * stream is unavailable, never an older reading. */
 static cJSON *direct_snapshot(ctl_context *ctx)
 {
     char path[CTL_PATH_MAX + 64], fallback[64];
@@ -123,7 +114,7 @@ static cJSON *direct_snapshot(ctl_context *ctx)
     snprintf(path, sizeof path, "%s/argos-stream/status.json", runtime ? runtime : fallback);
     FILE *file = fopen(path, "rb");
     if (!file) {
-        ctl_error(ctx, "stream", "STREAM_UNAVAILABLE", "Direct JetStream runtime snapshot is unavailable; old SQLite history is not used.");
+        ctl_error(ctx, "stream", "STREAM_UNAVAILABLE", "Direct JetStream runtime snapshot is unavailable.");
         return NULL;
     }
     char bytes[65537]; size_t count = fread(bytes, 1, sizeof bytes - 1, file);
@@ -143,7 +134,7 @@ cJSON *ctl_services(ctl_context *ctx)
 {
     const char *const argv[] = {"systemctl", "--user", "show", "--no-pager",
         "--property=Id,LoadState,ActiveState,SubState,UnitFileState",
-        "argos-gpsd.service", "gps-sensor-gpsd.service", "argos-gps-jetstream.service",
+        "argos-gpsd.service", "argos-gps-jetstream.service",
         "argos-rear-radar.service", "argos-lora.service", NULL};
     ctl_process process = capture(ctx, "services", argv, 2000, 32768, true);
     cJSON *result = cJSON_CreateObject(), *blocks = cJSON_CreateArray();
@@ -172,7 +163,7 @@ cJSON *ctl_services(ctl_context *ctx)
     }
     for (size_t i = 0; i < sizeof services / sizeof *services; ++i) {
         cJSON *entry = cJSON_CreateObject();
-        const char *unit = direct_mode(ctx) && !strcmp(services[i].name, "gps") ? "argos-gps-jetstream.service" : services[i].unit;
+        const char *unit = services[i].unit;
         cJSON_AddStringToObject(entry, "unit", unit);
         cJSON_AddBoolToObject(entry, "required", services[i].required);
         const cJSON *found = NULL, *block;
@@ -290,64 +281,6 @@ cJSON *ctl_inventory(ctl_context *ctx)
     return result;
 }
 
-static int expired(void *arg)
-{
-    const ctl_context *ctx = arg;
-    return ctl_monotonic_ms() >= ctx->deadline_ms;
-}
-
-static sqlite3 *open_readonly(ctl_context *ctx, const char *component, const char *path)
-{
-    struct stat info;
-    if (stat(path, &info) != 0 || !S_ISREG(info.st_mode)) {
-        ctl_error(ctx, component, "DATABASE_UNAVAILABLE", "Database is missing, inaccessible, or not a regular file; no file was created.");
-        return NULL;
-    }
-    if (expired(ctx)) { ctl_error(ctx, component, "TIMEOUT", "Collection budget exhausted before database read."); return NULL; }
-    sqlite3 *db = NULL;
-    if (sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, NULL) != SQLITE_OK) {
-        ctl_error(ctx, component, "DATABASE_UNAVAILABLE", "Could not open database read-only.");
-        if (db) sqlite3_close(db);
-        return NULL;
-    }
-    int64_t remaining = ctx->deadline_ms - ctl_monotonic_ms();
-    sqlite3_busy_timeout(db, remaining > 200 ? 200 : remaining > 0 ? (int)remaining : 1);
-    sqlite3_progress_handler(db, 1000, expired, ctx);
-    sqlite3_limit(db, SQLITE_LIMIT_LENGTH, 65536);
-    return db;
-}
-
-static cJSON *query_one(ctl_context *ctx, const char *component, const char *path, const char *sql)
-{
-    sqlite3 *db = open_readonly(ctx, component, path);
-    if (!db) return NULL;
-    sqlite3_stmt *stmt = NULL;
-    cJSON *result = NULL;
-    int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
-    if (rc == SQLITE_OK) rc = sqlite3_step(stmt);
-    if (rc == SQLITE_ROW) {
-        result = cJSON_CreateObject();
-        for (int i = 0; i < sqlite3_column_count(stmt); i++) {
-            const char *name = sqlite3_column_name(stmt, i);
-            int type = sqlite3_column_type(stmt, i);
-            if (type == SQLITE_NULL) cJSON_AddNullToObject(result, name);
-            else if (!strcmp(name, "row_id") || !strcmp(name, "last_row") || !strcmp(name, "pending_row"))
-                cJSON_AddStringToObject(result, name, (const char *)sqlite3_column_text(stmt, i));
-            else if (type == SQLITE_INTEGER || type == SQLITE_FLOAT)
-                cJSON_AddNumberToObject(result, name, sqlite3_column_double(stmt, i));
-            else if (type == SQLITE_TEXT)
-                cJSON_AddStringToObject(result, name, (const char *)sqlite3_column_text(stmt, i));
-        }
-    } else if (rc == SQLITE_DONE) {
-        result = cJSON_CreateObject();
-    } else {
-        ctl_error(ctx, component, rc == SQLITE_INTERRUPT ? "TIMEOUT" : "DATABASE_QUERY_FAILED",
-                  "Could not read the expected database schema; no data was changed.");
-    }
-    sqlite3_finalize(stmt); sqlite3_close(db);
-    return result;
-}
-
 static void add_freshness(cJSON *out, const cJSON *timestamp, double threshold)
 {
     cJSON_AddNumberToObject(out, "stale_after_ms", threshold);
@@ -431,7 +364,7 @@ cJSON *ctl_latest(ctl_context *ctx, const char *sensor)
             cJSON_ReplaceItemInObjectCaseSensitive(out, "freshness", cJSON_CreateString(
                 age->valuedouble >= 2 || cJSON_IsTrue(item(sample, "stale")) ? "stale" : "fresh"));
         }
-    } else if (direct_mode(ctx)) {
+    } else {
         cJSON *snapshot = direct_snapshot(ctx);
         const cJSON *latest = item(snapshot, sensor);
         sample = cJSON_IsObject(latest) ? cJSON_Duplicate(latest, true) : NULL;
@@ -441,63 +374,20 @@ cJSON *ctl_latest(ctl_context *ctx, const char *sensor)
             item(sample, "fix_valid")->valueint == 1 ? "fix" : "no_fix") : "available");
         add_freshness(out, item(sample, "received_at_ms"), !strcmp(sensor, "gps") ? 5000 : 15000);
         cJSON_Delete(snapshot);
-    } else {
-        char path[CTL_PATH_MAX + 16];
-        snprintf(path, sizeof path, "%s/src/gps.db", ctx->root);
-        cJSON_AddStringToObject(out, "source", path);
-        const char *sql = !strcmp(sensor, "gps") ?
-            "SELECT rowid AS row_id,session,source,ts_ms,recorded_at_ms,fix_valid,latitude,longitude,altitude_m,speed_kmh,course_deg,satellites_used,hdop,fix_quality FROM fix ORDER BY rowid DESC LIMIT 1" :
-            "SELECT rowid AS row_id,session,port,received_at_ms,peer_address,distance_m,snr_db FROM uwb_range ORDER BY rowid DESC LIMIT 1";
-        /* An absent optional UWB table means no ranges have been recorded. */
-        if (!strcmp(sensor, "uwb")) {
-            cJSON *exists = query_one(ctx, sensor, path, "SELECT name FROM sqlite_master WHERE type='table' AND name='uwb_range'");
-            if (exists && !cJSON_GetArraySize(exists)) sample = cJSON_CreateObject();
-            else if (exists) sample = query_one(ctx, sensor, path, sql);
-            else sample = NULL;
-            cJSON_Delete(exists);
-        } else sample = query_one(ctx, sensor, path, sql);
-        const char *s = !sample ? "unavailable" : !cJSON_GetArraySize(sample) ? "no_data" : "available";
-        if (!strcmp(sensor, "gps") && sample && cJSON_GetArraySize(sample)) {
-            const cJSON *fix = item(sample, "fix_valid");
-            s = cJSON_IsNumber(fix) && fix->valuedouble == 1 ? "fix" : "no_fix";
-        }
-        cJSON_AddStringToObject(out, "state", s);
-        add_freshness(out, item(sample, !strcmp(sensor, "gps") ? "recorded_at_ms" : "received_at_ms"),
-                      !strcmp(sensor, "gps") ? 120000 : 15000);
     }
     cJSON_AddItemToObject(out, "sample", sample ? sample : cJSON_CreateNull());
     return out;
 }
 
-static cJSON *publishing(ctl_context *ctx, const cJSON *gps)
+static cJSON *publishing(ctl_context *ctx)
 {
-    if (direct_mode(ctx)) {
-        cJSON *snapshot = direct_snapshot(ctx);
-        cJSON *out = cJSON_IsObject(item(snapshot, "publishing")) ?
-            cJSON_Duplicate(item(snapshot, "publishing"), true) : state("unavailable");
-        cJSON_AddStringToObject(out, "source", "direct-jetstream:runtime-memory");
-        if (snapshot && ctl_wall_ms() - item(snapshot, "observed_at_ms")->valuedouble > 5000)
-            cJSON_ReplaceItemInObjectCaseSensitive(out, "state", cJSON_CreateString("stale"));
-        cJSON_Delete(snapshot); return out;
-    }
-    cJSON *checkpoint = query_one(ctx, "publisher", ctx->outbox,
-        "SELECT last_row,pending_row FROM checkpoint WHERE id=1");
-    cJSON *out = state(!checkpoint ? "unavailable" : !cJSON_GetArraySize(checkpoint) ? "uninitialized" : "available");
-    cJSON_AddItemToObject(out, "checkpoint", checkpoint ? checkpoint : cJSON_CreateNull());
-    cJSON_AddStringToObject(out, "source", ctx->outbox);
-    cJSON_AddStringToObject(out, "downstream_commit", "not_checked");
-    cJSON_AddBoolToObject(out, "delivery_verified", false);
-    const char *tail = string(item(gps, "sample"), "row_id"), *last = string(checkpoint, "last_row");
-    if (*tail && *last) {
-        long long source = strtoll(tail, NULL, 10), cursor = strtoll(last, NULL, 10);
-        cJSON_AddStringToObject(out, "source_row_id", tail);
-        if (source >= 0 && cursor >= 0) {
-            char gap[32]; snprintf(gap, sizeof gap, "%lld", source >= cursor ? source - cursor : cursor - source);
-            cJSON_AddStringToObject(out, "row_id_gap", gap);
-            cJSON_AddBoolToObject(out, "source_behind_checkpoint", source < cursor);
-        }
-    }
-    return out;
+    cJSON *snapshot = direct_snapshot(ctx);
+    cJSON *out = cJSON_IsObject(item(snapshot, "publishing")) ?
+        cJSON_Duplicate(item(snapshot, "publishing"), true) : state("unavailable");
+    cJSON_AddStringToObject(out, "source", "direct-jetstream:runtime-memory");
+    if (snapshot && ctl_wall_ms() - item(snapshot, "observed_at_ms")->valuedouble > 5000)
+        cJSON_ReplaceItemInObjectCaseSensitive(out, "state", cJSON_CreateString("stale"));
+    cJSON_Delete(snapshot); return out;
 }
 
 static void check(cJSON *checks, const char *code, const char *severity, const char *evidence,
@@ -525,7 +415,7 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor)
     cJSON_AddItemToObject(sensors, "uwb", uwb);
     cJSON_AddItemToObject(sensors, "radar", rear);
     cJSON_AddItemToObject(sensors, "lora", ctl_latest(ctx, "lora"));
-    cJSON *publisher = publishing(ctx, gps);
+    cJSON *publisher = publishing(ctx);
     cJSON_AddItemToObject(out, "publishing", publisher);
     struct statvfs fs;
     bool storage_ok = statvfs(ctx->root, &fs) == 0;
@@ -554,7 +444,7 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor)
             char path[80]; snprintf(path, sizeof path, "data.inventory.%s", names[i]);
             check(checks, "HARDWARE_UNAVAILABLE", i == 2 ? "info" : "warning", path,
                 "Discovery did not identify the expected hardware unambiguously.",
-                "Check the registered device and wiring; do not open a serial port owned by a recorder.");
+                "Check the registered device and wiring; do not open a serial port owned by a running service.");
         }
     }
     for (size_t i = 0; i < 3; i++) {
@@ -570,7 +460,7 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor)
                   "Inspect this sensor's data source and power; do not infer that old measurements are current.");
         if (!strcmp(s, "no_fix"))
             check(checks, "GPS_NO_FIX", "warning", path, "GPS observations exist, but the latest has no position fix.",
-                  "Check antenna and sky visibility. An active recorder does not imply a valid GPS fix.");
+                  "Check antenna and sky visibility. An active stream does not imply a valid GPS fix.");
         else if (!strcmp(s, "no_data"))
             check(checks, "NO_MEASUREMENT", "warning", path, "No measurement has been recorded.",
                   "Check the sensor and peer power. Hardware discovery alone does not verify measurements.");
@@ -578,21 +468,13 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor)
             check(checks, "RADAR_UNAVAILABLE", "warning", path, "Radar API reports that measurements are unavailable.",
                   "Check the ESP32 and radar power, then inspect radar logs.");
     }
-    if (!strcmp(string(publisher, "state"), "uninitialized"))
-        check(checks, "PUBLISHER_UNINITIALIZED", "warning", "data.publishing", "No publisher checkpoint exists.", "Inspect publisher logs; preserve both databases.");
-    if (cJSON_IsTrue(item(publisher, "source_behind_checkpoint")))
-        check(checks, "SOURCE_BEHIND_CHECKPOINT", "warning", "data.publishing", "Source row IDs are behind the saved checkpoint.", "Review source/outbox consistency; never reset the checkpoint to hide this.");
-    else if (*string(publisher, "row_id_gap") && strcmp(string(publisher, "row_id_gap"), "0"))
-        check(checks, "PUBLISHING_PENDING", "info", "data.publishing", "The local checkpoint has not reached the source tail.", "Repeat after a batch interval; inspect publisher and Tailscale tunnel if the gap persists.");
-    if (direct_mode(ctx)) {
-        if (strcmp(string(publisher, "state"), "available"))
-            check(checks, "STREAM_DISCONNECTED", "warning", "data.publishing", "Direct stream is disconnected or stale.", "Inspect publisher and Mac tunnel logs; queued data is memory-only.");
-        if ((cJSON_IsNumber(item(publisher, "dropped_messages")) && item(publisher, "dropped_messages")->valuedouble > 0) ||
-            (cJSON_IsNumber(item(publisher, "match_dropped")) && item(publisher, "match_dropped")->valuedouble > 0))
-            check(checks, "STREAM_DROPPED", "warning", "data.publishing", "A bounded RAM queue overflowed during this run.", "Inspect connectivity and processing delays; counts are cumulative for this run.");
-    }
+    if (strcmp(string(publisher, "state"), "available"))
+        check(checks, "STREAM_DISCONNECTED", "warning", "data.publishing", "Direct stream is disconnected or stale.", "Inspect publisher and Mac tunnel logs; queued data is memory-only.");
+    if ((cJSON_IsNumber(item(publisher, "dropped_messages")) && item(publisher, "dropped_messages")->valuedouble > 0) ||
+        (cJSON_IsNumber(item(publisher, "match_dropped")) && item(publisher, "match_dropped")->valuedouble > 0))
+        check(checks, "STREAM_DROPPED", "warning", "data.publishing", "A bounded RAM queue overflowed during this run.", "Inspect connectivity and processing delays; counts are cumulative for this run.");
     if (storage_ok && free_bytes < 100 * 1024 * 1024)
-        check(checks, "LOW_STORAGE", "warning", "data.storage", "Less than 100 MiB is available.", "Review disk use while preserving recordings and outbox state.");
+        check(checks, "LOW_STORAGE", "warning", "data.storage", "Less than 100 MiB is available.", "Review disk use while preserving recordings.");
     check(checks, "DOWNSTREAM_NOT_CHECKED", "info", "data.publishing.downstream_commit",
           "Local publishing state does not verify a PostgreSQL commit.", "Use master-side ingestion checks when end-to-end delivery must be verified.");
     bool degraded = false;
@@ -626,8 +508,7 @@ static bool sensitive(const char *text)
 
 cJSON *ctl_logs(ctl_context *ctx, const char *component, int seconds, int limit)
 {
-    const char *unit = direct_mode(ctx) && (!strcmp(component, "gps") || !strcmp(component, "uwb") || !strcmp(component, "osrm")) ?
-        "argos-gps-jetstream.service" : ctl_unit(component);
+    const char *unit = ctl_unit(component);
     if (!unit) { ctl_error(ctx, "arguments", "INVALID_ARGUMENT", "Unknown log component."); return NULL; }
     char since[40], lines[32];
     snprintf(since, sizeof since, "--since=-%ds", seconds);

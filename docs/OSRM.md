@@ -1,20 +1,19 @@
 # Bicycle routing and matching
 
-## pi2304 direct streaming
+## Direct streaming
 
-The OSRM engine runs on the Mac. On pi2304, a native client worker in `argos-sensor-stream` takes current GPS readings from RAM, sends matching requests through the Mac OSRM tunnel, validates responses and publishes `gps.matched` events. It does not run `osrm-routed` or load the country graph. The separate SQLite follower is disabled there. Mac matched ingestion and pi0805 remain unchanged. UWB only updates local RAM status and is not sent to JetStream. See [direct streaming](../jetstream/README.md).
+The OSRM engine runs on the Mac. On both Pis, a native client thread in `argos-sensor-stream` takes current GPS readings from RAM, sends matching requests through the Mac OSRM tunnel, validates responses and publishes `gps.matched` events. No Pi runs `osrm-routed` or loads the country graph, and no matching state is kept on disk. See [direct streaming](../jetstream/README.md).
 
 
 ## Shared Mac deployment
 
 As of 2026-10-11, production OSRM runs once on the Mac in the pinned ARM64
-container. Both Pis retain a native C matcher client. pi0805 retains its source
-SQLite database and durable matching state; pi2304 uses bounded RAM queues and
-sends GPS history directly to Mac JetStream. The OSRM tunnel carries HTTP
+container. Both Pis run the native C matching client with bounded RAM queues and
+send GPS history directly to Mac JetStream. The OSRM tunnel carries HTTP
 matching/route requests and responses. The 2 GB pi2304 does not load the country graph.
 
 ```text
-Pi matcher -> Pi 127.0.0.1:15000 -> SSH over Tailscale -> Mac 127.0.0.1:15000
+Pi stream  -> Pi 127.0.0.1:15000 -> SSH over Tailscale -> Mac 127.0.0.1:15000
                                                          -> OSRM container
 Pi legacy routing callers -> Pi 127.0.0.1:5000 -----------^
 ```
@@ -29,32 +28,21 @@ also kept in the Dropbox project, outside Git.
 Separate OSRM-only LaunchAgents reconnect each Pi tunnel; the existing NATS
 and video tunnels are independent. The previous Mac-to-Pi OSRM forward is retired.
 
-For the retained SQLite pipeline on pi0805 or rollback, install
-`config/systemd/argos-gps-matcher-remote.service` under the existing
-unit name `~/.config/systemd/user/argos-gps-matcher.service`. This is a replacement
-unit, not a second matcher. It deliberately has no dependency on a local
-`argos-osrm.service`. Its manifest is the exact served map manifest copied to
+The client's manifest is the exact served map manifest copied to
 `~/.local/share/argos-gps/osrm/shared-mac/manifest.json`. When changing maps,
-update that manifest and restart the matching client to reload provenance.
-On pi2304, that client is part of `argos-gps-jetstream.service`; do not enable
-the separate SQLite matcher alongside it.
-
-Preserve existing source databases, outboxes and matcher state. pi2304 keeps its
-historical source at `~/.local/state/argos-gps/gps.db`, with a symlink at
-`src/gps.db`, for rollback; the direct stream does not write to it. pi0805 still
-uses `src/gps.db`. Its SQLite matcher resolves the source path before binding
-its state, so these locations must not be replaced or reset during migration.
+update that manifest and restart `argos-gps-jetstream.service` to reload provenance.
+The standalone SQLite matcher (`argos-gps-matcher`) and its unit templates were
+removed; `activate-remote-matcher.sh` in the Mac project installed that unit and
+no longer applies.
 
 Local `argos-osrm.service` is disabled on pi0805; its binary, graph, and prior
 unit remain available for rollback. If the Mac sleeps or connectivity fails,
-pi0805 continues recording GPS/UWB and retries matching from its durable
-checkpoint. pi2304 continues GPS sampling and local UWB status updates, retrying
+both Pis continue GPS and UWB sampling, retrying
 GPS/matched publication and matching from bounded RAM queues. A restart or power
-loss loses unpublished pi2304 RAM contents; queue overflow is reported by
+loss loses unpublished RAM contents; queue overflow is reported by
 `argosctl`. Neither Pi can compute routes while the Mac is unreachable.
 
-`argosctl logs osrm` reads the stream service on pi2304 and the optional local
-OSRM service journal on the retained pi0805 deployment. Inspect the Mac container
+`argosctl logs osrm` reads the stream service journal. Inspect the Mac container
 and OSRM tunnel logs for the active shared backend. Pi `localhost:15000` is the
 SSH tunnel endpoint, not a Pi OSRM server.
 
@@ -62,7 +50,7 @@ SSH tunnel endpoint, not a Pi OSRM server.
 
 The `argos-osrm.service` user-unit template serves a prepared South Korea
 bicycle MLD graph using the existing native OSRM v26.10.0 ARM64 executable.
-The service is separate from the sensor recorder/publisher and listens only
+The service is separate from the sensor stream and listens only
 on `http://127.0.0.1:5000`.
 
 ```text
@@ -86,49 +74,17 @@ the previous deployment for rollback. Generated maps are not included in Git
 or the slim sensor source package. The unit requires a separately installed
 binary and prepared graph; copying the template alone is insufficient.
 
-## Retained SQLite pipeline (pi0805 / rollback)
+## Matching
 
-The following pipeline and SQLite state describe pi0805 and the retained rollback
-path. The active pi2304 path is documented above and in [direct streaming](../jetstream/README.md).
-
-```text
-GPSD TPV -> argos-gps-live -> argos.rider1.gps.live (immediate JSON)
-GPSD -> existing recorder -> src/gps.db -> existing .gps.batch (protobuf)
-                                  |
-                         argos-gps-matcher -> Mac OSRM /match
-                                  |
-                         matches.sqlite3 -> .gps.matched (JSON + PubAck)
-                                  |                 |
-                           matched_points     Mac matched consumer
-                                                    |
-                                          PostgreSQL matched_points
-```
-
-`argos-gps-matcher` independently follows the same committed SQLite rows used
-by the history JetStream publisher. In the shared deployment it sends matching
-windows to Mac OSRM while keeping its cursor and derived history on the Pi;
-it does not wait for PostgreSQL ingestion. Recording commits each approximately
-1 Hz sample immediately.
-The history publisher and matcher poll committed rows every 100 ms while idle.
-Matching starts with the available valid observations once there are at least
-two; it does not wait for a full 24-point window. OSRM computation and transport
-add their own latency, and invalid fixes cannot produce corrected geometry.
-The live channel does not wait for these commits or OSRM. No measured fix is overwritten, and no inferred coordinate is
-inserted into the source `fix` table or the original protobuf history channel.
-
-The local matcher state is `~/.local/share/argos-gps-matcher/matches.sqlite3`.
-First start tails the current source; restarts resume its durable checkpoint.
-State is bound to source path/inode and rider. Do not replace/VACUUM the source
-or delete matcher state while the service is running. Matching a window and
-advancing its cursor are one SQLite transaction. Exact JSON bytes remain in the
-outbox until a JetStream PubAck. Stable `event_id`/`Nats-Msg-Id` prevent duplicate
-delivery within the broker's 20-minute deduplication window; downstream durable
-consumers must also deduplicate by `event_id` for retries beyond that window.
-The broker's `ARGOS_GPS_MATCHED` file stream retains up to seven days/256 MiB.
-Matched events and normalized points remain in SQLite after acknowledgement;
-they are persistent history, with no automatic pruning. At 1,000 unacknowledged
-events, matching pauses without advancing past unread history. It resumes when
-delivery recovers. OSRM failures similarly retain the source checkpoint.
+The stream's matching thread consumes the same GPS readings that are published
+on `.gps.batch`. Matching starts with the available valid observations once
+there are at least two; it does not wait for a full 24-point window. OSRM
+computation and transport add their own latency, and invalid fixes cannot
+produce corrected geometry. No measured fix is overwritten, and no inferred
+coordinate enters the raw GPS subjects. Results are published on
+`.gps.matched`; the Mac matched consumer commits them to PostgreSQL before
+acknowledging. Pending fixes (512) and unpublished events share the stream's
+bounded RAM queues and are lost on restart.
 
 ### Matching policy
 
@@ -148,7 +104,7 @@ delivery recovers. OSRM failures similarly retain the source checkpoint.
 - Rejected windows publish a status such as `low_confidence`, `gap_too_long`,
   `split_match` or `implausible_speed`, with no inferred geometry.
 
-Accepted schema-v2 JSON contains original observations and row IDs, full inferred
+Accepted schema-v2 JSON contains original observations and source sequences, full inferred
 LineString geometry, per-gap geometry, confidence, the map manifest, and
 `timed_points`. For each consecutive pair of observations at `t0` and `t1`,
 the matcher joins that OSRM leg's step geometries and removes consecutive
@@ -178,17 +134,11 @@ one second; this sparse synthetic fixture: 20 seconds).
 This is map matching, not recovery of actual missing measurements. It cannot
 prove which route the rider took. The legacy Python GPS API is not rewired;
 clients must consume the new JSON subjects separately. The separate Mac consumer
-under `mac-server/matched-ingest/` stores v2 events and points in PostgreSQL
-`gps_ingest.matched_events` and `gps_ingest.matched_points`, exposed through
-`app.matched_gps_points`. Existing raw GPS ingestion and its demo remain separate.
+under `mac-server/matched-ingest/` stores the points in PostgreSQL
+`app.gps_points` (`is_raw=false`), exposed through `app.matched_gps_points`,
+and ACKs only after its commit.
 
-SQLite `matched_points` records each coordinate, inferred `ts_ms`, source row
-pair, rider, session, point index and provenance flags in the same transaction
-as its event and checkpoint. The Mac preserves those exact values and ACKs
-only after PostgreSQL commits. No v1 timestamps are backfilled: v1 events do
-not retain every observation pair's leg geometry.
-
-## Enable live and matched channels (Pi-local OSRM alternative)
+## Broker provisioning
 
 On the Mac, after existing broker setup, run the host-only
 `mac-server/osrm/provision-gps-channels.mjs --apply` with Node. It creates the
@@ -196,30 +146,9 @@ bounded live/matched streams, adds only the two publish subjects to each rider,
 backs up the private broker config and reloads it. It does not restart/purge
 history consumers. Reapply it if legacy provisioning regenerates broker ACLs.
 
-For the optional Pi-local deployment, after separately deploying the bicycle
-graph/native OSRM binary and building the Pi package:
-
-```sh
-cp config/systemd/argos-gps-live.service config/systemd/argos-gps-matcher.service \
-  "$HOME/.config/systemd/user/"
-systemctl --user daemon-reload
-systemctl --user enable --now argos-gps-live argos-gps-matcher
-```
-
-The live device defaults to pi0805's `/dev/ttyAMA2`; set `GPSD_DEVICE` in the
-private `jetstream.env` for another Pi. Both publishers share the existing
-Tailscale-only loopback broker credentials, never credentials in arguments.
-The matcher restarts with OSRM so map provenance is reloaded after a map switch.
-OSRM may be unavailable temporarily without stopping GPS recording or live data.
-
-To disable only these additions, stop/disable `argos-gps-live` and
-`argos-gps-matcher`. Leave their state and history databases intact. No history
-service or map deployment needs to be rolled back.
-
 ## Reproducible test ride
 
-See [100-point Ilsan fixture](../jetstream/fixtures/README.md). The JSON is the
-source of truth; generated SQLite DBs exercise the actual native pipeline.
+See [100-point Ilsan fixture](../jetstream/fixtures/README.md).
 The host's `mac-server/osrm/validation/ilsan-gps-comparison.html` embeds all
 100 synthetic readings and actual Pi OSRM results, with complete/gapped views.
 It contains no real recorded GPS data.
@@ -230,6 +159,9 @@ not enforced. Deployment checks actual peak RSS and available memory instead.
 The existing Seoul graph is retained outside the project for rollback.
 
 ## pi0805 verification: 2026-10-11
+
+Historical record of the Pi-local OSRM and SQLite matcher deployment, both since
+replaced by the Mac OSRM service and the direct stream.
 
 - Production release: `south-korea-09dde8629b9d5fd2`; active and enabled for boot.
 - Geofabrik input: `south-korea-261009.osm.pbf` (South Korea, including Jeju).

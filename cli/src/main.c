@@ -39,10 +39,7 @@ int main(int argc, char **argv)
     if (gethostname(device, sizeof device - 1) != 0) strcpy(device, "unknown");
     const char *home = getenv("HOME");
     bool valid_home = home && *home == '/' && strlen(home) < CTL_PATH_MAX - 128;
-    if (valid_home) {
-        snprintf(ctx.root, sizeof ctx.root, "%s/argos-pi", home);
-        snprintf(ctx.outbox, sizeof ctx.outbox, "%s/.local/share/argos-jetstream/outbox.sqlite3", home);
-    }
+    if (valid_home) snprintf(ctx.root, sizeof ctx.root, "%s/argos-pi", home);
     const char *positionals[4] = {0};
     int count = 0, seconds = 300, limit = 50;
     bool log_option = false, help = false, version = false;
@@ -53,12 +50,11 @@ int main(int argc, char **argv)
         if (!strcmp(arg, "--help") || !strcmp(arg, "-h")) { help = true; continue; }
         if (!strcmp(arg, "--version")) { version = true; continue; }
         if (arg[0] == '-') {
-            bool known = !strcmp(arg, "--timeout-ms") || !strcmp(arg, "--root") || !strcmp(arg, "--outbox") ||
+            bool known = !strcmp(arg, "--timeout-ms") || !strcmp(arg, "--root") ||
                 !strcmp(arg, "--profile") || !strcmp(arg, "--since") || !strcmp(arg, "--limit");
             if (!known || i + 1 == argc) { error = "Unknown option or missing option value. Run argosctl --help."; break; }
             const char *value = argv[++i];
             if (!strcmp(arg, "--root")) { if (!path(ctx.root, value)) error = "--root must be an absolute path shorter than 3968 bytes."; }
-            else if (!strcmp(arg, "--outbox")) { if (!path(ctx.outbox, value)) error = "--outbox must be an absolute path shorter than 3968 bytes."; }
             else if (!strcmp(arg, "--profile")) {
                 if (strcmp(value, "pi0805") && strcmp(value, "pi2304")) error = "--profile must be pi0805 or pi2304.";
                 else ctx.profile = value;
@@ -82,7 +78,7 @@ int main(int argc, char **argv)
              "Commands:\n  status\n  doctor\n  sensors list\n  sensors latest gps|uwb|radar|lora\n"
              "  logs gpsd|gps|uwb|publisher|radar|lora|osrm [--since 5m] [--limit 50]\n  schema\n"
              "Options: --json --timeout-ms 10000 --root /path/to/argos-pi\n"
-             "         --outbox /path/to/outbox.sqlite3 --profile pi0805|pi2304\n"
+             "         --profile pi0805|pi2304\n"
              "Exit: 0 collected (health may be degraded); 1 incomplete; 2 invalid arguments.\n"
              "Use the Mac launcher with --host for SSH over Tailscale.");
         cJSON_Delete(ctx.errors); return 0;
@@ -98,7 +94,7 @@ int main(int argc, char **argv)
     bool is_logs = !strcmp(first, "logs") && count == 2 && ctl_unit(positionals[1]);
     if (!error && !(is_schema || is_status || is_list || is_latest || is_logs)) error = "Unknown command or invalid command arguments. Run argosctl schema --json.";
     if (!error && log_option && !is_logs) error = "--since and --limit are only valid for logs.";
-    if (!error && !is_schema && (!*ctx.root || !*ctx.outbox)) error = "Set HOME to an absolute directory or supply --root and --outbox.";
+    if (!error && !is_schema && !*ctx.root) error = "Set HOME to an absolute directory or supply --root.";
     snprintf(command, sizeof command, "%s", is_list ? "sensors list" : is_latest ? "sensors latest" : first);
     cJSON *data = NULL;
     int exit_code = 0;

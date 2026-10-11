@@ -1,4 +1,4 @@
-/* GPSD fan-out: no recorder/database dependency and no history replay. */
+/* GPSD fan-out: no database dependency and no history replay. */
 #define _POSIX_C_SOURCE 200809L
 #include "gps_bus.h"
 #include "gpsd_reader.h"
@@ -80,7 +80,7 @@ int main(int argc,char **argv) {
         char *payload=live_payload(&report,device,bus.rider,++sequence,run);
         if (!payload) continue;
         jsPubOptions options; jsPubOptions_Init(&options); options.ExpectStream="ARGOS_GPS_LIVE"; options.MaxWait=2000;
-        /* No reconnect buffer or stale resend: history has its own durable outbox. */
+        /* No reconnect buffer or stale resend: history is published by the sensor stream. */
         if (!bus.connection || natsConnection_Status(bus.connection)!=NATS_CONN_STATUS_CONNECTED ||
             js_PublishAsync(bus.js,subject,payload,(int)strlen(payload),&options)!=NATS_OK) dropped++;
         else published++;

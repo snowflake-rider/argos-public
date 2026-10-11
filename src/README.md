@@ -9,19 +9,15 @@ It opens neither GPSD nor a serial device.
 The build still needs libgps; simulation needs no running GPSD or receiver.
 
 ```sh
-xmake build gps-sensor-c gps-recorder
+xmake build gps-sensor-c
 xmake run gps-sensor-c --dry-run 7 --sim
 
 # Finite, reproducible replay; --sim-file implies --sim.
 xmake run gps-sensor-c --dry-run 7 --sim-file fixtures/ride-stop-outage.json
-xmake run gps-recorder --sim-file fixtures/ride-stop-outage.json \
-  --db /tmp/sim-gps.db --json /tmp/sim-gps.json
 ```
 
 The streamer still requires `--dry-run`: the GPS server transport is not yet
-configured. The recorder writes SQLite/JSON through its existing pipeline and
-flushes a partial batch on Ctrl+C or fixture EOF. Use a fresh database path when
-comparing a replay, since repeated recorder runs append separate sessions.
+configured.
 
 Predefined fixtures:
 
@@ -37,40 +33,13 @@ null. Timestamps are strictly increasing and are preserved exactly; rows replay
 at one per second regardless of their timestamp spacing. Valid sample fixtures
 use NMEA quality 8 (simulated); missing fixes use quality 0. All rows are checked
 before playback, with a 1 MiB file limit and 3,600-point limit. Playback stops at
-EOF; recorder `--count` can stop it sooner. cJSON is vendored for parsing.
+EOF. cJSON is vendored for parsing.
 
 ```sh
 python3 tests/test_sim.py
-python3 -m unittest discover -s tests -p test_compare_databases.py
 ```
 
-## Checking the Mac database and video
-
-The local integration test compares every fixture value with the recorder's
-SQLite `fix` rows. For a real Mac PostgreSQL comparison, use
-`tools/compare_databases.py` after the server has ingested that same session.
-It does **not** transfer or insert data. Both databases are opened read-only.
-
-Prepare two SELECT files against the actual schemas, scoped to the same test
-session. Return the same column aliases, express timestamps as integer UTC Unix
-milliseconds, and cast UUIDs to text on PostgreSQL. Select every sensor column
-you want verified. Keys must uniquely identify rows, for example `time_ms` within
-one session. Configure PostgreSQL through libpq's `PGHOST`, `PGDATABASE`,
-`PGUSER`, and password/service file settings, then run in a Python environment
-with `psycopg[binary]` installed:
-
-```sh
-python3 tools/compare_databases.py --sqlite /tmp/sim-gps.db \
-  --sqlite-query /path/to/sqlite-test-session.sql \
-  --postgres-query /path/to/postgres-test-session.sql \
-  --key time_ms --expected-count 8
-```
-
-The checker reports missing, extra, and changed rows and exits nonzero on a
-mismatch. Null differs from zero; numeric comparisons use an absolute tolerance
-of `1e-9` (override with `--tolerance`). Empty results and duplicate keys fail.
-The Mac's connection details/schema and the GPS ingest transport must be
-confirmed before this can verify the remote server.
+## Video
 
 Webcam reception and MP4 recording live in
 [`../camera-stream/README.md`](../camera-stream/README.md). JSON GPS fixtures and
@@ -93,15 +62,14 @@ reading as an `argos.GpsBatch` for a streaming send callback. The server endpoin
 and transport are still undecided. The application currently supports an explicit
 dry run that exercises capture and encoding without transmitting data.
 
-The application writes no SQLite database, JSON snapshot, or protobuf snapshot.
-The earlier database and JSON modules remain available in source but are excluded
-from the application build. Existing data files are left untouched.
+The application writes no database, JSON snapshot, or protobuf snapshot.
+The earlier SQLite recorder and its database/JSON modules have been removed.
 
 ## Build and dry run
 
 Requires Linux, a C compiler, Xmake, and libgps (GPSD 3.25 / API 14). Nanopb 0.4.9.2 and generated protobuf C
-files are included. The default streaming target requires neither SQLite nor Python/protoc.
-GPSD setup and optional recording targets are described in [README-GPSD.md](README-GPSD.md).
+files are included. The build requires neither SQLite nor Python/protoc.
+GPSD setup is described in [README-GPSD.md](README-GPSD.md).
 
 On this Pi, configure the existing user-local libgps installation first:
 
@@ -219,9 +187,6 @@ sh tools/generate-protobuf.sh
 build/nanopb-tools/venv/bin/python tests/test_protobuf_integration.py
 ```
 
-The retained SQLite module can be tested separately with `xmake build test-db-writer`
-and `xmake run test-db-writer`; only that optional target requires SQLite.
-
 ## Regenerate the schema
 
 After editing `proto/gps.proto` or `proto/gps.options`, run:
@@ -246,16 +211,12 @@ archives are in `../gps-logger/`; service names stay unchanged. The old
 ```sh
 xmake f -m release --gpsd_root=/home/pi/.local/share/argos-gps/gpsd/runtime
 xmake
-xmake build gps-recorder test-gpsd
+xmake build test-gpsd
 xmake run test-gpsd
 ```
 
-`gps-sensor-c --dry-run 7` encodes protobuf without writing files.
-`gps-recorder --count 60 --db /tmp/gps.db --json /tmp/gps.json`
-is the file recorder. Stop the direct Python logger before
-starting the GPSD daemon. The optional recorder does not feed the JSON archive API.
-
-GPSD replay: `python3 tests/replay_gpsd.py --output /tmp/argos-gpsd-replay`.
+`gps-sensor-c --dry-run 7` encodes protobuf without writing files. Stop the
+direct Python logger before starting the GPSD daemon.
 
 ## Embedded Tailscale library
 
@@ -269,6 +230,5 @@ Additional GPSD checks:
 
 ```sh
 python3 tests/test_gpsd_stream.py
-python3 tests/test_gpsd_reader.py
 PYTHONPATH=. python3 -m unittest discover -s tests -p test_simulator.py
 ```

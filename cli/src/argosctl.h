@@ -19,7 +19,7 @@ typedef struct {
 typedef ctl_process (*ctl_runner)(const char *const *, int, size_t);
 
 typedef struct {
-    char root[CTL_PATH_MAX], outbox[CTL_PATH_MAX];
+    char root[CTL_PATH_MAX];
     const char *profile;
     int timeout_ms;
     int64_t deadline_ms;

@@ -4,29 +4,12 @@
 
 On both Pis `argos-sensor-stream` reads UWB ranges, publishes each one to
 JetStream on `argos.riderN.telemetry.uwb` and keeps the latest in a local RAM
-snapshot for `argosctl`. No UWB history is recorded in SQLite. The recorder
-instructions below describe the earlier SQLite pipeline.
+snapshot for `argosctl`. No UWB history is recorded on the Pi. pi0805 reads
+peer `AA02`; pi2304 reads peer `AA01`. The reader preserves existing radio
+settings and sends no AT commands, and unavailable UWB does not stop GPS.
+Only matching, valid peer ranges are published; no range means no event, not
+zero distance.
 
-## Recording alongside GPS
-
-`gps-recorder` uses `src/find_module.c` to identify the registered USB adapter
-and `src/uwb_recorder.c` to record ranges in a separate C thread. pi0805 records
-peer `AA02`; pi2304 records peer `AA01`. The reader preserves existing radio
-settings and sends no AT commands. Unavailable UWB does not stop GPS recording.
-
-The `uwb_range` table in the GPS SQLite database stores the shared session,
-stable port, wall-clock and monotonic receive timestamps, normalized peer ID,
-wire ID, distance in meters, optional SNR/slot, sleep flag, and raw range frame.
-Only matching, valid peer ranges are stored. No range means no new row, not
-zero distance. GPS JSON and the GPS JetStream publisher do not include UWB.
-
-The UWB connection commits every 5 seconds or 32 samples and flushes on graceful
-shutdown. Disconnects retry the discovered stable port every 5 seconds.
-If the adapter is absent at initial discovery, discovery runs again at the next
-recorder session; restart the recorder to discover a newly attached adapter sooner.
-Use `--no-uwb` to run a GPS-only recorder; simulation never opens UWB.
-
-Build/run `test-uwb-recorder` for the hardware-free PTY/SQLite regression test.
 See [the pi0805 profile](PI0805-SENSORS.md) for the complete single-Pi build,
 wiring, service installation, and current verification limits.
 
@@ -138,9 +121,8 @@ The tested 7530-0-11 firmware prints addresses low byte first (`02AA` for
 configured peer `AA02`): `peer_address` is normalized to the configured address,
 and `peer_address_raw` retains the packet representation.
 Unrecognized lines are preserved as `serial` events. Omit `--duration` for
-continuous foreground reading. No separate UWB service is needed: the
-`gps-sensor-gpsd.service` recorder owns the UWB port on pi0805, while
-`argos-gps-jetstream.service` owns it on pi2304. Stop the owning service before
+continuous foreground reading. No separate UWB service is needed:
+`argos-gps-jetstream.service` owns the UWB port on both Pis. Stop it before
 using the standalone tool, then restart it afterwards.
 
 Run C checks with `./build/test-uwb-sensor` or `xmake run test-uwb-sensor`.

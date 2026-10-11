@@ -1,14 +1,14 @@
 # Sensor source package
 
-Scope: GPS + USB UWB recording, rear-radar BLE reception, LoRa UART reception,
-and GPS JetStream history/live publishing plus automatic OSRM matching.
+Scope: GPS + USB UWB reading, rear-radar BLE reception, LoRa UART exchange,
+and direct JetStream publishing plus automatic OSRM matching.
 All sensors are included. This first profile targets
 the existing **pi0805, Pi 5, Debian 13 ARM64** setup. It is a source package,
 not a prebuilt image or an unattended machine-provisioning tool.
 
 ## Prerequisites
 
-- C compiler, make, xmake, SQLite development headers, curl, GPSD and libgps.
+- C compiler, make, xmake, curl, GPSD and libgps.
   The verified libgps is 3.25, API 14.
 - NATS C headers and static library. The existing installation uses
   `~/.local/share/argos-stream-test/nats.c/src` and
@@ -22,7 +22,7 @@ not a prebuilt image or an unattended machine-provisioning tool.
   Pi loopback 14222. [TAILSCALE.md](TAILSCALE.md) documents this required path.
   This package does not create or manage the host-side tunnel.
 - For gap matching, the shared Mac OSRM service and loopback SSH tunnel
-  described in [OSRM.md](OSRM.md). The native matcher remains on the Pi.
+  described in [OSRM.md](OSRM.md). The matching client runs inside the Pi stream.
   A Pi-local OSRM executable/map is an optional deployment for larger devices.
 - Provision the new live/matched JetStream streams and rider grants with the
   host-only script in [OSRM.md](OSRM.md) before enabling the new publishers.
@@ -60,13 +60,12 @@ make sensors
 make test-sensors
 ```
 
-The build produces `src/build/linux/arm64/release/gps-recorder`, `find-modules`,
-`uwb-sensor`, and `jetstream/build/argos-gps-jetstream`, `argos-gps-live` and
-`argos-gps-matcher`, plus `argos-sensor-stream` and `lora/build/argos-lora`.
+The build produces `src/build/linux/arm64/release/find-modules` and
+`uwb-sensor`, `jetstream/build/argos-sensor-stream` and `argos-gps-live`,
+and `lora/build/argos-lora`.
 Both Pis use the native radar receiver `rear-radar-c/build/argos-radar`.
-Native tests do not open physical sensor ports. JetStream broker integration
-is skipped unless `NATS_TEST_URL` points to an isolated disposable broker, as
-described in [jetstream/README.md](../jetstream/README.md).
+Native tests do not open physical sensor ports or connect to a broker; the
+separate broker-backed test is described in [jetstream/README.md](../jetstream/README.md).
 
 Use the **root** Makefile in the slim package. `src/xmake.lua` also retains
 development/legacy targets for the full checkout; `gps-sensor-c` and
@@ -111,14 +110,13 @@ units, back them up and inspect existing overrides with `systemctl --user cat`.
 
 ```sh
 mkdir -p "$HOME/.config/systemd/user" "$HOME/.config/argos"
-mkdir -p "$HOME/.local/share/argos-jetstream"
-for unit in argos-gpsd gps-sensor-gpsd argos-gps-jetstream argos-gps-live argos-gps-matcher argos-rear-radar argos-lora; do
+for unit in argos-gpsd argos-gps-jetstream argos-rear-radar argos-lora; do
   cp "config/systemd/$unit.service" "$HOME/.config/systemd/user/"
 done
 cp -R config/pi0805/argos-gpsd.service.d "$HOME/.config/systemd/user/"
-cp -R config/pi0805/gps-sensor-gpsd.service.d "$HOME/.config/systemd/user/"
 cp -R config/pi0805/argos-rear-radar.service.d "$HOME/.config/systemd/user/"
 cp -n config/jetstream.env.example "$HOME/.config/argos/jetstream.env"
+cp -n config/direct-stream.env.example "$HOME/.config/argos/direct-stream.env"
 chmod 600 "$HOME/.config/argos/jetstream.env"
 ```
 
@@ -133,17 +131,12 @@ sensor profile:
 
 ```sh
 systemctl --user daemon-reload
-systemctl --user enable --now gps-sensor-gpsd.service argos-rear-radar.service \
+systemctl --user enable --now argos-rear-radar.service \
   argos-lora.service argos-gps-jetstream.service
-systemctl --user enable --now argos-gps-live.service
-# For shared Mac OSRM, first provision the tunnel and matching map manifest,
-# then install the remote template under the existing matcher unit name:
-cp config/systemd/argos-gps-matcher-remote.service "$HOME/.config/systemd/user/argos-gps-matcher.service"
-systemctl --user daemon-reload
-systemctl --user enable --now argos-gps-matcher.service
 ```
 
-GPSD starts through the recorder's dependency. User services require lingering
+GPSD starts through the stream's dependency. Matching needs the Mac OSRM tunnel
+and map manifest from [OSRM.md](OSRM.md); GPS still streams without them. User services require lingering
 for unattended boot. Building or packaging alone never installs, enables, or
 restarts any service; the existing pi0805 LoRa test remains disabled.
 
@@ -160,13 +153,12 @@ Both radios have demonstrated bidirectional no-fix reports and acknowledgments.
 Valid-coordinate delivery still needs a measured GPS fix. See the parent
 workspace’s `RASPI.md` for current wiring, runtime ownership and verification.
 
-Keep `src/gps.db` (including SQLite WAL/SHM while active) and the publisher's
-`~/.local/share/argos-jetstream/outbox.sqlite3` out of release artifacts. Preserve
-them together across upgrades; never replace the source with a historical
-database or reset its row IDs. Use SQLite backup after a graceful service stop
-for a consistent recovery point.
-Also retain `~/.local/share/argos-gps-matcher/matches.sqlite3`. Live delivery has
-no disk queue and is deliberately separate from these durable history paths.
+The stream keeps no state on disk. `src/gps.db`,
+`~/.local/share/argos-jetstream/outbox.sqlite3` and
+`~/.local/share/argos-gps-matcher/matches.sqlite3` on existing installations are
+old data from the removed SQLite recorder, forwarder and matcher. Nothing reads
+them; keep them out of release artifacts and delete them only with the owner's
+go-ahead.
 
 A no-fix report, missing peer, or disconnected radar does not establish a valid
 position, range, or target measurement. Use the timestamp and health checks

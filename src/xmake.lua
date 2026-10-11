@@ -9,7 +9,7 @@ option_end()
 -- Shared measurement contract; archived readers are never compiled.
 add_includedirs("src")
 
--- Independent USB UWB tools; no GPSD, database, or Tailscale dependencies.
+-- Independent USB UWB tools; no GPSD or Tailscale dependencies.
 target("uwb-sensor")
     set_kind("binary")
     set_default(false)
@@ -24,13 +24,6 @@ target("test-uwb-sensor")
     add_files("tests/test_uwb_sensor.c", "src/uwb_sensor.c")
     set_warnings("all", "extra", "error")
 
-target("test-uwb-recorder")
-    set_kind("binary")
-    set_default(false)
-    set_languages("c11")
-    add_files("tests/test_uwb_recorder.c", "src/uwb_recorder.c", "src/uwb_sensor.c")
-    add_syslinks("sqlite3", "pthread")
-    set_warnings("all", "extra", "error")
 
 local function simulator()
     add_files("src/sim.c", "third_party/cjson/cJSON.c")
@@ -105,14 +98,6 @@ target("gps-sensor-c")
     end
     
 
-target("test-db-writer")
-    set_kind("binary")
-    set_default(false)
-    add_files("tests/test_db_writer.c", "src/db_writer.c")
-    add_includedirs("src")
-    add_syslinks("sqlite3")
-    set_warnings("all", "error")
-    add_cflags("-UNDEBUG")
 
 target("test-osrm-client")
     set_kind("binary")
@@ -202,28 +187,6 @@ target("test-gps-protobuf")
 -- @endcode
 --
 
--- Optional file recorder; kept separate from the no-file-write protobuf streamer.
-target("gps-recorder")
-    set_kind("binary")
-    set_default(false)
-    set_languages("c11")
-    add_files("src/recorder.c", "src/recorder_db.c", "src/json_writer.c",
-              "src/uwb_recorder.c", "src/uwb_sensor.c")
-    simulator()
-    add_syslinks("sqlite3", "pthread")
-    gpsd_backend()
-    set_rundir("$(projectdir)")
-
-target("test-recorder-streaming")
-    set_kind("binary")
-    set_default(false)
-    set_languages("c11")
-    add_files("tests/test_recorder_streaming.c", "third_party/cjson/cJSON.c")
-    add_includedirs("third_party/cjson")
-    add_syslinks("sqlite3", "m")
-    set_warnings("all", "extra", "error")
-    add_cflags("-UNDEBUG")
-    set_rundir("$(projectdir)")
 
 target("test-gpsd")
     set_kind("binary")

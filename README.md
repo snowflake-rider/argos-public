@@ -2,7 +2,7 @@
 
 ## Current data flow
 
-Both Pis send raw GPS, live GPS, matched GPS, UWB ranges, rear-radar snapshots and LoRa link snapshots to Mac JetStream with the native C `argos-sensor-stream` service. They do not record new sensor data in Pi SQLite. Mac PostgreSQL retains GPS history. The OSRM engine and country graph run on the Mac. A Pi worker sends HTTP requests through the Mac tunnel, validates responses and publishes matched events. The SQLite recorder, forwarder, live and matcher services are no longer enabled on either Pi. See [direct streaming and its RAM retry limits](jetstream/README.md).
+Both Pis send raw GPS, live GPS, matched GPS, UWB ranges, rear-radar snapshots and LoRa link snapshots to Mac JetStream with the native C `argos-sensor-stream` service. Nothing is recorded on the Pi; the SQLite recorder, forwarder and matcher code has been removed. Mac PostgreSQL retains GPS history. The OSRM engine and country graph run on the Mac. A Pi worker sends HTTP requests through the Mac tunnel, validates responses and publishes matched events. See [direct streaming and its RAM retry limits](jetstream/README.md).
 
 
 The first deployment profile contains **GPS, UWB, rear radar, LoRa, and GPS
@@ -14,10 +14,10 @@ reaches the Mac broker through a loopback SSH tunnel over the tailnet.
 NATS JetStream is the only supported messaging backend. GPS batches and camera
 recording events use JetStream; the separate camera adapter stores video files.
 Both Pis use [Mac-hosted South Korea bicycle routing and gap matching](docs/OSRM.md).
-The native matcher client stays on each Pi; OSRM computation and the country graph run once on the Mac.
+The matching client is a thread of the stream on each Pi; OSRM computation and the country graph run once on the Mac.
 New GPSD readings publish immediately on a dedicated live JetStream subject.
-The pi2304 client consumes current GPS readings in RAM; the pi0805 client follows
-committed GPS rows. Both publish Mac OSRM-inferred bicycle geometry without changing raw fixes.
+Both clients consume current GPS readings in RAM and publish Mac OSRM-inferred
+bicycle geometry without changing raw fixes.
 The map is deployed separately from the source package.
 
 ## Build, test, package
@@ -52,7 +52,7 @@ with `schema --json`. The Mac launcher in the parent workspace supports
 | Path | Responsibility |
 | --- | --- |
 | `src/` | C GPS/UWB project, native tests, protobuf and dependencies |
-| `jetstream/` | C GPS history publisher, immediate live publisher, OSRM matcher |
+| `jetstream/` | C sensor stream to JetStream, with its OSRM matching client |
 | `rear-radar-c/` | Native BLE rear-radar receiver used by both Pis |
 | `lora/` | Native C paired GPS exchange |
 | `watchdog/` | Temporary per-minute sensor auto-recovery ([details](watchdog/README.md)) |
@@ -66,11 +66,10 @@ sensor logic are unchanged. The root Makefile selects the production targets;
 the full checkout still retains the separate `gps-sensor-c` protobuf dry-run
 and its libtailscale build for legacy work.
 
-On pi0805, GPSD owns UART2 and the recorder owns the USB UWB adapter. Its GPS and
-UWB recordings remain local in `src/gps.db`, ignored by Git, with a separate GPS
-outbox under `~/.local/share/argos-jetstream/`. On pi2304, the direct stream owns
-the UWB adapter and retains only its latest reading in RAM. Preserve existing
-databases during code deployment. Radar state is available at
+GPSD owns the GPS UART and the stream owns the USB UWB adapter, retaining only
+its latest reading in RAM. Database files left by the removed recorder
+(`src/gps.db`, `~/.local/share/argos-jetstream/`, `~/.local/share/argos-gps-matcher/`)
+are old data; delete them only with the owner's go-ahead. Radar state is available at
 `http://127.0.0.1:8768/latest`; health is HTTP 503 when data is unavailable.
 
 Camera, video and vision code is retained in the full checkout but is not
@@ -87,6 +86,5 @@ receiver in `rear-radar-c/`. The paired [LoRa GPS service](lora/README.md) now u
 Pis, with measured peer reports and application acknowledgments.
 
 Pre-merge backups remain under
-`~/.local/share/argos-backups/consolidation-20261008/` on pi0805. Stop the
-recorder and publisher before any path rollback; preserve their database and
-outbox together.
+`~/.local/share/argos-backups/consolidation-20261008/` on pi0805. The SQLite
+recorder, forwarder and matcher sources were last present at commit `ae756f6`.

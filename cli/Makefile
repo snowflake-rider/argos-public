@@ -2,7 +2,7 @@ CC ?= cc
 CFLAGS ?= -O2 -g
 CPPFLAGS += -Isrc -I../src/third_party/cjson -Ibuild
 WARNINGS = -std=c11 -Wall -Wextra -Werror
-LDLIBS += -lsqlite3 -lm
+LDLIBS += -lm
 SOURCES = src/inspect.c src/process.c ../src/third_party/cjson/cJSON.c
 GPSD_ROOT ?= $(wildcard $(HOME)/.local/share/argos-gps/gpsd/runtime)
 ifneq ($(GPSD_ROOT),)

@@ -26,13 +26,13 @@
   `state`/`freshness`, and `errors`. Exit 1 retains partial results; exit 2
   means invalid arguments; the Mac launcher uses exit 3 for transport/helper
   failures. Missing values are unknown, never zero measurements.
-- GPS freshness retains a conservative threshold for older one-minute batch
-  recorder deployments; the current recorder commits each point immediately.
+- GPS and UWB readings come from the stream's volatile status snapshot; a
+  stopped stream reports `unavailable`, never an older reading.
   Device discovery, an active service, a valid fresh measurement, and a
-  downstream database commit are different claims. Local publisher checkpoints
+  downstream database commit are different claims. PubAck counters
   do not verify PostgreSQL delivery; v1 reports that check as `not_checked`.
 - All commands are observational: they never restart services, reconfigure
-  radios, open sensor serial ports, repair databases, or reset the outbox.
+  radios, or open sensor serial ports.
   This includes LoRa inspection. Do not infer permission to change anything
   from a diagnostic suggestion.
 - Recovery is a separate component: `argos-watchdog.timer` restarts services

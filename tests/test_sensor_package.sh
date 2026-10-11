@@ -12,12 +12,11 @@ while IFS= read -r file; do
             exit 1 ;;
     esac
 done < "$temporary/actual"
-for file in src/src/recorder.c src/tests/test_recorder_streaming.c src/src/uwb_sensor.c rear-radar-c/src/main.c \
+for file in src/src/uwb_sensor.c rear-radar-c/src/main.c \
     cli/Makefile cli/schema.json cli/src/main.c cli/tests/test_argosctl.c \
-    lora/src/main.c jetstream/src/gps_forwarder.c config/systemd/argos-lora.service \
-    jetstream/src/gps_live.c jetstream/src/gps_matcher.c \
-    config/systemd/argos-gps-live.service config/systemd/argos-gps-matcher.service \
-    config/systemd/argos-gps-matcher-remote.service \
+    lora/src/main.c jetstream/src/sensor_stream.c config/systemd/argos-lora.service \
+    jetstream/src/gps_live.c config/systemd/argos-gps-jetstream.service \
+    config/systemd/argos-gps-live.service \
     jetstream/fixtures/ilsan-100.json docs/TAILSCALE.md docs/OSRM.md; do
     grep -Fxq "$file" "$temporary/actual"
 done

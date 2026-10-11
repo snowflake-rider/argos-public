@@ -9,7 +9,6 @@
  * @par 입력 선택
  * 기본 입력은 GPSD다. --sim은 가상의 원형 경로를 만들고,
  * --sim-file PATH는 JSON에 들어 있는 측정값을 차례로 재생한다.
- * 로컬 파일에 실제로 기록하는 실행 파일의 시작점은 recorder.c다.
  */
 #define _POSIX_C_SOURCE 200809L
 #include "gps_data.h"

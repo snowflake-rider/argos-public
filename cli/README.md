@@ -21,13 +21,12 @@ make test-cli
 ./cli/build/argosctl logs radar --since 5m --limit 50 --json
 ```
 
-Dependencies: C compiler, make, SQLite development headers, libgps and the
+Dependencies: C compiler, make, libgps and the
 existing vendored cJSON. The collectors use `systemctl`, `journalctl` and `curl`.
 The Makefile detects the documented user-local GPSD installation. With a system
 libgps installation, use `make cli GPSD_ROOT=`. On Linux the build also creates
 `cli/build/find-modules`, a private companion with JSON output, reusing the
-existing read-only discovery implementation. The recorder and its executable
-are unchanged. On macOS the helper and native fixture tests build without libgps;
+existing read-only discovery implementation. On macOS the helper and native fixture tests build without libgps;
 hardware discovery is exercised on Linux.
 
 To expose the native command on PATH, create a symlink to `cli/build/argosctl`
@@ -69,7 +68,7 @@ This is an illustrative envelope. Data fields vary by command as documented by
 | 3 | Mac launcher transport/helper/protocol failure |
 
 `status` and `doctor` contain service properties, hardware discovery, GPS/UWB/
-radar observations, storage availability and the publisher checkpoint. `doctor`
+radar observations, storage availability and the stream's publish counters. `doctor`
 adds diagnostic codes, evidence paths, severity and suggested actions. It never
 performs those actions. Healthy means the inspected required checks passed;
 it does not certify overall hardware safety or end-to-end delivery.
@@ -77,27 +76,25 @@ it does not certify overall hardware safety or end-to-end delivery.
 `sensors list` reports registered GPS/UWB/LoRa discovery and radar availability.
 Found/configured hardware does not verify a measurement or a radio link. LoRa
 is reported but its intentionally disabled service is informational. The first
-profile uses user units for GPSD, recording, publishing, radar and LoRa. OSRM is
-available in `logs` but is not part of the required health checks; additional
-live-GPS/matching and video services are outside this v1 snapshot.
+profile uses user units for GPSD, the sensor stream, radar and LoRa. OSRM is
+available in `logs` (the stream's journal, where matching runs) but is not part
+of the required health checks; video services are outside this v1 snapshot.
 
-`sensors latest` supports GPS, UWB and radar. GPS/UWB values come from the latest
-committed SQLite row, with decimal-string row IDs to preserve int64 precision.
-GPS samples older than 120 seconds and UWB samples older than 15 seconds are
-stale. The GPS threshold remains conservative for compatibility with older
-60-sample recorder deployments; the current recorder commits each point. UWB
-commits every 5 seconds. Radar uses the receiver's monotonic age and a 2-second
+`sensors latest` supports GPS, UWB, radar and LoRa. GPS/UWB values come from the
+stream's volatile `/run/user/<uid>/argos-stream/status.json`; nothing is read
+from disk. GPS samples older than 5 seconds and UWB samples older than 15 seconds
+are stale. Radar uses the receiver's monotonic age and a 2-second
 threshold. A wall-clock timestamp over 5 seconds in the future is `clock_skew`.
-Missing timestamps are `unknown`. A new no-fix GPS row is fresh but has no valid
-position. An absent optional UWB table means `no_data`.
+Missing timestamps are `unknown`. A new no-fix GPS reading is fresh but has no valid
+position. A sensor absent from the snapshot is `no_data`; a missing snapshot is
+`unavailable`.
 
-Publishing reads only `last_row`/`pending_row`, never the pending payload or
-credentials. `row_id_gap` is an ID difference, not an exact queued-record count.
-The source tail and checkpoint are separate observations of concurrently updated
-databases. They do not form an atomic cross-database snapshot. A local checkpoint
+Publishing (`publishing.mode=direct-jetstream`) exposes memory queue depth,
+dropped readings and GPS/UWB/radar/LoRa/matched PubAck counts from the same
+snapshot, never payloads or credentials. A PubAck
 does not prove a master PostgreSQL commit; `downstream_commit` is `not_checked`.
 
-Logs support `gpsd`, `gps`, `uwb` (the recorder journal), `publisher`, `radar`,
+Logs support `gpsd`, `gps`, `uwb` (the stream journal), `publisher`, `radar`,
 `lora` and `osrm`. Defaults are 5 minutes/50 entries; maximums are 7 days/1000
 entries. Results include only selected journal fields. Non-text and common
 credential-like messages are redacted as whole messages, but arbitrary secrets
@@ -113,36 +110,23 @@ See the [systemd journalctl reference](https://www.freedesktop.org/software/syst
 `--timeout-ms` sets a total collection budget (default 10000, range 100–60000).
 Each external collector also has a short individual deadline and byte cap;
 partial results survive unavailable services. One status request uses one SSH
-invocation. Individual local collectors are sequential in v1. SQLite uses
-read-only connections, bounded busy waits, a query progress deadline and fixed
-SELECT statements. Normal SQLite WAL/SHM coordination may still occur; no
-database content, schema or journal mode is changed. Missing files are never
-created. Queries see committed WAL data and do not use `immutable=1`.
+invocation. Individual local collectors are sequential in v1. Missing files
+are never created.
 
-Defaults are `$HOME/argos-pi` and
-`$HOME/.local/share/argos-jetstream/outbox.sqlite3` on the inspected machine.
-Override them with absolute `--root` and `--outbox` paths. Discovery looks under
+The default project path is `$HOME/argos-pi` on the inspected machine.
+Override it with an absolute `--root` path. Discovery looks under
 `ROOT/cli/build/find-modules`. `--profile pi0805|pi2304` overrides discovery's
 hostname inference. This does not provision or validate a different board.
 
-There are no write commands, arbitrary SQL, serial probing, radio configuration,
-automatic remediation, database resets, or credential-file reads. Shell commands
+There are no write commands, serial probing, radio configuration,
+automatic remediation, or credential-file reads. Shell commands
 are not assembled inside the Pi implementation. The host quotes the fixed remote
 command and its arguments and validates the returned envelope before displaying it.
 
 ## Validation
 
 `make test-cli` exercises healthy/degraded snapshots, unavailable/malformed
-providers, freshness and clock skew, large SQLite IDs, missing files/tables,
-committed versus uncommitted WAL rows, log redaction, and process time/output
+providers, freshness and clock skew, stale and missing stream snapshots,
+log redaction, and process time/output
 limits using native fixtures. It does not open hardware ports or need root.
 Mac launcher tests are documented in the companion directory.
-
-## Direct JetStream deployments
-
-Devices with `config/direct-jetstream` read current GPS/UWB and publish counters
-from the stream's volatile `/run/user/<uid>/argos-stream/status.json`. No SQLite
-queries are used for these checks. Missing runtime state is unavailable, even if
-old databases remain. GPS and UWB logs refer to `argos-gps-jetstream.service`.
-`publishing.mode=direct-jetstream` exposes memory queue depth, dropped readings
-and GPS/UWB/matched PubAck counts. PubAck still does not prove a Mac DB commit.

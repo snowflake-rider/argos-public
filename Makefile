@@ -1,7 +1,7 @@
 XMAKE ?= xmake
 GPSD_ROOT ?= $(wildcard $(HOME)/.local/share/argos-gps/gpsd/runtime)
 SENSOR_PACKAGE ?= dist/argos-pi-sensors.tar.gz
-SENSOR_TESTS = test-find-module test-uwb-recorder test-uwb-sensor test-gpsd test-db-writer test-gps-protobuf test-osrm-client
+SENSOR_TESTS = test-find-module test-uwb-sensor test-gpsd test-gps-protobuf test-osrm-client
 
 .PHONY: all sensors configure test-sensors cli test-cli package-sensors test-package
 all: sensors
@@ -11,7 +11,7 @@ configure:
 	cd src && $(XMAKE) f -m release --ccache=n --gpsd_root="$(GPSD_ROOT)"
 
 sensors: configure
-	cd src && $(XMAKE) build gps-recorder find-modules uwb-sensor
+	cd src && $(XMAKE) build find-modules uwb-sensor
 	$(MAKE) -C jetstream all
 	$(MAKE) -C cli all
 	$(MAKE) -C lora all
@@ -19,7 +19,7 @@ sensors: configure
 	$(MAKE) -C watchdog all
 
 # Read-only management tools. Linux also builds a private JSON discovery
-# companion, without replacing the existing recorder or find-modules binary.
+# companion, without replacing the existing find-modules binary.
 cli:
 	$(MAKE) -C cli all
 

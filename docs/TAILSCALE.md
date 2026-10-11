@@ -8,7 +8,7 @@ public internet, or configure an alternate VPN fallback.
 ## GPS publishing path
 
 ```text
-Pi recorder -> src/gps.db -> native C publisher + durable SQLite outbox
+GPSD / UWB / radar / LoRa -> argos-sensor-stream (C, bounded RAM queue)
   -> Pi 127.0.0.1:14222 -> SSH over Tailscale -> Mac 127.0.0.1:4222
   -> NATS JetStream -> master consumer -> PostgreSQL commit
 ```
@@ -43,20 +43,17 @@ the two Tailscale addresses, not a LAN endpoint. On the Pi:
 tailscale status
 ss -ltn | grep '127.0.0.1:14222'
 systemctl --user is-active argos-gps-jetstream.service
-sqlite3 ~/argos-pi/src/gps.db 'SELECT max(rowid), max(recorded_at_ms) FROM fix;'
-sqlite3 ~/.local/share/argos-jetstream/outbox.sqlite3 \
-  'SELECT last_row, pending_row FROM checkpoint;'
+~/argos-pi/cli/build/argosctl status --json
 ```
 
-Repeat after the recorder's next commit, normally about one minute. The
-checkpoint should advance toward the source maximum, with `pending_row`
-empty after successful publishing. Finally verify fresh commits in the
+In `data.publishing`, `gps_acked` should rise about once a second with
+`queued_messages` near zero. Finally verify fresh commits in the
 master consumer and database. A broker ACK alone is not a database commit.
-Do not print credentials or delete the outbox when troubleshooting.
+Do not print credentials when troubleshooting.
 
-On tunnel loss, the recorder continues locally and the publisher retains
-pending data. Restore Tailscale/SSH/broker availability and let it resume;
-do not reset source row IDs or replace either SQLite database.
+On tunnel loss the stream keeps up to 2,048 messages (4 MiB) in RAM and drops
+newer readings beyond that; a restart loses the queue. Restore
+Tailscale/SSH/broker availability and let it resume.
 
 ## GPS API reads
 

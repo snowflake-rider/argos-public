@@ -1,4 +1,4 @@
-/* GPSD, UWB, rear radar and LoRa -> JetStream. No SQLite or disk outbox.
+/* GPSD, UWB, rear radar and LoRa -> JetStream. No disk state.
  * GPS is retried until acknowledged; other telemetry is best effort so that a
  * rejected event can never hold GPS back. Requests to the Mac OSRM engine run
  * separately from sensor reads. */

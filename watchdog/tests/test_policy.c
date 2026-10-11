@@ -11,7 +11,7 @@ static cJSON *status(const char *gps_service, const char *lora_service, const ch
     snprintf(json, sizeof json,
         "{\"data\":{\"services\":{"
         "\"gpsd\":{\"unit\":\"argos-gpsd.service\",\"required\":true,\"active_state\":\"active\",\"unit_file_state\":\"disabled\"},"
-        "\"gps\":{\"unit\":\"gps-sensor-gpsd.service\",\"required\":true,\"active_state\":\"%s\",\"unit_file_state\":\"enabled\"},"
+        "\"gps\":{\"unit\":\"argos-gps-jetstream.service\",\"required\":true,\"active_state\":\"%s\",\"unit_file_state\":\"enabled\"},"
         "\"radar\":{\"unit\":\"argos-rear-radar.service\",\"required\":true,\"active_state\":\"active\",\"unit_file_state\":\"enabled\"},"
         "\"lora\":{\"unit\":\"argos-lora.service\",\"required\":false,\"active_state\":\"%s\",\"unit_file_state\":\"disabled\"}},"
         "\"sensors\":{\"gps\":{\"state\":\"no_fix\",\"freshness\":\"%s\"},\"uwb\":{\"state\":\"available\",\"freshness\":\"%s\"},"
@@ -47,7 +47,7 @@ int main(void)
     assert(decide(state, 0, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 0);
     assert(decide(state, minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 2);
     assert(a[0].kind == WD_USB_POWER && strstr(a[0].reason, "attempt 1"));
-    assert(a[1].kind == WD_RESTART && !strcmp(a[1].unit, "gps-sensor-gpsd.service"));
+    assert(a[1].kind == WD_RESTART && !strcmp(a[1].unit, "argos-gps-jetstream.service"));
     assert(decide(state, 5 * minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 0);
     assert(decide(state, 6 * minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 2);
     assert(decide(state, 20 * minute, true, a, "active", "active", "fresh", "stale", "ok", "fresh") == 0);
@@ -69,10 +69,10 @@ int main(void)
     assert(a[0].kind == WD_RESTART && !strcmp(a[0].unit, "argos-lora.service"));
     cJSON_Delete(state); state = cJSON_CreateObject();
 
-    /* Stale GPS restarts the recorder first, then GPSD. */
+    /* Stale GPS restarts the sensor stream first, then GPSD. */
     assert(decide(state, 0, true, a, "active", "inactive", "stale", "fresh", "ok", "fresh") == 0);
     assert(decide(state, minute, true, a, "active", "inactive", "stale", "fresh", "ok", "fresh") == 1);
-    assert(!strcmp(a[0].unit, "gps-sensor-gpsd.service"));
+    assert(!strcmp(a[0].unit, "argos-gps-jetstream.service"));
     assert(decide(state, 7 * minute, true, a, "active", "inactive", "stale", "fresh", "ok", "fresh") == 1);
     assert(!strcmp(a[0].unit, "argos-gpsd.service"));
     cJSON_Delete(state); state = cJSON_CreateObject();
@@ -83,7 +83,7 @@ int main(void)
     assert(decide(state, minute, true, a, "active", "inactive", "fresh", "fresh", "ok", "fresh") == 0);
     assert(decide(state, 2 * minute, true, a, "failed", "inactive", "stale", "stale", "ok", "fresh") == 0);
     assert(decide(state, 3 * minute, true, a, "failed", "inactive", "stale", "stale", "ok", "fresh") == 1);
-    assert(a[0].kind == WD_RESTART && !strcmp(a[0].unit, "gps-sensor-gpsd.service"));
+    assert(a[0].kind == WD_RESTART && !strcmp(a[0].unit, "argos-gps-jetstream.service"));
     cJSON_Delete(state); state = cJSON_CreateObject();
 
     /* Disconnected radar restarts its receiver; radar_missing does not. */

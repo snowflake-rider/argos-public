@@ -8,7 +8,7 @@
     {
       "name": "status",
       "arguments": [],
-      "description": "Snapshot services, hardware discovery, latest samples, storage and publisher checkpoint or direct-stream RAM counters.",
+      "description": "Snapshot services, hardware discovery, latest samples, storage and direct-stream RAM counters.",
       "data_fields": [
         "services",
         "inventory",
@@ -131,11 +131,6 @@
       "default": "$HOME/argos-pi",
       "description": "Absolute project path on the inspected machine."
     },
-    "outbox": {
-      "type": "string",
-      "default": "$HOME/.local/share/argos-jetstream/outbox.sqlite3",
-      "description": "Absolute publisher state path on the inspected machine."
-    },
     "profile": {
       "type": "string",
       "enum": [
@@ -254,13 +249,11 @@
       "unknown",
       "clock_skew"
     ],
-    "row_ids": "Decimal strings preserve exact SQLite int64 IDs in legacy mode, or per-session source sequences in direct mode. A row ID gap is not an exact backlog count.",
-    "gps_stale_after_ms": 120000,
-    "direct_gps_stale_after_ms": 5000,
+    "gps_stale_after_ms": 5000,
     "uwb_stale_after_ms": 15000,
     "radar_stale_after_ms": 2000,
     "lora": "Read-only volatile snapshot from argos-lora. Incoming peer reports expire after 15 seconds; delivery_confirmed requires a recent peer acknowledgement. No-fix reports prove the link, not a GPS position.",
-    "publishing": "A local checkpoint or direct-stream PubAck counter is not proof of a downstream PostgreSQL commit. Downstream delivery is not checked in v1.",
+    "publishing": "A direct-stream PubAck counter is not proof of a downstream PostgreSQL commit. Downstream delivery is not checked in v1.",
     "security": "No serial ports opened, no AT commands, no service changes, no credential files read, no arbitrary SQL or shell command interface. Log redaction is best effort.",
     "lora_stale_after_ms": 15000
   }
