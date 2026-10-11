@@ -126,6 +126,12 @@ The Pi recorder, JetStream publication rate, and GPS history remain unchanged.
 Street tiles come from OpenStreetMap with visible attribution, normal browser
 caching/referrers, and no offline tile prefetch. No public geocoder is used.
 
+The phone layout targets iPhone 15 Pro Max (430 × 932 CSS pixels) and iPhone 14
+Pro (393 × 852), with a shorter map above the form, a visible time/distance
+summary, at least 44 px form/button targets, 16 px input text, and safe-area
+padding. Directions remain scrollable below the route controls. The layout
+also adapts to shorter Safari viewports and landscape orientation.
+
 ## Check and build
 
 ```sh

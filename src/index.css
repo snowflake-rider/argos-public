@@ -75,12 +75,13 @@
   color: var(--muted-foreground);
 }
 .planner-header {
-  height: 72px;
+  height: calc(72px + env(safe-area-inset-top));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 0 28px;
+  padding: env(safe-area-inset-top) max(28px, env(safe-area-inset-right)) 0
+    max(28px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--border);
 }
 .planner-brand {
@@ -131,7 +132,7 @@
 .planner-workspace {
   display: grid;
   grid-template-columns: 380px minmax(0, 1fr);
-  height: calc(100svh - 72px);
+  height: calc(100svh - 72px - env(safe-area-inset-top));
 }
 .planner-panel {
   display: flex;
@@ -329,8 +330,8 @@
   position: absolute;
   z-index: 500;
   top: 20px;
-  left: 20px;
-  right: 20px;
+  left: max(20px, env(safe-area-inset-left));
+  right: max(20px, env(safe-area-inset-right));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -449,8 +450,16 @@
   .planner-form,
   .planner-result,
   .planner-footer {
-    padding-left: max(24px, calc((100vw - 620px) / 2));
-    padding-right: max(24px, calc((100vw - 620px) / 2));
+    padding-left: max(
+      24px,
+      env(safe-area-inset-left),
+      calc((100vw - 620px) / 2)
+    );
+    padding-right: max(
+      24px,
+      env(safe-area-inset-right),
+      calc((100vw - 620px) / 2)
+    );
   }
   .planner-footer {
     padding-bottom: calc(24px + env(safe-area-inset-bottom));
@@ -458,19 +467,69 @@
 }
 @media (max-width: 600px) {
   .planner-header {
-    height: 62px;
-    padding: 0 18px;
+    height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) max(18px, env(safe-area-inset-right)) 0
+      max(18px, env(safe-area-inset-left));
   }
   .brand-caption,
   .brand-divider,
   .planner-user {
     display: none;
   }
+  .planner-eyebrow,
+  .planner-description {
+    display: none;
+  }
+  .planner-map-region {
+    height: clamp(260px, 34svh, 340px);
+    min-height: 260px;
+  }
+  .planner-intro,
+  .planner-form,
+  .planner-result,
+  .planner-footer {
+    padding-left: max(18px, env(safe-area-inset-left));
+    padding-right: max(18px, env(safe-area-inset-right));
+  }
   .planner-brand {
     font-size: 25px;
   }
   .planner-intro {
-    padding-top: 24px;
+    padding-top: 18px;
+    padding-bottom: 14px;
+  }
+  .planner-form {
+    gap: 12px;
+    padding-bottom: 18px;
+  }
+  .planner-form [data-slot="field-group"] {
+    gap: 10px;
+  }
+  .planner-form [data-slot="field"] {
+    gap: 5px;
+  }
+  .route-step {
+    min-height: 56px;
+    touch-action: manipulation;
+  }
+  .route-step-copy {
+    font-size: 14px;
+  }
+  .route-step-copy small,
+  .planner-footer,
+  .planner-hint {
+    font-size: 12px;
+  }
+  .route-map .leaflet-control-zoom a {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+    touch-action: manipulation;
+  }
+  .route-pin::before {
+    content: "";
+    position: absolute;
+    inset: 0 -4px;
   }
   .map-toolbar {
     top: 14px;

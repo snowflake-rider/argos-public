@@ -425,7 +425,7 @@ export default function RoutePlanner({
           <div className="map-caption">
             <span className="map-caption-dot" aria-hidden="true" />
             {route
-              ? `${distanceText(route.distance_m)} of possibilities.`
+              ? `${durationText(route.duration_s)} · ${distanceText(route.distance_m)}`
               : "Your next ride starts here."}
           </div>
         </section>
