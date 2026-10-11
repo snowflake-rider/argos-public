@@ -45,7 +45,6 @@ int main(void) {
     assert(natsConnection_ConnectTo(&nc,url)==NATS_OK); assert(natsConnection_JetStream(&js,nc,NULL)==NATS_OK);
     /* Raw GPS stream deliberately absent initially: verify buffering before ACK. */
     stream(js,"SIM_DIRECT_EVENTS","sim.direct.rider2.telemetry.uwb");
-    stream(js,"SIM_DIRECT_LIVE","sim.direct.rider2.gps.live");
     int listener=socket(AF_INET,SOCK_STREAM,0); assert(listener>=0);
     struct sockaddr_in addr={.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
     assert(!bind(listener,(struct sockaddr *)&addr,sizeof addr)); assert(!listen(listener,1));
@@ -82,7 +81,6 @@ int main(void) {
     fclose(input); delay(3000);
     assert(messages(js,"SIM_DIRECT_RIDER2_GPS")>=(uint64_t)fixes);
     assert(ranges>0 && messages(js,"SIM_DIRECT_EVENTS")==0);
-    assert(messages(js,"SIM_DIRECT_LIVE")>0);
     printf("PASS direct pipeline: GPS=%llu UWB=%llu; retry survived missing raw stream\n",
         (unsigned long long)messages(js,"SIM_DIRECT_RIDER2_GPS"),(unsigned long long)messages(js,"SIM_DIRECT_EVENTS"));
     cleanup(); close(fd); close(uart);
@@ -95,7 +93,7 @@ int main(void) {
     assert(!strcmp(cJSON_GetObjectItem(uwb,"peer_address")->valuestring,"AA01"));
     assert(cJSON_GetObjectItem(publishing,"dropped_messages")->valuedouble==0);
     assert(cJSON_GetObjectItem(publishing,"queued_messages")->valuedouble==0); cJSON_Delete(event);
-    const char *names[]={"SIM_DIRECT_RIDER2_GPS","SIM_DIRECT_EVENTS","SIM_DIRECT_LIVE"};
-    for (int i=0;i<3;i++) assert(js_DeleteStream(js,names[i],NULL,&error)==NATS_OK);
+    const char *names[]={"SIM_DIRECT_RIDER2_GPS","SIM_DIRECT_EVENTS"};
+    for (int i=0;i<2;i++) assert(js_DeleteStream(js,names[i],NULL,&error)==NATS_OK);
     jsCtx_Destroy(js); natsConnection_Destroy(nc); nats_Close(); unlink(status); return 0;
 }

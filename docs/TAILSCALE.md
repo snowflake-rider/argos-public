@@ -42,7 +42,7 @@ the two Tailscale addresses, not a LAN endpoint. On the Pi:
 ```sh
 tailscale status
 ss -ltn | grep '127.0.0.1:14222'
-systemctl --user is-active argos-gps-jetstream.service
+systemctl --user is-active argos-jetstream.service
 ~/argos-pi/cli/build/argosctl status --json
 ```
 

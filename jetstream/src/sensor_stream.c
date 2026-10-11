@@ -29,13 +29,11 @@
 #define SYNTHETIC 1
 #define SUBJECT_ROOT "sim.direct"
 #define RAW_STREAM "SIM_DIRECT_RIDER%d_GPS"
-#define LIVE_STREAM "SIM_DIRECT_LIVE"
 #define EVENT_STREAM "SIM_DIRECT_EVENTS"
 #else
 #define SYNTHETIC 0
 #define SUBJECT_ROOT "argos"
 #define RAW_STREAM "ARGOS_RIDER%d_GPS"
-#define LIVE_STREAM "ARGOS_GPS_LIVE"
 #define EVENT_STREAM "ARGOS_EVENTS"
 #endif
 #define QUEUE_CAP 2048
@@ -56,7 +54,6 @@ typedef struct {
     int64_t last_ack_ms, refused_until[PUBLISH_KINDS];
     bool connected;
     cJSON *gps, *uwb;
-    char *live;
     int rider;
     uint16_t peer;
     char session[33], identity[37];
@@ -184,10 +181,10 @@ static void *read_gps(void *arg) {
         const char *id=cJSON_GetObjectItemCaseSensitive(j,"event_id")->valuestring;
         size_t length=0; char *bytes=raw_payload(s,&p,seq,&length);
         enqueue(s,RAW,id,bytes,length);
-        char *live=cJSON_PrintUnformatted(j); push(s,"gps",j);
+        push(s,"gps",j);
         cJSON_ReplaceItemInObjectCaseSensitive(j,"fix_valid",cJSON_CreateNumber(p.position_valid));
         pthread_mutex_lock(&s->mutex);
-        cJSON_Delete(s->gps); s->gps=j; free(s->live); s->live=live;
+        cJSON_Delete(s->gps); s->gps=j;
         pthread_mutex_unlock(&s->mutex);
     }
     close_gpsd_reader(); return NULL;
@@ -375,15 +372,14 @@ int main(void) {
     }
     printf("Direct JetStream started rider=%d session=%s; RAM only; phone push %s\n",s.rider,s.session,
         s.push_fd<0 ? "disabled":"enabled"); fflush(stdout);
-    int64_t retry=0,status_at=0,live_at=0;
-    char subjects[PUBLISH_KINDS][64],streams[PUBLISH_KINDS][64],live_subject[64];
+    int64_t retry=0,status_at=0;
+    char subjects[PUBLISH_KINDS][64],streams[PUBLISH_KINDS][64];
     snprintf(subjects[RAW],64,SUBJECT_ROOT ".rider%d.gps.batch",s.rider);
     snprintf(streams[RAW],64,RAW_STREAM,s.rider);
     for (int kind=UWB;kind<PUBLISH_KINDS;kind++) {
         snprintf(subjects[kind],64,SUBJECT_ROOT ".rider%d.telemetry.%s",s.rider,telemetry_names[kind]);
         strcpy(streams[kind],EVENT_STREAM);
     }
-    snprintf(live_subject,sizeof live_subject,SUBJECT_ROOT ".rider%d.gps.live",s.rider);
     while (!atomic_load(&stopping)) {
         int64_t now=milliseconds();
         if (!bus.connection && now>=retry) { gps_bus_connect(&bus,0); retry=now+2000; }
@@ -391,12 +387,7 @@ int main(void) {
         s.connected=bus.connection && natsConnection_Status(bus.connection)==NATS_CONN_STATUS_CONNECTED;
         bool connected=s.connected; message m={0}; if (s.count) m=s.queue[s.head];
         bool refused=m.bytes && now<s.refused_until[m.kind];
-        char *live=connected && now>=live_at && s.live ? strdup(s.live):NULL;
         pthread_mutex_unlock(&s.mutex);
-        if (live) {
-            jsPubOptions options; jsPubOptions_Init(&options); options.ExpectStream=LIVE_STREAM; options.MaxWait=2000;
-            js_PublishAsync(bus.js,live_subject,live,(int)strlen(live),&options); free(live); live_at=now+1000;
-        }
         if (connected && m.bytes) {
             jsPubOptions options; jsPubOptions_Init(&options);
             options.ExpectStream=streams[m.kind]; options.MsgId=m.id; options.MaxWait=2000;
@@ -427,7 +418,7 @@ int main(void) {
     write_status(&s);
     fprintf(stderr,"Stopped; unpublished RAM messages=%zu\n",s.count);
     for (size_t i=0;i<s.count;i++) free(s.queue[(s.head+i)%QUEUE_CAP].bytes);
-    cJSON_Delete(s.gps); cJSON_Delete(s.uwb); free(s.live);
+    cJSON_Delete(s.gps); cJSON_Delete(s.uwb);
     if (s.push_fd>=0) close(s.push_fd);
     gps_bus_close(&bus); nats_Close(); return 0;
 }

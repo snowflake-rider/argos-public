@@ -2,7 +2,7 @@
 
 ## Current data flow
 
-Both Pis send raw GPS, live GPS, UWB ranges, rear-radar snapshots and LoRa link snapshots to Mac JetStream with the native C `argos-sensor-stream` service. Nothing is recorded on the Pi; the SQLite recorder, forwarder and matcher code has been removed. Mac PostgreSQL retains GPS history. The Pis only send; since 2026-10-12 the Mac matches the stored raw GPS to the bicycle network itself (`mac-server/ingest`), so no Pi talks to OSRM. See [direct streaming and its RAM retry limits](jetstream/README.md).
+Both Pis send raw GPS, UWB ranges, rear-radar snapshots and LoRa link snapshots to Mac JetStream with the native C `argos-sensor-stream` service. Nothing is recorded on the Pi; the SQLite recorder, forwarder and matcher code has been removed. Mac PostgreSQL retains GPS history. The Pis only send; since 2026-10-12 the Mac matches the stored raw GPS to the bicycle network itself (`mac-server/ingest`), so no Pi talks to OSRM. See [direct streaming and its RAM retry limits](jetstream/README.md).
 
 
 The first deployment profile contains **GPS, UWB, rear radar, LoRa, and GPS
@@ -15,7 +15,6 @@ NATS JetStream is the only supported messaging backend. GPS batches and camera
 recording events use JetStream; the separate camera adapter stores video files.
 Bicycle map matching runs on the Mac from the raw GPS it stores; see
 [docs/OSRM.md](docs/OSRM.md) for the earlier Pi-side client.
-New GPSD readings publish immediately on a dedicated live JetStream subject.
 The map is deployed separately from the source package.
 
 ## Build, test, package

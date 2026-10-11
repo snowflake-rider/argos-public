@@ -99,13 +99,13 @@ Keep any unrelated overrides and verify the effective units with `systemctl cat`
 cd ~/argos-pi
 mkdir -p "$HOME/.config/systemd/user"
 cp config/systemd/argos-gpsd.service "$HOME/.config/systemd/user/"
-cp config/systemd/argos-gps-jetstream.service "$HOME/.config/systemd/user/"
+cp config/systemd/argos-jetstream.service "$HOME/.config/systemd/user/"
 cp config/systemd/argos-rear-radar.service "$HOME/.config/systemd/user/"
 cp -R config/pi0805/argos-gpsd.service.d "$HOME/.config/systemd/user/"
 cp -R config/pi0805/argos-rear-radar.service.d "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
-systemctl --user enable argos-gps-jetstream.service argos-rear-radar.service
-systemctl --user restart argos-gpsd.service argos-gps-jetstream.service argos-rear-radar.service
+systemctl --user enable argos-jetstream.service argos-rear-radar.service
+systemctl --user restart argos-gpsd.service argos-jetstream.service argos-rear-radar.service
 ```
 
 The stream also needs `~/.config/argos/jetstream.env` and
@@ -121,7 +121,7 @@ to disk. A missing UWB peer produces no range events and does not stop GPS.
 ```sh
 cd ~/argos-pi/src
 ./build/linux/arm64/release/find-modules
-systemctl --user is-active argos-gpsd.service argos-gps-jetstream.service argos-rear-radar.service
+systemctl --user is-active argos-gpsd.service argos-jetstream.service argos-rear-radar.service
 curl --fail http://127.0.0.1:8768/health
 ~/argos-pi/cli/build/argosctl sensors latest gps --json
 ~/argos-pi/cli/build/argosctl sensors latest uwb --json

@@ -21,9 +21,8 @@ not a prebuilt image or an unattended machine-provisioning tool.
   stream/consumer configuration, and SSH over Tailscale exposing the broker on
   Pi loopback 14222. [TAILSCALE.md](TAILSCALE.md) documents this required path.
   This package does not create or manage the host-side tunnel.
-- Provision the live JetStream stream and rider grants with the host-only
-  script in [OSRM.md](OSRM.md) before enabling the publishers. The Pi needs no
-  OSRM tunnel or map manifest; the Mac matches stored raw GPS itself.
+- The Pi needs no OSRM tunnel or map manifest; the Mac matches stored raw GPS
+  itself. There is no live GPS stream to provision.
 
 The root Makefile detects the existing user-local GPSD prefix. With a system
 libgps installation use `make sensors GPSD_ROOT=`. An alternative NATS dependency
@@ -59,7 +58,7 @@ make test-sensors
 ```
 
 The build produces `src/build/linux/arm64/release/find-modules` and
-`uwb-sensor`, `jetstream/build/argos-sensor-stream` and `argos-gps-live`,
+`uwb-sensor`, `jetstream/build/argos-sensor-stream`,
 and `lora/build/argos-lora`.
 Both Pis use the native radar receiver `rear-radar-c/build/argos-radar`.
 Native tests do not open physical sensor ports or connect to a broker; the
@@ -108,7 +107,7 @@ units, back them up and inspect existing overrides with `systemctl --user cat`.
 
 ```sh
 mkdir -p "$HOME/.config/systemd/user" "$HOME/.config/argos"
-for unit in argos-gpsd argos-gps-jetstream argos-rear-radar argos-lora; do
+for unit in argos-gpsd argos-jetstream argos-rear-radar argos-lora; do
   cp "config/systemd/$unit.service" "$HOME/.config/systemd/user/"
 done
 cp -R config/pi0805/argos-gpsd.service.d "$HOME/.config/systemd/user/"
@@ -130,7 +129,7 @@ sensor profile:
 ```sh
 systemctl --user daemon-reload
 systemctl --user enable --now argos-rear-radar.service \
-  argos-lora.service argos-gps-jetstream.service
+  argos-lora.service argos-jetstream.service
 ```
 
 GPSD starts through the stream's dependency. User services require lingering

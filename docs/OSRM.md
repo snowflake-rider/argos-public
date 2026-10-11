@@ -35,7 +35,7 @@ and video tunnels are independent. The previous Mac-to-Pi OSRM forward is retire
 
 The client's manifest is the exact served map manifest copied to
 `~/.local/share/argos-gps/osrm/shared-mac/manifest.json`. When changing maps,
-update that manifest and restart `argos-gps-jetstream.service` to reload provenance.
+update that manifest and restart `argos-jetstream.service` to reload provenance.
 The standalone SQLite matcher (`argos-gps-matcher`) and its unit templates were
 removed; `activate-remote-matcher.sh` in the Mac project installed that unit and
 no longer applies.

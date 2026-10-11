@@ -6,10 +6,10 @@ Current flow on both Pis:
 
 `UWB / rear radar / LoRa -> argos-sensor-stream (C) -> Mac JetStream (ARGOS_EVENTS)`
 
-One `argos-gps-jetstream` user service publishes GPS protobuf on
-`argos.rider2.gps.batch` and current GPS JSON on `argos.rider2.gps.live`. The Mac
-raw GPS consumer stores history in `gps_ingest.points` (also browsable through
-`app.location`). UWB ranges, radar snapshots (`RADAR_PORT`) and LoRa link
+One `argos-jetstream` user service publishes GPS protobuf on
+`argos.riderN.gps.batch`. The Mac raw GPS consumer stores every point in
+`app.gps_points` within about a second, so there is no separate live channel;
+the `gps.live` subject and its publisher were removed on 2026-10-12. UWB ranges, radar snapshots (`RADAR_PORT`) and LoRa link
 snapshots (`LORA_STATUS`) are published as JSON on
 `argos.riderN.telemetry.uwb|radar|lora` in `ARGOS_EVENTS`. Radar and LoRa are
 sent at most once a second and only when they change. Telemetry is best effort:
@@ -24,8 +24,7 @@ The direct binary does not link or open SQLite. Raw GPS and telemetry share a bo
 RAM queue (2,048 messages / 4 MiB). Messages retain exact payload and message ID
 until PubAck. When full, new readings are dropped and the counter is visible in
 `argosctl doctor`; pending messages are not overwritten. A restart or power loss loses
-unpublished RAM contents. Live GPS has no replay; it retains its original receipt
-time so downstream readers can reject stale values.
+unpublished RAM contents.
 
 `GpsBatch.source_row_id` now carries a per-session sequence for the direct path,
 not a SQLite row ID. Each process creates a fresh random session, preventing
@@ -37,7 +36,7 @@ existing raw consumer contract is retained.
 the stream service. A missing snapshot reports unavailable, never an older reading.
 The untracked `config/direct-jetstream` marker of earlier deployments is no longer read.
 
-Deploy the canonical `config/systemd/argos-gps-jetstream.service` together with
+Deploy the canonical `config/systemd/argos-jetstream.service` together with
 `~/.config/argos/direct-stream.env` (see the example). The service retains
 the existing private rider NATS credential and GPSD device ownership. LoRa and
 radar are separate components; this change does not enable or reconfigure LoRa.
@@ -78,12 +77,7 @@ phone treats a silent feed as stale. `argosctl status` reports
 `publishing.phone_push`, `phone_push_sent` and `phone_push_failed`. The iOS app
 listens on port 8770.
 
-## Standalone live publisher
-
-`argos-gps-live` (`src/gps_live.c`, unit `argos-gps-live.service`) publishes each
-GPSD TPV report on `argos.riderN.gps.live` without the rest of the stream. It is
-not enabled on either Pi; `argos-gps-jetstream.service` conflicts with it because
-the stream already publishes the live subject.
+## Removed components
 
 The SQLite forwarder and matcher (`gps_forwarder.c`, `gps_matcher.c`) and their
 tests were removed after Mac PostgreSQL delivery of the direct stream was

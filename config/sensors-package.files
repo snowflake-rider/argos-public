@@ -20,8 +20,7 @@ config/pi0805/boot-config.txt
 config/pi0805/argos-gpsd.service.d/90-sensors.conf
 config/pi0805/argos-rear-radar.service.d/90-sensors.conf
 config/systemd/argos-gpsd.service
-config/systemd/argos-gps-jetstream.service
-config/systemd/argos-gps-live.service
+config/systemd/argos-jetstream.service
 config/systemd/argos-rear-radar.service
 config/systemd/argos-lora.service
 config/systemd/argos-osrm.service
@@ -38,9 +37,7 @@ jetstream/README.md
 jetstream/VALIDATION.md
 jetstream/src/gps_bus.c
 jetstream/src/gps_bus.h
-jetstream/src/gps_live.c
 jetstream/src/sensor_stream.c
-jetstream/tests/test_live.c
 jetstream/tests/test_sensor_stream.c
 jetstream/tests/test_direct_pipeline.c
 jetstream/fixtures/ilsan-100.json

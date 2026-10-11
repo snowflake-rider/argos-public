@@ -122,7 +122,7 @@ configured peer `AA02`): `peer_address` is normalized to the configured address,
 and `peer_address_raw` retains the packet representation.
 Unrecognized lines are preserved as `serial` events. Omit `--duration` for
 continuous foreground reading. No separate UWB service is needed:
-`argos-gps-jetstream.service` owns the UWB port on both Pis. Stop it before
+`argos-jetstream.service` owns the UWB port on both Pis. Stop it before
 using the standalone tool, then restart it afterwards.
 
 Run C checks with `./build/test-uwb-sensor` or `xmake run test-uwb-sensor`.

@@ -13,8 +13,8 @@
 
 static const struct { const char *name, *unit; bool required; } services[] = {
     {"gpsd", "argos-gpsd.service", true},
-    {"gps", "argos-gps-jetstream.service", true},
-    {"publisher", "argos-gps-jetstream.service", true},
+    {"gps", "argos-jetstream.service", true},
+    {"publisher", "argos-jetstream.service", true},
     {"radar", "argos-rear-radar.service", true},
     {"lora", "argos-lora.service", false},
 };
@@ -69,7 +69,7 @@ const char *ctl_unit(const char *component)
 {
     /* UWB reading runs inside the sensor stream. Matching moved to the Mac; "osrm"
      * remains an alias for the stream journal. */
-    if (!strcmp(component, "uwb") || !strcmp(component, "osrm")) return "argos-gps-jetstream.service";
+    if (!strcmp(component, "uwb") || !strcmp(component, "osrm")) return "argos-jetstream.service";
     for (size_t i = 0; i < sizeof services / sizeof *services; ++i)
         if (!strcmp(component, services[i].name)) return services[i].unit;
     return NULL;
@@ -135,7 +135,7 @@ cJSON *ctl_services(ctl_context *ctx)
 {
     const char *const argv[] = {"systemctl", "--user", "show", "--no-pager",
         "--property=Id,LoadState,ActiveState,SubState,UnitFileState",
-        "argos-gpsd.service", "argos-gps-jetstream.service",
+        "argos-gpsd.service", "argos-jetstream.service",
         "argos-rear-radar.service", "argos-lora.service", NULL};
     ctl_process process = capture(ctx, "services", argv, 2000, 32768, true);
     cJSON *result = cJSON_CreateObject(), *blocks = cJSON_CreateArray();

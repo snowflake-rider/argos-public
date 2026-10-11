@@ -33,7 +33,7 @@ static ctl_process fake_run(const char *const *argv, int timeout, size_t cap)
         if (services_mode == 2) { out.timed_out = true; return out; }
         out.text = strdup(
             "Id=argos-gpsd.service\nLoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n\n"
-            "Id=argos-gps-jetstream.service\nLoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n\n"
+            "Id=argos-jetstream.service\nLoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n\n"
             "Id=argos-rear-radar.service\nLoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n\n"
             "Id=argos-lora.service\nLoadState=loaded\nActiveState=inactive\nSubState=dead\nUnitFileState=disabled\n");
     } else if (strstr(argv[0], "/find-modules")) {
@@ -116,7 +116,7 @@ int main(void)
     assert(!cJSON_GetArraySize(ctx.errors));
     eq(value, "health", "healthy");
     assert(has_check(value, "LORA_OBSERVE_ONLY") && !has_check(value, "STREAM_DISCONNECTED"));
-    eq(get(get(value, "services"), "gps"), "unit", "argos-gps-jetstream.service");
+    eq(get(get(value, "services"), "gps"), "unit", "argos-jetstream.service");
     const cJSON *gps = get(get(value, "sensors"), "gps");
     eq(gps, "state", "fix"); eq(gps, "freshness", "fresh");
     eq(get(get(value, "sensors"), "uwb"), "freshness", "fresh");
@@ -162,7 +162,7 @@ int main(void)
     printed = cJSON_PrintUnformatted(value); assert(!strstr(printed, "private-value")); free(printed);
     cJSON_Delete(value); cJSON_Delete(ctx.errors);
     ctx = context(root); value = ctl_logs(&ctx, "gps", 60, 1);
-    eq(value, "unit", "argos-gps-jetstream.service");
+    eq(value, "unit", "argos-jetstream.service");
     assert(cJSON_GetArraySize(get(value, "entries")) == 1 && cJSON_IsTrue(get(value, "truncated")));
     cJSON_Delete(value); cJSON_Delete(ctx.errors);
     journal_mode = 1; ctx = context(root); value = ctl_logs(&ctx, "gps", 60, 1);
