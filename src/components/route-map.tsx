@@ -91,16 +91,23 @@ function MapBehavior({
     const positions: [number, number][] = route
       ? route.geometry.coordinates.map(([lng, lat]) => [lat, lng])
       : points.map((p) => [p.lat, p.lng])
-    map.fitBounds(positions, { padding: [54, 54], maxZoom: 16, animate: false })
+    const fit = () =>
+      map.fitBounds(positions, {
+        padding: [54, 54],
+        maxZoom: 16,
+        animate: false,
+      })
+    fit()
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize()
+      fit()
+    })
+    observer.observe(map.getContainer())
+    return () => observer.disconnect()
   }, [map, points, route, fitVersion])
   useEffect(() => {
     if (focus) map.setView([focus[1], focus[0]], 18, { animate: false })
   }, [map, focus])
-  useEffect(() => {
-    const observer = new ResizeObserver(() => map.invalidateSize())
-    observer.observe(map.getContainer())
-    return () => observer.disconnect()
-  }, [map])
   useEffect(() => {
     map.getContainer().style.cursor = picking === null ? "" : "crosshair"
   }, [map, picking])

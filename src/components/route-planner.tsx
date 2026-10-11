@@ -398,6 +398,7 @@ export default function RoutePlanner({
               variant="secondary"
               onClick={() => {
                 setFocus(null)
+                setSelectedStep(null)
                 setFitVersion((current) => current + 1)
               }}
             >

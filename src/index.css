@@ -481,7 +481,7 @@
     display: none;
   }
   .planner-map-region {
-    height: clamp(260px, 34svh, 340px);
+    height: clamp(260px, 36svh, 340px);
     min-height: 260px;
   }
   .planner-intro,
