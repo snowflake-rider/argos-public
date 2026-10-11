@@ -1,5 +1,5 @@
 [Unit]
-Description=Argos GPS directly to NATS JetStream (UWB status local only)
+Description=Argos GPS, UWB, radar and LoRa directly to NATS JetStream
 Requires=argos-gpsd.service
 After=argos-gpsd.service
 Conflicts=gps-sensor-gpsd.service argos-gps-live.service argos-gps-matcher.service
@@ -10,6 +10,8 @@ EnvironmentFile=%h/.config/argos/direct-stream.env
 Environment=ARGOS_STREAM_STATUS=%t/argos-stream/status.json
 Environment=OSRM_MANIFEST=%h/.local/share/argos-gps/osrm/shared-mac/manifest.json
 Environment=NATS_CONNECTION_NAME=argos-sensor-stream
+Environment=RADAR_PORT=8768
+Environment=LORA_STATUS=%t/argos-lora/status.json
 RuntimeDirectory=argos-stream
 RuntimeDirectoryMode=0700
 ExecStart=%h/argos-pi/jetstream/build/argos-sensor-stream

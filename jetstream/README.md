@@ -1,16 +1,20 @@
 # Direct sensor streaming (pi2304)
 
-Current pi2304 flow:
+Current flow on both Pis:
 
 `GPSD -> argos-sensor-stream (C) -> Mac JetStream -> Mac PostgreSQL`
 
-`UWB -> argos-sensor-stream (C) -> latest local RAM status only`
+`UWB / rear radar / LoRa -> argos-sensor-stream (C) -> Mac JetStream (ARGOS_EVENTS)`
 
 One `argos-gps-jetstream` user service publishes GPS protobuf on
 `argos.rider2.gps.batch` and current GPS JSON on `argos.rider2.gps.live`. The Mac
 raw GPS consumer stores history in `gps_ingest.points` (also browsable through
-`app.location`). UWB only updates the latest local RAM snapshot; it is not
-published to JetStream or stored as history. Existing UWB records remain intact.
+`app.location`). UWB ranges, radar snapshots (`RADAR_PORT`) and LoRa link
+snapshots (`LORA_STATUS`) are published as JSON on
+`argos.riderN.telemetry.uwb|radar|lora` in `ARGOS_EVENTS`. Radar and LoRa are
+sent at most once a second and only when they change. Telemetry is best effort:
+a refused event is dropped and that kind is skipped for a minute, so it never
+delays GPS. Nothing is written to SQLite on the Pi.
 
 The OSRM engine and country graph run on the Mac. A client thread in the same
 Pi C process sends HTTP matching requests to Pi `127.0.0.1:15000`, which is an
@@ -57,7 +61,7 @@ or SQLite development library is required for the direct binary.
 broker ports. `build/test-direct-pipeline` uses this executable with fake GPSD,
 a pseudo-terminal UWB source, simulator CLI fixtures, real Mac OSRM and an empty
 disposable JetStream broker. It checks buffering without an available stream,
-subsequent GPS PubAck delivery, local UWB status with no UWB publication, and
+subsequent GPS PubAck delivery, local UWB status, and
 matched-event provenance.
 Never run native pipeline integration tests against production NATS.
 

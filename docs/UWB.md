@@ -1,9 +1,11 @@
 # EBYTE UWB ranging over USB
 
-## pi2304 local status
+## Current status
 
-On pi2304, `argos-sensor-stream` reads UWB ranges only to update the latest local RAM snapshot for `argosctl`. It does not publish UWB to JetStream or record UWB history in SQLite. Previously collected Pi and Mac records are retained; no new `argos.rider2.telemetry.uwb` events are sent. The historical recorder instructions below still apply to pi0805 and rollback.
-
+On both Pis `argos-sensor-stream` reads UWB ranges, publishes each one to
+JetStream on `argos.riderN.telemetry.uwb` and keeps the latest in a local RAM
+snapshot for `argosctl`. No UWB history is recorded in SQLite. The recorder
+instructions below describe the earlier SQLite pipeline.
 
 ## Recording alongside GPS
 

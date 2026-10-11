@@ -1,8 +1,8 @@
 # Argos Pi Sensors
 
-## Current pi2304 data flow
+## Current data flow
 
-pi2304 sends raw GPS, live GPS and matched GPS events to Mac JetStream with the native C `argos-sensor-stream` service. It does not record new sensor data in Pi SQLite. Mac PostgreSQL retains GPS history. UWB readings only update the latest local RAM status; they are not published to JetStream or stored as history. The OSRM engine and country graph run on the Mac. A Pi worker sends HTTP requests through the Mac tunnel, validates responses and publishes matched events. pi0805 retains the older pipeline. See [direct streaming and its RAM retry limits](jetstream/README.md).
+Both Pis send raw GPS, live GPS, matched GPS, UWB ranges, rear-radar snapshots and LoRa link snapshots to Mac JetStream with the native C `argos-sensor-stream` service. They do not record new sensor data in Pi SQLite. Mac PostgreSQL retains GPS history. The OSRM engine and country graph run on the Mac. A Pi worker sends HTTP requests through the Mac tunnel, validates responses and publishes matched events. The SQLite recorder, forwarder, live and matcher services are no longer enabled on either Pi. See [direct streaming and its RAM retry limits](jetstream/README.md).
 
 
 The first deployment profile contains **GPS, UWB, rear radar, LoRa, and GPS

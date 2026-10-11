@@ -98,7 +98,7 @@ int main(void) {
     FILE *f=fopen(status,"r"); assert(f); size_t bytes=fread(line,1,sizeof line-1,f); fclose(f); line[bytes]=0;
     event=cJSON_Parse(line); assert(event);
     cJSON *publishing=cJSON_GetObjectItem(event,"publishing");
-    assert(!strcmp(cJSON_GetObjectItem(publishing,"uwb_forwarding")->valuestring,"disabled"));
+    assert(!strcmp(cJSON_GetObjectItem(publishing,"uwb_forwarding")->valuestring,"enabled"));
     cJSON *uwb=cJSON_GetObjectItem(event,"uwb");
     assert(cJSON_GetObjectItem(uwb,"sequence")->valueint==ranges);
     assert(!strcmp(cJSON_GetObjectItem(uwb,"peer_address")->valuestring,"AA01"));

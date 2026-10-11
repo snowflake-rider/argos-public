@@ -1,5 +1,7 @@
-/* GPSD -> JetStream; UWB is a local status snapshot only. No SQLite or disk outbox.
- * Requests to the Mac OSRM engine run separately from sensor reads. */
+/* GPSD, UWB, rear radar and LoRa -> JetStream. No SQLite or disk outbox.
+ * GPS is retried until acknowledged; other telemetry is best effort so that a
+ * rejected event can never hold GPS back. Requests to the Mac OSRM engine run
+ * separately from sensor reads. */
 #define _GNU_SOURCE
 #include "gps_bus.h"
 #include "gpsd_reader.h"
@@ -18,6 +20,9 @@
 #include <time.h>
 #include <unistd.h>
 #include <math.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <sys/time.h>
 
 #ifdef ARGOS_STREAM_TEST
 #define SYNTHETIC 1
@@ -25,17 +30,20 @@
 #define RAW_STREAM "SIM_DIRECT_RIDER%d_GPS"
 #define MATCH_STREAM "SIM_DIRECT_MATCHED"
 #define LIVE_STREAM "SIM_DIRECT_LIVE"
+#define EVENT_STREAM "SIM_DIRECT_EVENTS"
 #else
 #define SYNTHETIC 0
 #define SUBJECT_ROOT "argos"
 #define RAW_STREAM "ARGOS_RIDER%d_GPS"
 #define MATCH_STREAM "ARGOS_GPS_MATCHED"
 #define LIVE_STREAM "ARGOS_GPS_LIVE"
+#define EVENT_STREAM "ARGOS_EVENTS"
 #endif
 #define QUEUE_CAP 2048
 #define QUEUE_BYTES (4 * 1024 * 1024)
 #define FIX_CAP 512
-enum { RAW=0, MATCHED=1, PUBLISH_KINDS=2 };
+enum { RAW=0, MATCHED=1, UWB=2, RADAR=3, LORA=4, PUBLISH_KINDS=5 };
+static const char *const telemetry_names[PUBLISH_KINDS]={NULL,NULL,"uwb","radar","lora"};
 typedef struct {
     char *bytes;
     size_t length;
@@ -48,15 +56,16 @@ typedef struct {
     size_t head, count, bytes;
     match_fix fixes[FIX_CAP];
     size_t fix_head, fix_count;
-    uint64_t acknowledged[PUBLISH_KINDS], dropped, match_dropped, match_deferred;
-    int64_t last_ack_ms;
+    uint64_t acknowledged[PUBLISH_KINDS], dropped, match_dropped, match_deferred, telemetry_dropped;
+    int64_t last_ack_ms, refused_until[PUBLISH_KINDS];
     bool connected;
     cJSON *gps, *uwb;
     char *live;
     int rider;
     uint16_t peer;
     char session[33], identity[37];
-    const char *device, *gpsd_port, *uwb_port, *status_path;
+    const char *device, *gpsd_port, *uwb_port, *status_path, *lora_status;
+    int radar_port;
     cJSON *manifest;
     osrm_options osrm;
 } stream_state;
@@ -80,9 +89,12 @@ static int64_t point_time(const gps_data_point *p) {
 static int enqueue(stream_state *s,int kind,const char *id,char *bytes,size_t length) {
     if (!bytes) return -1;
     pthread_mutex_lock(&s->mutex);
-    if (s->count==QUEUE_CAP || length>QUEUE_BYTES-s->bytes) {
-        if (kind!=MATCHED) s->dropped++;
-        if (kind!=MATCHED && (s->dropped==1 || s->dropped%60==0))
+    /* A telemetry kind the broker just refused is skipped for a minute, so its
+     * publish timeouts cannot delay GPS. */
+    if (s->count==QUEUE_CAP || length>QUEUE_BYTES-s->bytes || milliseconds()<s->refused_until[kind]) {
+        if (kind>MATCHED) s->telemetry_dropped++;
+        if (kind==RAW) s->dropped++;
+        if (kind==RAW && (s->dropped==1 || s->dropped%60==0))
             fprintf(stderr,"RAM publish queue full; dropped=%llu\n",(unsigned long long)s->dropped);
         pthread_mutex_unlock(&s->mutex); free(bytes); return -1;
     }
@@ -181,10 +193,74 @@ static void *read_uwb(void *arg) {
         if (rc<0) { uwb_close(&sensor); pause_ms(1000); continue; }
         uwb_reading r;
         if (rc!=1 || !uwb_parse(line,&r) || r.peer_address!=s->peer) continue;
-        cJSON *j=uwb_payload(s,&r,++seq);
+        cJSON *j=uwb_payload(s,&r,++seq); char *bytes=cJSON_PrintUnformatted(j);
+        enqueue(s,UWB,cJSON_GetObjectItemCaseSensitive(j,"event_id")->valuestring,bytes,bytes ? strlen(bytes):0);
         pthread_mutex_lock(&s->mutex); cJSON_Delete(s->uwb); s->uwb=j; pthread_mutex_unlock(&s->mutex);
     }
     uwb_close(&sensor); return NULL;
+}
+/* Wraps a snapshot from another local Argos process as one telemetry event. */
+static char *telemetry_payload(const stream_state *s,int kind,uint64_t seq,cJSON *body,char *id,size_t id_size) {
+    cJSON *j=cJSON_CreateObject(); char type[32];
+    snprintf(id,id_size,"r%d:%s:%s:%llu",s->rider,s->session,telemetry_names[kind],(unsigned long long)seq);
+    snprintf(type,sizeof type,"%s.status",telemetry_names[kind]);
+    cJSON_AddNumberToObject(j,"schema_version",1); cJSON_AddStringToObject(j,"type",type);
+    cJSON_AddStringToObject(j,"event_id",id); cJSON_AddNumberToObject(j,"rider_id",s->rider);
+    cJSON_AddStringToObject(j,"session",s->session); cJSON_AddNumberToObject(j,"sequence",(double)seq);
+    cJSON_AddBoolToObject(j,"synthetic",SYNTHETIC); cJSON_AddBoolToObject(j,"inferred",false);
+    cJSON_AddNumberToObject(j,"observed_at_ms",(double)milliseconds());
+    cJSON_AddItemToObject(j,telemetry_names[kind],body);
+    char *bytes=cJSON_PrintUnformatted(j); cJSON_Delete(j); return bytes;
+}
+/* Minimal loopback HTTP/1.0 GET for the radar receiver's JSON API. */
+static cJSON *local_json(int port,const char *path) {
+    int fd=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0); if (fd<0) return NULL;
+    struct timeval limit={.tv_usec=500000};
+    setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&limit,sizeof limit); setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&limit,sizeof limit);
+    struct sockaddr_in address={.sin_family=AF_INET,.sin_port=htons((uint16_t)port),.sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
+    char request[128],response[65536]; size_t used=0; ssize_t n;
+    int length=snprintf(request,sizeof request,"GET %s HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n",path);
+    if (connect(fd,(struct sockaddr *)&address,sizeof address) || send(fd,request,(size_t)length,MSG_NOSIGNAL)!=length) { close(fd); return NULL; }
+    while (used<sizeof response-1 && (n=recv(fd,response+used,sizeof response-1-used,0))>0) used+=(size_t)n;
+    close(fd); response[used]=0;
+    char *body=strstr(response,"\r\n\r\n");
+    return body ? cJSON_Parse(body+4):NULL;
+}
+static cJSON *file_json(const char *path) {
+    char bytes[16385]; FILE *file=fopen(path,"rb"); if (!file) return NULL;
+    size_t length=fread(bytes,1,sizeof bytes-1,file); fclose(file); bytes[length]=0;
+    return length<sizeof bytes-1 ? cJSON_Parse(bytes):NULL;
+}
+/* A snapshot is new when its receive time or state changed since the last one sent. */
+static bool changed(const cJSON *body,const char *state_key,char *last,size_t size) {
+    const cJSON *at=cJSON_GetObjectItemCaseSensitive(body,"received_at_ms");
+    const cJSON *state=cJSON_GetObjectItemCaseSensitive(body,state_key);
+    char now[96];
+    snprintf(now,sizeof now,"%.0f/%s",cJSON_IsNumber(at) ? at->valuedouble:-1,
+        cJSON_IsString(state) ? state->valuestring:cJSON_IsTrue(state) ? "true":"false");
+    if (!strcmp(now,last)) return false;
+    snprintf(last,size,"%s",now); return true;
+}
+/* Radar and LoRa run as their own services; forward their latest snapshot at
+ * most once a second, and only when it changed. */
+static void *read_local(void *arg) {
+    stream_state *s=arg; uint64_t radar_seq=0,lora_seq=0; char radar_last[96]="",lora_last[96]="",id[192];
+    while (!atomic_load(&stopping)) {
+        cJSON *radar=s->radar_port ? local_json(s->radar_port,"/latest"):NULL;
+        if (cJSON_IsObject(radar) && changed(radar,"state",radar_last,sizeof radar_last)) {
+            char *bytes=telemetry_payload(s,RADAR,++radar_seq,radar,id,sizeof id); radar=NULL;
+            enqueue(s,RADAR,id,bytes,bytes ? strlen(bytes):0);
+        }
+        cJSON_Delete(radar);
+        cJSON *lora=s->lora_status ? file_json(s->lora_status):NULL;
+        if (cJSON_IsObject(lora) && changed(lora,"connected",lora_last,sizeof lora_last)) {
+            char *bytes=telemetry_payload(s,LORA,++lora_seq,lora,id,sizeof id); lora=NULL;
+            enqueue(s,LORA,id,bytes,bytes ? strlen(bytes):0);
+        }
+        cJSON_Delete(lora);
+        pause_ms(1000);
+    }
+    return NULL;
 }
 static void *match_gps(void *arg) {
     stream_state *s=arg; match_window w={0}; char *pending=NULL; char id[192];
@@ -243,7 +319,11 @@ static void write_status(stream_state *s) {
     cJSON_AddNumberToObject(p,"queued_messages",s->count); cJSON_AddNumberToObject(p,"queued_bytes",s->bytes);
     cJSON_AddNumberToObject(p,"dropped_messages",(double)s->dropped);
     cJSON_AddNumberToObject(p,"gps_acked",(double)s->acknowledged[RAW]);
-    cJSON_AddStringToObject(p,"uwb_forwarding","disabled");
+    cJSON_AddStringToObject(p,"uwb_forwarding","enabled");
+    cJSON_AddNumberToObject(p,"uwb_acked",(double)s->acknowledged[UWB]);
+    cJSON_AddNumberToObject(p,"radar_acked",(double)s->acknowledged[RADAR]);
+    cJSON_AddNumberToObject(p,"lora_acked",(double)s->acknowledged[LORA]);
+    cJSON_AddNumberToObject(p,"telemetry_dropped",(double)s->telemetry_dropped);
     cJSON_AddNumberToObject(p,"matched_acked",(double)s->acknowledged[MATCHED]);
     cJSON_AddNumberToObject(p,"last_ack_ms",(double)s->last_ack_ms);
     cJSON_AddNumberToObject(p,"match_pending",s->fix_count);
@@ -274,6 +354,9 @@ int main(void) {
     s.device=getenv("GPSD_DEVICE"); s.uwb_port=getenv("UWB_DEVICE");
     s.gpsd_port=getenv("GPSD_PORT"); if (!s.gpsd_port) s.gpsd_port="2947";
     s.status_path=getenv("ARGOS_STREAM_STATUS");
+    s.lora_status=getenv("LORA_STATUS");
+    const char *radar=getenv("RADAR_PORT"); if (radar) s.radar_port=atoi(radar);
+    if (s.radar_port<0 || s.radar_port>65535) return 2;
     const char *manifest=getenv("OSRM_MANIFEST"),*port=getenv("OSRM_PORT");
     s.osrm=(osrm_options){15000,10,15};
     if (port) {
@@ -296,11 +379,14 @@ int main(void) {
 #endif
     snprintf(s.identity,sizeof s.identity,"r%d-%s",s.rider,s.session);
     signal(SIGTERM,stop_stream); signal(SIGINT,stop_stream); signal(SIGPIPE,SIG_IGN);
-    pthread_t gps,uwb,matcher;
+    pthread_t gps,uwb,matcher,local;
     if (pthread_create(&gps,NULL,read_gps,&s)) return 1;
     if (pthread_create(&uwb,NULL,read_uwb,&s)) { atomic_store(&stopping,true); pthread_join(gps,NULL); return 1; }
     if (pthread_create(&matcher,NULL,match_gps,&s)) {
         atomic_store(&stopping,true); pthread_join(gps,NULL); pthread_join(uwb,NULL); return 1;
+    }
+    if (pthread_create(&local,NULL,read_local,&s)) {
+        atomic_store(&stopping,true); pthread_join(gps,NULL); pthread_join(uwb,NULL); pthread_join(matcher,NULL); return 1;
     }
     printf("Direct JetStream started rider=%d session=%s; RAM only\n",s.rider,s.session); fflush(stdout);
     int64_t retry=0,status_at=0,live_at=0;
@@ -309,6 +395,10 @@ int main(void) {
     snprintf(subjects[MATCHED],64,SUBJECT_ROOT ".rider%d.gps.matched",s.rider);
     snprintf(streams[RAW],64,RAW_STREAM,s.rider);
     strcpy(streams[MATCHED],MATCH_STREAM);
+    for (int kind=UWB;kind<PUBLISH_KINDS;kind++) {
+        snprintf(subjects[kind],64,SUBJECT_ROOT ".rider%d.telemetry.%s",s.rider,telemetry_names[kind]);
+        strcpy(streams[kind],EVENT_STREAM);
+    }
     snprintf(live_subject,sizeof live_subject,SUBJECT_ROOT ".rider%d.gps.live",s.rider);
     while (!atomic_load(&stopping)) {
         int64_t now=milliseconds();
@@ -316,6 +406,7 @@ int main(void) {
         pthread_mutex_lock(&s.mutex);
         s.connected=bus.connection && natsConnection_Status(bus.connection)==NATS_CONN_STATUS_CONNECTED;
         bool connected=s.connected; message m={0}; if (s.count) m=s.queue[s.head];
+        bool refused=m.bytes && now<s.refused_until[m.kind];
         char *live=connected && now>=live_at && s.live ? strdup(s.live):NULL;
         pthread_mutex_unlock(&s.mutex);
         if (live) {
@@ -326,12 +417,20 @@ int main(void) {
             jsPubOptions options; jsPubOptions_Init(&options);
             options.ExpectStream=streams[m.kind]; options.MsgId=m.id; options.MaxWait=2000;
             jsPubAck *ack=NULL; jsErrCode error=0;
-            natsStatus result=js_Publish(&ack,bus.js,subjects[m.kind],m.bytes,(int)m.length,&options,&error);
+            natsStatus result=refused ? NATS_ERR:js_Publish(&ack,bus.js,subjects[m.kind],m.bytes,(int)m.length,&options,&error);
             jsPubAck_Destroy(ack);
-            if (result==NATS_OK) {
+            if (result==NATS_OK || m.kind>MATCHED) {
                 pthread_mutex_lock(&s.mutex);
                 s.head=(s.head+1)%QUEUE_CAP; s.count--; s.bytes-=m.length;
-                s.acknowledged[m.kind]++; s.last_ack_ms=milliseconds();
+                if (result==NATS_OK) { s.acknowledged[m.kind]++; s.last_ack_ms=milliseconds(); }
+                else {
+                    s.telemetry_dropped++;
+                    if (!refused) {
+                        s.refused_until[m.kind]=milliseconds()+60000;
+                        fprintf(stderr,"Telemetry %s not accepted: status=%s code=%d; skipping it for 60s, dropped=%llu\n",
+                            telemetry_names[m.kind],natsStatus_GetText(result),error,(unsigned long long)s.telemetry_dropped);
+                    }
+                }
                 pthread_mutex_unlock(&s.mutex); free(m.bytes);
             } else {
                 fprintf(stderr,"JetStream retry kind=%d status=%s code=%d; retained in RAM\n",m.kind,natsStatus_GetText(result),error);
@@ -340,7 +439,7 @@ int main(void) {
         } else pause_ms(20);
         if (now>=status_at) { write_status(&s); status_at=now+1000; }
     }
-    pthread_join(gps,NULL); pthread_join(uwb,NULL); pthread_join(matcher,NULL);
+    pthread_join(gps,NULL); pthread_join(uwb,NULL); pthread_join(matcher,NULL); pthread_join(local,NULL);
     write_status(&s);
     fprintf(stderr,"Stopped; unpublished RAM messages=%zu pending GPS matches=%zu\n",s.count,s.fix_count);
     for (size_t i=0;i<s.count;i++) free(s.queue[(s.head+i)%QUEUE_CAP].bytes);
