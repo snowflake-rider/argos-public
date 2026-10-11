@@ -15,8 +15,9 @@ Pi legacy routing callers -> Pi 127.0.0.1:5000 -----------^
 
 The Mac keeps the verified South Korea bicycle graph under
 `~/.local/share/argos-osrm/releases/south-korea-09dde8629b9d5fd2/`.
-Host deployment files are in `mac-server/osrm/` in the parent workspace:
+Host deployment files are in the standalone `~/Dropbox/Argos/argos-osrm/` project:
 `compose.yaml`, `install-tunnels.py`, and `activate-remote-matcher.sh`.
+Run `make up`, `make status`, and `make verify-pis` from that project on the Mac.
 Separate OSRM-only LaunchAgents reconnect each Pi tunnel; the existing NATS
 and video tunnels are independent. The previous Mac-to-Pi OSRM forward is retired.
 
@@ -60,8 +61,10 @@ bicycle-accessible roads and paths, including pushing-bike sections, not only
 dedicated cycleways. The build profile excludes rail/ferry travel. Access still
 depends on OpenStreetMap tagging; routing is not a guarantee of road safety.
 
-Build and deployment orchestration lives outside this repository at
-`mac-server/osrm/` in the Argos workspace. It preprocesses on the Mac, verifies
+Map building and Mac service orchestration live outside this repository at
+`~/Dropbox/Argos/argos-osrm/`. The historical optional Pi-local deployment tool
+remains at `mac-server/osrm/deploy-korea.sh` in the original Argos workspace.
+It preprocesses on the Mac, verifies
 checksums and binary compatibility, tests a candidate on the Pi, and preserves
 the previous deployment for rollback. Generated maps are not included in Git
 or the slim sensor source package. The unit requires a separately installed
