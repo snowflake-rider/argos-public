@@ -131,9 +131,8 @@ override's executable to `/usr/sbin/gpsd` while retaining its UART2 arguments.
 Do not run system GPSD alongside user GPSD. The profile binds to the registered
 pi0805 radar address; another Pi needs its own hardware bindings and rider ID.
 
-The legacy `gps-sensor.service` and `argos-lora-field-test.service` must stay
-disabled. Missing legacy units on a fresh device are normal. After reviewing
-the effective units and configuration, start the complete sensor profile:
+After reviewing the effective units and configuration, start the complete
+sensor profile:
 
 ```sh
 systemctl --user daemon-reload
@@ -158,7 +157,7 @@ Both Pis use the native C paired GPS service described in
 fresh fix or explicit no-fix report every five seconds, and checks peer replies
 and application acknowledgments. Device-specific UART paths and private radio
 keys are configured by the Mac deployment helper. Only this process owns the
-LoRa UART; the legacy STM32 monitor stays disabled.
+LoRa UART.
 
 Both radios have demonstrated bidirectional no-fix reports and acknowledgments.
 Valid-coordinate delivery still needs a measured GPS fix. See the parent

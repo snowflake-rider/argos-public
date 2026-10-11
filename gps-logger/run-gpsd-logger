@@ -1,5 +1,0 @@
-#!/bin/sh
-set -eu
-runtime="$HOME/.local/share/argos-gps/gpsd/runtime"
-export PYTHONPATH="$runtime/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}"
-exec /usr/bin/python3 "$HOME/argos-pi/gps-logger/logger.py" --backend gpsd "$@"

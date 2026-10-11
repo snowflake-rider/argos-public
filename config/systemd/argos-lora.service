@@ -1,6 +1,5 @@
 [Unit]
 Description=Argos paired LoRa GPS exchange
-Conflicts=argos-lora-field-test.service
 
 [Service]
 WorkingDirectory=%h/argos-pi/lora

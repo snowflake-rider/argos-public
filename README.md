@@ -56,12 +56,11 @@ with `schema --json`. The Mac launcher in the parent workspace supports
 | `jetstream/` | C GPS history publisher, immediate live publisher, OSRM matcher |
 | `rear-radar/` | Existing BLE receiver and locked Python environment |
 | `rear-radar-c/` | Native BLE receiver used by Rider 2 |
-| `lora/` | Native C paired GPS exchange; legacy STM32 test stays disabled |
+| `lora/` | Native C paired GPS exchange |
 | `watchdog/` | Temporary per-minute sensor auto-recovery ([details](watchdog/README.md)) |
 | `config/systemd/` | Canonical sensor service templates |
 | `config/pi0805/` | Hardware-specific overrides and boot settings |
 | `docs/` | Deployment, wiring and verification |
-| `refactor-bin/`, `archived/` | Retained legacy code, excluded from deployment |
 
 The C project moved from `gps-sensor-c/` to `src/`; C files remain under
 `src/src/` for this first, directory-only step. Native executable names and
@@ -76,10 +75,10 @@ the UWB adapter and retains only its latest reading in RAM. Preserve existing
 databases during code deployment. Radar state is available at
 `http://127.0.0.1:8768/latest`; health is HTTP 503 when data is unavailable.
 
-The old Python GPS logger, camera/video/vision code, dashboard archives, and
-other legacy implementations are retained in the full checkout but are
-not part of the sensor package. Only the GPSD launcher from `gps-logger/`
-is packaged. Host deployment/orchestration remains outside this repository.
+Camera, video and vision code is retained in the full checkout but is not
+part of the sensor package. The old Python GPS logger, dashboard archives and
+STM32 LoRa field-test tools have been removed; `gps-logger/` keeps only the
+packaged GPSD launcher and local recordings. Host deployment/orchestration remains outside this repository.
 
 ## Refactor boundaries
 
@@ -88,7 +87,6 @@ service templates, and defines a tested package boundary. It does not delete
 local recordings, change database schemas, or migrate pi0805’s retained Python
 radar receiver. The paired [LoRa GPS service](lora/README.md) now uses C on both
 Pis, with measured peer reports and application acknowledgments.
-The legacy STM32 test is not automatically re-enabled.
 
 Pre-merge backups remain under
 `~/.local/share/argos-backups/consolidation-20261008/` on pi0805. Stop the

@@ -121,11 +121,3 @@ SIGINT/SIGTERM shut down the GPSD reader and remove the status file.
 This reset behavior follows the [REYAX AT command guide](https://reyax.com/upload/products_download/download_file/LoRa%20AT%20Command%20RYLR40x_RYLR89x_EN.pdf):
 the radio reports `+READY` after reset, and its encryption key, frequency,
 and RF parameters must be reapplied after initialization.
-
-## Retained legacy tools
-
-`lora_uart.py`, `field_monitor.py`, and `argos-lora-field-test.service` remain
-legacy STM32 field-test tools. They are not the Pi-to-Pi runtime. The paired
-service conflicts with the old field-test unit, which remains disabled.
-Do not run those tools concurrently with the paired service or apply their
-old radio addresses to this pair.

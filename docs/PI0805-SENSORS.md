@@ -1,10 +1,9 @@
 # Single-Pi sensor setup: pi0805
 
 This profile records GPS and UWB on the Raspberry Pi 5 named `pi0805` (or
-`rider1-pi`) and receives rear-radar frames over BLE. LoRa is wired but its
-STM32 field-test service is intentionally disabled. LoRa is a required component
-of the [sensor package](SENSORS-DEPLOY.md); its separate passive receiver never
-starts the STM32 probes. Pi-to-Pi delivery is not yet implemented or verified.
+`rider1-pi`) and receives rear-radar frames over BLE. LoRa is a required component
+of the [sensor package](SENSORS-DEPLOY.md) and runs the paired
+[LoRa GPS service](../lora/README.md).
 
 ## Wiring
 
@@ -119,7 +118,6 @@ cp config/systemd/argos-rear-radar.service "$HOME/.config/systemd/user/"
 cp -R config/pi0805/argos-gpsd.service.d "$HOME/.config/systemd/user/"
 cp -R config/pi0805/gps-sensor-gpsd.service.d "$HOME/.config/systemd/user/"
 cp -R config/pi0805/argos-rear-radar.service.d "$HOME/.config/systemd/user/"
-systemctl --user disable --now gps-sensor.service argos-lora-field-test.service
 systemctl --user daemon-reload
 systemctl --user enable gps-sensor-gpsd.service argos-rear-radar.service
 systemctl --user restart argos-gpsd.service gps-sensor-gpsd.service argos-rear-radar.service
@@ -143,7 +141,6 @@ stable path; a device absent at initial discovery is retried next session
 cd ~/argos-pi/src
 ./build/linux/arm64/release/find-modules
 systemctl --user is-active argos-gpsd.service gps-sensor-gpsd.service argos-rear-radar.service
-systemctl --user is-enabled argos-lora-field-test.service
 curl --fail http://127.0.0.1:8768/health
 sqlite3 gps.db 'SELECT recorded_at_ms,fix_valid,satellites_used FROM fix ORDER BY rowid DESC LIMIT 1;'
 sqlite3 gps.db 'SELECT received_at_ms,peer_address,distance_m FROM uwb_range ORDER BY rowid DESC LIMIT 1;'

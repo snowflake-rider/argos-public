@@ -1,6 +1,5 @@
 [Unit]
 Description=Argos optional read-only local GPSD
-Conflicts=gps-sensor.service
 
 [Service]
 ExecStart=%h/argos-pi/gps-logger/run-gpsd
