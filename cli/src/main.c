@@ -79,7 +79,7 @@ int main(int argc, char **argv)
     }
     if (!error && help) {
         puts("argosctl 0.1.0 — read-only Argos Pi inspection (JSON by default)\n"
-             "Commands:\n  status\n  doctor\n  sensors list\n  sensors latest gps|uwb|radar\n"
+             "Commands:\n  status\n  doctor\n  sensors list\n  sensors latest gps|uwb|radar|lora\n"
              "  logs gpsd|gps|uwb|publisher|radar|lora|osrm [--since 5m] [--limit 50]\n  schema\n"
              "Options: --json --timeout-ms 10000 --root /path/to/argos-pi\n"
              "         --outbox /path/to/outbox.sqlite3 --profile pi0805|pi2304\n"
@@ -94,7 +94,7 @@ int main(int argc, char **argv)
     bool is_status = (!strcmp(first, "status") || !strcmp(first, "doctor")) && count == 1;
     bool is_list = !strcmp(first, "sensors") && count == 2 && !strcmp(positionals[1], "list");
     bool is_latest = !strcmp(first, "sensors") && count == 3 && !strcmp(positionals[1], "latest") &&
-        (!strcmp(positionals[2], "gps") || !strcmp(positionals[2], "uwb") || !strcmp(positionals[2], "radar"));
+        (!strcmp(positionals[2], "gps") || !strcmp(positionals[2], "uwb") || !strcmp(positionals[2], "radar") || !strcmp(positionals[2], "lora"));
     bool is_logs = !strcmp(first, "logs") && count == 2 && ctl_unit(positionals[1]);
     if (!error && !(is_schema || is_status || is_list || is_latest || is_logs)) error = "Unknown command or invalid command arguments. Run argosctl schema --json.";
     if (!error && log_option && !is_logs) error = "--since and --limit are only valid for logs.";

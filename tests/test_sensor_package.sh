@@ -14,13 +14,13 @@ while IFS= read -r file; do
 done < "$temporary/actual"
 for file in src/src/recorder.c src/tests/test_recorder_streaming.c src/src/uwb_sensor.c rear-radar/receiver.py \
     cli/Makefile cli/schema.json cli/src/main.c cli/tests/test_argosctl.c \
-    lora/lora_uart.py jetstream/src/gps_forwarder.c config/systemd/argos-lora.service \
+    lora/src/main.c jetstream/src/gps_forwarder.c config/systemd/argos-lora.service \
     jetstream/src/gps_live.c jetstream/src/gps_matcher.c \
     config/systemd/argos-gps-live.service config/systemd/argos-gps-matcher.service \
     config/systemd/argos-gps-matcher-remote.service \
     jetstream/fixtures/ilsan-100.json docs/TAILSCALE.md docs/OSRM.md; do
     grep -Fxq "$file" "$temporary/actual"
 done
-grep -q '^ExecStart=.*lora_uart.py --no-config$' config/systemd/argos-lora.service
+grep -q '^ExecStart=.*argos-lora .*--key-file .*--configure$' config/systemd/argos-lora.service
 grep -Fxq 'NATS_URL=nats://127.0.0.1:14222' config/jetstream.env.example
 printf 'Sensor package membership and exclusions passed.\n'

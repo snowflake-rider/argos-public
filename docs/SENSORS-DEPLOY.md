@@ -64,8 +64,9 @@ make test-sensors
 
 The build produces `src/build/linux/arm64/release/gps-recorder`, `find-modules`,
 `uwb-sensor`, and `jetstream/build/argos-gps-jetstream`, `argos-gps-live` and
-`argos-gps-matcher`. The existing radar and
-LoRa receivers use the locked environment in `rear-radar/.venv/`.
+`argos-gps-matcher`, plus `argos-sensor-stream` and `lora/build/argos-lora`.
+The retained pi0805 radar receiver uses `rear-radar/.venv/`; the native Rider 2
+receiver builds with `make -C rear-radar-c all test`.
 Native tests do not open physical sensor ports. JetStream broker integration
 is skipped unless `NATS_TEST_URL` points to an isolated disposable broker, as
 described in [jetstream/README.md](../jetstream/README.md).
@@ -152,15 +153,16 @@ restarts any service; the existing pi0805 LoRa test remains disabled.
 
 ## LoRa and state
 
-`argos-lora.service` uses the existing UART receiver with `--no-config`.
-It reads `/dev/ttyAMA0` at 115200 baud and logs received packets to the journal.
-It does not configure the radio, send probes, or start the old STM32 monitor.
-Only one process may own this UART.
+Both Pis use the native C paired GPS service described in
+[LoRa operation](../lora/README.md). It reads the existing GPSD service, sends a
+fresh fix or explicit no-fix report every five seconds, and checks peer replies
+and application acknowledgments. Device-specific UART paths and private radio
+keys are configured by the Mac deployment helper. Only this process owns the
+LoRa UART; the legacy STM32 monitor stays disabled.
 
-For the future Pi-to-Pi link, each radio needs a distinct address and compatible
-network, band, modulation, and encryption settings. Peer identity, application
-payload, acknowledgments/retries, and bidirectional delivery testing remain
-separate work. Mandatory package membership does not mean delivery is verified.
+Both radios have demonstrated bidirectional no-fix reports and acknowledgments.
+Valid-coordinate delivery still needs a measured GPS fix. See the parent
+workspace’s `RASPI.md` for current wiring, runtime ownership and verification.
 
 Keep `src/gps.db` (including SQLite WAL/SHM while active) and the publisher's
 `~/.local/share/argos-jetstream/outbox.sqlite3` out of release artifacts. Preserve
@@ -170,6 +172,6 @@ for a consistent recovery point.
 Also retain `~/.local/share/argos-gps-matcher/matches.sqlite3`. Live delivery has
 no disk queue and is deliberately separate from these durable history paths.
 
-Indoor no-fix GPS, an unpowered UWB peer, and the confirmed powered-off radar
-cannot establish live measurement success. Use the timestamp and health checks
+A no-fix report, missing peer, or disconnected radar does not establish a valid
+position, range, or target measurement. Use the timestamp and health checks
 in [PI0805-SENSORS.md](PI0805-SENSORS.md) after all devices are powered.

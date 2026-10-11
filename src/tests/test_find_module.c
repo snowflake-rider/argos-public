@@ -150,7 +150,12 @@ static void filesystem_tests(void)
     assert(out.lora.state == MODULE_CONFIGURED && strstr(out.lora.path, "ttyAMA7"));
     options.hostname = "pi2304";
     assert(find_modules(&options, &out) == 0);
-    assert(out.uwb.state == MODULE_MISSING && out.lora.state == MODULE_NOT_EXPECTED);
+    assert(out.uwb.state == MODULE_MISSING && out.lora.state == MODULE_MISSING);
+    link_to("dev/ttyS0", "/dev/null", true);
+    assert(find_modules(&options, &out) == 0);
+    char expected_lora[4096]; path_for(expected_lora, sizeof expected_lora, "dev/ttyS0");
+    assert(out.lora.state == MODULE_CONFIGURED && out.lora.baud == 115200);
+    assert(!strcmp(out.lora.path, expected_lora));
     file("sys/usb/serial", "5CDB259220");
     assert(find_modules(&options, &out) == 0 && out.uwb.state == MODULE_FOUND);
     file("sys/usb/idProduct", "0000");

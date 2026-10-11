@@ -15,6 +15,7 @@ sensors: configure
 	cd src && $(XMAKE) build gps-recorder find-modules uwb-sensor
 	$(MAKE) -C jetstream all
 	$(MAKE) -C cli all
+	$(MAKE) -C lora all
 
 # Read-only management tools. Linux also builds a private JSON discovery
 # companion, without replacing the existing recorder or find-modules binary.
@@ -33,6 +34,7 @@ test-sensors: sensors
 	@set -eu; cd src; for target in $(SENSOR_TESTS); do $(XMAKE) run $$target; done
 	$(MAKE) -C jetstream test
 	$(MAKE) -C cli test
+	$(MAKE) -C lora test
 
 # An allowlist prevents recordings, credentials, caches, and unrelated apps
 # from entering a release, even when they exist in the working tree.

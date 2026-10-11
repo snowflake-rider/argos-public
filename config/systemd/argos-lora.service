@@ -1,10 +1,12 @@
 [Unit]
-Description=Argos passive LoRa UART receiver
+Description=Argos paired LoRa GPS exchange
 Conflicts=argos-lora-field-test.service
 
 [Service]
 WorkingDirectory=%h/argos-pi/lora
-ExecStart=%h/argos-pi/rear-radar/.venv/bin/python -u %h/argos-pi/lora/lora_uart.py --no-config
+EnvironmentFile=%h/.config/argos-lora/device.env
+RuntimeDirectory=argos-lora
+ExecStart=%h/argos-pi/lora/build/argos-lora --port ${LORA_PORT} --rider ${LORA_RIDER} --gps-device ${LORA_GPS_DEVICE} --status %t/argos-lora/status.json --key-file %h/.config/argos-lora/pair.key --configure
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true

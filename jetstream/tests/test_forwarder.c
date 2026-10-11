@@ -70,6 +70,16 @@ int main(void) {
     assert(!decode_gps_protobuf(first,(size_t)n,&batch));
     assert(!strcmp(batch.session_id,"r1-550e8400e29b41d4a716446655440000"));
     assert(batch.user_id==1 && batch.points_count==1 && !batch.points[0].has_position);
+    profile=&profiles[1];
+    assert(enqueue(source,state,0)==1);
+    int rider2_length=payload(state,second);
+    assert(!decode_gps_protobuf(second,(size_t)rider2_length,&batch));
+    assert(batch.user_id==2 && !strcmp(batch.session_id,"r2-550e8400e29b41d4a716446655440000"));
+    assert(!strcmp(profile->subject,"argos.rider2.gps.batch"));
+    assert(!strcmp(profile->stream,"ARGOS_RIDER2_GPS"));
+    assert(!strcmp(profile->inbox,"_INBOX.rider2"));
+    profile=&profiles[0];
+    assert(enqueue(source,state,0)==1);
     sqlite3_close(state); state=NULL;
     assert(sqlite3_open(state_path,&state)==SQLITE_OK);
     assert(payload(state,second)==n && !memcmp(first,second,(size_t)n));

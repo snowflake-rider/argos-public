@@ -360,8 +360,63 @@ static void add_freshness(cJSON *out, const cJSON *timestamp, double threshold)
     cJSON_AddStringToObject(out, "freshness", freshness);
 }
 
+static cJSON *lora_snapshot(ctl_context *ctx)
+{
+    char path[CTL_PATH_MAX + 64], fallback[64];
+    snprintf(fallback, sizeof fallback, "/run/user/%lu", (unsigned long)getuid());
+    const char *runtime = getenv("XDG_RUNTIME_DIR");
+    snprintf(path, sizeof path, "%s/argos-lora/status.json", runtime ? runtime : fallback);
+    cJSON *out = cJSON_CreateObject();
+    cJSON_AddStringToObject(out, "sensor", "lora");
+    cJSON_AddStringToObject(out, "source", "lora:runtime-memory");
+    cJSON_AddStringToObject(out, "state", "unavailable");
+    cJSON_AddStringToObject(out, "freshness", "unknown");
+    cJSON_AddNumberToObject(out, "stale_after_ms", 15000);
+    cJSON_AddNullToObject(out, "age_ms");
+    cJSON_AddNullToObject(out, "sample");
+    FILE *file = fopen(path, "rb");
+    if (!file) return out;
+    char bytes[8193]; size_t count = fread(bytes, 1, sizeof bytes - 1, file);
+    bool failed = ferror(file) || count == sizeof bytes - 1; fclose(file); bytes[count] = 0;
+    cJSON *raw = failed ? NULL : cJSON_ParseWithOpts(bytes, NULL, true);
+    const cJSON *observed = item(raw, "observed_at_ms"), *id = item(raw, "rider_id");
+    double now = (double)ctl_wall_ms();
+    char host[256] = "";
+    (void)gethostname(host, sizeof host - 1);
+    char *dot = strchr(host, '.'); if (dot) *dot = 0;
+    const char *profile = ctx->profile ? ctx->profile : host;
+    int expected = !strcmp(profile, "pi2304") ? 2 : !strcmp(profile, "pi0805") ? 1 : 0;
+    if (!cJSON_IsObject(raw) || !cJSON_IsNumber(observed) || !isfinite(observed->valuedouble) ||
+        now < observed->valuedouble || now - observed->valuedouble >= 2000 ||
+        !cJSON_IsNumber(id) || id->valuedouble != expected || strcmp(string(raw, "transport"), "lora")) {
+        cJSON_Delete(raw); return out;
+    }
+    cJSON *safe = cJSON_CreateObject();
+    const char *keys[] = {"rider_id", "peer_rider_id", "connected", "delivery_confirmed", "last_ack_ms",
+        "sent_count", "received_count", "ack_count", "received_at_ms", "sent_at_ms", "fix_valid",
+        "fix_at_ms", "latitude", "longitude", "rssi_dbm", "snr_reported"};
+    for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
+        const cJSON *value = item(raw, keys[i]);
+        if ((cJSON_IsNumber(value) && isfinite(value->valuedouble)) || cJSON_IsBool(value))
+            cJSON_AddItemToObject(safe, keys[i], cJSON_Duplicate(value, true));
+    }
+    const cJSON *received = item(raw, "received_at_ms"), *age = item(raw, "age_ms"), *sent = item(raw, "sent_at_ms");
+    bool fresh = false;
+    if (cJSON_IsNumber(received) && cJSON_IsNumber(age) && cJSON_IsNumber(sent)) {
+        double elapsed = fmax(now - received->valuedouble, fmax(now - sent->valuedouble,
+            age->valuedouble + now - observed->valuedouble));
+        fresh = cJSON_IsTrue(item(raw, "connected")) && elapsed >= 0 && elapsed < 15000;
+        cJSON_ReplaceItemInObjectCaseSensitive(out, "age_ms", cJSON_CreateNumber(elapsed));
+        cJSON_ReplaceItemInObjectCaseSensitive(out, "freshness", cJSON_CreateString(fresh ? "fresh" : "stale"));
+    }
+    cJSON_ReplaceItemInObjectCaseSensitive(out, "state", cJSON_CreateString(fresh ? "available" : "waiting"));
+    cJSON_ReplaceItemInObjectCaseSensitive(out, "sample", safe);
+    cJSON_Delete(raw); return out;
+}
+
 cJSON *ctl_latest(ctl_context *ctx, const char *sensor)
 {
+    if (!strcmp(sensor, "lora")) return lora_snapshot(ctx);
     cJSON *out = cJSON_CreateObject(), *sample;
     cJSON_AddStringToObject(out, "sensor", sensor);
     if (!strcmp(sensor, "radar")) {
@@ -469,6 +524,7 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor)
     cJSON_AddItemToObject(sensors, "gps", gps);
     cJSON_AddItemToObject(sensors, "uwb", uwb);
     cJSON_AddItemToObject(sensors, "radar", rear);
+    cJSON_AddItemToObject(sensors, "lora", ctl_latest(ctx, "lora"));
     cJSON *publisher = publishing(ctx, gps);
     cJSON_AddItemToObject(out, "publishing", publisher);
     struct statvfs fs;

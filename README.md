@@ -55,7 +55,8 @@ with `schema --json`. The Mac launcher in the parent workspace supports
 | `src/` | C GPS/UWB project, native tests, protobuf and dependencies |
 | `jetstream/` | C GPS history publisher, immediate live publisher, OSRM matcher |
 | `rear-radar/` | Existing BLE receiver and locked Python environment |
-| `lora/` | Existing UART receiver; STM32 field test stays disabled |
+| `rear-radar-c/` | Native BLE receiver used by Rider 2 |
+| `lora/` | Native C paired GPS exchange; legacy STM32 test stays disabled |
 | `config/systemd/` | Canonical sensor service templates |
 | `config/pi0805/` | Hardware-specific overrides and boot settings |
 | `docs/` | Deployment, wiring and verification |
@@ -75,16 +76,17 @@ databases during code deployment. Radar state is available at
 `http://127.0.0.1:8768/latest`; health is HTTP 503 when data is unavailable.
 
 The old Python GPS logger, camera/video/vision code, dashboard archives, and
-alternative C radar implementation are retained in the full checkout but are
-not part of this first sensor package. Only the GPSD launcher from `gps-logger/`
+other legacy implementations are retained in the full checkout but are
+not part of the sensor package. Only the GPSD launcher from `gps-logger/`
 is packaged. Host deployment/orchestration remains outside this repository.
 
 ## Refactor boundaries
 
 This pass removes generated sensor recordings from Git tracking, consolidates
 service templates, and defines a tested package boundary. It does not delete
-local recordings, change database schemas, migrate the existing Python radar
-or LoRa receivers to C, or implement the future Pi-to-Pi LoRa protocol.
+local recordings, change database schemas, or migrate pi0805’s retained Python
+radar receiver. The paired [LoRa GPS service](lora/README.md) now uses C on both
+Pis, with measured peer reports and application acknowledgments.
 The legacy STM32 test is not automatically re-enabled.
 
 Pre-merge backups remain under

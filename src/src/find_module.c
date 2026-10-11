@@ -229,8 +229,8 @@ int find_modules(const find_module_options *options, module_inventory *out)
     describe(&out->gps, MODULE_MISSING, "no GNSS receiver identified");
     describe(&out->uwb, rider1 || rider2 ? MODULE_MISSING : MODULE_NOT_EXPECTED,
              rider1 || rider2 ? "registered UWB adapter not connected" : "no UWB registration for this host");
-    describe(&out->lora, rider1 ? MODULE_MISSING : MODULE_NOT_EXPECTED,
-             rider1 ? "configured LoRa UART not present" : "LoRa not expected on this host");
+    describe(&out->lora, rider1 || rider2 ? MODULE_MISSING : MODULE_NOT_EXPECTED,
+             rider1 || rider2 ? "configured LoRa UART not present" : "LoRa not expected on this host");
     if (options->gps_device && strcmp(options->gps_device, "auto")) {
         if (copy_path(&out->gps, options->gps_device))
             describe(&out->gps, MODULE_CONFIGURED, "explicit GPSD source override");
@@ -239,6 +239,13 @@ int find_modules(const find_module_options *options, module_inventory *out)
     }
     if (rider1 || rider2) find_uwb(dev, sys, rider1 ? "5CDB259119" : "5CDB259220", &out->uwb);
     if (rider1) find_lora(dev, sys, &out->lora);
+    if (rider2) {
+        char path[MODULE_PATH_SIZE];
+        if (snprintf(path, sizeof path, "%s/ttyS0", dev) < (int)sizeof path && char_device(path) && copy_path(&out->lora, path)) {
+            out->lora.baud = 115200;
+            describe(&out->lora, MODULE_CONFIGURED, "REYAX UART from pi2304 GPIO14/15 wiring; module response not probed");
+        }
+    }
     return 0;
 }
 
