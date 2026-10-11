@@ -39,3 +39,10 @@
   Mac launcher tests run from the parent workspace with
   `python3 -m unittest discover -s mac-server/argosctl/tests -v`.
   See `cli/README.md` for installation and the contract.
+
+# Device access
+
+- This repository is private; the lab credentials below are recorded here on
+  purpose. Do not copy them into logs, release manifests, or public output.
+- SSH: `ssh pi0805` (user `pi`), password `linuxclass`.
+- sudo on the Pi: password `linuxclass`.

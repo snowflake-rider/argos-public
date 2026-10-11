@@ -8,4 +8,3 @@ dist/
 
 # Sensor recordings are local state, never deployment inputs.
 /lora/received/
-/config/direct-jetstream
