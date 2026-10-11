@@ -1,8 +1,8 @@
 # EBYTE UWB ranging over USB
 
-## pi2304 direct streaming
+## pi2304 local status
 
-On pi2304, UWB ranges now publish directly to `argos.rider2.telemetry.uwb` in `ARGOS_EVENTS` and are stored by the Mac consumer in `messaging.events`. No new `uwb_range` rows are written on this Pi. `argosctl` reads the latest RAM snapshot. The historical recorder instructions below still apply to pi0805 and rollback.
+On pi2304, `argos-sensor-stream` reads UWB ranges only to update the latest local RAM snapshot for `argosctl`. It does not publish UWB to JetStream or record UWB history in SQLite. Previously collected Pi and Mac records are retained; no new `argos.rider2.telemetry.uwb` events are sent. The historical recorder instructions below still apply to pi0805 and rollback.
 
 
 ## Recording alongside GPS
@@ -137,8 +137,9 @@ configured peer `AA02`): `peer_address` is normalized to the configured address,
 and `peer_address_raw` retains the packet representation.
 Unrecognized lines are preserved as `serial` events. Omit `--duration` for
 continuous foreground reading. No separate UWB service is needed: the
-`gps-sensor-gpsd.service` recorder owns the UWB port. Stop it before using the
-standalone tool, then restart it afterwards.
+`gps-sensor-gpsd.service` recorder owns the UWB port on pi0805, while
+`argos-gps-jetstream.service` owns it on pi2304. Stop the owning service before
+using the standalone tool, then restart it afterwards.
 
 Run C checks with `./build/test-uwb-sensor` or `xmake run test-uwb-sensor`.
 The EBYTE stated 30 cm accuracy is not a calibration result for this setup.

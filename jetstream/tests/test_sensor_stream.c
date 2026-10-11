@@ -33,7 +33,7 @@ int main(void) {
     assert(!strcmp(cJSON_GetObjectItem(json,"peer_address")->valuestring,"AA01"));
     assert(cJSON_IsNull(cJSON_GetObjectItem(json,"snr_db"))); cJSON_Delete(json);
     assert(!enqueue(&s,RAW,"first",strdup("original"),8));
-    for (int i=1;i<QUEUE_CAP;i++) assert(!enqueue(&s,UWB,"range",strdup("range"),5));
+    for (int i=1;i<QUEUE_CAP;i++) assert(!enqueue(&s,RAW,"gps",strdup("point"),5));
     assert(enqueue(&s,RAW,"overflow",strdup("later"),5)==-1);
     assert(s.dropped==1 && s.count==QUEUE_CAP && !strcmp(s.queue[s.head].bytes,"original"));
     for (size_t i=0;i<s.count;i++) free(s.queue[i].bytes);

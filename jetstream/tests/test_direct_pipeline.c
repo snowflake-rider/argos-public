@@ -82,7 +82,7 @@ int main(void) {
     }
     fclose(input); delay(3000);
     assert(messages(js,"SIM_DIRECT_RIDER2_GPS")>=(uint64_t)fixes);
-    assert(messages(js,"SIM_DIRECT_EVENTS")== (uint64_t)ranges);
+    assert(ranges>0 && messages(js,"SIM_DIRECT_EVENTS")==0);
     assert(messages(js,"SIM_DIRECT_LIVE")>0);
     assert(messages(js,"SIM_DIRECT_MATCHED")>0);
     natsMsg *last=NULL;
@@ -98,6 +98,10 @@ int main(void) {
     FILE *f=fopen(status,"r"); assert(f); size_t bytes=fread(line,1,sizeof line-1,f); fclose(f); line[bytes]=0;
     event=cJSON_Parse(line); assert(event);
     cJSON *publishing=cJSON_GetObjectItem(event,"publishing");
+    assert(!strcmp(cJSON_GetObjectItem(publishing,"uwb_forwarding")->valuestring,"disabled"));
+    cJSON *uwb=cJSON_GetObjectItem(event,"uwb");
+    assert(cJSON_GetObjectItem(uwb,"sequence")->valueint==ranges);
+    assert(!strcmp(cJSON_GetObjectItem(uwb,"peer_address")->valuestring,"AA01"));
     assert(cJSON_GetObjectItem(publishing,"dropped_messages")->valuedouble==0);
     assert(cJSON_GetObjectItem(publishing,"queued_messages")->valuedouble==0); cJSON_Delete(event);
     const char *names[]={"SIM_DIRECT_RIDER2_GPS","SIM_DIRECT_EVENTS","SIM_DIRECT_LIVE","SIM_DIRECT_MATCHED"};

@@ -2,23 +2,26 @@
 
 Current pi2304 flow:
 
-`GPSD / UWB -> argos-sensor-stream (C) -> Mac JetStream -> Mac PostgreSQL`
+`GPSD -> argos-sensor-stream (C) -> Mac JetStream -> Mac PostgreSQL`
+
+`UWB -> argos-sensor-stream (C) -> latest local RAM status only`
 
 One `argos-gps-jetstream` user service publishes GPS protobuf on
-`argos.rider2.gps.batch`, current GPS JSON on `argos.rider2.gps.live`, and every
-UWB range on `argos.rider2.telemetry.uwb`. The Mac raw GPS consumer stores history
-in `gps_ingest.points` (also browsable through `app.location`); the existing
-`events-postgres` consumer stores UWB JSON in `messaging.events`. `ARGOS_EVENTS`
-must include `argos.rider2.telemetry.>` as well as rider 1 and video subjects.
+`argos.rider2.gps.batch` and current GPS JSON on `argos.rider2.gps.live`. The Mac
+raw GPS consumer stores history in `gps_ingest.points` (also browsable through
+`app.location`). UWB only updates the latest local RAM snapshot; it is not
+published to JetStream or stored as history. Existing UWB records remain intact.
 
-A separate thread in the same C process calls the Mac OSRM tunnel at port 15000.
-It reuses the existing confidence, speed, gap and timestamp rules and publishes
-schema-v2 results on `argos.rider2.gps.matched`. The Mac matched consumer still
+The OSRM engine and country graph run on the Mac. A client thread in the same
+Pi C process sends HTTP matching requests to Pi `127.0.0.1:15000`, which is an
+SSH tunnel to Mac `127.0.0.1:15000`. The Pi does not run `osrm-routed`. The client
+validates responses using the existing confidence, speed, gap and timestamp
+rules and publishes schema-v2 results on `argos.rider2.gps.matched`. The Mac matched consumer still
 commits accepted inferred points before acknowledging. GPS/UWB sampling continues
 while OSRM is unavailable. Two valid observations are sufficient; no-fix GPS
 still streams, with null coordinates and no invented position.
 
-The direct binary does not link or open SQLite. Raw GPS and UWB share a bounded
+The direct binary does not link or open SQLite. Raw GPS and matched events share a bounded
 RAM queue (2,048 messages / 4 MiB). Messages retain exact payload and message ID
 until PubAck. When full, new readings are dropped and the counter is visible in
 `argosctl doctor`; pending messages are not overwritten. The matcher has a
@@ -54,7 +57,8 @@ or SQLite development library is required for the direct binary.
 broker ports. `build/test-direct-pipeline` uses this executable with fake GPSD,
 a pseudo-terminal UWB source, simulator CLI fixtures, real Mac OSRM and an empty
 disposable JetStream broker. It checks buffering without an available stream,
-subsequent PubAck delivery, GPS/UWB ingestion and matched-event provenance.
+subsequent GPS PubAck delivery, local UWB status with no UWB publication, and
+matched-event provenance.
 Never run native pipeline integration tests against production NATS.
 
 ## Retained SQLite deployment (pi0805 / rollback)
@@ -67,7 +71,7 @@ existing deployments. It is not the active pi2304 path.
 | --- | --- | --- | --- |
 | Live | Each new GPSD TPV report, immediately | `argos.rider1.gps.live` | `argos-gps-live` |
 | History | Existing committed SQLite rows, protobuf | `argos.rider1.gps.batch` | `argos-gps-jetstream` |
-| Matched history | Read-only SQLite follower to local OSRM, JSON | `argos.rider1.gps.matched` | `argos-gps-matcher` |
+| Matched history | Read-only SQLite follower to Mac OSRM through SSH, JSON | `argos.rider1.gps.matched` | `argos-gps-matcher` |
 
 Rider 2 uses `rider2` in each subject. Live and matched payloads are separate
 versioned JSON schemas; they do not enter the existing protobuf history consumer.
@@ -97,13 +101,14 @@ The history publisher keeps its existing protobuf contract:
 `src/gps_forwarder.c` follows committed rows in `../src/gps.db`, encodes
 them with the existing nanopb GPS encoder, and publishes to JetStream. It stores
 pending bytes and its checkpoint in a separate SQLite file; it does not modify
-the recorder's source DB. User service: `argos-gps-jetstream`; its canonical
-template is `config/systemd/argos-gps-jetstream.service` at the repository root.
+the recorder's source DB. Its installed user service is `argos-gps-jetstream`.
+The current `config/systemd/argos-gps-jetstream.service` template starts the direct
+stream, so preserve the existing SQLite publisher unit for pi0805 or rollback.
 
 The recorder commits every approximately 1 Hz sample immediately. The history
 publisher checks for a new committed row every 100 ms while idle and publishes
 one protobuf point per message. The matcher also checks every 100 ms and sends
-available windows with at least two valid observations through local OSRM;
+available windows with at least two valid observations through the Mac OSRM tunnel;
 24 is a maximum window size, not a threshold it waits to fill. Both retain
 one-second retry delays on deferred work. OSRM processing and network latency
 are additional to these polling intervals. Raw `gps.live` and `gps.batch` do
@@ -155,7 +160,8 @@ NATS_TEST_URL=nats://127.0.0.1:14223 \
 TEST_FIXTURE_PATH="$PWD/build/fixtures/gapped.sqlite3" make test-pipeline
 ```
 
-This uses real local OSRM and a fake localhost GPSD, never the serial device.
+This uses real OSRM through the configured loopback endpoint (the Mac tunnel in
+production) and a fake localhost GPSD, never the serial device.
 It checks unavailable-OSRM checkpoint retention, absent-stream durable buffering,
 JetStream PubAcks, restart replay, lost-ACK deduplication, source immutability,
 live latency, device filtering and invalid-fix handling. It creates/deletes

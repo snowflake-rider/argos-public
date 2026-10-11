@@ -2,15 +2,16 @@
 
 ## pi2304 direct streaming
 
-pi2304 now runs the matcher as a worker thread in `argos-sensor-stream`, fed by current GPS readings in RAM. It uses the same Mac OSRM tunnel, map provenance, validation rules and `gps.matched` schema. The separate SQLite follower is disabled there. Mac matched ingestion and pi0805 remain unchanged. See [direct streaming](../jetstream/README.md).
+The OSRM engine runs on the Mac. On pi2304, a native client worker in `argos-sensor-stream` takes current GPS readings from RAM, sends matching requests through the Mac OSRM tunnel, validates responses and publishes `gps.matched` events. It does not run `osrm-routed` or load the country graph. The separate SQLite follower is disabled there. Mac matched ingestion and pi0805 remain unchanged. UWB only updates local RAM status and is not sent to JetStream. See [direct streaming](../jetstream/README.md).
 
 
 ## Shared Mac deployment
 
 As of 2026-10-11, production OSRM runs once on the Mac in the pinned ARM64
-container. Both pi0805 and pi2304 retain their native C matcher, source SQLite
-database, and durable matching state. Only matching/route requests cross the
-Tailscale SSH connection. The 2 GB pi2304 does not load the country graph.
+container. Both Pis retain a native C matcher client. pi0805 retains its source
+SQLite database and durable matching state; pi2304 uses bounded RAM queues and
+sends GPS history directly to Mac JetStream. The OSRM tunnel carries HTTP
+matching/route requests and responses. The 2 GB pi2304 does not load the country graph.
 
 ```text
 Pi matcher -> Pi 127.0.0.1:15000 -> SSH over Tailscale -> Mac 127.0.0.1:15000
@@ -28,26 +29,34 @@ also kept in the Dropbox project, outside Git.
 Separate OSRM-only LaunchAgents reconnect each Pi tunnel; the existing NATS
 and video tunnels are independent. The previous Mac-to-Pi OSRM forward is retired.
 
-Install `config/systemd/argos-gps-matcher-remote.service` under the existing
+For the retained SQLite pipeline on pi0805 or rollback, install
+`config/systemd/argos-gps-matcher-remote.service` under the existing
 unit name `~/.config/systemd/user/argos-gps-matcher.service`. This is a replacement
 unit, not a second matcher. It deliberately has no dependency on a local
 `argos-osrm.service`. Its manifest is the exact served map manifest copied to
 `~/.local/share/argos-gps/osrm/shared-mac/manifest.json`. When changing maps,
-update that manifest and restart each matcher to reload provenance.
+update that manifest and restart the matching client to reload provenance.
+On pi2304, that client is part of `argos-gps-jetstream.service`; do not enable
+the separate SQLite matcher alongside it.
 
-Preserve the existing source database, outbox, and matcher state. pi2304 retains
-its source at `~/.local/state/argos-gps/gps.db`, with a symlink at `src/gps.db`;
-pi0805 retains `src/gps.db`. The matcher resolves the source path before binding
+Preserve existing source databases, outboxes and matcher state. pi2304 keeps its
+historical source at `~/.local/state/argos-gps/gps.db`, with a symlink at
+`src/gps.db`, for rollback; the direct stream does not write to it. pi0805 still
+uses `src/gps.db`. Its SQLite matcher resolves the source path before binding
 its state, so these locations must not be replaced or reset during migration.
 
 Local `argos-osrm.service` is disabled on pi0805; its binary, graph, and prior
 unit remain available for rollback. If the Mac sleeps or connectivity fails,
-GPS/UWB recording continues and matching retries without discarding its source
-checkpoint. Matching resumes from retained data when connectivity returns.
-This deployment provides no offline route computation while the Mac is unreachable.
+pi0805 continues recording GPS/UWB and retries matching from its durable
+checkpoint. pi2304 continues GPS sampling and local UWB status updates, retrying
+GPS/matched publication and matching from bounded RAM queues. A restart or power
+loss loses unpublished pi2304 RAM contents; queue overflow is reported by
+`argosctl`. Neither Pi can compute routes while the Mac is unreachable.
 
-`argosctl logs osrm` still reads the optional local service journal. Inspect
-the Mac container and OSRM tunnel logs for the active shared backend.
+`argosctl logs osrm` reads the stream service on pi2304 and the optional local
+OSRM service journal on the retained pi0805 deployment. Inspect the Mac container
+and OSRM tunnel logs for the active shared backend. Pi `localhost:15000` is the
+SSH tunnel endpoint, not a Pi OSRM server.
 
 ## Optional Pi-local runtime
 
@@ -77,7 +86,10 @@ the previous deployment for rollback. Generated maps are not included in Git
 or the slim sensor source package. The unit requires a separately installed
 binary and prepared graph; copying the template alone is insufficient.
 
-## Connected pipelines
+## Retained SQLite pipeline (pi0805 / rollback)
+
+The following pipeline and SQLite state describe pi0805 and the retained rollback
+path. The active pi2304 path is documented above and in [direct streaming](../jetstream/README.md).
 
 ```text
 GPSD TPV -> argos-gps-live -> argos.rider1.gps.live (immediate JSON)

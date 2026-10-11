@@ -1,5 +1,5 @@
 [Unit]
-Description=Argos GPS and UWB directly to NATS JetStream
+Description=Argos GPS directly to NATS JetStream (UWB status local only)
 Requires=argos-gpsd.service
 After=argos-gpsd.service
 Conflicts=gps-sensor-gpsd.service argos-gps-live.service argos-gps-matcher.service

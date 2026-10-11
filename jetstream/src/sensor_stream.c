@@ -1,5 +1,5 @@
-/* GPSD + UWB -> JetStream. Only bounded RAM queues; no SQLite or disk outbox.
- * OSRM requests run separately so a slow matcher cannot block sensor reads. */
+/* GPSD -> JetStream; UWB is a local status snapshot only. No SQLite or disk outbox.
+ * Requests to the Mac OSRM engine run separately from sensor reads. */
 #define _GNU_SOURCE
 #include "gps_bus.h"
 #include "gpsd_reader.h"
@@ -23,21 +23,19 @@
 #define SYNTHETIC 1
 #define SUBJECT_ROOT "sim.direct"
 #define RAW_STREAM "SIM_DIRECT_RIDER%d_GPS"
-#define EVENT_STREAM "SIM_DIRECT_EVENTS"
 #define MATCH_STREAM "SIM_DIRECT_MATCHED"
 #define LIVE_STREAM "SIM_DIRECT_LIVE"
 #else
 #define SYNTHETIC 0
 #define SUBJECT_ROOT "argos"
 #define RAW_STREAM "ARGOS_RIDER%d_GPS"
-#define EVENT_STREAM "ARGOS_EVENTS"
 #define MATCH_STREAM "ARGOS_GPS_MATCHED"
 #define LIVE_STREAM "ARGOS_GPS_LIVE"
 #endif
 #define QUEUE_CAP 2048
 #define QUEUE_BYTES (4 * 1024 * 1024)
 #define FIX_CAP 512
-enum { RAW=0, UWB=1, MATCHED=2 };
+enum { RAW=0, MATCHED=1, PUBLISH_KINDS=2 };
 typedef struct {
     char *bytes;
     size_t length;
@@ -50,7 +48,7 @@ typedef struct {
     size_t head, count, bytes;
     match_fix fixes[FIX_CAP];
     size_t fix_head, fix_count;
-    uint64_t acknowledged[3], dropped, match_dropped, match_deferred;
+    uint64_t acknowledged[PUBLISH_KINDS], dropped, match_dropped, match_deferred;
     int64_t last_ack_ms;
     bool connected;
     cJSON *gps, *uwb;
@@ -183,8 +181,7 @@ static void *read_uwb(void *arg) {
         if (rc<0) { uwb_close(&sensor); pause_ms(1000); continue; }
         uwb_reading r;
         if (rc!=1 || !uwb_parse(line,&r) || r.peer_address!=s->peer) continue;
-        cJSON *j=uwb_payload(s,&r,++seq); char *bytes=cJSON_PrintUnformatted(j);
-        enqueue(s,UWB,cJSON_GetObjectItemCaseSensitive(j,"event_id")->valuestring,bytes,bytes ? strlen(bytes):0);
+        cJSON *j=uwb_payload(s,&r,++seq);
         pthread_mutex_lock(&s->mutex); cJSON_Delete(s->uwb); s->uwb=j; pthread_mutex_unlock(&s->mutex);
     }
     uwb_close(&sensor); return NULL;
@@ -246,7 +243,7 @@ static void write_status(stream_state *s) {
     cJSON_AddNumberToObject(p,"queued_messages",s->count); cJSON_AddNumberToObject(p,"queued_bytes",s->bytes);
     cJSON_AddNumberToObject(p,"dropped_messages",(double)s->dropped);
     cJSON_AddNumberToObject(p,"gps_acked",(double)s->acknowledged[RAW]);
-    cJSON_AddNumberToObject(p,"uwb_acked",(double)s->acknowledged[UWB]);
+    cJSON_AddStringToObject(p,"uwb_forwarding","disabled");
     cJSON_AddNumberToObject(p,"matched_acked",(double)s->acknowledged[MATCHED]);
     cJSON_AddNumberToObject(p,"last_ack_ms",(double)s->last_ack_ms);
     cJSON_AddNumberToObject(p,"match_pending",s->fix_count);
@@ -307,12 +304,11 @@ int main(void) {
     }
     printf("Direct JetStream started rider=%d session=%s; RAM only\n",s.rider,s.session); fflush(stdout);
     int64_t retry=0,status_at=0,live_at=0;
-    char subjects[3][64],streams[3][64],live_subject[64];
+    char subjects[PUBLISH_KINDS][64],streams[PUBLISH_KINDS][64],live_subject[64];
     snprintf(subjects[RAW],64,SUBJECT_ROOT ".rider%d.gps.batch",s.rider);
-    snprintf(subjects[UWB],64,SUBJECT_ROOT ".rider%d.telemetry.uwb",s.rider);
     snprintf(subjects[MATCHED],64,SUBJECT_ROOT ".rider%d.gps.matched",s.rider);
     snprintf(streams[RAW],64,RAW_STREAM,s.rider);
-    strcpy(streams[UWB],EVENT_STREAM); strcpy(streams[MATCHED],MATCH_STREAM);
+    strcpy(streams[MATCHED],MATCH_STREAM);
     snprintf(live_subject,sizeof live_subject,SUBJECT_ROOT ".rider%d.gps.live",s.rider);
     while (!atomic_load(&stopping)) {
         int64_t now=milliseconds();

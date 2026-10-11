@@ -2,7 +2,7 @@
 
 ## Current pi2304 data flow
 
-pi2304 sends GPS and UWB directly to Mac JetStream with the native C `argos-sensor-stream` service. It does not record new sensor data in Pi SQLite. Mac PostgreSQL retains history. OSRM requests use the Mac tunnel in a separate worker thread. pi0805 retains the older pipeline. See [direct streaming and its RAM retry limits](jetstream/README.md).
+pi2304 sends raw GPS, live GPS and matched GPS events to Mac JetStream with the native C `argos-sensor-stream` service. It does not record new sensor data in Pi SQLite. Mac PostgreSQL retains GPS history. UWB readings only update the latest local RAM status; they are not published to JetStream or stored as history. The OSRM engine and country graph run on the Mac. A Pi worker sends HTTP requests through the Mac tunnel, validates responses and publishes matched events. pi0805 retains the older pipeline. See [direct streaming and its RAM retry limits](jetstream/README.md).
 
 
 The first deployment profile contains **GPS, UWB, rear radar, LoRa, and GPS
@@ -14,10 +14,10 @@ reaches the Mac broker through a loopback SSH tunnel over the tailnet.
 NATS JetStream is the only supported messaging backend. GPS batches and camera
 recording events use JetStream; the separate camera adapter stores video files.
 Both Pis use [Mac-hosted South Korea bicycle routing and gap matching](docs/OSRM.md).
-The native matcher stays on each Pi; OSRM and the country graph run once on the Mac.
+The native matcher client stays on each Pi; OSRM computation and the country graph run once on the Mac.
 New GPSD readings publish immediately on a dedicated live JetStream subject.
-History recording/publishing is unchanged; a separate C worker follows committed
-GPS rows and publishes OSRM-inferred bicycle geometry without changing raw fixes.
+The pi2304 client consumes current GPS readings in RAM; the pi0805 client follows
+committed GPS rows. Both publish Mac OSRM-inferred bicycle geometry without changing raw fixes.
 The map is deployed separately from the source package.
 
 ## Build, test, package
@@ -67,10 +67,11 @@ sensor logic are unchanged. The root Makefile selects the production targets;
 the full checkout still retains the separate `gps-sensor-c` protobuf dry-run
 and its libtailscale build for legacy work.
 
-GPSD owns UART2; the recorder owns the USB UWB adapter. GPS and UWB recordings
-remain local in `src/gps.db`, now ignored by Git. GPS publishing uses a separate
-durable outbox under `~/.local/share/argos-jetstream/`. Never replace either
-database during a code deployment. Radar state is available at
+On pi0805, GPSD owns UART2 and the recorder owns the USB UWB adapter. Its GPS and
+UWB recordings remain local in `src/gps.db`, ignored by Git, with a separate GPS
+outbox under `~/.local/share/argos-jetstream/`. On pi2304, the direct stream owns
+the UWB adapter and retains only its latest reading in RAM. Preserve existing
+databases during code deployment. Radar state is available at
 `http://127.0.0.1:8768/latest`; health is HTTP 503 when data is unavailable.
 
 The old Python GPS logger, camera/video/vision code, dashboard archives, and
