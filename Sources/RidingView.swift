@@ -6,7 +6,6 @@ struct RidingView: View {
     @ObservedObject var team: TeamModel = TeamModel()
     @StateObject private var radar = RearRadarModel()
     @AppStorage("showRearRadar") private var showRearRadar = false
-    @State private var showRadarDetails = false
     @State private var camera: MapCameraPosition = .region(MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 37.5397, longitude: 126.8473),
         span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)))
@@ -69,9 +68,6 @@ struct RidingView: View {
                     wantsPhoneTracking = false
                 }
             }
-            .overlay(alignment: .topLeading) {
-                navigationOverlays
-            }
             .overlay(alignment: .bottomLeading) {
                 if team.sharing && !team.members.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -125,6 +121,9 @@ struct RidingView: View {
                 .padding(.trailing, 16)
                 .padding(.bottom, 28)
             }
+            .overlay(alignment: .topLeading) {
+                navigationOverlays
+            }
             }
         }
         .background(ArgosStyle.background.ignoresSafeArea())
@@ -158,9 +157,6 @@ struct RidingView: View {
             radar.stop()
             updateRadar()
         }
-        .sheet(isPresented: $showRadarDetails) {
-            RearRadarDetailView(radar: radar)
-        }
         .alert("Allow iPhone location", isPresented: $showLocationSettings) {
             Button("Open Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
@@ -180,8 +176,13 @@ struct RidingView: View {
 
     private var navigationOverlays: some View {
         GeometryReader { geometry in
-            let side = min(176, geometry.size.width * 0.45, max(96, geometry.size.height - 156))
-            VStack(alignment: .trailing, spacing: 8) {
+            let shortMap = geometry.size.height < 240
+            let availableHeight = shortMap ? geometry.size.height - 24 : max(96, geometry.size.height - 156)
+            let side = min(176, geometry.size.width * 0.45, max(44, availableHeight))
+            let layout = shortMap
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+                : AnyLayout(VStackLayout(alignment: .trailing, spacing: 8))
+            layout {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(tracker.status(at: context.date))
                         .font(.footnote)
@@ -189,23 +190,14 @@ struct RidingView: View {
                         .padding(8)
                         .background(ArgosStyle.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 10))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.trailing, 48)
+                        .padding(.trailing, shortMap ? 0 : 48)
                 }
-                if showRearRadar {
-                    Button { showRadarDetails = true } label: {
-                        TimelineView(.periodic(from: .now, by: 0.25)) { context in
-                            RearRadarPictureInPicture(snapshot: radar.snapshot,
-                                                      requestStartedAt: radar.requestStartedAt, now: context.date)
-                        }
-                        .frame(width: side, height: side)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Rear radar details")
-                    .accessibilityHint("Opens the full radar view and target distances")
-                    .accessibilityIdentifier("rearRadarPIP")
-                }
+                .frame(width: shortMap ? min(280, geometry.size.width * 0.4) : nil, alignment: .leading)
+                FloatingRearRadar(radar: radar, isVisible: showRearRadar, preferredSide: side)
             }
             .padding(12)
+            .padding(.bottom, shortMap ? 0 : 72)
+            .padding(.trailing, shortMap ? 116 : 0)
         }
     }
 

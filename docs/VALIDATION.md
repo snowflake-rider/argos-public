@@ -1,5 +1,39 @@
 # Validation
 
+## Floating, minimizable rear radar — 2026-10-11
+
+Tapping the Navigation radar now switches between its existing square panel
+and a radar icon with one-quarter of the width and height (one-sixteenth of
+the area). The full-screen radar sheet and target-list view are removed.
+Either size can be dragged, with bounds that keep it inside the map and clear
+of GPS status and map controls. Short landscape maps place the radar beside
+the GPS status. Position and size survive hiding/showing, tab changes, and
+backgrounding in the current session; a new launch starts expanded at the
+top right. The existing show/hide preference still persists across launches.
+
+Minimizing leaves polling active. The small icon retains the current warning
+color and uses a crossed-out gray symbol for unavailable readings. VoiceOver
+exposes the radar status, size toggle, and four movement actions. The visible
+miniature can be smaller on small screens while retaining a 44-point touch area.
+
+- Full iPhone 15 Pro Max simulator suite: 48 executed, 47 passed, one
+  configuration-dependent Google test skipped, zero failures.
+- Final iPhone SE simulator checks: layout and four bounds/size tests passed.
+- Physical iPhone 15 Pro Max UI test passed: 176-to-44-point tap toggle,
+  dragging both sizes without panning the map, edge clamping, expansion at a
+  corner, map interaction, visibility preference, tab/background transitions,
+  landscape rotation, and relaunch. Inspected expanded, floating, miniature,
+  landscape, and labeled warning/unavailable fixture screenshots.
+- The connected phone displayed fresh zero-target radar readings. Moving
+  targets and warning colors were checked with labeled fixtures, not a field test.
+
+Full simulator result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_13-34-59-+0900.xcresult`.
+Final SE layout and bounds result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_13-39-58-+0900.xcresult`.
+Final device result:
+`/tmp/argos-tabs-device-build/Logs/Test/Test-Argos-2026.10.11_13-45-12-+0900.xcresult`.
+
 ## Rear radar picture-in-picture on Navigation — 2026-10-11
 
 The `feature/merge-navigation-optics` branch merges Optics into Navigation.

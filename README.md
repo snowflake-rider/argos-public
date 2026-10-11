@@ -97,8 +97,12 @@ The connected iPhone is provisioned this way so no API token is embedded in the 
 
 Tap the radar button beside the map's recenter arrow to show or hide a small
 square rear-view panel. Visibility defaults off and is remembered on this phone.
-The panel stays over the map and scales down on smaller screens. Tap the square
-to open the full radar lane and target list; Done returns to Navigation.
+The panel stays over the map and scales down on smaller screens. Tap it to
+minimize to one-quarter of its width and height (one-sixteenth of the area),
+then tap the icon to restore it. Drag either size to reposition it within the
+map, clear of the status and bottom controls. Size and position stay in place
+while switching tabs or hiding and showing the panel; a new launch starts
+expanded at the top right. The full-screen radar view has been removed.
 Navigation now includes the former Optics view, so there is no separate Optics
 tab. Ride controls, map interaction, and teammate cards remain available.
 
@@ -117,16 +121,15 @@ or bypass login.
 
 ### Rear radar
 
-**Rear radar** shows a live plot and target list from the
-LD2451 → ESP32 BLE → Pi receiver. Target rows include distance, relative speed,
-approaching/moving-away direction and sensor bearing. In the plot, the rider is
+**Rear radar** shows a live plot from the LD2451 → ESP32 BLE → Pi receiver.
+In the plot, the rider is
 at the top of a vertical rear-view lane: nearer targets appear toward the top,
 farther targets lower down, and negative angles remain on the rider's left.
 Vehicle-shaped markers are schematic sensor targets, not vehicle classifications.
 The road does not represent detected lanes. Horizontal placement follows bearing;
-angles beyond ±90° stay at the respective edge, with exact bearings in the rows.
-Numbered markers correspond to the current frame's rows, not persistent target
-identities. The distance scale expands in 50 m increments to include every target.
+angles beyond ±90° stay at the respective edge.
+Numbered markers identify targets within the current frame, not persistent
+target identities. The distance scale expands in 50 m increments to include every target.
 Approaching targets have yellow/orange/red warning halos and badges; the lane
 edges reflect the most severe approach warning. Empty fresh readings show an
 empty lane. The lane and rider remain visible while readings are missing or stale,
@@ -143,7 +146,8 @@ The card only renders targets from validated, connected, fresh readings. The
 2-second freshness limit includes server sample age, network transit and time
 since the request; hiding the panel, leaving Navigation, or backgrounding stops
 polling and clears the readings. Changing Pi restarts polling against the new
-selection. The compact panel and detail sheet share one polling model. Missing
+selection. Minimizing keeps polling active and displays the current warning
+color on the radar icon; a crossed-out gray icon means unavailable. Missing
 radar, disconnected ESP32, invalid payloads and stale samples display unavailable,
 never a clear-road indication. Zero targets is shown only for a fresh zero-target
 frame. Approach warning levels retain the receiver's documented prototype

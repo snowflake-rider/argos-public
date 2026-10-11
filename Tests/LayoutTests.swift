@@ -39,7 +39,6 @@ final class LayoutTests: XCTestCase {
         for (name, view) in [
             ("welcome", AnyView(WelcomeView(session: GoogleSession()).preferredColorScheme(.dark))),
             ("navigation-tabs", AnyView(MainTabView(onSignOut: {}).preferredColorScheme(.dark))),
-            ("radar-details", AnyView(RearRadarDetailView(radar: RearRadarModel()).preferredColorScheme(.dark))),
             ("radar-pip-states", AnyView(VStack(spacing: 24) {
                 Text("SIMULATED LAYOUT CHECK").font(.caption.monospaced())
                 HStack {
@@ -48,6 +47,14 @@ final class LayoutTests: XCTestCase {
                     RearRadarPictureInPicture(snapshot: sampleRadar, requestStartedAt: radarTime,
                                               now: radarTime.addingTimeInterval(3))
                         .frame(width: 128, height: 128)
+                }
+                HStack(spacing: 24) {
+                    RearRadarPictureInPicture(snapshot: sampleRadar, requestStartedAt: radarTime,
+                                              now: radarTime, isCollapsed: true)
+                        .frame(width: 44, height: 44)
+                    RearRadarPictureInPicture(snapshot: sampleRadar, requestStartedAt: radarTime,
+                                              now: radarTime.addingTimeInterval(3), isCollapsed: true)
+                        .frame(width: 44, height: 44)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity).background(ArgosStyle.background)
                 .preferredColorScheme(.dark))),
