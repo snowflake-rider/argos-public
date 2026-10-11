@@ -1,5 +1,50 @@
 # Validation
 
+## OSRM bike route geometry — 2026-10-11
+
+Replaced the simulator's sparse straight-line Notion polygon with the full
+76-point geometry from the user's OSRM Bike reference. The 1.189 km path is
+cached in `tools/simulator/ilsan.geojson`, including source, bike profile,
+attribution and request URL. Both simulator feeds and iOS layout/regression
+fixtures use this file. Playback is offline; actual ride GPS is not sent to a
+routing service. Real recorded routes still reflect accepted iPhone fixes.
+
+An open route stops at the destination. Repeated playback returns along the
+same path, with no straight closing chord or teammate jump between endpoints.
+The explicit off-screen teammate phase remains 1.4 km away. Added authenticated
+CLI `restart` for repeatable recording checks and attribution in Debug mode.
+
+- Python simulator: 10 tests passed, including full geometry/endpoint checks,
+  outbound/return continuity and heading, nearby teammate behavior at endpoints,
+  the off-screen phase, restart, authenticated HTTP contracts and sensor phases.
+- iPhone 15 Pro Max simulator: 71 tests executed, 68 passed, 3 expected skips,
+  zero failures. The new shared-fixture test records one continuous open path
+  through every geometry vertex, with the expected distance and speed.
+- Live HTTP integration: all 4 tests passed with the corrected bike geometry.
+- Physical iPhone: both existing simulation UI tests passed, including radar,
+  telemetry failure/recovery, real-data isolation, saved-route recovery and
+  banner layout across all tabs.
+- iPhone SE layout test passed with live simulation enabled. Visually checked
+  the attribution banner, Navigation controls and the complete route fixture
+  on SE and iPhone 15 Pro Max sizes.
+- Full physical-device playback and relaunch test passed in 264 seconds. The
+  phone recorded 1.17 km after Start was tapped, finished the ride and restored
+  the same route/distance after relaunch. Visually checked the continuous bike
+  path, endpoint flags and expanded/minimized radar over the map.
+- The first long replay was interrupted by a test-harness HTTP timeout near
+  the end. The harness now waits the known travel time, then checks the actual
+  endpoint and recorded distance, instead of polling beside the app throughout
+  the ride. The complete rerun passed.
+- Debug simulator/device and Release simulator builds succeeded.
+
+Results retained locally:
+
+- `/tmp/argos-bike-regression.xcresult`
+- `/tmp/argos-bike-live-integration.xcresult`
+- `/tmp/argos-bike-device-regression.xcresult`
+- `/tmp/argos-bike-se-layout.xcresult`
+- `/tmp/argos-bike-full-route-device-final.xcresult`
+
 ## Recorded route and sensor simulation — 2026-10-11
 
 Navigation now prioritizes the map, with one compact row for speed, distance

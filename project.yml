@@ -69,7 +69,10 @@ targets:
   ArgosTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests]
+    sources:
+      - path: Tests
+      - path: tools/simulator/ilsan.geojson
+        buildPhase: resources
     dependencies:
       - target: Argos
     settings:

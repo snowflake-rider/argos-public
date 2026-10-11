@@ -35,9 +35,12 @@ class Simulator(ThreadingHTTPServer):
             phase = active_phase(self.phase, elapsed)
             if method == "GET" and path == "/sim/status":
                 return 200, {"synthetic": True, "scenario": self.route.scenario,
-                    "distance_m": self.route.length, "elapsed_s": elapsed, "speed_kmh": self.speed,
+                    "distance_m": self.route.length, "elapsed_s": elapsed, "speed_kmh": self.speed, "loop": self.loop,
                     "phase": phase, "selected_phase": self.phase, "sharing": self.enabled(),
                     "requests": dict(self.counts)}
+            if method == "POST" and path == "/sim/restart":
+                self.started, self.epoch = self.clock(), time.time()
+                return 200, {"synthetic": True, "elapsed_s": 0}
             if method == "POST" and path == "/sim/control":
                 if body.get("phase") not in (*PHASES, "cycle"):
                     return 400, {"error": "Unknown phase", "phases": [*PHASES, "cycle"]}

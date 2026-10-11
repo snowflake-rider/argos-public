@@ -26,6 +26,7 @@
 		4843892F74D9EB20195B10F5 /* RideTotalsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BC8D07A21E1791D0A3BEFD /* RideTotalsTests.swift */; };
 		50262D24381D99AB728C774F /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = D637C1BA63B21AFBEF28B630 /* WebRTC */; };
 		528EE89077CDDC283916773C /* ArgosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7732E0B96CD07B21D4D992BB /* ArgosApp.swift */; };
+		551768628106DB8226B7B6C0 /* ilsan.geojson in Resources */ = {isa = PBXBuildFile; fileRef = 0AFC3B1BEEE1357DE3AFF44B /* ilsan.geojson */; };
 		55A56BA1EAE26A8FFE73699B /* RearRadarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64CCDD5E1D4A4C11DAE25533 /* RearRadarView.swift */; };
 		565FCF285B1F272EF5A7A19A /* MetricsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EA6B0F67F04C2F3870331DF /* MetricsView.swift */; };
 		59B4FC02E7258A6DBE7EF1BD /* GoogleConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F475BB72DF529DB9FF96B2B /* GoogleConfigurationTests.swift */; };
@@ -45,6 +46,7 @@
 		9D608C8BF76E2754724BCBFF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FBA4F4100AAF410FD8BBCB45 /* Assets.xcassets */; };
 		A68E99DA65FA96C41992E940 /* PiSimulation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4330B28BA1DBDD7FB023EF4C /* PiSimulation.swift */; };
 		AF2155412AABF054D2A58ABA /* GoogleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93B4B6C1B76803F0E49DB365 /* GoogleSession.swift */; };
+		B74D8EDF212F797E1AAC04F4 /* ReferenceBikeRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0899D9F38BC331F26A66A8C /* ReferenceBikeRouteTests.swift */; };
 		C08EAAB84C11D6E21681C1B3 /* RearRadarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 107B6541D92876F1FBA50D6B /* RearRadarTests.swift */; };
 		C3E7D108569545C1BD15AE3A /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28B8DEC5F8A2347A0819CFF6 /* MainTabView.swift */; };
 		C671A4B9BB58FF26BD041056 /* PiRideTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B55CB4E1009130FB8EE21C90 /* PiRideTracker.swift */; };
@@ -86,6 +88,7 @@
 		03DCFDC8644530824BE7A832 /* FloatingRearRadar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingRearRadar.swift; sourceTree = "<group>"; };
 		0609E86DD62B2ABE6EE2A826 /* TeamMapOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMapOverlay.swift; sourceTree = "<group>"; };
 		090E835441B04FE129D8DF34 /* TelemetryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryView.swift; sourceTree = "<group>"; };
+		0AFC3B1BEEE1357DE3AFF44B /* ilsan.geojson */ = {isa = PBXFileReference; path = ilsan.geojson; sourceTree = "<group>"; };
 		107B6541D92876F1FBA50D6B /* RearRadarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadarTests.swift; sourceTree = "<group>"; };
 		1613D481E2E72EF3E5782CBD /* SimulationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationTests.swift; sourceTree = "<group>"; };
 		163A5B738E280CC4A365C835 /* FloatingRearRadarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingRearRadarTests.swift; sourceTree = "<group>"; };
@@ -122,6 +125,7 @@
 		93B4B6C1B76803F0E49DB365 /* GoogleSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleSession.swift; sourceTree = "<group>"; };
 		97B5225214DD5535757AC5B5 /* TeamMapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMapTests.swift; sourceTree = "<group>"; };
 		98E643EA0E5B9EEB8099A172 /* ArgosStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArgosStyle.swift; sourceTree = "<group>"; };
+		A0899D9F38BC331F26A66A8C /* ReferenceBikeRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReferenceBikeRouteTests.swift; sourceTree = "<group>"; };
 		A217A72745B46C8F86952726 /* JetBrainsMono-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "JetBrainsMono-Regular.ttf"; sourceTree = "<group>"; };
 		A69F4A587211A0747A9C552D /* RideMetricsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideMetricsTests.swift; sourceTree = "<group>"; };
 		A74CBF06F0AA22EEB063F66F /* PiSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiSourceTests.swift; sourceTree = "<group>"; };
@@ -174,6 +178,7 @@
 				A74CBF06F0AA22EEB063F66F /* PiSourceTests.swift */,
 				107B6541D92876F1FBA50D6B /* RearRadarTests.swift */,
 				8648D120CDE11C13A5ACC03D /* RecordedRideTests.swift */,
+				A0899D9F38BC331F26A66A8C /* ReferenceBikeRouteTests.swift */,
 				A69F4A587211A0747A9C552D /* RideMetricsTests.swift */,
 				C0BC8D07A21E1791D0A3BEFD /* RideTotalsTests.swift */,
 				1613D481E2E72EF3E5782CBD /* SimulationTests.swift */,
@@ -233,6 +238,7 @@
 			isa = PBXGroup;
 			children = (
 				BF2F6D2E0D5AD56A2435CDBA /* Configuration */,
+				FAA43B0224E9B7AD86130B09 /* simulator */,
 				836A9DE5BDE0C2BF198C32B5 /* Sources */,
 				3DEA4C3BF553DE629BDB6080 /* Tests */,
 				D295F37C00FA1A9936553073 /* UITests */,
@@ -262,6 +268,15 @@
 				D4E6A86CE3753F7172A270AC /* WelcomeUITests.swift */,
 			);
 			path = UITests;
+			sourceTree = "<group>";
+		};
+		FAA43B0224E9B7AD86130B09 /* simulator */ = {
+			isa = PBXGroup;
+			children = (
+				0AFC3B1BEEE1357DE3AFF44B /* ilsan.geojson */,
+			);
+			name = simulator;
+			path = tools/simulator;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -311,6 +326,7 @@
 			buildConfigurationList = 2C895C758AAC8DDD7B4A138F /* Build configuration list for PBXNativeTarget "ArgosTests" */;
 			buildPhases = (
 				C4036272681DDEDB670F56E5 /* Sources */,
+				53D63261DA2F973AAB7DCE19 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -381,6 +397,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		53D63261DA2F973AAB7DCE19 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				551768628106DB8226B7B6C0 /* ilsan.geojson in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -446,6 +470,7 @@
 				25A7317F80C5728756B39C6E /* PiSourceTests.swift in Sources */,
 				C08EAAB84C11D6E21681C1B3 /* RearRadarTests.swift in Sources */,
 				9D3D6AA4D72E2691F0125E42 /* RecordedRideTests.swift in Sources */,
+				B74D8EDF212F797E1AAC04F4 /* ReferenceBikeRouteTests.swift in Sources */,
 				6A88D0B51E2F88FA2DA5B8C4 /* RideMetricsTests.swift in Sources */,
 				4843892F74D9EB20195B10F5 /* RideTotalsTests.swift in Sources */,
 				F31BC29CC64A790E70F23F89 /* SimulationTests.swift in Sources */,

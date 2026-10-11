@@ -19,17 +19,18 @@ def readings(route, elapsed, epoch, speed_kmh=18, phase="healthy", loop=False):
     timestamp = epoch + tick
     gps_valid = phase != "gps-loss"
     meters = tick * speed_kmh / 3.6
-    if loop:
-        meters %= route.length
-    offset = 1400 if phase == "offscreen" else 32 + 8 * math.sin(tick / 10)
-    peer = route.position((meters + offset) % route.length)
+    offset = 32 + 8 * math.sin(tick / 10)
+    peer = route.traveled_position(meters + offset, loop)
+    if phase == "offscreen":
+        # Deliberately outside the follow camera, regardless of route length.
+        peer = (point["lat"] + math.degrees(1400 / 6_371_008.8), point["lon"])
     separation = distance((point["lat"], point["lon"]), peer)
     peer_valid = phase != "peer-gps-loss"
     uwb_valid = phase not in ("uwb-loss", "offscreen")
     position = {"seq": tick + 1, "timestamp": timestamp, "segment": 0,
                 "lat": point["lat"], "lon": point["lon"],
                 "speed_kmh": point["speed_kmh"], "fix_valid": gps_valid}
-    state = {"synthetic": True, "store_id": "argos-simulator-ilsan-v1", "mode": "GPS",
+    state = {"synthetic": True, "store_id": "argos-simulator-ilsan-bike-v2", "mode": "GPS",
              "timestamp": timestamp, "ride": {"id": "simulation"}, "sample_age_s": elapsed - tick,
              "stale": not gps_valid, "fix_valid": gps_valid, "position": position, "import_error": None}
     team = {"synthetic": True, "configured": True, "enabled": True, "members": [{

@@ -43,11 +43,12 @@ final class LayoutTests: XCTestCase {
         currentRide.add(distance: 12_345, movingTime: 1_500, maximumSpeed: 12.5)
         var allRides = RideTotals()
         allRides.add(distance: 234_567, movingTime: 30_000, maximumSpeed: 15)
+        let referenceRoute = try ReferenceBikeRoute.metrics()
 
         for (name, view) in [
             ("welcome", AnyView(WelcomeView(session: GoogleSession()).preferredColorScheme(.dark))),
             ("navigation-tabs", AnyView(MainTabView(onSignOut: {}).preferredColorScheme(.dark))),
-            ("recorded-ilsan-route", AnyView(RecordedRouteFixture())),
+            ("recorded-ilsan-route", AnyView(RecordedRouteFixture(metrics: referenceRoute))),
             ("radar-pip-states", AnyView(VStack(spacing: 24) {
                 Text("SIMULATED LAYOUT CHECK").font(.caption.monospaced())
                 HStack {
@@ -136,25 +137,7 @@ final class LayoutTests: XCTestCase {
 }
 
 private struct RecordedRouteFixture: View {
-    private let metrics: RideMetrics = {
-        let pins: [(Double, Double)] = [(37.6558, 126.7691), (37.6534, 126.7694),
-            (37.6495, 126.7725), (37.6521, 126.7645), (37.6550, 126.7635),
-            (37.6582, 126.7610), (37.6620, 126.7565), (37.6645, 126.7540),
-            (37.6612, 126.7615), (37.6575, 126.7670), (37.6558, 126.7691)]
-        var result = RideMetrics()
-        var timestamp = 1_700_000_000.0
-        for (from, to) in zip(pins, pins.dropFirst()) {
-            for step in 0..<100 {
-                let fraction = Double(step) / 100
-                result.ingestPi(coordinate: .init(latitude: from.0 + (to.0 - from.0) * fraction,
-                    longitude: from.1 + (to.1 - from.1) * fraction), speedKmh: 18, timestamp: timestamp)
-                timestamp += 1
-            }
-        }
-        result.ingestPi(coordinate: .init(latitude: pins[0].0, longitude: pins[0].1),
-                        speedKmh: 18, timestamp: timestamp)
-        return result
-    }()
+    let metrics: RideMetrics
 
     var body: some View {
         VStack(spacing: 0) {

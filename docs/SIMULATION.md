@@ -5,11 +5,21 @@ every sensor API currently polled by Argos iOS, plus a clearly marked fake
 iPhone GPS source for recording and map tests. No Pi, database, service, or
 hardware configuration is changed.
 
-The route uses the ten reference pins in the [Notion Scenario](https://app.notion.com/p/kafka-snowflake/Scenario-3f62ae7008718087ae1bda7d8b6964cc).
-It closes into a 4.883 km lap around Ilsan Lake Park. Points between pins are
-synthetic straight-line interpolation, not surveyed trails or road matching.
-UWB and radar events are synthetic test cases; the Notion page specifies GPS
-waypoints only. At the default 18 km/h, one lap takes about 16 minutes 17 seconds.
+The route follows the user's [OSRM Bike reference](https://map.project-osrm.org/?z=17&center=37.654250%2C126.770300&loc=37.650984%2C126.770795&loc=37.657503%2C126.766874&hl=en&alt=0&scale=metric&ly=openstreetmap.de&profile=1)
+through Ilsan Lake Park: **1.189 km**, from 37.650984, 126.770795 to 37.657503,
+126.766874. `tools/simulator/ilsan.geojson` caches all 76 geometry points from
+the FOSSGIS OSRM **bike** backend with `overview=full`. Sensor fixes follow
+those mapped paths at 1 Hz. No routing service is called during playback.
+The same file supplies the iOS map layout and recording regression tests.
+
+This replaces the old straight connectors between the ten approximate pins
+in the [Notion Scenario](https://app.notion.com/p/kafka-snowflake/Scenario-3f62ae7008718087ae1bda7d8b6964cc),
+which incorrectly cut across the lake. UWB and radar events remain synthetic
+test cases. At 18 km/h the reference route takes about **3 minutes 58 seconds**.
+The route data is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+under ODbL; routing is provided by [OSRM / FOSSGIS](https://map.project-osrm.org/about.html).
+The fixture includes the exact request, source, retrieval date and attribution.
+[Fix map data](https://www.openstreetmap.org/fixthemap).
 
 ## Start and control
 
@@ -33,6 +43,7 @@ In another terminal:
 
 ```sh
 tools/argos-sim status
+tools/argos-sim restart
 tools/argos-sim phase radar-danger
 tools/argos-sim phase radar-stale
 tools/argos-sim phase healthy
@@ -44,8 +55,14 @@ tools/argos-sim sample --at 120 --phase uwb-loss
 state and request counts. `sample` prints deterministic JSON for all feeds,
 using a fixed timestamp by default. The live server uses current timestamps.
 `--speed-kmh` on `serve` changes travel speed (greater than zero, at most 144).
-Without `--loop`, the rider stops at the final point. `--url URL` before a
-control command targets another port/host.
+Without `--loop`, the rider stops at the final point. With `--loop`, the rider
+returns along the same path and repeats; the endpoints are never connected
+by a straight shortcut. The nearby teammate follows the same playback and
+does not jump back to the start at the finish. The `offscreen` phase deliberately
+places the teammate 1.4 km north of the phone with stale UWB to test the edge glow.
+`restart` returns playback to the first point with current timestamps. Finish
+any active recording before restarting so the position reset cannot enter a ride.
+`--url URL` before a control command targets another port/host.
 
 ## Open the actual iOS app with fake inputs
 
@@ -88,6 +105,7 @@ Release builds contain no simulation mode. Google authentication is never faked.
 | `GET /v1/rear-radar` | 2 Hz targets: relative angle, distance, approaching/receding direction, speed, SNR, TTC and warning |
 | `GET /sim/phone` | Explicitly synthetic iPhone coordinates, accuracy, speed, timestamp and course at 1 Hz |
 | `GET /sim/status`, `POST /sim/control` | Inspection and CLI phase control |
+| `POST /sim/restart` | Return playback to the route start without restarting the HTTP server |
 
 All endpoints require the simulation bearer token. Team members appear only
 while the app renews a sharing lease. No-target radar frames are valid readings;
@@ -143,3 +161,13 @@ records a route, checks paused/finished relaunch recovery, and compares real
 all-rides metrics before/after to catch contamination. Leave the device on the
 screen selected by the test. Do not run phase-changing tests or CLI commands
 concurrently against the same server.
+
+For the full reference-route check, start a dedicated server **without** `--loop`,
+then configure the device test run with `--full-route` and its URL. Select
+`ArgosUITests/SimulationUITests/testFullReferenceBikeRouteRemainsVisibleAfterRelaunch`.
+It restarts playback, records the entire route through the real HTTP phone feed
+at 18 km/h, finishes, frames the trail and verifies it survives app relaunch.
+Allow about five minutes. The test clears only the isolated simulated ride.
+
+Real rides still display accepted iPhone GPS fixes. This fixture change does
+not upload actual rides to OSRM or add destination planning/turn instructions.

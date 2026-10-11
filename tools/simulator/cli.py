@@ -12,7 +12,7 @@ from .server import DEFAULT_TOKEN, Simulator
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Synthetic Argos Pi + iPhone sensor feeds. No hardware or production DB writes.")
-    parser.add_argument("--url", default="http://127.0.0.1:18766", help="Running simulator URL for status/phase")
+    parser.add_argument("--url", default="http://127.0.0.1:18766", help="Running simulator URL for control commands")
     parser.add_argument("--token", default=os.environ.get("ARGOS_SIM_TOKEN", DEFAULT_TOKEN), help="Simulation-only bearer token")
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve", help="Run the local HTTP sensor simulator")
@@ -20,8 +20,9 @@ def main(argv=None):
     serve.add_argument("--port", type=int, default=18766)
     serve.add_argument("--speed-kmh", type=float, default=18)
     serve.add_argument("--phase", choices=[*PHASES, "cycle"], default="healthy")
-    serve.add_argument("--loop", action="store_true")
+    serve.add_argument("--loop", action="store_true", help="Repeat the open bike route out and back")
     commands.add_parser("status", help="Show route, active phase and authenticated request counts")
+    commands.add_parser("restart", help="Return simulated riders to the start with fresh timestamps; finish any active recording first")
     phase = commands.add_parser("phase", help="Change a running simulator's sensor state")
     phase.add_argument("name", choices=[*PHASES, "cycle"])
     export = commands.add_parser("sample", help="Print deterministic API payloads without starting a server")
@@ -38,8 +39,8 @@ def main(argv=None):
         elif args.command == "sample":
             print(json.dumps(readings(Route(), args.at, args.epoch, phase=args.phase), indent=2, allow_nan=False))
         else:
-            path = "/sim/status" if args.command == "status" else "/sim/control"
-            body = None if args.command == "status" else json.dumps({"phase": args.name}).encode()
+            path = {"status": "/sim/status", "phase": "/sim/control", "restart": "/sim/restart"}[args.command]
+            body = None if args.command == "status" else json.dumps({"phase": args.name} if args.command == "phase" else {}).encode()
             request = urllib.request.Request(args.url.rstrip("/") + path, data=body,
                 headers={"Authorization": "Bearer " + args.token, "Content-Type": "application/json"})
             with urllib.request.urlopen(request, timeout=5) as response:

@@ -11,14 +11,74 @@ final class SimulationUITests: XCTestCase {
     }
 
     private func phase(_ name: String) async throws {
-        var request = URLRequest(url: URL(string: url + "/sim/control")!)
-        request.httpMethod = "POST"
+        _ = try await request("sim/control", body: ["phase": name])
+    }
+
+    private func request(_ path: String, body: [String: Any]? = nil) async throws -> Data {
+        var request = URLRequest(url: URL(string: url + "/" + path)!)
         request.timeoutInterval = 5
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["phase": name])
-        let (_, response) = try await URLSession.shared.data(for: request)
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        return data
+    }
+
+    @MainActor
+    func testFullReferenceBikeRouteRemainsVisibleAfterRelaunch() async throws {
+        guard !url.isEmpty, ProcessInfo.processInfo.environment["ARGOS_FULL_ROUTE_TEST"] == "1" else {
+            throw XCTSkip("Opt-in four-minute route check: configure-simulation-tests.py --full-route, server without --loop.")
+        }
+        struct Status: Decodable { let loop: Bool; let speedKmh: Double; let distanceM: Double }
+        struct Phone: Decodable { let lat: Double; let lon: Double; let speedMps: Double }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let status = try decoder.decode(Status.self, from: await request("sim/status"))
+        XCTAssertFalse(status.loop)
+        XCTAssertEqual(status.speedKmh, 18)
+        XCTAssertEqual(status.distanceM, 1189.4, accuracy: 2)
+        let app = XCUIApplication()
+        app.launchArguments = ["--pi-simulator", url, "--reset-simulated-ride"]
+        app.launchEnvironment["ARGOS_SIM_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.staticTexts["simulationBanner"].waitForExistence(timeout: 15))
+        try await phase("healthy")
+        _ = try await request("sim/restart", body: [:])
+        try await Task.sleep(for: .seconds(2))
+        app.buttons["startRide"].tap()
+        XCTAssertTrue(app.buttons["pauseRide"].waitForExistence(timeout: 5))
+        // The app already polls GPS. Wait for travel time instead of opening a
+        // second polling stream over the device's network for the whole ride.
+        try await Task.sleep(for: .seconds(status.distanceM / (status.speedKmh / 3.6) + 2))
+        let phone = try decoder.decode(Phone.self, from: await request("sim/phone"))
+        XCTAssertEqual(phone.speedMps, 0)
+        XCTAssertEqual(phone.lat, 37.657506, accuracy: 0.000001)
+        XCTAssertEqual(phone.lon, 126.766872, accuracy: 0.000001)
+        app.buttons["pauseRide"].tap()
+        app.buttons["Finish"].tap()
+        app.buttons["Finish ride"].tap()
+        let route = app.buttons["showRecordedRoute"]
+        XCTAssertTrue(route.waitForExistence(timeout: 5))
+        route.tap()
+        let saved = try XCTUnwrap(route.value as? String)
+        let kilometers = try XCTUnwrap(saved.split(separator: " ").first.flatMap { Double(String($0)) })
+        XCTAssertTrue((1.14...1.20).contains(kilometers), "Expected the complete path; recorded \(saved)")
+        XCTAssertTrue(element("recordedRouteStart", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("recordedRouteEnd", in: app).waitForExistence(timeout: 5))
+        let radar = element("rearRadarPIP", in: app)
+        if (radar.value as? String)?.contains("Expanded") == true { radar.tap() }
+        capture("Full OSRM bike route recorded from live HTTP GPS")
+        app.terminate()
+        app.launchArguments = ["--pi-simulator", url]
+        app.launch()
+        XCTAssertTrue(app.buttons["startRide"].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.buttons["showRecordedRoute"].value as? String, saved)
+        XCTAssertTrue(element("recordedRouteEnd", in: app).waitForExistence(timeout: 5))
+        capture("Full bike route restored after relaunch")
     }
 
     @MainActor

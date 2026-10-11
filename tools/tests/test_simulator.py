@@ -9,22 +9,40 @@ from simulator.sensors import PHASES, active_phase, readings
 
 
 class RouteTests(unittest.TestCase):
-    def test_notions_ten_anchors_and_closed_loop(self):
+    def test_full_bike_geometry_matches_the_osrm_reference(self):
         route = Route()
-        self.assertEqual(len(route.scenario["waypoints"]), 10)
-        self.assertAlmostEqual(route.length, 4883.35, delta=1)
+        self.assertEqual(route.scenario["profile"], "bike")
+        self.assertEqual(len(route.points), 76)
+        self.assertFalse(route.closed)
+        self.assertLess(distance(route.points[0], (37.650984, 126.770795)), 1)
+        self.assertLess(distance(route.points[-1], (37.657503, 126.766874)), 1)
+        self.assertAlmostEqual(route.length, 1189.4, delta=2)
+        self.assertIn((37.651636, 126.7677), route.points)
+        self.assertGreater(route.length, distance(route.points[0], route.points[-1]) * 1.4)
         traveled = 0
         for point, length in zip(route.points, route.lengths):
             self.assertLess(distance(route.position(traveled), point), 0.001)
             traveled += length
-        self.assertLess(distance(route.position(route.length), route.points[0]), 0.001)
+        self.assertLess(distance(route.position(route.length), route.points[-1]), 0.001)
         self.assertEqual(route.sample(route.length / 5 + 1)["speed_kmh"], 0)
 
-    def test_full_lap_is_finite_and_no_fix_can_teleport(self):
+    def test_repeated_open_route_retraces_the_path_without_a_closing_chord(self):
         route = Route()
-        previous = route.sample(0)
-        for second in range(1, math.ceil(route.length / 5) + 2):
-            point = route.sample(second)
+        for meters in (0, 1, 30, route.length / 2, route.length - 1, route.length):
+            outbound = route.traveled_position(meters, loop=True)
+            inbound = route.traveled_position(2 * route.length - meters, loop=True)
+            self.assertLess(distance(outbound, inbound), 0.001)
+        at_turn = route.sample(route.length / 5, loop=True)
+        self.assertLess(distance((at_turn["lat"], at_turn["lon"]), route.points[-1]), 0.001)
+        outbound = route.sample((route.length / 2) / 5, loop=True)
+        inbound = route.sample((1.5 * route.length) / 5, loop=True)
+        self.assertAlmostEqual((outbound["course_deg"] - inbound["course_deg"]) % 360, 180, delta=0.01)
+
+    def test_full_out_and_back_is_finite_and_no_fix_can_teleport(self):
+        route = Route()
+        previous = route.sample(0, loop=True)
+        for second in range(1, math.ceil(2 * route.length / 5) + 2):
+            point = route.sample(second, loop=True)
             self.assertTrue(all(math.isfinite(value) for value in point.values()))
             self.assertLessEqual(distance((previous["lat"], previous["lon"]), (point["lat"], point["lon"])), 5.01)
             self.assertTrue(0 <= point["course_deg"] < 360)
@@ -32,6 +50,17 @@ class RouteTests(unittest.TestCase):
 
 
 class SensorTests(unittest.TestCase):
+    def test_peer_stays_nearby_at_route_ends_and_offscreen_phase_is_far_away(self):
+        route = Route()
+        for loop in (False, True):
+            for elapsed in (0, route.length / 5 - 1, route.length / 5 + 1, 2 * route.length / 5 + 1):
+                values = readings(route, elapsed, 0, loop=loop)
+                member = values["/v1/team"]["members"][0]
+                self.assertLess(member["uwb"]["distance_m"], 41)
+                far = readings(route, elapsed, 0, loop=loop, phase="offscreen")["/v1/team"]["members"][0]
+                self.assertEqual(far["uwb"]["status"], "stale")
+                self.assertAlmostEqual(far["uwb"]["distance_m"], 1400, delta=0.16)
+
     def test_fresh_gps_and_uwb_describe_the_same_pair_of_riders(self):
         values = readings(Route(), 12.25, 1_700_000_000)
         gps = values["/v1/state"]

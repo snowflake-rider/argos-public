@@ -65,6 +65,19 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(self.request("/v1/team")[1]["members"], [])
         self.assertEqual(self.request("/v1/team", {"enabled": "yes"})[0], 400)
 
+    def test_restart_returns_to_the_bike_route_start_with_a_fresh_clock(self):
+        self.now += 70
+        before = self.request("/sim/phone")[1]
+        self.assertEqual(self.request("/sim/restart", {}, token="wrong")[0], 401)
+        self.assertEqual(self.request("/sim/restart", {})[0], 200)
+        after = self.request("/sim/phone")[1]
+        self.assertNotEqual(before["lat"], after["lat"])
+        self.assertEqual((after["lat"], after["lon"]), self.server.route.points[0])
+        self.assertEqual(after["timestamp"], self.server.epoch)
+        self.assertEqual(self.request("/sim/status")[1]["elapsed_s"], 0)
+        self.now += 1
+        self.assertEqual(self.request("/sim/phone")[1]["timestamp"], after["timestamp"] + 1)
+
 
 if __name__ == "__main__":
     unittest.main()

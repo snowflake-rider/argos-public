@@ -85,11 +85,19 @@ private struct SimulationBanner: ViewModifier {
         #if DEBUG
         if PiSimulation.configuration != nil {
             VStack(spacing: 0) {
-                Text("SIMULATED DATA · Ilsan Lake Park")
-                    .font(.caption.bold())
-                    .frame(maxWidth: .infinity).padding(6)
-                    .foregroundStyle(.black).background(.orange)
-                    .accessibilityIdentifier("simulationBanner")
+                VStack(spacing: 2) {
+                    Text("SIMULATED DATA · Ilsan Lake Park")
+                        .font(.caption.bold())
+                        .accessibilityIdentifier("simulationBanner")
+                    HStack(spacing: 12) {
+                        Link("© OpenStreetMap", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
+                        Link("OSRM / FOSSGIS", destination: URL(string: "https://map.project-osrm.org/about.html")!)
+                        Link("Fix map", destination: URL(string: "https://www.openstreetmap.org/fixthemap")!)
+                    }
+                    .font(.caption2).tint(.black)
+                }
+                .frame(maxWidth: .infinity).padding(6)
+                .foregroundStyle(.black).background(.orange)
                 content
             }
         } else { content }
