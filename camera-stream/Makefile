@@ -10,10 +10,16 @@ LDLIBS += $(NATS_LIBS)
 SOURCES += src/legacy_nats.c
 BINARY = build/argos-camera-with-nats
 endif
-.PHONY: all clean
+.PHONY: all clean test
 all: $(BINARY)
 $(BINARY): $(SOURCES) src/transport.h Makefile
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SOURCES) -o $@ $(LDFLAGS) $(LDLIBS)
 clean:
-	rm -f build/argos-camera build/argos-camera-with-nats
+	rm -f build/argos-camera build/argos-camera-with-nats build/test-transport
+build/test-transport: tests/test_transport.c src/localcloud.c src/transport.h Makefile
+	mkdir -p build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -UNDEBUG tests/test_transport.c src/localcloud.c -o $@ $(LDFLAGS)
+test: all build/test-transport
+	./build/test-transport
+	./$(BINARY) --help >/dev/null

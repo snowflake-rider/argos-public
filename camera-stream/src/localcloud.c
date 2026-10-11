@@ -1,6 +1,6 @@
-/* Private framed TCP ingress to the Mac recording adapter, through SSH.
- * The adapter owns the Google Storage and Pub/Sub SDKs. This is not a
- * Google API endpoint and deliberately has no NATS dependency. */
+/* Private framed TCP ingress to the recording adapter, through Mesh/SSH.
+ * The adapter owns storage and metadata publication; this client has no NATS
+ * dependency. The filename is retained from the earlier LocalCloud pilot. */
 #define _POSIX_C_SOURCE 200809L
 #include "transport.h"
 #include <arpa/inet.h>

@@ -1,4 +1,4 @@
-# Pi webcam: C publisher and LocalCloud recording
+# Pi webcam: C publisher and recording adapters
 
 The development path is now `src/main.c` + `src/localcloud.c` on `pi0805`.
 The default build has **no NATS code or library dependency**. FFmpeg captures
@@ -6,6 +6,12 @@ native MJPEG from the USB webcam without re-encoding on the Pi. C parses JPEGs,
 frames them, and sends them in order over a private SSH tunnel. The Mac adapter
 encodes H.264 MP4 segments and uses Google Storage and Pub/Sub APIs against
 LocalCloud. The adapter's TCP protocol is an Argos protocol, not a Google API.
+
+The deployed master-recorder path uses the same framed TCP adapter over a
+private Mesh/SSH connection. The master stores MP4 files and publishes recording
+references to JetStream. `localcloud.c` retains its name from the LocalCloud
+pilot described below. No Python runs in the Pi capture/publish path; new Pi
+runtime code belongs in `src/` and must be C.
 
 ```text
 Pi USB webcam → FFmpeg capture → C publisher → SSH → Mac recording adapter
@@ -18,11 +24,15 @@ Pi USB webcam → FFmpeg capture → C publisher → SSH → Mac recording adapt
 ```sh
 cd ~/argos-pi/camera-stream
 make
+make test
 ./build/argos-camera --help
 ```
 
 Requires a C11 compiler, make, and FFmpeg. The default C build needs no Python,
 NATS client, Google SDK, or additional development libraries on the Pi.
+
+`make test` runs native C loopback tests of frame encoding, fragmented replies,
+and rejected handshakes/delivery acknowledgements. These tests need no webcam.
 
 ## Start from the Mac
 
