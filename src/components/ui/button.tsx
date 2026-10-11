@@ -7,6 +7,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
+        map: "rounded-full border-border bg-card text-card-foreground shadow-sm hover:bg-muted",
+        "route-preview": "route-preview",
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
@@ -19,6 +21,8 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
+        map: "h-13 gap-2 rounded-full px-5 text-base [&_svg:not([class*='size-'])]:size-5",
+        "map-icon": "size-12 rounded-full [&_svg:not([class*='size-'])]:size-5",
         default:
           "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         xs: "h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",

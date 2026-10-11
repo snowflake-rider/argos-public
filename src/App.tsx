@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { GoogleSignIn } from "@/components/google-sign-in"
 import { readSession, signIn, signOut, type AuthSession } from "@/lib/auth"
 
-const RoutePlanner = lazy(() => import("@/components/route-planner"))
+const AppShell = lazy(() => import("@/components/app-shell"))
 
 export default function App() {
   const [session, setSession] = useState<AuthSession | null>(null)
@@ -81,11 +81,11 @@ export default function App() {
       <Suspense
         fallback={
           <main className="planner-loading" role="status">
-            Opening your route planner…
+            Opening Argos…
           </main>
         }
       >
-        <RoutePlanner
+        <AppShell
           user={session.user}
           onSignOut={handleSignOut}
           busy={Boolean(busy)}

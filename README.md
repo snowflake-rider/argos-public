@@ -5,7 +5,15 @@ built with React, TypeScript, Vite, Tailwind CSS, shadcn/ui, and React Leaflet.
 
 This prototype keeps the iOS welcome screen before Google sign-in. Google Identity
 Services opens the account picker; the server verifies the ID token before
-creating an encrypted HttpOnly session cookie. Signed-in users open the route planner.
+creating an encrypted HttpOnly session cookie. Signed-in users open Routes.
+
+The floating navigation has five views: Home, Routes, Record, Profile, and
+Settings. Routes keeps its map, coordinates, and planning state when switching
+tabs. URL hashes preserve the selected tab on reload and support browser Back.
+Home and Record share the same live GPS subscription as the map. Profile shows
+the signed-in account and its assigned device; Settings includes the data
+connection and sign-out. Record is an explicitly labeled placeholder: starting,
+stopping, and saving rides from the webapp are not implemented.
 
 ## Run locally
 
@@ -27,8 +35,9 @@ add these Authorized JavaScript origins:
 - `http://127.0.0.1:5173`
 - Your exact deployed HTTPS origin when available (no trailing slash or path).
 
-Use the same Google Cloud project as Argos iOS. This integration uses the popup
-flow, so it does not require a redirect URI. Without a client ID, sign-in remains
+Use the same Google Cloud project as Argos iOS. Supported Chrome versions use
+Google's browser-managed FedCM button flow; other browsers use the popup flow.
+Neither requires a redirect URI. Without a client ID, sign-in remains
 unavailable and no local/demo identity is created.
 
 ## Vercel
@@ -124,10 +133,11 @@ Street tiles come from OpenStreetMap with visible attribution, normal browser
 caching/referrers, and no offline tile prefetch. No public geocoder is used.
 
 The phone layout targets iPhone 15 Pro Max (430 × 932 CSS pixels) and iPhone 14
-Pro (393 × 852), with a shorter map above the form, a visible time/distance
-summary, at least 44 px form/button targets, 16 px input text, and safe-area
-padding. Directions remain scrollable below the route controls. The layout
-also adapts to shorter Safari viewports and landscape orientation.
+Pro (393 × 852), with a full-height map, floating controls, a route summary, and
+a persistent five-tab dock. Plan opens a scrollable bottom panel on phones and
+a floating side panel on desktop. Coordinate entry, directions, and GPS status
+remain available there. Touch targets, 16 px inputs, and safe-area padding keep
+the controls usable around Safari's browser chrome and the iPhone home indicator.
 
 ## Live Pi position
 

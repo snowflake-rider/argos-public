@@ -1,5 +1,10 @@
 import { useEffect, useRef } from "react"
-import { divIcon, type Marker as LeafletMarker } from "leaflet"
+import {
+  divIcon,
+  type FitBoundsOptions,
+  type Map as LeafletMap,
+  type Marker as LeafletMarker,
+} from "leaflet"
 import {
   MapContainer,
   Marker,
@@ -29,6 +34,16 @@ const liveIcon = divIcon({
   iconSize: [44, 44],
   iconAnchor: [22, 22],
 })
+
+function fitOptions(map: LeafletMap): FitBoundsOptions {
+  const height = map.getSize().y
+  return {
+    paddingTopLeft: [36, Math.min(150, height * 0.22)],
+    paddingBottomRight: [36, Math.min(260, height * 0.32)],
+    maxZoom: 16,
+    animate: false,
+  }
+}
 
 type Props = {
   points: [Point, Point]
@@ -116,11 +131,8 @@ function MapBehavior({
       : points.map((p) => [p.lat, p.lng])
     const fit = () => {
       if (followingRef.current && liveRef.current) return
-      map.fitBounds(positions, {
-        padding: [54, 54],
-        maxZoom: 16,
-        animate: false,
-      })
+      if (map.getSize().x > 0 && map.getSize().y > 0)
+        map.fitBounds(positions, fitOptions(map))
     }
     fit()
     const observer = new ResizeObserver(() => {
@@ -161,8 +173,7 @@ function RouteLine({ route }: { route: BicycleRoute }) {
         positions={positions}
         pathOptions={{ color: "#197954", weight: 5, opacity: 1 }}
         eventHandlers={{
-          click: () =>
-            map.fitBounds(positions, { padding: [54, 54], maxZoom: 16 }),
+          click: () => map.fitBounds(positions, fitOptions(map)),
         }}
       />
     </>

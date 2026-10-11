@@ -1,21 +1,22 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import {
   ArrowDownUp,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
   Bike,
+  ChevronUp,
   CornerDownLeft,
   CornerDownRight,
   Flag,
   LocateFixed,
-  LogOut,
   MapPin,
+  Plus,
   RotateCcw,
   Route,
-  Radio,
   Satellite,
   TriangleAlert,
+  X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -31,8 +32,8 @@ import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { RouteMap } from "@/components/route-map"
-import type { User } from "@/lib/auth"
-import { useLiveGps } from "@/hooks/use-live-gps"
+import { GpsStatus } from "@/components/gps-status"
+import type { useLiveGps } from "@/hooks/use-live-gps"
 import { liveStatusText } from "@/lib/live-gps"
 import {
   distanceText,
@@ -64,16 +65,13 @@ function TurnIcon({ step }: { step: RouteStep }) {
 type Result = { key: string; route: BicycleRoute | null; error: string }
 
 export default function RoutePlanner({
-  user,
-  onSignOut,
-  busy,
-  authError,
+  live,
 }: {
-  user: User
-  onSignOut: () => void
-  busy: boolean
-  authError: string
+  live: ReturnType<typeof useLiveGps>
 }) {
+  const [panelOpen, setPanelOpen] = useState(false)
+  const panelHeading = useRef<HTMLHeadingElement>(null)
+  const planButton = useRef<HTMLButtonElement>(null)
   const [points, setPoints] = useState<[Point, Point]>(examplePoints)
   const [drafts, setDrafts] = useState(examplePoints.map(pointText))
   const [invalid, setInvalid] = useState<boolean[]>([false, false])
@@ -84,12 +82,20 @@ export default function RoutePlanner({
   const [focus, setFocus] = useState<[number, number] | null>(null)
   const [selectedStep, setSelectedStep] = useState<number | null>(null)
   const [following, setFollowing] = useState(true)
-  const live = useLiveGps()
   const stopFollowing = useCallback(() => setFollowing(false), [])
   const key = `${points.map(pointText).join(";")}:${attempt}`
   const route = result?.key === key ? result.route : null
   const error = result?.key === key ? result.error : ""
   const loading = result?.key !== key
+
+  useEffect(() => {
+    if (panelOpen) panelHeading.current?.focus({ preventScroll: true })
+  }, [panelOpen])
+
+  function closePanel() {
+    setPanelOpen(false)
+    planButton.current?.focus({ preventScroll: true })
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -116,21 +122,25 @@ export default function RoutePlanner({
     }
   }, [points, key])
 
-  const movePoint = useCallback((index: 0 | 1, point: Point) => {
-    setFollowing(false)
-    setPoints((current) =>
-      index === 0 ? [point, current[1]] : [current[0], point]
-    )
-    setDrafts((current) =>
-      current.map((value, i) => (i === index ? pointText(point) : value))
-    )
-    setInvalid((current) =>
-      current.map((value, i) => (i === index ? false : value))
-    )
-    setPicking(null)
-    setSelectedStep(null)
-    setFocus(null)
-  }, [])
+  const movePoint = useCallback(
+    (index: 0 | 1, point: Point) => {
+      setFollowing(false)
+      setPoints((current) =>
+        index === 0 ? [point, current[1]] : [current[0], point]
+      )
+      setDrafts((current) =>
+        current.map((value, i) => (i === index ? pointText(point) : value))
+      )
+      setInvalid((current) =>
+        current.map((value, i) => (i === index ? false : value))
+      )
+      setPicking(null)
+      setSelectedStep(null)
+      setFocus(null)
+      if (picking !== null) setPanelOpen(true)
+    },
+    [picking]
+  )
 
   function calculate(event: FormEvent) {
     event.preventDefault()
@@ -147,6 +157,7 @@ export default function RoutePlanner({
     setFocus(null)
     setSelectedStep(null)
     setAttempt((current) => current + 1)
+    closePanel()
   }
 
   function reverse() {
@@ -172,38 +183,33 @@ export default function RoutePlanner({
   }
 
   return (
-    <main className="planner dark" aria-labelledby="planner-title">
-      <header className="planner-header">
-        <a className="planner-brand" href="/" aria-label="Argos home">
-          <span className="brand-mark" aria-hidden="true">
-            A
-          </span>
-          argos
-          <span className="brand-divider" aria-hidden="true" />{" "}
-          <span className="brand-caption">Ride your own way.</span>
-        </a>
-        <div className="planner-account">
-          <span className="planner-user">{user.name}</span>
-          <Button variant="ghost" onClick={onSignOut} disabled={busy}>
-            <LogOut data-icon="inline-start" />
-            {busy ? "Signing out…" : "Sign out"}
-          </Button>
-        </div>
-      </header>
-
+    <main className="route-explorer" aria-label="Routes">
       <div className="planner-workspace">
-        <aside className="planner-panel" aria-label="Route planning controls">
+        <aside
+          id="route-planning-panel"
+          className="planner-panel"
+          aria-label="Route planning controls"
+          hidden={!panelOpen}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault()
+              closePanel()
+            }
+          }}
+        >
           <div className="planner-intro">
-            <p className="planner-eyebrow">
-              <Route className="size-3.5" aria-hidden="true" /> EXPLORE WITH
-              ARGOS
-            </p>
             <div className="flex items-center justify-between gap-3">
-              <h1 id="planner-title">Plan your ride.</h1>
-              <Badge>
-                <Bike data-icon="inline-start" />
-                Cycling
-              </Badge>
+              <h1 id="planner-title" ref={panelHeading} tabIndex={-1}>
+                Plan your ride.
+              </h1>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Close route planner"
+                onClick={closePanel}
+              >
+                <X />
+              </Button>
             </div>
             <p className="planner-description">
               A good ride starts with a little curiosity.
@@ -211,29 +217,7 @@ export default function RoutePlanner({
           </div>
 
           <section className="planner-live" aria-label="Live Pi GPS">
-            <Alert role="group">
-              {live.status === "live" ? <Radio /> : <Satellite />}
-              <AlertTitle>
-                <span role="status">{liveStatusText[live.status]}</span>
-              </AlertTitle>
-              <AlertDescription>
-                {live.status === "no_fix"
-                  ? "Pi connected. Waiting for an outdoor GPS fix."
-                  : live.status === "live"
-                    ? "Your Pi’s measured position · Refreshes every second."
-                    : live.status === "forbidden"
-                      ? "Sign in with an active rider account registered in Argos."
-                      : live.status === "expired"
-                        ? "Sign out and sign in again to resume live GPS."
-                        : "Waiting for fresh readings from your Pi. Reconnects automatically."}
-                {live.receivedAt && (
-                  <span className="block">
-                    {live.device} · Last report{" "}
-                    {new Date(live.receivedAt).toLocaleTimeString()}
-                  </span>
-                )}
-              </AlertDescription>
-            </Alert>
+            <GpsStatus live={live} />
           </section>
 
           <form onSubmit={calculate} className="planner-form">
@@ -255,6 +239,7 @@ export default function RoutePlanner({
                       onClick={() => {
                         setFollowing(false)
                         setPicking(picking === index ? null : index)
+                        setPanelOpen(false)
                         document
                           .getElementById("route-map-region")
                           ?.scrollIntoView({ block: "nearest" })
@@ -361,11 +346,6 @@ export default function RoutePlanner({
                 </Button>
               </Alert>
             )}
-            {authError && (
-              <Alert variant="destructive">
-                <AlertDescription>{authError}</AlertDescription>
-              </Alert>
-            )}
             {route && (
               <>
                 <div className="route-directions-heading">
@@ -383,6 +363,7 @@ export default function RoutePlanner({
                           setFollowing(false)
                           setSelectedStep(index)
                           setFocus([...step.location])
+                          closePanel()
                           document
                             .getElementById("route-map-region")
                             ?.scrollIntoView({ block: "nearest" })
@@ -431,39 +412,70 @@ export default function RoutePlanner({
             following={following}
             onStopFollowing={stopFollowing}
           />
-          <div className="map-toolbar">
-            <Badge variant={live.status === "live" ? "default" : "secondary"}>
-              <Satellite data-icon="inline-start" />
-              {liveStatusText[live.status]}
-            </Badge>
+          <div className="explorer-topbar">
             <div className="flex gap-2">
               <Button
-                variant={following && live.point ? "default" : "secondary"}
-                size="icon"
-                disabled={!live.point}
-                aria-label="Follow my Pi"
-                title="Follow my Pi"
-                aria-pressed={following && Boolean(live.point)}
-                onClick={() => {
-                  setFocus(null)
-                  setFollowing((value) => !value)
-                }}
+                variant="map"
+                size="map"
+                className="min-w-0 flex-1 justify-start"
+                onClick={() => setPanelOpen(true)}
+                aria-controls="route-planning-panel"
+                aria-expanded={panelOpen}
               >
-                <Radio />
+                <MapPin data-icon="inline-start" />
+                <span className="truncate">Where to?</span>
               </Button>
               <Button
-                variant="secondary"
-                onClick={() => {
-                  setFollowing(false)
-                  setFocus(null)
-                  setSelectedStep(null)
-                  setFitVersion((current) => current + 1)
-                }}
+                ref={planButton}
+                size="map"
+                onClick={() => setPanelOpen((value) => !value)}
+                aria-controls="route-planning-panel"
+                aria-expanded={panelOpen}
               >
-                <LocateFixed data-icon="inline-start" />
-                Fit route
+                <Plus data-icon="inline-start" />
+                Plan
               </Button>
             </div>
+            <div className="explorer-status">
+              <Badge variant="map">
+                <Bike data-icon="inline-start" />
+                Cycling
+              </Badge>
+              <Badge variant="map">
+                <Satellite data-icon="inline-start" />
+                <span role="status">{liveStatusText[live.status]}</span>
+              </Badge>
+            </div>
+          </div>
+          <div className="explorer-map-actions">
+            <Button
+              variant={following && live.point ? "default" : "map"}
+              size="map-icon"
+              disabled={!live.point}
+              aria-label="Follow my Pi"
+              title="Follow my Pi"
+              aria-pressed={following && Boolean(live.point)}
+              onClick={() => {
+                setFocus(null)
+                setFollowing((value) => !value)
+              }}
+            >
+              <LocateFixed />
+            </Button>
+            <Button
+              variant="map"
+              size="map-icon"
+              aria-label="Fit route"
+              title="Fit route"
+              onClick={() => {
+                setFollowing(false)
+                setFocus(null)
+                setSelectedStep(null)
+                setFitVersion((current) => current + 1)
+              }}
+            >
+              <Route />
+            </Button>
           </div>
           {picking !== null && (
             <div className="map-pick-prompt" role="status">
@@ -482,12 +494,35 @@ export default function RoutePlanner({
               </Button>
             </div>
           )}
-          <div className="map-caption">
-            <span className="map-caption-dot" aria-hidden="true" />
-            {route
-              ? `${durationText(route.duration_s)} · ${distanceText(route.distance_m)}`
-              : "Your next ride starts here."}
-          </div>
+          {!panelOpen && picking === null && (
+            <Button
+              variant="route-preview"
+              onClick={() => setPanelOpen(true)}
+              aria-label="Open route details"
+              aria-controls="route-planning-panel"
+              aria-expanded={false}
+            >
+              <span className="route-preview-icon">
+                <Bike />
+              </span>
+              <span className="route-preview-copy">
+                <strong>
+                  {points[0].label === examplePoints[0].label &&
+                  points[1].label === examplePoints[1].label
+                    ? "Lake Park ride"
+                    : "Your cycling route"}
+                </strong>
+                <span>
+                  {route
+                    ? `${durationText(route.duration_s)} · ${distanceText(route.distance_m)} · Cycling`
+                    : loading
+                      ? "Finding your bicycle route…"
+                      : "Tap to plan your ride"}
+                </span>
+              </span>
+              <ChevronUp />
+            </Button>
+          )}
         </section>
       </div>
     </main>
