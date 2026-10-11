@@ -8,16 +8,15 @@ cd ~/Dropbox/Argos/argos-osrm
 make up
 make status
 make verify
-make verify-pis
 ```
 
-The Mac endpoint is **http://127.0.0.1:15000**. Both Pis reach it through
-dedicated SSH tunnels over Tailscale on their loopback ports 15000 and 5000.
+The Mac endpoint is **http://127.0.0.1:15000**. Only programs on this Mac use
+it: the `argos-ingest` map matcher and the central API. The two Pi SSH tunnels
+were removed on 2026-10-12.
 The OSRM engine and country graph run only on the Mac. Since 2026-10-12 map
 matching also runs on the Mac: the `argos-ingest` container reads stored raw GPS
 and asks this engine directly (`mac-server/ingest/MATCHED.md`). The Pi sensor
-streams no longer contact OSRM. Pi loopback ports are tunnel endpoints, not Pi
-OSRM servers; they remain for route requests from each Pi's iPhone GPS API.
+streams and the Pi iPhone API no longer contact OSRM.
 
 ```text
 Pi C client -> Pi localhost:15000 -> SSH/Tailscale -> Mac localhost:15000
@@ -28,16 +27,16 @@ Pi C client -> Pi localhost:15000 -> SSH/Tailscale -> Mac localhost:15000
 The container uses the verified ARM64 OSRM v26.10.0 image with the South Korea
 MLD graph and `bicycle-no-transit` profile. It has a 4 GiB memory limit and four
 CPU cores. Only Mac loopback is published. Docker restarts it when the engine
-starts; the two tunnel LaunchAgents reconnect at Mac login. The Mac must remain
-awake with Docker and Tailscale running for routing to be available. During
+starts. The Mac must remain awake with Docker running for routing to be
+available. During
 outages the Pis keep sending raw GPS, and the Mac matcher retries the same pair
 of fixes until OSRM answers. Mac PostgreSQL stores the delivered GPS history.
 
 ## Local configuration
 
 `make` reads this project's `.env`, already configured on this Mac. If restoring
-from Git alone, copy `.env.example` to `.env`. The shared Pi tunnel
-configuration expects Mac port 15000; changing it also requires tunnel changes.
+from Git alone, copy `.env.example` to `.env`. The map matcher and central API
+expect Mac port 15000.
 
 All OSRM project assets live in this Dropbox folder, ready for its next sync:
 
@@ -47,7 +46,7 @@ All OSRM project assets live in this Dropbox folder, ready for its next sync:
 | `data/build/south-korea-261009-bicycle/` | Source PBF, build intermediates and reports, about 6.2 GiB |
 | `artifacts/images/` | Compressed pinned Docker image, checksum and metadata |
 | `.env` | Compose configuration with a project-relative map path |
-| `runtime/` | Tunnel LaunchAgents, log snapshots, tests and deployment backups |
+| `runtime/` | Log snapshots, tests and deployment backups |
 | `validation/` | Generated API and deployment evidence |
 
 These generated artifacts and local settings are excluded from Git; Dropbox
@@ -66,20 +65,13 @@ Keep this project available offline while serving routes.
 ## Commands and maintenance
 
 - `make logs` shows bounded container logs; `make stop` stops routing.
-- `make snapshot-logs` saves container logs, tunnel status and recent SSH system
-  messages under `runtime/logs/`. macOS denies background log-file writes inside
-  CloudStorage, so tunnel processes use macOS system logging while running.
+- `make snapshot-logs` saves container logs under `runtime/logs/`.
 - `make verify` checks six cities, five bicycle routes and a synthetic match.
-- `make verify-pis` repeats the API checks through both Pi tunnels without
-  changing Pi services or publishing data to NATS.
 - `make test-profile` builds a tiny synthetic map and checks bicycle access.
 - `make build-map` builds the pinned country graph under `data/build/`; it needs up to
   6 GiB RAM, Docker, curl, jq and Node.js. It does not activate the new map.
 - `make backup-image` saves and checksums the pinned image in `artifacts/images/`.
 - `make restore-image` verifies and imports that archive into Docker.
-- `make install-tunnels` reinstalls just the two OSRM LaunchAgents, with backups.
-  Their files live in `runtime/launchagents/`, with symlinks from the Mac's
-  LaunchAgents directory. It expects Pi ports 5000 and 15000 to be available.
 
 See [operations and rollback](docs/OPERATIONS.md) for service ownership, map
 changes and the migration record. The native matcher service and its policy
@@ -99,8 +91,7 @@ node make-comparison.mjs
 node --test tests/fixture.test.mjs
 ```
 
-Without `--from-json`, the fixture is regenerated from the bicycle graph through
-the Pi's OSRM tunnel. `make-comparison.mjs` writes
+Without `--from-json`, the fixture is regenerated from this Mac's bicycle graph. `make-comparison.mjs` writes
 `validation/ilsan-gps-comparison.html` from the replay outputs described in
 [the fixture README](../argos-pi/jetstream/fixtures/README.md). Browser checks
 in `tests/preview.cjs` need Playwright on the Mac. The fixture is synthetic and

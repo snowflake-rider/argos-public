@@ -1,9 +1,9 @@
 # Argos OSRM
 
-- This project owns the Mac OSRM container, bicycle map build, verification and
-  OSRM-only SSH tunnels. Native Pi matchers belong to the separate argos-pi repo.
-- Use `make status`, `make logs`, `make verify` and `make verify-pis` to inspect.
-  Keep SSH on the existing Tailscale aliases with host-key checking enabled.
+- This project owns the Mac OSRM container, bicycle map build and verification.
+  Only Mac programs use the engine: the argos-ingest map matcher and the central
+  API. The Pis have no OSRM tunnel and do not match.
+- Use `make status`, `make logs` and `make verify` to inspect.
 - Keep all OSRM project assets in this Dropbox folder, including maps under
   `data/releases/`, builds under `data/build/`, the saved image under
   `artifacts/images/`, and configuration/logs/backups under `.env` and `runtime/`.
@@ -15,4 +15,4 @@
   state, publisher outboxes and the independent NATS/video tunnels.
 - Synthetic checks must remain labelled and isolated. API verification does not
   publish to production NATS. Diagnostics do not authorize radio/sensor changes.
-- When interacting with Cloudflare, use `cf` unless a Wrangler config exists.
+- Use Tailscale for private networking and the existing Pi SSH aliases.

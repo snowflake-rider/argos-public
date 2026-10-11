@@ -94,16 +94,12 @@ function main() {
     const coordinates = [...anchors, anchors[0]]
       .map((p) => `${p[2]},${p[1]}`)
       .join(";");
-    const url = `http://127.0.0.1:5000/route/v1/bike/${coordinates}?overview=full&geometries=geojson&steps=true&radiuses=${Array(11).fill(100).join(";")}`;
+    // The engine runs only on this Mac; the Pis no longer have an OSRM tunnel.
+    const url = `http://127.0.0.1:15000/route/v1/bike/${coordinates}?overview=full&geometries=geojson&steps=true&radiuses=${Array(11).fill(100).join(";")}`;
     const response = JSON.parse(
       execFileSync(
-        "ssh",
-        [
-          "-o",
-          "BatchMode=yes",
-          target,
-          `curl --silent --show-error --fail --max-time 30 '${url}'`,
-        ],
+        "curl",
+        ["--silent", "--show-error", "--fail", "--max-time", "30", url],
         { encoding: "utf8", timeout: 40000, maxBuffer: 8 * 1024 * 1024 },
       ),
     );

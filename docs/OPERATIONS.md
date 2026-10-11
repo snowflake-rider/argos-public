@@ -7,25 +7,14 @@
 - Environment: `.env` in this project.
 - Map release: `data/releases/south-korea-09dde8629b9d5fd2/` in this project.
 - Mac HTTP: `127.0.0.1:15000`; container HTTP: port 5000.
-- Mac LaunchAgents: `com.argos.osrm-pi0805-tunnel` and
-  `com.argos.osrm-pi2304-tunnel`, stored in `runtime/launchagents/` and symlinked
-  from `~/Library/LaunchAgents/`.
-- Tunnel diagnostics: macOS system logging (`ssh -y`); `make snapshot-logs`
-  saves recent messages and service status under `runtime/logs/` here.
+- No SSH tunnels: the two OSRM LaunchAgents were removed on 2026-10-12, when
+  matching moved to the Mac and the Pi iPhone API stopped calculating routes.
 - Image archive and SHA-256 checksum: `artifacts/images/` in this project.
 - Build source/intermediates: `data/build/` in this project.
-- Pi matcher: `argos-gps-matcher.service`, using `--osrm-port 15000` and
-  `~/.local/share/argos-gps/osrm/shared-mac/manifest.json`.
+- Matcher: `argos_ingest/matcher.py` in the Mac `argos-ingest` container.
 
-The SSH forwards bind only each Pi's loopback ports 15000 and 5000, forwarding
-to Mac loopback 15000. The host names are pinned to the verified Tailscale names
-in `install-tunnels.py`. Existing SSH aliases provide the username and key.
-The tunnel installer does not manage NATS or video agents.
-
-The source for the installed Pi matcher unit is
-`argos-pi/config/systemd/argos-gps-matcher-remote.service`. It replaces the prior
-unit under the same service name and has no local OSRM dependency. The native
-matcher remains maintained and packaged in argos-pi.
+The sections below that mention Pi matcher services or tunnels record the
+earlier deployment.
 
 ## Updating a map
 
