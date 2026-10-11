@@ -3,7 +3,7 @@
 This profile records GPS and UWB on the Raspberry Pi 5 named `pi0805` (or
 `rider1-pi`) and receives rear-radar frames over BLE. LoRa is a required component
 of the [sensor package](SENSORS-DEPLOY.md) and runs the paired
-[LoRa GPS service](../lora/README.md).
+[LoRa GPS exchange](LORA.md) inside the sensor stream.
 
 ## Wiring
 
@@ -65,8 +65,8 @@ omit `--gpsd_root` below, and change the GPSD override's executable to
 `/usr/sbin/gpsd`. Do not run a system GPSD and the user GPSD simultaneously.
 The user needs serial-device access, normally through the `dialout` group.
 
-The radar receiver is the native C program in `rear-radar-c/`, built by
-`make sensors`.
+The radar receiver (`src/src/radar_receiver.c`) is part of the sensor stream,
+built by `make sensors`.
 
 ## Clean build and tests
 

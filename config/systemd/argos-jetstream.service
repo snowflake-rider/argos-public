@@ -16,7 +16,7 @@ EnvironmentFile=%h/.config/argos-lora/device.env
 Environment=LORA_KEY_FILE=%h/.config/argos-lora/pair.key
 RuntimeDirectory=argos-stream
 RuntimeDirectoryMode=0700
-ExecStart=%h/argos-pi/jetstream/build/argos-sensor-stream
+ExecStart=%h/argos-pi/src/build/argos-sensor-stream
 # Fail-fast: a lost UWB adapter or LoRa module exits with status 1 and the
 # whole stream restarts. RADAR_ADDRESS (direct-stream.env) is optional.
 Restart=always

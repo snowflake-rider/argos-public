@@ -153,7 +153,7 @@ history consumers. Reapply it if legacy provisioning regenerates broker ACLs.
 
 ## Reproducible test ride
 
-See [100-point Ilsan fixture](../jetstream/fixtures/README.md).
+See [100-point Ilsan fixture](../src/fixtures/README.md).
 The host's `mac-server/osrm/validation/ilsan-gps-comparison.html` embeds all
 100 synthetic readings and actual Pi OSRM results, with complete/gapped views.
 It contains no real recorded GPS data.

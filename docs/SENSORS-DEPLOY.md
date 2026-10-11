@@ -14,7 +14,7 @@ not a prebuilt image or an unattended machine-provisioning tool.
   `~/.local/share/argos-stream-test/nats.c/src` and
   `~/.local/share/argos-stream-test/nats-build/lib/libnats_static.a`.
 - BlueZ, Bluetooth access, `libglib2.0-dev` and `pkg-config` for the native
-  radar receiver in `rear-radar-c/`.
+  radar receiver (`src/src/radar_receiver.c`).
 - Serial-device permissions, normally the `dialout` group, and the UART wiring
   and boot settings in [PI0805-SENSORS.md](PI0805-SENSORS.md).
 - Tailscale connected on the Pi and master, provisioned NATS credentials and
@@ -58,11 +58,12 @@ make test-sensors
 ```
 
 The build produces `src/build/linux/arm64/release/find-modules` and
-`uwb-sensor` and `jetstream/build/argos-sensor-stream`. The stream contains
-the LoRa radio (`lora/src/link.c`) and the BLE radar receiver
-(`rear-radar-c/src/receiver.c`); there are no separate LoRa or radar binaries.
+`uwb-sensor` (xmake) and `src/build/argos-sensor-stream` (`src/Makefile`). All
+sensor sources are in `src/src/`; the stream contains the LoRa radio
+(`lora_link.c`) and the BLE radar receiver (`radar_receiver.c`). There are no
+separate LoRa or radar binaries.
 Native tests do not open physical sensor ports or connect to a broker; the
-separate broker-backed test is described in [jetstream/README.md](../jetstream/README.md).
+separate broker-backed test is described in [STREAM.md](STREAM.md).
 
 Use the **root** Makefile in the slim package. `src/xmake.lua` also retains
 development/legacy targets for the full checkout; `gps-sensor-c` and
@@ -140,8 +141,8 @@ restarts any service.
 
 ## LoRa and state
 
-Both Pis use the native C paired GPS service described in
-[LoRa operation](../lora/README.md). It reads the existing GPSD service, sends a
+Both Pis run the paired GPS exchange described in
+[LoRa operation](LORA.md) inside the sensor stream. It uses the stream's GPS, sends a
 fresh fix or explicit no-fix report every five seconds, and checks peer replies
 and application acknowledgments. Device-specific UART paths and private radio
 keys are configured by the Mac deployment helper. Only this process owns the

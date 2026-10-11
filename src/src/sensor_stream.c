@@ -15,8 +15,8 @@
 #include "gps_protobuf.h"
 #include "gps_session.h"
 #include "uwb_sensor.h"
-#include "link.h"
-#include "receiver.h"
+#include "lora_link.h"
+#include "radar_receiver.h"
 #include "cJSON.h"
 #include <pb_encode.h>
 #include <pthread.h>

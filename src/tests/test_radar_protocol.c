@@ -1,4 +1,4 @@
-#include "protocol.h"
+#include "radar_protocol.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

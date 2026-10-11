@@ -47,8 +47,8 @@ the existing private rider NATS credential and GPSD device ownership.
 | --- | --- | --- | --- |
 | GPS | GPSD client | GPSD (`Requires=`) | No fix is not a failure; no-fix readings still stream |
 | UWB | `UWB_DEVICE` serial reader | Yes | Exit 1 at start or on I/O error |
-| LoRa | `lora/src/link.c` on `LORA_PORT` | Yes | Exit 1 at start, on module reset or 3 failed commands |
-| Rear radar | `rear-radar-c/src/receiver.c`, GLib/BlueZ | No (`RADAR_ADDRESS`) | Reconnects by itself; status `disabled` when unset |
+| LoRa | `src/src/lora_link.c` on `LORA_PORT` | Yes | Exit 1 at start, on module reset or 3 failed commands |
+| Rear radar | `src/src/radar_receiver.c`, GLib/BlueZ | No (`RADAR_ADDRESS`) | Reconnects by itself; status `disabled` when unset |
 
 The threads share the latest readings in memory, so there is no local HTTP or
 status-file polling between components. LoRa sends the stream's latest GPS
@@ -63,15 +63,15 @@ does.
 The status snapshot carries `gps`, `uwb`, `lora`, `radar` and `publishing`.
 `lora` and `radar` keep the field names of the former standalone services.
 
-Build with `make` and run `make test`. The binary uses libgps API 14 and the
+Sources are in `src/src/`. Build with `make -C src` and run `make -C src test`. The binary uses libgps API 14 and the
 nats.c static library under `~/.local/share/argos-stream-test` (override
 `NATS_ROOT`). No Python runtime or SQLite library is required. Credentials come
 from `~/.config/argos/jetstream.env`; the broker URL stays `nats://127.0.0.1:14222`,
-a loopback SSH tunnel kept by the Mac ([Tailscale networking](../docs/TAILSCALE.md)).
+a loopback SSH tunnel kept by the Mac ([Tailscale networking](TAILSCALE.md)).
 
-`build/test-direct-runtime` is a separate test-only build hardwired to
+`src/build/test-direct-runtime` is a separate test-only build hardwired to
 `sim.direct.*`, `SIM_DIRECT_*` streams and `synthetic=true`. It rejects the normal
-broker ports. `build/test-direct-pipeline` uses this executable with fake GPSD,
+broker ports. `src/build/test-direct-pipeline` uses this executable with fake GPSD,
 pseudo-terminal UWB and LoRa sources (a fake REYAX module), simulator CLI
 fixtures and an empty disposable JetStream broker. It checks buffering without
 an available stream, subsequent GPS PubAck delivery, one UWB event per range,

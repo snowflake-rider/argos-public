@@ -11,11 +11,11 @@ these BLE identities on 2026-10-10:
 | pi2304 | pi2304_radar | 7C:E8:B1:D3:A6:AA | 7C:E8:B1:D3:A6:A8 |
 
 The S3 boards are retired. Both C3 boards use LD2451 TX → GPIO4, RX → GPIO5,
-5V and common GND at 115200 baud. iPhone is outside this BLE link. pi0805 retains
-its existing Python receiver; pi2304 runs the C receiver in `rear-radar-c/`.
-Both user services are enabled and pinned to their own registered BLE address.
+5V and common GND at 115200 baud. iPhone is outside this BLE link. Both Pis run
+the C receiver ([REAR-RADAR.md](REAR-RADAR.md)) inside the sensor stream, pinned
+to their own registered BLE address with `RADAR_ADDRESS`.
 
-Data path: LD2451 → ESP32 BLE peripheral → assigned Pi BLE central → local radar API.
+Data path: LD2451 → ESP32 BLE peripheral → assigned Pi BLE central → sensor stream.
 
 From the parent Argos workspace on the Mac:
 
@@ -27,7 +27,8 @@ python3 mac-server/ble/install-device-link.py --pi pi0805 --apply
 The first command validates the entire registry and previews the systemd drop-in.
 The second copies the registry, enables and restarts the rear-radar service with
 the selected address. `receiver_runtime` selects `legacy-python` or `c`; the C
-binary must be built first (see `rear-radar-c/README.md`). The installer installs
+receiver is now part of the sensor stream (see [REAR-RADAR.md](REAR-RADAR.md)); this
+installer still writes the former unit's drop-in and must be updated. The installer installs
 the C systemd unit when that runtime is selected. A null address installs `ExecCondition=/usr/bin/false`,
 which holds the receiver inactive until enrollment. It cannot connect to another
 rider's radar while waiting. The installer does not install build dependencies or compile the C binary.

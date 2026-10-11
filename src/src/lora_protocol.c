@@ -1,5 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
-#include "protocol.h"
+#include "lora_protocol.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

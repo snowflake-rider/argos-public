@@ -5,7 +5,7 @@ GPSD service, sends its latest GPS fix or an explicit no-fix message every
 five seconds, and acknowledges accepted messages from the other rider.
 This service does not change GPS recording, UWB ranging, or database ingestion.
 
-Read the workspace [GPIO.md](../../GPIO.md) before changing wiring. Both LoRa
+Read the workspace [GPIO.md](../../GPIO.md) (parent workspace) before changing wiring. Both LoRa
 modules use GPIO14/15, 3.3 V, and GND; UART device names differ between Pis.
 
 | Device | Rider | LoRa UART | Radio address | Peer address | GPSD device |
@@ -50,7 +50,7 @@ message. Counters reset when the service restarts.
 
 ## Status and read-only verification
 
-The radio runs on a thread of the sensor stream (`src/link.c`). The stream
+The radio runs on a thread of the sensor stream (`src/src/lora_link.c`). The stream
 writes the link state as the `lora` section of
 `/run/user/<uid>/argos-stream/status.json`, refreshed every 250 ms in memory and
 written every second. Consumers must check `observed_at_ms` as well as peer
@@ -85,16 +85,17 @@ valid coordinates. Coordinate delivery requires actual satellite fixes.
 
 ## Build and deployment
 
-The protocol is C and built into `jetstream/build/argos-sensor-stream`, which
+The protocol (`src/src/lora_protocol.c`) and radio (`src/src/lora_link.c`) are C
+and built into `src/build/argos-sensor-stream`, which
 also owns GPSD; the radio receives the stream's latest GPS point instead of
 running its own GPSD client. Protocol tests run on the Mac or the Pi:
 
 ```bash
-make -C argos-pi/lora test
+make -C argos-pi/src test
 ```
 
 The in-process radio (configuration, peer ACK and reset handling) is tested
-against a fake REYAX module in `make -C jetstream test`.
+against a fake REYAX module in the same `make -C src test`.
 
 Per-device UART and rider stay in `~/.config/argos-lora/device.env` (`LORA_PORT`,
 `LORA_RIDER`); the stream unit reads that file. `LORA_GPS_DEVICE` is no longer
@@ -104,7 +105,7 @@ SSH standard input. Keep these files private. The key and raw GPS packets are
 not printed in service logs. The key is reapplied at each startup because REYAX
 clears it on reset.
 
-The former `argos-lora.service` and `lora/build/argos-lora` (including
+The former `argos-lora.service`, `lora/` directory and `argos-lora` binary (including
 `--probe`) are removed. Disable the old unit before deploying; the stream's
 `Conflicts=` also stops it. The Mac-side `mac-server/lora/deploy.py` still
 targets the old unit and must be updated separately.

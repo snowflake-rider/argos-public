@@ -12,10 +12,8 @@ configure:
 
 sensors: configure
 	cd src && $(XMAKE) build find-modules uwb-sensor
-	$(MAKE) -C jetstream all
+	$(MAKE) -C src all
 	$(MAKE) -C cli all
-	$(MAKE) -C lora all
-	$(MAKE) -C rear-radar-c all
 	$(MAKE) -C watchdog all
 
 # Read-only management tools. Linux also builds a private JSON discovery
@@ -29,10 +27,8 @@ test-cli:
 test-sensors: sensors
 	cd src && $(XMAKE) build $(SENSOR_TESTS)
 	@set -eu; cd src; for target in $(SENSOR_TESTS); do $(XMAKE) run $$target; done
-	$(MAKE) -C jetstream test
+	$(MAKE) -C src test
 	$(MAKE) -C cli test
-	$(MAKE) -C lora test
-	$(MAKE) -C rear-radar-c test
 	$(MAKE) -C watchdog test
 
 # An allowlist prevents recordings, credentials, caches, and unrelated apps

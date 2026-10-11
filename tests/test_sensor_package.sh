@@ -12,16 +12,18 @@ while IFS= read -r file; do
             exit 1 ;;
     esac
 done < "$temporary/actual"
-for file in src/src/uwb_sensor.c rear-radar-c/src/receiver.c \
+for file in src/src/uwb_sensor.c src/src/radar_receiver.c src/Makefile \
     cli/Makefile cli/schema.json cli/src/main.c cli/tests/test_argosctl.c \
-    lora/src/link.c jetstream/src/sensor_stream.c \
+    src/src/lora_link.c src/src/sensor_stream.c \
     config/systemd/argos-jetstream.service \
-    jetstream/fixtures/ilsan-100.json docs/TAILSCALE.md docs/OSRM.md; do
+    src/fixtures/ilsan-100.json docs/TAILSCALE.md docs/OSRM.md; do
     grep -Fxq "$file" "$temporary/actual"
 done
 # LoRa and radar run inside the one stream service; their old units are gone.
 grep -q '^Environment=LORA_KEY_FILE=' config/systemd/argos-jetstream.service
 grep -q '^Conflicts=.*argos-lora.service argos-rear-radar.service' config/systemd/argos-jetstream.service
-! grep -Eq 'argos-lora.service$|argos-rear-radar.service$|rear-radar-c/src/main.c|lora/src/main.c' config/sensors-package.files
+# Every sensor source lives in src/; the former component directories are gone.
+! grep -Eq 'argos-lora.service$|argos-rear-radar.service$|^(jetstream|lora|rear-radar-c)/' config/sensors-package.files
+grep -q '^ExecStart=%h/argos-pi/src/build/argos-sensor-stream$' config/systemd/argos-jetstream.service
 grep -Fxq 'NATS_URL=nats://127.0.0.1:14222' config/jetstream.env.example
 printf 'Sensor package membership and exclusions passed.\n'

@@ -2,7 +2,7 @@
 #define ARGOS_LORA_LINK_H
 /* Paired REYAX GPS exchange, driven from a thread of the sensor stream. The
  * stream owns GPSD; this module only receives its latest point. */
-#include "protocol.h"
+#include "lora_protocol.h"
 #include "gps_data.h"
 #include "cJSON.h"
 #include <stdatomic.h>

@@ -1,5 +1,5 @@
 #define _GNU_SOURCE
-#include "link.h"
+#include "lora_link.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>

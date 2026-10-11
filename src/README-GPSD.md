@@ -2,7 +2,7 @@
 
 Implementation: `src/gpsd_reader.c` and `src/gpsd_reader.h`, using the official
 **C libgps API**. The runtime does not use Python. The production sensor stream
-(`../jetstream/src/sensor_stream.c`) and the `gps-sensor-c` protobuf dry run
+(`src/sensor_stream.c`) and the `gps-sensor-c` protobuf dry run
 share this reader and the measurement type in `src/gps_data.h`. All legacy
 serial/NMEA readers are retained under [`archived/`](archived/README.md) and
 excluded from the build. The implementation follows the

@@ -1,7 +1,7 @@
 /* Address-pinned BlueZ NUS receiver. All BLE/state updates run in this
  * thread's GLib context; `lock` guards what the stream reads. */
-#include "receiver.h"
-#include "protocol.h"
+#include "radar_receiver.h"
+#include "radar_protocol.h"
 #include <gio/gio.h>
 #include <math.h>
 #include <stdio.h>

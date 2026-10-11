@@ -2,7 +2,7 @@
 
 ## Current data flow
 
-Both Pis send raw GPS, UWB ranges, rear-radar snapshots and LoRa link snapshots to Mac JetStream with the native C `argos-sensor-stream` service. Nothing is recorded on the Pi; the SQLite recorder, forwarder and matcher code has been removed. Mac PostgreSQL retains GPS history. The Pis only send; since 2026-10-12 the Mac matches the stored raw GPS to the bicycle network itself (`mac-server/ingest`), so no Pi talks to OSRM. See [direct streaming and its RAM retry limits](jetstream/README.md).
+Both Pis send raw GPS, UWB ranges, rear-radar snapshots and LoRa link snapshots to Mac JetStream with the native C `argos-sensor-stream` service. Nothing is recorded on the Pi; the SQLite recorder, forwarder and matcher code has been removed. Mac PostgreSQL retains GPS history. The Pis only send; since 2026-10-12 the Mac matches the stored raw GPS to the bicycle network itself (`mac-server/ingest`), so no Pi talks to OSRM. See [direct streaming and its RAM retry limits](docs/STREAM.md).
 
 
 The first deployment profile contains **GPS, UWB, rear radar, LoRa, and GPS
@@ -48,10 +48,9 @@ with `schema --json`. The Mac launcher in the parent workspace supports
 
 | Path | Responsibility |
 | --- | --- |
-| `src/` | C GPS/UWB project, native tests, protobuf and dependencies |
-| `jetstream/` | The single C sensor stream to JetStream; links the modules below |
-| `rear-radar-c/` | BLE rear-radar receiver module, run on a stream thread |
-| `lora/` | Paired LoRa GPS exchange module, run on a stream thread |
+| `src/` | Sensor build (`Makefile` for the stream, `xmake.lua` for find-modules/uwb-sensor), protobuf and dependencies |
+| `src/src/` | All sensor C sources: the stream (`sensor_stream.c`), GPS, UWB, LoRa (`lora_*`) and rear radar (`radar_*`) |
+| `src/tests/`, `src/fixtures/` | Native sensor tests and fixtures |
 | `watchdog/` | Temporary per-minute sensor auto-recovery ([details](watchdog/README.md)) |
 | `config/systemd/` | Canonical sensor service templates |
 | `config/pi0805/` | Hardware-specific overrides and boot settings |
@@ -87,7 +86,7 @@ packaged GPSD launcher and local recordings. Host deployment/orchestration remai
 This pass removes generated sensor recordings from Git tracking, consolidates
 service templates, and defines a tested package boundary. It does not delete
 local recordings or change database schemas. Both Pis run the native C radar
-receiver in `rear-radar-c/`. The paired [LoRa GPS service](lora/README.md) now uses C on both
+receiver ([details](docs/REAR-RADAR.md)). The paired [LoRa GPS exchange](docs/LORA.md) uses C on both
 Pis, with measured peer reports and application acknowledgments.
 
 Pre-merge backups remain under

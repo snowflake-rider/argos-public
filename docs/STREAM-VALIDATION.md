@@ -10,7 +10,7 @@ Passed:
 - The then-optional camera broker build on ARM64 Linux (since retired).
 - `make -C camera-stream test`: exact frame bytes, fragmented acknowledgements,
   rejected handshake, rejected incomplete delivery acknowledgement, invalid ports.
-- `make -C jetstream test`: canonical UUID session encoding, protobuf compatibility,
+- `make -C src test`: canonical UUID session encoding, protobuf compatibility,
   distinct identical no-fix samples, durable pending payloads, invalid-row retention.
 - Isolated-broker integration via `NATS_TEST_URL`: historical rows skipped on first
   start, pending data retained without a PubAck, exact pending bytes replayed after
@@ -25,9 +25,9 @@ Repeat the tests with the existing Pi dependency layout:
 
 ```sh
 make -C camera-stream test
-make -C jetstream test
+make -C src test
 # Only against an empty disposable broker with JetStream enabled and no auth:
-NATS_TEST_URL=nats://127.0.0.1:44222 make -C jetstream test
+NATS_TEST_URL=nats://127.0.0.1:44222 make -C src test
 ```
 
 Override `NATS_ROOT` when the nats.c checkout and `nats-build/lib/libnats_static.a`
