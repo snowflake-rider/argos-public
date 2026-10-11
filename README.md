@@ -13,13 +13,11 @@ make verify-pis
 
 The Mac endpoint is **http://127.0.0.1:15000**. Both Pis reach it through
 dedicated SSH tunnels over Tailscale on their loopback ports 15000 and 5000.
-The OSRM engine and country graph run only on the Mac. Native C clients on the
-Pis prepare HTTP requests, validate responses and publish matched events to Mac
-JetStream. Pi loopback ports are tunnel endpoints, not Pi OSRM servers. pi0805
-retains SQLite matching state and its former local OSRM service is disabled.
-pi2304 uses the client worker in `argos-sensor-stream` with bounded RAM queues;
-it writes no new Pi SQLite sensor history. UWB on pi2304 only updates its latest
-local RAM status and is not sent to JetStream.
+The OSRM engine and country graph run only on the Mac. Since 2026-10-12 map
+matching also runs on the Mac: the `argos-ingest` container reads stored raw GPS
+and asks this engine directly (`mac-server/ingest/MATCHED.md`). The Pi sensor
+streams no longer contact OSRM. Pi loopback ports are tunnel endpoints, not Pi
+OSRM servers; they remain for route requests from each Pi's iPhone GPS API.
 
 ```text
 Pi C client -> Pi localhost:15000 -> SSH/Tailscale -> Mac localhost:15000
@@ -32,10 +30,8 @@ MLD graph and `bicycle-no-transit` profile. It has a 4 GiB memory limit and four
 CPU cores. Only Mac loopback is published. Docker restarts it when the engine
 starts; the two tunnel LaunchAgents reconnect at Mac login. The Mac must remain
 awake with Docker and Tailscale running for routing to be available. During
-outages, pi0805 keeps recording and retries matching from its saved cursor.
-pi2304 keeps sampling and retries GPS/matched delivery and matching from bounded
-RAM queues; queue overflow is reported, and a restart or power loss loses
-unpublished RAM contents. Mac PostgreSQL stores the delivered GPS history.
+outages the Pis keep sending raw GPS, and the Mac matcher retries the same pair
+of fixes until OSRM answers. Mac PostgreSQL stores the delivered GPS history.
 
 ## Local configuration
 
