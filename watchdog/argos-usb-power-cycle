@@ -1,0 +1,9 @@
+#!/bin/sh
+# Root helper for argos-watchdog on Raspberry Pi 5. The four USB ports share
+# one power switch (USB_VBUS_EN, GPIO42), so every USB device loses power for
+# four seconds. Install as /usr/local/sbin/argos-usb-power-cycle (root:root 755).
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+trap 'pinctrl set 42 a2' 0 1 2 3 15
+pinctrl set 42 op dl
+sleep 4

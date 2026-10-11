@@ -1,0 +1,10 @@
+[Unit]
+Description=Argos sensor auto-recovery pass
+
+[Service]
+Type=oneshot
+# Optional. Without ARGOS_USB_POWER_CYCLE the watchdog only restarts services.
+EnvironmentFile=-%h/.config/argos/watchdog.env
+StateDirectory=argos-watchdog
+ExecStart=%h/argos-pi/watchdog/build/argos-watchdog --argosctl %h/argos-pi/cli/build/argosctl --state %S/argos-watchdog/state.json
+UMask=0077

@@ -16,6 +16,7 @@ sensors: configure
 	$(MAKE) -C jetstream all
 	$(MAKE) -C cli all
 	$(MAKE) -C lora all
+	$(MAKE) -C watchdog all
 
 # Read-only management tools. Linux also builds a private JSON discovery
 # companion, without replacing the existing recorder or find-modules binary.
@@ -35,6 +36,7 @@ test-sensors: sensors
 	$(MAKE) -C jetstream test
 	$(MAKE) -C cli test
 	$(MAKE) -C lora test
+	$(MAKE) -C watchdog test
 
 # An allowlist prevents recordings, credentials, caches, and unrelated apps
 # from entering a release, even when they exist in the working tree.

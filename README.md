@@ -57,6 +57,7 @@ with `schema --json`. The Mac launcher in the parent workspace supports
 | `rear-radar/` | Existing BLE receiver and locked Python environment |
 | `rear-radar-c/` | Native BLE receiver used by Rider 2 |
 | `lora/` | Native C paired GPS exchange; legacy STM32 test stays disabled |
+| `watchdog/` | Temporary per-minute sensor auto-recovery ([details](watchdog/README.md)) |
 | `config/systemd/` | Canonical sensor service templates |
 | `config/pi0805/` | Hardware-specific overrides and boot settings |
 | `docs/` | Deployment, wiring and verification |

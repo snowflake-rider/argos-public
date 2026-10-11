@@ -35,6 +35,9 @@
   radios, open sensor serial ports, repair databases, or reset the outbox.
   This includes LoRa inspection. Do not infer permission to change anything
   from a diagnostic suggestion.
+- Recovery is a separate component: `argos-watchdog.timer` restarts services
+  and may power-cycle USB. Stop that timer before manual sensor work; see
+  `watchdog/README.md`.
 - Build with `make cli`; run native fixture tests with `make test-cli`.
   Mac launcher tests run from the parent workspace with
   `python3 -m unittest discover -s mac-server/argosctl/tests -v`.

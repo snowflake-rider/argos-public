@@ -15,6 +15,7 @@ config/sensors-package.files
 config/device-links.json
 config/jetstream.env.example
 config/direct-stream.env.example
+config/watchdog.env.example
 config/pi0805/boot-config.txt
 config/pi0805/argos-gpsd.service.d/90-sensors.conf
 config/pi0805/gps-sensor-gpsd.service.d/90-sensors.conf
@@ -28,6 +29,8 @@ config/systemd/argos-gps-matcher-remote.service
 config/systemd/argos-rear-radar.service
 config/systemd/argos-lora.service
 config/systemd/argos-osrm.service
+config/systemd/argos-watchdog.service
+config/systemd/argos-watchdog.timer
 docs/SENSORS-DEPLOY.md
 docs/TAILSCALE.md
 docs/OSRM.md
@@ -134,3 +137,10 @@ src/third_party/nanopb/pb_decode.h
 src/third_party/nanopb/pb_encode.c
 src/third_party/nanopb/pb_encode.h
 tests/test_sensor_package.sh
+watchdog/Makefile
+watchdog/README.md
+watchdog/argos-usb-power-cycle
+watchdog/src/main.c
+watchdog/src/policy.c
+watchdog/src/policy.h
+watchdog/tests/test_policy.c
