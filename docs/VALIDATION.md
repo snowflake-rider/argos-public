@@ -1,5 +1,43 @@
 # Validation
 
+## Current ride and all-rides metrics — 2026-10-11
+
+Replaced the Metrics placeholder with Current ride and All rides summaries.
+Each shows total distance in km, maximum speed, and average moving speed in
+km/h. Values update from the same iPhone GPS accumulator used by Navigation;
+missing speed measurements show a dash. Maximum speed includes only accepted
+readings and survives pauses, signal loss, and Finish until a new ride starts.
+
+All-rides totals include the current recording. Accepted distance/time deltas
+and the maximum speed are saved locally under the signed-in Google user ID,
+so restarting a ride or relaunching cannot add it twice. Average speed uses
+summed distance divided by summed moving time, rather than an average of ride
+averages. Signing into another account creates a separate tracker and store.
+Only aggregates are persisted, not locations or routes. Earlier unsaved rides
+cannot be recovered, and totals are not synchronized across devices.
+
+- Full iPhone 15 Pro Max simulator suite: 62 executed, 61 passed, one
+  configuration-dependent Google test skipped, zero failures. Tests cover
+  maximum-speed filtering, inferred speed, pause/resume, repeated fixes and
+  Finish, new rides, weighted overall averages, relaunch, account isolation,
+  anonymous storage, and damaged saved totals.
+- iPhone SE simulator layout check passed. Inspected labeled sample metrics
+  on both simulator sizes and the empty Metrics screen on the actual iPhone.
+  Compact screens can scroll to the remaining metrics.
+- Physical iPhone UI test passed: both summaries expose all three readings
+  and units, tab changes retain the screen, and relaunch retains all-rides
+  values. Nonzero persistence is covered by the injected-location unit test;
+  the physical device had no recorded totals during this check.
+- Installed the signed app and opened Metrics on the connected iPhone. The
+  Debug tab-selection argument still requires real Google authentication.
+
+Simulator result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_15-14-17-+0900.xcresult`.
+SE layout result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_15-15-48-+0900.xcresult`.
+Device result:
+`/tmp/argos-tabs-device-build/Logs/Test/Test-Argos-2026.10.11_15-14-18-+0900.xcresult`.
+
 ## Automatic GPS sharing without a toggle — 2026-10-11
 
 Removed the Share my GPS switch from Settings. The app now always requests

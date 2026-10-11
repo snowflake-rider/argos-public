@@ -2,15 +2,21 @@ import SwiftUI
 
 /// Owns the ride for the entire signed-in session, including while changing tabs.
 struct MainTabView: View {
-    @StateObject private var tracker = PiRideTracker()
+    @StateObject private var tracker: PiRideTracker
     @StateObject private var team = TeamModel()
     @Environment(\.scenePhase) private var phase
     @State private var selectedTab = initialTab
     let onSignOut: () -> Void
 
+    init(userID: String? = nil, onSignOut: @escaping () -> Void) {
+        _tracker = StateObject(wrappedValue: PiRideTracker(totalsStore: RideTotalsStore(userID: userID)))
+        self.onSignOut = onSignOut
+    }
+
     private static var initialTab: Int {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--pi-settings") { return 3 }
+        if ProcessInfo.processInfo.arguments.contains("--metrics") { return 1 }
         return ProcessInfo.processInfo.arguments.contains("--telemetry") ? 2 : 0
         #else
         return 0
@@ -23,7 +29,7 @@ struct MainTabView: View {
                 .tabItem { Label("Navigation", systemImage: "location.fill") }
                 .tag(0)
 
-            MetricsView()
+            MetricsView(currentRide: RideTotals(metrics: tracker.metrics), allRides: tracker.allRides)
                 .tabItem { Label("Metrics", systemImage: "chart.bar.fill") }
                 .tag(1)
 

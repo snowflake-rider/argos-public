@@ -5,12 +5,17 @@ struct RideMetrics {
     private(set) var distanceMeters = 0.0
     private(set) var movingSeconds = 0.0
     private(set) var speedMetersPerSecond: Double?
+    private(set) var maximumSpeedMetersPerSecond: Double?
     private(set) var lastFix: CLLocation?
     private(set) var segments: [[CLLocationCoordinate2D]] = []
     private var previous: CLLocation?
 
     var averageKilometersPerHour: Double? {
         movingSeconds > 0 ? distanceMeters / movingSeconds * 3.6 : nil
+    }
+
+    var maximumKilometersPerHour: Double? {
+        maximumSpeedMetersPerSecond.map { $0 * 3.6 }
     }
 
     mutating func breakContinuity() {
@@ -85,6 +90,9 @@ struct RideMetrics {
         } else {
             segments.append([location.coordinate])
             speedMetersPerSecond = reportedSpeed
+        }
+        if let speed = speedMetersPerSecond {
+            maximumSpeedMetersPerSecond = max(maximumSpeedMetersPerSecond ?? 0, speed)
         }
         previous = location
         lastFix = location

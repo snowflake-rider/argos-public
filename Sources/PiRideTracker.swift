@@ -60,6 +60,7 @@ final class PiRideTracker: ObservableObject {
     enum State { case ready, recording, paused, finished }
     @Published private(set) var state: State = .ready
     @Published private(set) var metrics = RideMetrics()
+    @Published private(set) var allRides: RideTotals
     @Published private(set) var phoneLocation: CLLocation?
     @Published private(set) var authorization: CLAuthorizationStatus
     @Published private(set) var phoneNotice: String?
@@ -70,6 +71,7 @@ final class PiRideTracker: ObservableObject {
     @Published private(set) var address = PiConfiguration.load().address
     private let phone: any PhoneLocationSource
     private let now: () -> Date
+    private let totalsStore: RideTotalsStore?
     private let fetchPiState: (PiConfiguration) async throws -> PiState
     private var polling: Task<Void, Never>?
     private var connectionGeneration = UUID()
@@ -79,10 +81,13 @@ final class PiRideTracker: ObservableObject {
     private var running = true
 
     init(phone: (any PhoneLocationSource)? = nil, now: @escaping () -> Date = Date.init,
+         totalsStore: RideTotalsStore? = nil,
          fetchPiState: ((PiConfiguration) async throws -> PiState)? = nil) {
         let locationSource = phone ?? PhoneMapLocation()
         self.phone = locationSource
         self.now = now
+        self.totalsStore = totalsStore
+        allRides = totalsStore?.load() ?? RideTotals()
         self.fetchPiState = fetchPiState ?? { try await PiClient(configuration: $0).get("v1/state") }
         authorization = locationSource.authorization
         locationSource.onLocations = { [weak self] in self?.receivePhoneLocations($0) }
@@ -139,9 +144,21 @@ final class PiRideTracker: ObservableObject {
                 metrics.breakContinuity()
                 continue
             }
-            if state == .recording, !metrics.ingest(location, now: date) {
-                phoneLocation = nil
-                continue
+            if state == .recording {
+                let previousDistance = metrics.distanceMeters
+                let previousMovingTime = metrics.movingSeconds
+                guard metrics.ingest(location, now: date) else {
+                    phoneLocation = nil
+                    continue
+                }
+                var updated = allRides
+                updated.add(distance: metrics.distanceMeters - previousDistance,
+                            movingTime: metrics.movingSeconds - previousMovingTime,
+                            maximumSpeed: metrics.maximumSpeedMetersPerSecond)
+                if updated != allRides {
+                    allRides = updated
+                    totalsStore?.save(updated)
+                }
             }
             phoneLocation = location
             phoneNotice = nil

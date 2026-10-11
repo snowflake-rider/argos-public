@@ -39,6 +39,10 @@ final class LayoutTests: XCTestCase {
         let emptyRadar = RearRadarSnapshot(schemaVersion: 1, source: "rear-radar", status: "ok",
             connected: true, stale: false, radarPresent: true, ageSeconds: 0.1, sequence: 2,
             warning: "SAFE", targetCount: 0, targets: [])
+        var currentRide = RideTotals()
+        currentRide.add(distance: 12_345, movingTime: 1_500, maximumSpeed: 12.5)
+        var allRides = RideTotals()
+        allRides.add(distance: 234_567, movingTime: 30_000, maximumSpeed: 15)
 
         for (name, view) in [
             ("welcome", AnyView(WelcomeView(session: GoogleSession()).preferredColorScheme(.dark))),
@@ -96,7 +100,11 @@ final class LayoutTests: XCTestCase {
                     position: nil, sampleAgeS: nil,
                     uwb: .init(status: "live", distanceM: 14, sampleAgeS: 0)),
                 localPi: nil, receivedAt: radarTime, now: radarTime)))),
-            ("metrics", AnyView(MetricsView().preferredColorScheme(.dark))),
+            ("metrics-empty", AnyView(MetricsView(currentRide: RideTotals(), allRides: RideTotals()).preferredColorScheme(.dark))),
+            ("metrics-sample", AnyView(VStack(spacing: 0) {
+                Text("SIMULATED LAYOUT CHECK").font(.caption.monospaced()).padding(8)
+                MetricsView(currentRide: currentRide, allRides: allRides)
+            }.preferredColorScheme(.dark))),
             ("telemetry", AnyView(NavigationStack {
                 VStack(spacing: 0) {
                     Text("SIMULATED LAYOUT CHECK").font(.caption.monospaced()).padding()

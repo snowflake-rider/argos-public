@@ -11,6 +11,7 @@
 		01A94ADD8F0EFC6F1A5ED8EE /* RearRadarLaneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71A9E34FF82393CC3B8EFF28 /* RearRadarLaneView.swift */; };
 		0D25D6D4A53133A7F4F5FADF /* TeamMapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97B5225214DD5535757AC5B5 /* TeamMapTests.swift */; };
 		0E92120151F2048FC7C258CB /* CameraReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD64C5234A052FA2747F388 /* CameraReceiver.swift */; };
+		127D1CDD58BC1A7D940EDE39 /* MetricsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3898B2AE8E512111C4960C57 /* MetricsUITests.swift */; };
 		155D9FF2296C7901D097C6B0 /* TeamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A9D5EAF7C195BBD3C6BBA88 /* TeamTests.swift */; };
 		192D3C31F4496A0D12998928 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = B3CE8465205418794C6640DA /* GoogleSignIn */; };
 		1A085A8191EDB0BB57C8F08A /* JetBrainsMono-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A217A72745B46C8F86952726 /* JetBrainsMono-Regular.ttf */; };
@@ -22,6 +23,7 @@
 		2F932168985FC26FA78A41E6 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 363BF523496948CDB8C0D529 /* OFL.txt */; };
 		31CBF8994A93B67D7535276A /* PiSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F54F2797E24B6C92EEFBDA39 /* PiSelectionTests.swift */; };
 		42BA708D9517421CE3ED1BDF /* CameraConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0223131FFC6A68917E44CFF0 /* CameraConnection.swift */; };
+		4843892F74D9EB20195B10F5 /* RideTotalsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BC8D07A21E1791D0A3BEFD /* RideTotalsTests.swift */; };
 		50262D24381D99AB728C774F /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = D637C1BA63B21AFBEF28B630 /* WebRTC */; };
 		528EE89077CDDC283916773C /* ArgosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7732E0B96CD07B21D4D992BB /* ArgosApp.swift */; };
 		55A56BA1EAE26A8FFE73699B /* RearRadarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64CCDD5E1D4A4C11DAE25533 /* RearRadarView.swift */; };
@@ -49,6 +51,7 @@
 		CD346E3919B2227BB3681538 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3C187F83222CB02AE7F2440 /* SettingsView.swift */; };
 		D7F7E01D11C77447DA5FB41C /* PiConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C91984D25233E72D49B2F9B /* PiConnectionView.swift */; };
 		D93DE398EC616FEA5A241970 /* PiConnectionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2008B10792F3D7A9C04F9102 /* PiConnectionUITests.swift */; };
+		E30F0DE84176C6B81FDFDF2B /* RideTotals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CFBCC882DAAA33F419E7296 /* RideTotals.swift */; };
 		EBF0D28AEE9CB8A8C4035E32 /* RideMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44DEFC1A319ED1B3BA5E5A85 /* RideMetrics.swift */; };
 		ED6E3A143B8C8A5BFA7A38A8 /* TelemetryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 090E835441B04FE129D8DF34 /* TelemetryView.swift */; };
 		F6C9DA022448835EAC26BC40 /* FloatingRearRadar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03DCFDC8644530824BE7A832 /* FloatingRearRadar.swift */; };
@@ -88,6 +91,8 @@
 		2EA6B0F67F04C2F3870331DF /* MetricsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricsView.swift; sourceTree = "<group>"; };
 		2EF52A083FE20239421BBD71 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
 		363BF523496948CDB8C0D529 /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
+		3898B2AE8E512111C4960C57 /* MetricsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricsUITests.swift; sourceTree = "<group>"; };
+		3CFBCC882DAAA33F419E7296 /* RideTotals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideTotals.swift; sourceTree = "<group>"; };
 		3F475BB72DF529DB9FF96B2B /* GoogleConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleConfigurationTests.swift; sourceTree = "<group>"; };
 		44DEFC1A319ED1B3BA5E5A85 /* RideMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideMetrics.swift; sourceTree = "<group>"; };
 		4C91984D25233E72D49B2F9B /* PiConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiConnectionView.swift; sourceTree = "<group>"; };
@@ -111,6 +116,7 @@
 		A69F4A587211A0747A9C552D /* RideMetricsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideMetricsTests.swift; sourceTree = "<group>"; };
 		A74CBF06F0AA22EEB063F66F /* PiSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiSourceTests.swift; sourceTree = "<group>"; };
 		B55CB4E1009130FB8EE21C90 /* PiRideTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiRideTracker.swift; sourceTree = "<group>"; };
+		C0BC8D07A21E1791D0A3BEFD /* RideTotalsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideTotalsTests.swift; sourceTree = "<group>"; };
 		C88D379ADB1FFB25856F8A11 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		CAD20CA94A4E20F8355203F3 /* RearRadar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadar.swift; sourceTree = "<group>"; };
 		CB84655BD3B7E0FAEF708BF2 /* TeamUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamUITests.swift; sourceTree = "<group>"; };
@@ -158,6 +164,7 @@
 				A74CBF06F0AA22EEB063F66F /* PiSourceTests.swift */,
 				107B6541D92876F1FBA50D6B /* RearRadarTests.swift */,
 				A69F4A587211A0747A9C552D /* RideMetricsTests.swift */,
+				C0BC8D07A21E1791D0A3BEFD /* RideTotalsTests.swift */,
 				97B5225214DD5535757AC5B5 /* TeamMapTests.swift */,
 				8A9D5EAF7C195BBD3C6BBA88 /* TeamTests.swift */,
 			);
@@ -187,6 +194,7 @@
 				71A9E34FF82393CC3B8EFF28 /* RearRadarLaneView.swift */,
 				64CCDD5E1D4A4C11DAE25533 /* RearRadarView.swift */,
 				44DEFC1A319ED1B3BA5E5A85 /* RideMetrics.swift */,
+				3CFBCC882DAAA33F419E7296 /* RideTotals.swift */,
 				663B6CBC163EA1674E1484C1 /* RidingView.swift */,
 				E3C187F83222CB02AE7F2440 /* SettingsView.swift */,
 				0609E86DD62B2ABE6EE2A826 /* TeamMapOverlay.swift */,
@@ -230,6 +238,7 @@
 		D295F37C00FA1A9936553073 /* UITests */ = {
 			isa = PBXGroup;
 			children = (
+				3898B2AE8E512111C4960C57 /* MetricsUITests.swift */,
 				681BAD6ED5F6BDE53418EF2C /* PhoneMapUITests.swift */,
 				2008B10792F3D7A9C04F9102 /* PiConnectionUITests.swift */,
 				FA27236D95ED4CBEC246E3AA /* RearRadarUITests.swift */,
@@ -382,6 +391,7 @@
 				01A94ADD8F0EFC6F1A5ED8EE /* RearRadarLaneView.swift in Sources */,
 				55A56BA1EAE26A8FFE73699B /* RearRadarView.swift in Sources */,
 				EBF0D28AEE9CB8A8C4035E32 /* RideMetrics.swift in Sources */,
+				E30F0DE84176C6B81FDFDF2B /* RideTotals.swift in Sources */,
 				FD928F5FA57424E25DF0864A /* RidingView.swift in Sources */,
 				CD346E3919B2227BB3681538 /* SettingsView.swift in Sources */,
 				961240867671B24E498F51BD /* TeamMapOverlay.swift in Sources */,
@@ -396,6 +406,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				127D1CDD58BC1A7D940EDE39 /* MetricsUITests.swift in Sources */,
 				5DEB3391B55CCB923B222A7D /* PhoneMapUITests.swift in Sources */,
 				D93DE398EC616FEA5A241970 /* PiConnectionUITests.swift in Sources */,
 				955E118DF120A09672C80C2D /* RearRadarUITests.swift in Sources */,
@@ -417,6 +428,7 @@
 				25A7317F80C5728756B39C6E /* PiSourceTests.swift in Sources */,
 				C08EAAB84C11D6E21681C1B3 /* RearRadarTests.swift in Sources */,
 				6A88D0B51E2F88FA2DA5B8C4 /* RideMetricsTests.swift in Sources */,
+				4843892F74D9EB20195B10F5 /* RideTotalsTests.swift in Sources */,
 				0D25D6D4A53133A7F4F5FADF /* TeamMapTests.swift in Sources */,
 				155D9FF2296C7901D097C6B0 /* TeamTests.swift in Sources */,
 			);

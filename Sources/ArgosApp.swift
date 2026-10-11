@@ -8,8 +8,9 @@ struct ArgosApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if session.user != nil {
-                    MainTabView(onSignOut: session.signOut)
+                if let user = session.user {
+                    MainTabView(userID: user.userID, onSignOut: session.signOut)
+                        .id(user.userID)
                 } else {
                     WelcomeView(session: session)
                 }

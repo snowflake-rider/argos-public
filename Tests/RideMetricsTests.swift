@@ -20,6 +20,7 @@ final class RideMetricsTests: XCTestCase {
         XCTAssertEqual(metrics.distanceMeters, 50, accuracy: 0.1)
         XCTAssertEqual(metrics.movingSeconds, 10)
         XCTAssertEqual(metrics.averageKilometersPerHour!, 18, accuracy: 0.1)
+        XCTAssertEqual(metrics.maximumKilometersPerHour, 18)
         XCTAssertEqual(metrics.currentKilometersPerHour(at: start.addingTimeInterval(10)), 18)
         XCTAssertEqual(metrics.movingTime, "00:10")
     }
@@ -33,6 +34,7 @@ final class RideMetricsTests: XCTestCase {
         XCTAssertEqual(metrics.distanceMeters, 0)
         XCTAssertEqual(metrics.movingSeconds, 0)
         XCTAssertNil(metrics.averageKilometersPerHour)
+        XCTAssertEqual(metrics.maximumKilometersPerHour, 0)
     }
 
     func testPauseAndResumeDoNotBridgeDistanceOrTime() {
@@ -80,11 +82,30 @@ final class RideMetricsTests: XCTestCase {
     func testUnknownSpeedRequiresMovementBeyondAccuracy() {
         var metrics = RideMetrics()
         metrics.ingest(fix(0, meters: 0, speed: -1), now: start)
+        XCTAssertNil(metrics.maximumKilometersPerHour)
         metrics.ingest(fix(1, meters: 1, speed: -1), now: start.addingTimeInterval(1))
         XCTAssertEqual(metrics.distanceMeters, 0)
         metrics.ingest(fix(3, meters: 11, speed: -1), now: start.addingTimeInterval(3))
         XCTAssertEqual(metrics.distanceMeters, 10, accuracy: 0.1)
         XCTAssertEqual(metrics.movingSeconds, 2)
+        XCTAssertEqual(metrics.maximumKilometersPerHour!, 18, accuracy: 0.1)
+    }
+
+    func testMaximumUsesOnlyAcceptedFixesAndSurvivesSignalLoss() {
+        var metrics = RideMetrics()
+        XCTAssertNil(metrics.maximumKilometersPerHour)
+        metrics.ingest(fix(0, meters: 0), now: start)
+        metrics.ingest(fix(1, meters: 10, speed: 10), now: start.addingTimeInterval(1))
+        metrics.ingest(fix(2, meters: 15, speed: 5), now: start.addingTimeInterval(2))
+        XCTAssertEqual(metrics.maximumKilometersPerHour, 36)
+        XCTAssertFalse(metrics.ingest(fix(3, meters: 1_000, speed: 40), now: start.addingTimeInterval(3)))
+        XCTAssertFalse(metrics.ingest(fix(4, meters: 20, speed: 40, accuracy: 100), now: start.addingTimeInterval(4)))
+        XCTAssertFalse(metrics.ingest(fix(1, meters: 10, speed: 40), now: start.addingTimeInterval(4)))
+        XCTAssertFalse(metrics.ingest(fix(5, meters: 25, speed: 50), now: start.addingTimeInterval(5)))
+        XCTAssertFalse(metrics.ingest(fix(6, meters: 30, speed: 40), now: start.addingTimeInterval(30)))
+        metrics.breakContinuity()
+        XCTAssertEqual(metrics.maximumKilometersPerHour, 36)
+        XCTAssertNil(metrics.currentKilometersPerHour(at: start.addingTimeInterval(30)))
     }
 }
 
@@ -110,10 +131,10 @@ private final class TestPhoneLocation: PhoneLocationSource {
 final class PhoneRideTrackerTests: XCTestCase {
     private let epoch = Date(timeIntervalSince1970: 1_700_000_000)
 
-    private func fix(_ seconds: Double, meters: Double, accuracy: Double = 3) -> CLLocation {
+    private func fix(_ seconds: Double, meters: Double, accuracy: Double = 3, speed: Double = 5) -> CLLocation {
         CLLocation(coordinate: .init(latitude: 0, longitude: meters / 111_319.49),
                    altitude: 0, horizontalAccuracy: accuracy, verticalAccuracy: 3,
-                   course: 90, speed: 5, timestamp: epoch.addingTimeInterval(seconds))
+                   course: 90, speed: speed, timestamp: epoch.addingTimeInterval(seconds))
     }
 
     func testStartsWithoutPiAndUsesPhoneForAllMetrics() {
@@ -189,8 +210,66 @@ final class PhoneRideTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.state, .finished)
         XCTAssertFalse(phone.background)
         XCTAssertEqual(tracker.metrics.distanceMeters, 10, accuracy: 0.1)
+        XCTAssertEqual(tracker.metrics.maximumKilometersPerHour, 18)
         tracker.start()
         XCTAssertEqual(tracker.metrics.distanceMeters, 0)
+        XCTAssertNil(tracker.metrics.maximumKilometersPerHour)
+    }
+
+    func testAllRideTotalsPersistWithoutDoubleCountingAcrossRidesAndRelaunch() throws {
+        let suite = "RideTotalsTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = RideTotalsStore(userID: "rider-a", defaults: defaults)
+        let phone = TestPhoneLocation()
+        var now = epoch
+        let tracker = PiRideTracker(phone: phone, now: { now }, totalsStore: store)
+        defer { tracker.shutDown() }
+        tracker.requestPhoneAccess()
+        phone.onLocations?([fix(0, meters: 0)])
+        XCTAssertEqual(tracker.allRides, RideTotals())
+        tracker.start()
+        now = epoch.addingTimeInterval(2)
+        phone.onLocations?([fix(1, meters: 5), fix(2, meters: 10)])
+        XCTAssertEqual(store.load(), tracker.allRides)
+        XCTAssertEqual(store.load().distanceMeters, 5, accuracy: 0.1)
+        phone.onLocations?([fix(1, meters: 5), fix(2, meters: 10)])
+        tracker.pause()
+        now = epoch.addingTimeInterval(100)
+        phone.onLocations?([fix(100, meters: 1_000, speed: 25)])
+        XCTAssertEqual(tracker.allRides.distanceMeters, 5, accuracy: 0.1)
+        XCTAssertEqual(tracker.allRides.maximumKilometersPerHour, 18)
+        tracker.start()
+        now = epoch.addingTimeInterval(103)
+        phone.onLocations?([fix(101, meters: 1_005), fix(103, meters: 1_025, speed: 10)])
+        tracker.finish()
+        tracker.finish()
+        XCTAssertEqual(tracker.allRides.distanceMeters, 25, accuracy: 0.1)
+        XCTAssertEqual(tracker.allRides.movingSeconds, 3)
+        XCTAssertEqual(tracker.allRides.maximumKilometersPerHour, 36)
+
+        tracker.start()
+        XCTAssertEqual(tracker.metrics.distanceMeters, 0)
+        XCTAssertEqual(tracker.allRides.distanceMeters, 25, accuracy: 0.1)
+        now = epoch.addingTimeInterval(105)
+        phone.onLocations?([fix(104, meters: 1_045, speed: 20), fix(105, meters: 1_065, speed: 20)])
+        XCTAssertEqual(tracker.metrics.distanceMeters, 20, accuracy: 0.1)
+        XCTAssertEqual(tracker.metrics.maximumKilometersPerHour, 72)
+        XCTAssertEqual(tracker.allRides.distanceMeters, 45, accuracy: 0.1)
+        XCTAssertEqual(tracker.allRides.movingSeconds, 4)
+        XCTAssertEqual(tracker.allRides.averageKilometersPerHour!, 40.5, accuracy: 0.1)
+        XCTAssertEqual(tracker.allRides.maximumKilometersPerHour, 72)
+        XCTAssertEqual(store.load(), tracker.allRides)
+        tracker.shutDown()
+
+        let restored = PiRideTracker(phone: TestPhoneLocation(), now: { now }, totalsStore: store)
+        defer { restored.shutDown() }
+        XCTAssertEqual(restored.state, .ready)
+        XCTAssertEqual(restored.metrics.distanceMeters, 0)
+        XCTAssertEqual(restored.allRides, tracker.allRides)
+        restored.finish()
+        XCTAssertEqual(restored.allRides, tracker.allRides)
+        XCTAssertEqual(RideTotalsStore(userID: "rider-b", defaults: defaults).load(), RideTotals())
     }
 
     func testBackgroundRideContinuesAndShutdownStopsLocation() {

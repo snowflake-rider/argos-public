@@ -11,8 +11,8 @@ The signed-in tabs are **Navigation**, **Metrics**, **Telemetry**, and
 - Navigation can show rear radar in a square picture-in-picture panel;
   camera streaming is disabled.
 - Telemetry shows green/red lights for readable Pi GPS, UWB, and rear radar data.
-- Metrics is a placeholder. The ride controls in Navigation use the iPhone's GPS
-  for current speed, moving time, distance, and average speed.
+- Metrics shows total distance, maximum speed, and average speed for the current
+  ride and all recorded rides. Navigation's ride controls use the iPhone's GPS.
 - Settings accepts Pi MagicDNS, IPv4, or IPv6 and confirms authenticated access.
 
 This repository contains the app from the Argos workspace's `iphone/Argos`
@@ -196,12 +196,23 @@ credentials, video or location data.
 - Start/Resume exclude fixes from before the button tap. Pause preserves totals
   and breaks route continuity, so paused travel is excluded. Finish keeps final
   metrics visible until a new Start clears them.
+- Metrics displays **Current ride** and **All rides**, with distance in km and
+  maximum/average speed in km/h. Maximum speed uses accepted GPS readings;
+  average speed is total moving distance divided by total moving time. An
+  unknown speed is shown as a dash until a usable measurement is available.
+- All-rides totals include the current recording and are saved as accepted
+  measurements arrive. They survive finishing, starting another ride, signing
+  out, and relaunching, without counting a ride twice. Totals are stored locally
+  per Google user ID; switching accounts never reuses another rider's totals.
+  This starts with rides recorded after this update; earlier sessions were not
+  saved, and totals do not sync between devices.
 - **An active ride continues using iPhone background location while locked.**
   Only recording enables background updates, with the system location indicator.
   Pi polling stops in the background. Pause, Finish and sign-out end background
   tracking; no Pi archive is merged into iPhone metrics on return.
-- The iPhone session is in memory only: force-quitting/relaunching does not restore
-  the ride. The Pi's independent recordings remain on the Pi.
+- The current ride and route are in memory only: force-quitting/relaunching does
+  not resume the session. Its accumulated measurements remain in All rides.
+  The Pi's independent recordings remain on the Pi.
 - Pi connection changes and sign-out are available after finishing a ride.
 
 Apple MapKit needs no native API key; uncached map tiles require connectivity.
