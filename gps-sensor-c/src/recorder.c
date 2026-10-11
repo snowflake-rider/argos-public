@@ -9,10 +9,12 @@
  * @note 강제 종료나 전원 차단 때는 정리 코드가 실행되지 않을 수 있다.
  * 아직 메모리에만 있는 점은 다음 COMMIT 전에 사라질 수 있다.
  */
+#define _POSIX_C_SOURCE 200809L
 #include "gps_data.h"
 #include "json_writer.h"
 #include "recorder_db.h"
-#include "device_enumerator.h"
+#include "find_module.h"
+#include "uwb_recorder.h"
 #include "gpsd_reader.h"
 #include "sim.h"
 #include <errno.h>
@@ -86,20 +88,23 @@ static void make_session_id(char *out, size_t size)
  */
 int main(int argc, char **argv)
 {
-    bool simulate = false;
+    bool simulate = false, no_uwb = false;
     const char *sim_path = NULL;
     int read_count = READ_COUNT;
     const char *db_path = DB_PATH, *json_path = JSON_PATH;
     const char *gpsd_port = "2947";
-    const char *gpsd_device = "/dev/serial/by-id/usb-u-blox_AG_-_www.u-blox.com_u-blox_GNSS_receiver-if00";
+    const char *gpsd_device = NULL;
+    module_inventory modules;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--help") == 0) {
             puts("gps-recorder [--sim] [--gpsd-port PORT] [--gpsd-device PATH]\n"
                  "             [--sim-file PATH] [--count N] [--db PATH] [--json PATH]\n"
-                 "Defaults: GPSD, 1200 samples, gps.db, gps.json. GPSD is localhost-only.");
+                 "             [--no-uwb] (otherwise record the registered UWB peer when present)\n"
+                 "Defaults: discover GPS through localhost GPSD, 1200 samples, gps.db, gps.json.");
             return EXIT_SUCCESS;
         }
         if (strcmp(argv[i], "--sim") == 0) { simulate = true; continue; }
+        if (strcmp(argv[i], "--no-uwb") == 0) { no_uwb = true; continue; }
         if (i + 1 >= argc) { fprintf(stderr, "Missing argument: %s\n", argv[i]); return EXIT_FAILURE; }
         const char *option = argv[i], *value = argv[++i];
         if (strcmp(option, "--sim-file") == 0) { sim_path = value; simulate = true; }
@@ -121,16 +126,17 @@ int main(int argc, char **argv)
     signal(SIGINT, stop_recording);
     signal(SIGTERM, stop_recording);
     signal(SIGPIPE, SIG_IGN);
-#ifdef DEBUG
-    if (!simulate && list_devices("/dev/") != EXIT_SUCCESS)
-    {
-        return EXIT_FAILURE;
-    }
-#endif
     if (simulate) {
         if (prepare_sim(sim_path) != 0) { perror("Cannot initialize simulator"); return EXIT_FAILURE; }
-    } else if (prepare_gpsd_reader(gpsd_port, gpsd_device) != 0) {
-        return EXIT_FAILURE;
+    } else {
+        find_module_options options = {.gpsd_port = gpsd_port, .gps_device = gpsd_device};
+        if (find_modules(&options, &modules) < 0) { perror("find_modules"); return EXIT_FAILURE; }
+        find_module_print(stderr, &modules);
+        if (!find_module_has_port(&modules.gps)) {
+            fprintf(stderr, "No unique GPS source; check GPSD or supply --gpsd-device PATH.\n");
+            return EXIT_FAILURE;
+        }
+        if (prepare_gpsd_reader(gpsd_port, modules.gps.path) != 0) return EXIT_FAILURE;
     }
 
     char session[64];
@@ -146,6 +152,15 @@ int main(int argc, char **argv)
     }
     printf("세션 %s을 %s에 기록한다. (backend=%s)\n", session, db_path,
            simulate ? "sim" : "gpsd");
+
+    uwb_recorder *uwb = NULL;
+    if (!simulate && !no_uwb && find_module_has_port(&modules.uwb)) {
+        uint16_t peer = !strcmp(modules.profile, "pi0805") ? 0xAA02 : 0xAA01;
+        uwb = uwb_recorder_start(modules.uwb.path, db_path, session, peer);
+        if (!uwb) fprintf(stderr, "UWB recorder unavailable: %s; GPS continues\n", strerror(errno));
+    } else if (!simulate && !no_uwb) {
+        fprintf(stderr, "UWB missing or ambiguous; GPS recording continues\n");
+    }
 
     size_t batch_count = 0; // 지금 배열에 모아둔 개수
     size_t saved = 0;       // 데이터베이스에 저장을 마친 개수
@@ -209,6 +224,8 @@ int main(int argc, char **argv)
     // 읽기가 끝났으니 연결을 닫는다.
     if (simulate) close_sim();
     else close_gpsd_reader();
+
+    uwb_recorder_stop(uwb);
 
     if (close_gps_db(db) == -1)
     {

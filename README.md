@@ -3,29 +3,36 @@
 This is the canonical project directory. The separate ~/gps-sensor tree was
 merged here on 2026-10-08.
 
+For the current single-Pi GPS/UWB/radar build, wiring, and service configuration,
+start with [docs/PI0805-SENSORS.md](docs/PI0805-SENSORS.md).
+LoRa's STM32 field-test service is intentionally disabled.
+
 - gps-sensor-c/: C GPS application, GPSD reader (the only acquisition backend), protobuf,
   simulator, optional file recorder, and vendored nanopb/libtailscale.
 - gps-logger/: existing Python field logger, its GPSD prototype, replay tools,
   service templates, and preserved data/ recordings.
 - dashboard-lvgl-pi-1/ and dashboard-osrm-pi-1/: existing dashboards.
 
-The running gps-sensor.service writes gps-logger/data/. argos-gps-api.service
-imports that directory into its existing database under ~/.local/share/argos-gps/.
-The Mac's existing sync job pulls from the new directory. Existing service
-enable/disable settings were preserved.
+The current `gps-sensor-gpsd.service` runs the C GPS/UWB recorder and writes
+`gps-sensor-c/gps.db`. GPSD owns UART2; the recorder owns the registered USB UWB
+adapter. The older `gps-sensor.service` and its Python file-import path remain
+legacy components and should not run alongside this recorder.
 
 See gps-sensor-c/README.md and README-GPSD.md for C operation.
-The C streamer remains an explicit protobuf dry run; server transport is not yet
-configured. libtailscale is installed and tested, available for transport work.
+The `gps-sensor-c` executable remains an explicit protobuf dry run.
+The separate [JetStream publisher](jetstream/README.md) forwards committed GPS
+rows from SQLite; UWB remains local. libtailscale is retained for legacy work.
 
 ## Checks
 
-    systemctl --user status gps-sensor.service argos-gps-api.service
+    systemctl --user status argos-gpsd.service gps-sensor-gpsd.service argos-rear-radar.service
     cd ~/argos-pi/gps-sensor-c
-    xmake
+    xmake build gps-recorder find-modules test-find-module test-uwb-recorder test-gpsd test-gps-protobuf
+    xmake run find-modules
+    xmake run test-find-module
+    xmake run test-uwb-recorder
     xmake run test-gpsd
     xmake run test-gps-protobuf
-    xmake run test-libtailscale
 
 ## Recovery
 
@@ -37,9 +44,10 @@ logger/API first and deliberately restore the paths if rollback is required.
 
 ## Rear radar
 
-`rear-radar/` integrates the LD2451 → ESP32-S3 → BLE → Pi sensor path.
+`rear-radar/` integrates the LD2451 → ESP32-C3 → BLE → Pi sensor path.
 The `argos-rear-radar.service` user service automatically reconnects to
-`LJH_RADAR`. Read the latest sensor state at `http://127.0.0.1:8768/latest`;
+the registered `pi0805_radar` address in `config/device-links.json`.
+Read the latest sensor state at `http://127.0.0.1:8768/latest`;
 `/health` returns HTTP 503 when radar data is unavailable or stale.
 See [rear-radar/README.md](rear-radar/README.md) for setup, firmware, protocol,
 and the Argos JSON consumer contract.

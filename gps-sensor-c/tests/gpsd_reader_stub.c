@@ -1,4 +1,6 @@
 #include "gpsd_reader.h"
+#include "find_module.h"
+#include <string.h>
 #include <stdlib.h>
 #include <signal.h>
 
@@ -35,3 +37,20 @@ int read_gpsd(gps_data_point *point)
 }
 
 void close_gpsd_reader(void) {}
+
+/* Acquisition-only double for host-side protobuf pipeline tests. Real discovery
+ * is exercised by test_find_module.c against libgps and filesystem fixtures. */
+int find_modules(const find_module_options *options, module_inventory *out)
+{
+    (void)options;
+    memset(out, 0, sizeof *out);
+    out->gps.state = MODULE_FOUND;
+    strcpy(out->gps.path, "/dev/test");
+    return 0;
+}
+bool find_module_has_port(const module_port *port) { return port->path[0] != '\0'; }
+void find_module_print(FILE *stream, const module_inventory *inventory)
+{
+    (void)stream;
+    (void)inventory;
+}

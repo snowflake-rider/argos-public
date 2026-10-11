@@ -77,7 +77,7 @@ def main():
     try:
         daemon = launch()
         recorder = subprocess.Popen([str(project / 'build/linux/arm64/release/gps-recorder'),
-            '--gpsd-port', str(port), '--gpsd-device', device,
+            '--no-uwb', '--gpsd-port', str(port), '--gpsd-device', device,
             '--count', '60', '--db', str(args.output / 'gps.db'), '--json', str(args.output / 'gps.json')],
             stdout=recorder_log, stderr=recorder_log)
         started = time.monotonic()

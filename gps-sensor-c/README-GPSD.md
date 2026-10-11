@@ -19,6 +19,8 @@ excluded from the build. The implementation follows the
 wait/read, inspect validity masks, disable streaming, and close.
 
 On pi0805 this project is `/home/pi/argos-pi/gps-sensor-c`.
+The current UART wiring, clean-build checks, and versioned service overrides
+are documented in [the single-Pi setup](../docs/PI0805-SENSORS.md).
 
 ## Build and run on pi0805
 
@@ -36,8 +38,9 @@ systemctl --user start argos-gpsd.service
 ./build/linux/arm64/release/gps-recorder
 ```
 
-The daemon unit uses the original stable u-blox USB path, localhost port 2947,
-and read-only mode (`gpsd -b`). It waits for the USB path if it is absent.
+The legacy daemon template uses the original u-blox USB path. pi0805 requires
+the versioned `config/pi0805/argos-gpsd.service.d/90-sensors.conf` override:
+read-only GPSD on `/dev/ttyAMA2`, 9600 baud, localhost port 2947.
 
 For the installed optional recorder service, use:
 
@@ -71,12 +74,24 @@ libgps installation when it is not installed system-wide.
 
 ```text
 gps-recorder [--sim] [--sim-file PATH] [--gpsd-port PORT] [--gpsd-device PATH]
-             [--count N] [--db PATH] [--json PATH]
+             [--count N] [--db PATH] [--json PATH] [--no-uwb]
 ```
 
-Default: GPSD, 1200 samples, `gps.db`, `gps.json`. GPSD connections are
-localhost-only. The source filter defaults to the existing u-blox USB path.
-The alternate source and port options allow isolated replay testing.
+Default: discover one active GNSS receiver through localhost GPSD, 1200 samples,
+`gps.db`, `gps.json`. A satellite fix is not required for discovery. Multiple
+receivers fail closed; select one with `--gpsd-device PATH`. `auto` restores
+discovery. The same logic is used by the protobuf dry-run executable.
+
+`find-modules` prints the inventory without opening serial ports or sending
+radio commands. UWB USB identities are registered in `src/find_module.c` for
+pi0805 (serial `5CDB259119`, peer `AA02`) and pi2304 (serial `5CDB259220`,
+peer `AA01`). The recorder starts an independent UWB reader when its adapter
+is present, recording to the `uwb_range` table in the same SQLite database.
+Missing/ambiguous UWB devices do not stop GPS. LoRa discovery only reports its
+configured UART; it never enables a LoRa service.
+
+Use `--no-uwb` for isolated GPSD replay tests on a sensor-equipped Pi.
+Simulation bypasses all hardware discovery and UWB recording.
 
 - The adapter returns one sample per second while continuously draining reports.
   It retries daemon connections every two seconds and returns invalid samples
@@ -98,7 +113,8 @@ The alternate source and port options allow isolated replay testing.
   seconds. Missing satellite count remains zero and missing HDOP remains unknown.
   Raw GGA no longer overrides any field. Old recordings lacking GSA can therefore
   yield different satellite counts from the original direct parser.
-- The measurement layout, SQLite schema, and JSON schema are unchanged.
+- The GPS measurement layout, `fix` table, and JSON schema are unchanged.
+  UWB ranges have their own table; they are not included in GPS JSON or JetStream.
   Normal shutdown disables the watch and closes the session. Disconnects clear
   all measurements before reconnecting. Decoded device-deactivation reports
   also clear the cache. libgps 3.25 does not decode the legacy numeric
@@ -113,6 +129,10 @@ The alternate source and port options allow isolated replay testing.
 Build and run the hardware-free checks:
 
 ```sh
+xmake build find-modules test-find-module test-uwb-recorder test-uwb-sensor
+xmake run test-find-module
+xmake run test-uwb-recorder
+xmake run test-uwb-sensor
 xmake build gps-sensor-c gps-recorder test-gpsd test-db-writer test-gps-protobuf
 xmake run test-gpsd
 xmake run test-db-writer
@@ -125,7 +145,9 @@ build/nanopb-tools/venv/bin/python tests/test_protobuf_integration.py
 python3 tests/replay_gpsd.py --output /tmp/argos-gpsd-replay
 ```
 
-The unit checks cover libgps conversion and validity masks. Isolated TCP feeds
+The native module/UWB tests cover discovery, source ambiguity, USB identity,
+serial fragmentation, SQLite writes, and disconnect/reconnect without accessing
+the real sensors. The unit checks cover libgps conversion and validity masks. Isolated TCP feeds
 cover JSON-only WATCH, fragmented/coalesced packets, missing fields, SKY-only
 staleness, device filtering/removal, reconnects, and graceful WATCH cancellation.
 The replay test starts an isolated real gpsd on a separate port, feeds the saved

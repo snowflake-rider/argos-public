@@ -15,6 +15,7 @@
 #include "gps_data.h"
 #include "gps_stream.h"
 #include "gpsd_reader.h"
+#include "find_module.h"
 #include "sim.h"
 #include <errno.h>
 #include <limits.h>
@@ -64,7 +65,8 @@ int main(int argc, char *argv[])
     bool dry_run = false, have_user = false, simulate = false;
     const char *sim_path = NULL;
     const char *gpsd_port = "2947";
-    const char *gpsd_device = "/dev/serial/by-id/usb-u-blox_AG_-_www.u-blox.com_u-blox_GNSS_receiver-if00";
+    const char *gpsd_device = NULL;
+    module_inventory modules;
     // argv[0]은 실행 파일 이름이다. 그 뒤부터 옵션과 사용자 ID를 검사한다.
     for (int i = 1; i < argc; ++i)
     {
@@ -154,8 +156,17 @@ int main(int argc, char *argv[])
         }
         fprintf(stderr, "Simulation: synthetic GPS fixes at 1 Hz.\n");
     }
-    else if (prepare_gpsd_reader(gpsd_port, gpsd_device) != 0)
-        return EXIT_FAILURE;
+    else
+    {
+        find_module_options options = {.gpsd_port = gpsd_port, .gps_device = gpsd_device};
+        if (find_modules(&options, &modules) < 0) { perror("find_modules"); return EXIT_FAILURE; }
+        find_module_print(stderr, &modules);
+        if (!find_module_has_port(&modules.gps)) {
+            fprintf(stderr, "No unique GPS source; check GPSD or supply --gpsd-device PATH.\n");
+            return EXIT_FAILURE;
+        }
+        if (prepare_gpsd_reader(gpsd_port, modules.gps.path) != 0) return EXIT_FAILURE;
+    }
 
     fprintf(stderr, "Dry-run session %s, user %d. No data will be sent or saved.\n",
             stream.session_id, user_id);

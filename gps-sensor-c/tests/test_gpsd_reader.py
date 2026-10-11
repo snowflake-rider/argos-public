@@ -54,7 +54,7 @@ class ReaderTests(unittest.TestCase):
             listener.bind(('127.0.0.1', 0))
             listener.listen()
             listener.settimeout(8)
-            proc = subprocess.Popen([str(BINARY), '--count', str(count), '--gpsd-device', DEVICE,
+            proc = subprocess.Popen([str(BINARY), '--no-uwb', '--count', str(count), '--gpsd-device', DEVICE,
                                      '--gpsd-port', str(listener.getsockname()[1])],
                                     cwd=temp, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:

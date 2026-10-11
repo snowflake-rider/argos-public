@@ -24,14 +24,21 @@ target("test-uwb-sensor")
     add_files("tests/test_uwb_sensor.c", "src/uwb_sensor.c")
     set_warnings("all", "extra", "error")
 
+target("test-uwb-recorder")
+    set_kind("binary")
+    set_default(false)
+    set_languages("c11")
+    add_files("tests/test_uwb_recorder.c", "src/uwb_recorder.c", "src/uwb_sensor.c")
+    add_syslinks("sqlite3", "pthread")
+    set_warnings("all", "extra", "error")
+
 local function simulator()
     add_files("src/sim.c", "third_party/cjson/cJSON.c")
     add_includedirs("third_party/cjson")
     add_syslinks("m")
 end
 
-local function gpsd_backend()
-    add_files("src/gpsd_reader.c")
+local function gpsd_library()
     add_syslinks("gps", "m")
     local root = get_config("gpsd_root")
     if root and #root > 0 then
@@ -40,6 +47,28 @@ local function gpsd_backend()
         add_rpathdirs(path.join(root, "usr/lib/aarch64-linux-gnu"))
     end
 end
+
+local function gpsd_backend()
+    add_files("src/gpsd_reader.c", "src/find_module.c")
+    gpsd_library()
+end
+
+target("find-modules")
+    set_kind("binary")
+    set_default(false)
+    set_languages("c11")
+    add_files("src/find_module_main.c", "src/find_module.c")
+    gpsd_library()
+    set_warnings("all", "extra", "error")
+
+target("test-find-module")
+    set_kind("binary")
+    set_default(false)
+    set_languages("c11")
+    add_files("tests/test_find_module.c", "src/find_module.c")
+    gpsd_library()
+    set_warnings("all", "extra", "error")
+    add_cflags("-UNDEBUG")
 
 target("nanopb")
     set_kind("static")
@@ -177,10 +206,11 @@ target("test-gps-protobuf")
 target("gps-recorder")
     set_kind("binary")
     set_default(false)
+    set_languages("c11")
     add_files("src/recorder.c", "src/recorder_db.c", "src/json_writer.c",
-              "src/device_enumerator.c")
+              "src/uwb_recorder.c", "src/uwb_sensor.c")
     simulator()
-    add_syslinks("sqlite3")
+    add_syslinks("sqlite3", "pthread")
     gpsd_backend()
     set_rundir("$(projectdir)")
 
