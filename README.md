@@ -51,6 +51,43 @@ clears this browser's cookie. This stateless prototype does not provide remote
 session revocation; add a shared session store before requiring that behavior.
 Google ID tokens are never kept in browser storage or saved in the session.
 
+## Database connection
+
+The web backend connects to the existing read-only Argos API through Tailscale
+Funnel. PostgreSQL stays on the private Docker network.
+
+```text
+Browser → Vercel Function → HTTPS Funnel → Argos API → PostgreSQL
+```
+
+Set these **server-only** Vercel production environment variables, then redeploy:
+
+- `ARGOS_API_BASE_URL`: `https://argos-api.example-tailnet.ts.net`
+- `ARGOS_API_TOKEN`: the existing reader API token, stored as a Sensitive variable.
+
+Never put the token in a `VITE_` variable, frontend source, Git, or a URL. Local
+API secrets belong outside Dropbox, under `~/.config/argos/webapp/api.env`
+(mode `0600`). To develop with that connection:
+
+```sh
+node --env-file-if-exists=.env.local --env-file="$HOME/.config/argos/webapp/api.env" server/index.mjs --dev
+```
+
+`GET /api/data/status` requires a valid Google session. It performs a bounded,
+authenticated database read and returns only `{ "connected": true }`. Signed-out
+requests receive `401`; an unavailable API or database returns `503`. API errors,
+credentials, and rider records never appear in this response. Requests time out
+after eight seconds and do not follow redirects.
+
+This is the connection foundation; the landing page does not show GPS records.
+The shared upstream token can read all riders, so future rider/session endpoints
+must map the verified Google identity to a database `user_id` and enforce session
+ownership before returning points. A client-supplied `user_id` is not authorization.
+
+The Mac, Docker, and the API/Tailscale/PostgreSQL containers must remain running.
+Funnel configuration and restart instructions are in the sibling
+`mac-server/api/TAILSCALE.md`.
+
 ## Check and build
 
 ```sh

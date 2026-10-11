@@ -1,8 +1,10 @@
 import { createServer } from "node:http"
+import { randomBytes } from "node:crypto"
 import { resolve } from "node:path"
 import { parseArgs } from "node:util"
 import express from "express"
 import { createAuth } from "./auth.mjs"
+import { createData } from "./data.mjs"
 
 const { values } = parseArgs({
   options: {
@@ -20,6 +22,7 @@ const origins = appOrigin
   ? [new URL(appOrigin).origin]
   : [`http://localhost:${port}`, `http://127.0.0.1:${port}`]
 const secure = Boolean(appOrigin?.startsWith("https://"))
+const secret = process.env.SESSION_SECRET || randomBytes(32).toString("hex")
 
 if (process.env.NODE_ENV === "production" && (!secure || !process.env.SESSION_SECRET)) {
   throw new Error("Production requires an HTTPS APP_ORIGIN and a SESSION_SECRET.")
@@ -39,10 +42,16 @@ app.use((_req, res, next) => {
 const auth = createAuth({
   clientId: process.env.GOOGLE_CLIENT_ID,
   origins,
-  secret: process.env.SESSION_SECRET,
+  secret,
   secure,
 })
 app.use("/api/auth", auth.router)
+app.use("/api/data", createData({
+  baseUrl: process.env.ARGOS_API_BASE_URL,
+  token: process.env.ARGOS_API_TOKEN,
+  secret,
+  secure,
+}).router)
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }))
 
 const server = createServer(app)

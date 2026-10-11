@@ -1,11 +1,9 @@
 import { randomBytes } from "node:crypto"
 import express from "express"
-import { getIronSession } from "iron-session"
 import { OAuth2Client } from "google-auth-library"
+import { isSignedIn, readSession, sessionLifetime } from "./session.mjs"
 
 const google = new OAuth2Client()
-const sessionLifetime = 60 * 60 * 1000
-const cookieName = "argos.sid"
 
 export function createAuth({
   clientId,
@@ -17,7 +15,6 @@ export function createAuth({
 }) {
   const router = express.Router()
   const configured = /^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId || "")
-  const cookie = { httpOnly: true, sameSite: "lax", secure, path: "/" }
 
   router.use((_req, res, next) => {
     res.set("Cache-Control", "no-store")
@@ -31,17 +28,12 @@ export function createAuth({
   })
   router.use(express.json({ limit: "16kb" }))
   router.use(async (req, res, next) => {
-    req.session = await getIronSession(req, res, {
-      cookieName,
-      password: secret,
-      ttl: sessionLifetime / 1000,
-      cookieOptions: cookie,
-    })
+    req.session = await readSession(req, res, { secret, secure })
     next()
   })
 
   router.get("/session", async (req, res) => {
-    if (req.session.user && req.session.expiresAt <= Date.now()) {
+    if (req.session.user && !isSignedIn(req.session)) {
       delete req.session.user
       delete req.session.expiresAt
     }
