@@ -2,7 +2,7 @@ import XCTest
 
 final class TelemetryUITests: XCTestCase {
     @MainActor
-    func testSensorStatusTabAndSharingPreference() throws {
+    func testSensorStatusTabWithAutomaticSharing() throws {
         #if targetEnvironment(simulator)
         throw XCTSkip("Requires a signed-in physical iPhone.")
         #else
@@ -30,23 +30,17 @@ final class TelemetryUITests: XCTestCase {
 
         let settings = app.tabBars.buttons["Settings"]
         settings.tap()
-        let sharing = app.switches["shareTeamGPS"]
-        XCTAssertTrue(sharing.waitForExistence(timeout: 5))
-        let initiallySharing = sharing.value as? String == "1"
-        defer {
-            settings.tap()
-            if (sharing.value as? String == "1") != initiallySharing { sharing.switches.firstMatch.tap() }
-        }
-        if initiallySharing { sharing.switches.firstMatch.tap() }
+        XCTAssertFalse(app.switches["shareTeamGPS"].exists)
+        XCTAssertTrue(app.staticTexts["Sharing on"].waitForExistence(timeout: 10))
         telemetry.tap()
-        expectation(for: NSPredicate(format: "value == %@", "No current data"), evaluatedWith: indicators[1])
-        waitForExpectations(timeout: 5)
+        XCTAssertTrue(indicators[1].waitForExistence(timeout: 5))
         XCUIDevice.shared.press(.home)
         app.activate()
         XCTAssertTrue(indicators[0].waitForExistence(timeout: 5))
         XCTAssertTrue(telemetry.isSelected)
         settings.tap()
-        XCTAssertEqual(sharing.value as? String, "0", "Telemetry must not enable GPS sharing")
+        XCTAssertFalse(app.switches["shareTeamGPS"].exists)
+        XCTAssertTrue(app.staticTexts["Sharing on"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Metrics"].tap()
         telemetry.tap()
         XCTAssertTrue(indicators[2].waitForExistence(timeout: 5))

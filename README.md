@@ -4,7 +4,7 @@ Native SwiftUI + MapKit app for iOS 17 and later, with real Google sign-in.
 The signed-in tabs are **Navigation**, **Metrics**, **Telemetry**, and
 **Settings**, in that order.
 
-- Settings controls Pi GPS sharing over Tailscale, enabled by default.
+- Pi GPS sharing over Tailscale starts automatically; Settings shows its status.
 - Navigation uses orange teammate markers and edge glows, with GPS direction
   and fresh UWB radio-to-radio distance for approximate positioning.
   Its arrow follows the iPhone's GPS and compass heading.
@@ -101,8 +101,8 @@ Telemetry has three sensor rows. Green means the iPhone has a fresh, valid
 reading; red means data is missing, stale, invalid, or unreachable.
 
 - **GPS (Pi)** uses the Pi's GPS fix, independently of iPhone location.
-- **UWB** uses the measured range in the existing team feed. That feed is
-  unavailable when GPS sharing is off, so its light stays red in that state.
+- **UWB** uses the measured range in the team feed, which starts automatically
+  with GPS sharing. Its light stays red until a fresh range is available.
 - **Rear Radar** accepts fresh readings even with zero targets. A retained
   stale Navigation frame does not turn this light green.
 
@@ -110,7 +110,7 @@ The lights use the existing freshness limits: three seconds for Pi GPS, eight
 seconds for UWB, and two seconds for radar. Telemetry reuses the existing GPS
 and team feeds and checks radar while this tab is active, even if the Navigation
 radar panel is hidden. Its radar polling stops when leaving the tab or
-backgrounding. It does not change GPS sharing or the Navigation radar toggle.
+backgrounding. GPS sharing runs automatically throughout the foreground session.
 VoiceOver reads each sensor's name and whether current data is being received.
 
 ## Navigation: rear radar picture-in-picture
@@ -249,20 +249,21 @@ and background catch-up on a real ride.
 
 ### Team GPS sharing
 
-**Settings → GPS sharing** contains `Share my GPS`, enabled by default, and the
-team member list. The switch controls the selected Pi's team-sharing lease and
-remembers the choice on this phone. Both riders need sharing on to see fresh
-teammate markers on Navigation; their positions do not affect your ride metrics
-or map centering.
+GPS sharing starts automatically for the selected Pi during the signed-in
+foreground session. **Settings → GPS sharing** shows its status and team
+members, with no on/off toggle. Previously saved off preferences are removed
+and no longer disable sharing. Both riders' apps must be sharing to show fresh
+teammate markers on Navigation; their positions do not affect ride metrics or
+map centering.
 GPS coordinates travel between the paired Pis over Tailscale. UWB continues to
 record pairwise distance and does not carry GPS coordinates.
 
-The app renews sharing while foregrounded. Turning off, changing Pi, signing out,
-or backgrounding hides teammates immediately and requests sharing off. If the
-phone cannot contact its Pi, the lease expires within 15 seconds. Returning to
-the foreground, relaunching, or selecting another Pi restores the saved sharing
-preference. An explicit off stays off. Peer positions older than three seconds
-are omitted. Both Pi GPS receivers need a current fix.
+The app renews sharing while foregrounded. Changing Pi, signing out, or
+backgrounding hides teammates immediately and releases the current sharing
+lease. If the phone cannot contact its Pi, the lease expires within 15 seconds.
+Returning to the foreground, relaunching, or selecting another Pi automatically
+starts sharing again. Peer positions older than three seconds are omitted.
+Both Pi GPS receivers need a current fix.
 
 Pairing for the two prototype riders lives in private Pi configuration; see
 `mac-server/team/README.md` in the separate Argos workspace. Settings shows
@@ -285,7 +286,7 @@ metrics and Team GPS sharing remain on their existing Pi data paths.
 
 ### Teammate position on Navigation
 
-With GPS sharing enabled, Navigation shows Rider 2 as a small orange dot with
+While GPS sharing is active, Navigation shows Rider 2 as a small orange dot with
 a soft halo and name. The large GPS/UWB card is removed; detailed status and
 measured distance remain in **Settings → Team members**.
 
@@ -301,9 +302,9 @@ This affects only the teammate marker, never ride metrics or map centering.
 An off-screen rider produces an orange glow on the corresponding map edge.
 It follows map panning and rotation. Only the edge facing Rider 2 glows. When
 GPS is missing or stale, the marker and glow stay hidden until a direction is
-available. No direction is inferred from a scalar UWB range. Turning GPS
-sharing off removes both markers and glows. The glow does not intercept map
-or radar gestures.
+available. No direction is inferred from a scalar UWB range. Ending the sharing
+session removes both markers and glows. The glow does not intercept map or radar
+gestures.
 
 GPS expires after three seconds and UWB after eight seconds, including network
 transit and time on screen. Missing or stale ranges never become zero; a real

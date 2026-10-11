@@ -25,10 +25,10 @@ struct RidingView: View {
             }
             TimelineView(.periodic(from: .now, by: 1)) { mapContext in
             MapReader { proxy in
-            let riders = team.sharing ? team.members.map {
+            let riders = team.members.map {
                 TeamMapRider(member: $0, localPi: tracker.currentPoint(at: mapContext.date)?.coordinate,
                              receivedAt: team.receivedAt, now: mapContext.date)
-            } : []
+            }
             Map(position: $camera) {
                 if tracker.phoneAuthorized && isVisible && scenePhase == .active {
                     UserAnnotation()

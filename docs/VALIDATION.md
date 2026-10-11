@@ -1,5 +1,30 @@
 # Validation
 
+## Automatic GPS sharing without a toggle — 2026-10-11
+
+Removed the Share my GPS switch from Settings. The app now always requests
+sharing during the signed-in foreground session. Settings retains the sharing
+status and teammate readings. Legacy `shareTeamGPS` preferences are removed
+on initialization, so an old saved off choice cannot disable sharing after an
+upgrade, relaunch, or Pi change.
+
+Backgrounding, signing out, or changing Pi releases the current lease and
+clears teammate data. Returning or relaunching automatically starts sharing
+again. UWB Telemetry uses the automatically enabled team feed.
+
+- Full iPhone 15 Pro Max simulator suite: 58 executed, 57 passed, one
+  configuration-dependent Google test skipped, zero failures. The migration
+  regression checks a saved false preference, relaunch, suspension, and Pi change.
+- Both physical iPhone 15 Pro Max UI tests passed. Settings has no sharing
+  switch; sharing starts without interaction and resumes after backgrounding
+  and relaunch. Navigation and Telemetry remain accessible with four tabs.
+- Installed the signed update and opened Settings on the connected iPhone.
+
+Simulator result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_14-45-15-+0900.xcresult`.
+Device result:
+`/tmp/argos-tabs-device-build/Logs/Test/Test-Argos-2026.10.11_14-45-17-+0900.xcresult`.
+
 ## Telemetry sensor status tab — 2026-10-11
 
 The tab order is Navigation, Metrics, Telemetry, Settings. Telemetry contains

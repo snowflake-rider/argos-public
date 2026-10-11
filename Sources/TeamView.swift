@@ -54,14 +54,12 @@ struct TeamSnapshot: Decodable {
 
 @MainActor
 final class TeamModel: ObservableObject {
-    @Published private(set) var sharing: Bool
+    let sharing = true
     @Published private(set) var configured = false
     @Published private(set) var connected = false
     @Published private(set) var members: [TeamMember] = []
     @Published private(set) var receivedAt = Date.distantPast
     @Published private(set) var message = "Connect your Pi."
-    private static let sharingKey = "shareTeamGPS"
-    private let defaults: UserDefaults
     private var configuration: PiConfiguration?
     private var polling: Task<Void, Never>?
     private var generation = UUID()
@@ -69,9 +67,7 @@ final class TeamModel: ObservableObject {
     private var sequence = 0
 
     init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-        sharing = defaults.object(forKey: Self.sharingKey) as? Bool ?? true
-        if !sharing { message = "Sharing off" }
+        defaults.removeObject(forKey: "shareTeamGPS")
     }
 
     func activate() {
@@ -80,25 +76,15 @@ final class TeamModel: ObservableObject {
         poll()
     }
 
-    func setSharing(_ enabled: Bool) {
-        sharing = enabled
-        defaults.set(enabled, forKey: Self.sharingKey)
-        connected = false
-        message = enabled ? "Starting GPS sharing…" : "Stopping GPS sharing…"
-        members = []
-        poll()
-    }
-
     func suspend() {
         let config = configuration
-        let wasSharing = sharing
         configuration = nil
         generation = UUID()
         polling?.cancel()
         polling = nil
         connected = false
         members = []
-        if wasSharing, let config {
+        if let config {
             let body = sharingBody(false)
             Task { let _: Lease? = try? await PiClient(configuration: config).post("v1/team", body: body) }
         }
@@ -124,19 +110,16 @@ final class TeamModel: ObservableObject {
         polling?.cancel()
         guard let configuration else { return }
         let client = PiClient(configuration: configuration)
-        // Assign sequence before launching: late network requests cannot undo an off.
-        let desired = sharing
-        let initialBody = sharingBody(desired)
+        // Assign sequence before launching so a late request cannot undo suspension.
+        let initialBody = sharingBody(sharing)
         polling = Task { [weak self] in
             var first = true
             while !Task.isCancelled {
                 guard let self, self.generation == current else { return }
                 do {
-                    if desired || self.configured {
-                        let body = first ? initialBody : self.sharingBody(desired)
-                        let lease: Lease = try await client.post("v1/team", body: body)
-                        guard lease.enabled == desired else { throw PiConnectionError.response(409) }
-                    }
+                    let body = first ? initialBody : self.sharingBody(self.sharing)
+                    let lease: Lease = try await client.post("v1/team", body: body)
+                    guard lease.enabled else { throw PiConnectionError.response(409) }
                     let requestStarted = Date()
                     let snapshot: TeamSnapshot = try await client.get("v1/team")
                     try Task.checkCancellation()
@@ -144,14 +127,14 @@ final class TeamModel: ObservableObject {
                     self.configured = snapshot.configured
                     self.connected = true
                     self.receivedAt = requestStarted
-                    self.members = desired && snapshot.enabled ? snapshot.members : []
+                    self.members = snapshot.enabled ? snapshot.members : []
                     self.message = !snapshot.configured ? "GPS sharing unavailable on this Pi." :
-                        desired ? "Sharing on" : "Sharing off"
+                        snapshot.enabled ? "Sharing on" : "Starting GPS sharing…"
                 } catch {
                     guard !Task.isCancelled, self.generation == current else { return }
                     self.connected = false
                     self.members = []
-                    self.message = desired ? "Pi disconnected" : "Sharing off"
+                    self.message = "Pi disconnected"
                 }
                 first = false
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -166,17 +149,12 @@ struct GPSSharingSettings: View {
     var body: some View {
         Group {
             Section("GPS sharing") {
-                Toggle("Share my GPS", isOn: Binding(get: { team.sharing }, set: team.setSharing))
-                    .tint(.green)
-                    .accessibilityIdentifier("shareTeamGPS")
                 Label(team.message,
-                      systemImage: team.sharing && team.connected && team.configured ? "location.fill" : "location.slash")
-                    .foregroundStyle(team.sharing && team.connected && team.configured ? .green : .secondary)
+                      systemImage: team.connected && team.configured ? "location.fill" : "location.slash")
+                    .foregroundStyle(team.connected && team.configured ? .green : .secondary)
             }
             Section("Team members") {
-                if !team.sharing {
-                    Text("Sharing off").foregroundStyle(.secondary)
-                } else if team.members.isEmpty {
+                if team.members.isEmpty {
                     Text("No riders connected").foregroundStyle(.secondary)
                 } else {
                     TimelineView(.periodic(from: .now, by: 1)) { context in

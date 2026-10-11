@@ -38,21 +38,24 @@ final class TeamTests: XCTestCase {
     }
 
     @MainActor
-    func testSharingPreferenceSurvivesRelaunchAndPiChanges() throws {
+    func testLegacyOffPreferenceCannotDisableSharingAfterRelaunchOrPiChanges() throws {
         let suite = "TeamTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: "shareTeamGPS")
         let model = TeamModel(defaults: defaults)
-        model.setSharing(false)
+        XCTAssertTrue(model.sharing)
+        XCTAssertNil(defaults.object(forKey: "shareTeamGPS"))
         model.suspend()
-        XCTAssertFalse(model.sharing)
+        XCTAssertTrue(model.sharing)
 
+        defaults.set(false, forKey: "shareTeamGPS")
         let relaunched = TeamModel(defaults: defaults)
-        XCTAssertFalse(relaunched.sharing)
+        XCTAssertTrue(relaunched.sharing)
+        XCTAssertNil(defaults.object(forKey: "shareTeamGPS"))
         relaunched.changedPi()
         defer { relaunched.suspend() }
-        XCTAssertFalse(relaunched.sharing)
-        relaunched.setSharing(true)
+        XCTAssertTrue(relaunched.sharing)
         XCTAssertTrue(TeamModel(defaults: defaults).sharing)
     }
 }
