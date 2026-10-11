@@ -1,7 +1,7 @@
 CC ?= cc
 CFLAGS ?= -O2 -g
 CFLAGS += -std=c11 -Wall -Wextra -Werror
-GPS = ../gps-sensor-c
+GPS = ../src
 NP = $(GPS)/third_party/nanopb
 NATS_ROOT ?= $(HOME)/.local/share/argos-stream-test
 CPPFLAGS += -I$(GPS)/src -I$(NP) -I$(NATS_ROOT)/nats.c/src

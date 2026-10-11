@@ -74,7 +74,7 @@ this change does not migrate the working radar receiver.
 From a clean checkout of this repository on the Pi:
 
 ```sh
-cd ~/argos-pi/gps-sensor-c
+cd ~/argos-pi/src
 xmake f -c -m release --ccache=n --gpsd_root="$HOME/.local/share/argos-gps/gpsd/runtime"
 xmake build gps-recorder find-modules uwb-sensor test-find-module test-uwb-recorder test-uwb-sensor test-gpsd test-db-writer test-gps-protobuf
 xmake run test-find-module
@@ -113,7 +113,7 @@ Keep any unrelated overrides and verify the effective units with `systemctl cat`
 cd ~/argos-pi
 mkdir -p "$HOME/.config/systemd/user"
 cp gps-logger/argos-gpsd.service "$HOME/.config/systemd/user/"
-cp gps-sensor-c/gps-sensor-gpsd.service "$HOME/.config/systemd/user/"
+cp src/gps-sensor-gpsd.service "$HOME/.config/systemd/user/"
 cp rear-radar/systemd/argos-rear-radar.service "$HOME/.config/systemd/user/"
 cp -R config/pi0805/argos-gpsd.service.d "$HOME/.config/systemd/user/"
 cp -R config/pi0805/gps-sensor-gpsd.service.d "$HOME/.config/systemd/user/"
@@ -129,7 +129,7 @@ not-found message for them is expected. GPSD is started by the recorder's
 `Requires=` dependency. Enable user lingering with `sudo loginctl enable-linger
 pi` if user services must run from boot without an interactive login.
 
-GPS SQLite/JSON remain in `~/argos-pi/gps-sensor-c/`. The recorder batches GPS
+GPS SQLite/JSON remain in `~/argos-pi/src/`. The recorder batches GPS
 every 60 samples and UWB every 5 seconds or 32 ranges, using separate SQLite
 connections and a shared session ID. A missing UWB peer produces no range rows
 and does not stop GPS. A USB disconnect retries the previously discovered
@@ -139,7 +139,7 @@ stable path; a device absent at initial discovery is retried next session
 ## Verification and limits
 
 ```sh
-cd ~/argos-pi/gps-sensor-c
+cd ~/argos-pi/src
 ./build/linux/arm64/release/find-modules
 systemctl --user is-active argos-gpsd.service gps-sensor-gpsd.service argos-rear-radar.service
 systemctl --user is-enabled argos-lora-field-test.service

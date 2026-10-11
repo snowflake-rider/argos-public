@@ -97,8 +97,8 @@ To regenerate the schema on Pi using its existing generator environment:
 
 ```sh
 cd /home/pi/argos-pi/vision-telemetry/proto
-/home/pi/argos-pi/gps-sensor-c/build/nanopb-tools/venv/bin/python \
-  /home/pi/argos-pi/gps-sensor-c/build/nanopb-tools/source/generator/nanopb_generator.py counts.proto
+/home/pi/argos-pi/src/build/nanopb-tools/venv/bin/python \
+  /home/pi/argos-pi/src/build/nanopb-tools/source/generator/nanopb_generator.py counts.proto
 ```
 
 For a bounded camera test, stop the Nano service first, then run

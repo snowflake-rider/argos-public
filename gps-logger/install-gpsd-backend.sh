@@ -14,4 +14,4 @@ cd "$HOME/argos-pi/gps-logger"
 chmod +x run-gpsd run-gpsd-logger
 cp argos-gpsd.service gps-sensor-gpsd.service "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
-printf '%s\n' 'Installed GPSD runtime and disabled units. Build the C executable as documented in ../gps-sensor-c/README-GPSD.md.'
+printf '%s\n' 'Installed GPSD runtime and disabled units. Build the C executable as documented in ../src/README-GPSD.md.'

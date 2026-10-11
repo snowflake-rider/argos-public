@@ -4,7 +4,7 @@ After=gps-sensor-gpsd.service
 
 [Service]
 EnvironmentFile=%h/.config/argos/jetstream.env
-ExecStart=%h/argos-pi/jetstream/build/argos-gps-jetstream %h/argos-pi/gps-sensor-c/gps.db %h/.local/share/argos-jetstream/outbox.sqlite3
+ExecStart=%h/argos-pi/jetstream/build/argos-gps-jetstream %h/argos-pi/src/gps.db %h/.local/share/argos-jetstream/outbox.sqlite3
 Restart=always
 RestartSec=5
 UMask=0077

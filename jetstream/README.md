@@ -1,12 +1,12 @@
 # Native C GPS publisher
 
-`src/gps_forwarder.c` follows committed rows in `../gps-sensor-c/gps.db`, encodes
+`src/gps_forwarder.c` follows committed rows in `../src/gps.db`, encodes
 them with the existing nanopb GPS encoder, and publishes to JetStream. It stores
 pending bytes and its checkpoint in a separate SQLite file; it does not modify
 the recorder's source DB. User service: `argos-gps-jetstream`.
 
 Run `make` on pi0805. Dependencies are its existing C compiler, SQLite development
-library, nanopb in `gps-sensor-c/third_party`, and the nats.c static library under
+library, nanopb in `src/third_party`, and the nats.c static library under
 `~/.local/share/argos-stream-test` (override `NATS_ROOT` for another installation).
 
 Credentials come from `~/.config/argos/jetstream.env`, not command-line arguments.

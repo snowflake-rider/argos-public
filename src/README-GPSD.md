@@ -18,7 +18,7 @@ excluded from the build. The implementation follows the
 [libgps reference](https://gpsd.io/libgps.html): open, enable JSON streaming,
 wait/read, inspect validity masks, disable streaming, and close.
 
-On pi0805 this project is `/home/pi/argos-pi/gps-sensor-c`.
+On pi0805 this project is `/home/pi/argos-pi/src`.
 The current UART wiring, clean-build checks, and versioned service overrides
 are documented in [the single-Pi setup](../docs/PI0805-SENSORS.md).
 
@@ -29,7 +29,7 @@ GPSD/libgps 3.25 (Debian 3.25-5+deb13u2) and libgps-dev are unpacked under
 were required. The compiled executable carries an rpath to that libgps directory.
 
 ```sh
-cd ~/argos-pi/gps-sensor-c
+cd ~/argos-pi/src
 xmake f -m release --gpsd_root=/home/pi/.local/share/argos-gps/gpsd/runtime
 xmake build gps-recorder
 

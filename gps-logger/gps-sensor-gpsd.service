@@ -5,8 +5,8 @@ After=argos-gpsd.service
 Conflicts=gps-sensor.service
 
 [Service]
-WorkingDirectory=%h/argos-pi/gps-sensor-c
-ExecStart=%h/argos-pi/gps-sensor-c/build/linux/arm64/release/gps-recorder
+WorkingDirectory=%h/argos-pi/src
+ExecStart=%h/argos-pi/src/build/linux/arm64/release/gps-recorder
 Restart=always
 RestartSec=5
 UMask=0077

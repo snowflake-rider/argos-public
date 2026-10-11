@@ -7,26 +7,29 @@ For the current single-Pi GPS/UWB/radar build, wiring, and service configuration
 start with [docs/PI0805-SENSORS.md](docs/PI0805-SENSORS.md).
 LoRa's STM32 field-test service is intentionally disabled.
 
-- gps-sensor-c/: C GPS application, GPSD reader (the only acquisition backend), protobuf,
+- src/: C GPS application, GPSD reader (the only acquisition backend), protobuf,
   simulator, optional file recorder, and vendored nanopb/libtailscale.
+- refactor-bin/: retained legacy implementations, including the Python UWB tool.
 - gps-logger/: existing Python field logger, its GPSD prototype, replay tools,
   service templates, and preserved data/ recordings.
 - dashboard-lvgl-pi-1/ and dashboard-osrm-pi-1/: existing dashboards.
 
 The current `gps-sensor-gpsd.service` runs the C GPS/UWB recorder and writes
-`gps-sensor-c/gps.db`. GPSD owns UART2; the recorder owns the registered USB UWB
+`src/gps.db`. GPSD owns UART2; the recorder owns the registered USB UWB
 adapter. The older `gps-sensor.service` and its Python file-import path remain
 legacy components and should not run alongside this recorder.
 
-See gps-sensor-c/README.md and README-GPSD.md for C operation.
+See src/README.md and README-GPSD.md for C operation.
 The `gps-sensor-c` executable remains an explicit protobuf dry run.
+The project root is now `src/`; C files remain under `src/src/` for this
+directory-only refactor. Executable names and sensor behavior are unchanged.
 The separate [JetStream publisher](jetstream/README.md) forwards committed GPS
 rows from SQLite; UWB remains local. libtailscale is retained for legacy work.
 
 ## Checks
 
     systemctl --user status argos-gpsd.service gps-sensor-gpsd.service argos-rear-radar.service
-    cd ~/argos-pi/gps-sensor-c
+    cd ~/argos-pi/src
     xmake build gps-recorder find-modules test-find-module test-uwb-recorder test-gpsd test-gps-protobuf
     xmake run find-modules
     xmake run test-find-module

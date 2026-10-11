@@ -1,7 +1,15 @@
+import importlib.util
+from pathlib import Path
 import unittest
 from unittest.mock import Mock
 
-from src.uwb_sensor import Module, lines_from_port, parse_reading
+spec = importlib.util.spec_from_file_location(
+    'legacy_uwb_sensor', Path(__file__).resolve().parents[1] / 'refactor-bin/uwb_sensor.py')
+legacy_uwb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(legacy_uwb)
+Module = legacy_uwb.Module
+lines_from_port = legacy_uwb.lines_from_port
+parse_reading = legacy_uwb.parse_reading
 
 
 class RangingPackets(unittest.TestCase):

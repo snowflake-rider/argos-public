@@ -64,12 +64,12 @@ power-cycle test was performed. Captures are saved on each Pi under
 
 ## Operation
 
-`gps-sensor-c/src/uwb_sensor.c` and `uwb_main.c` support the EWM550-7G9T10SP one-to-many firmware
+`src/src/uwb_sensor.c` and `uwb_main.c` support the EWM550-7G9T10SP one-to-many firmware
 over an EWT550 USB test board (921600 baud, 8N1). The Linux C executable uses
 termios, poll, and flock; it needs no Python, GPSD, or third-party libraries.
 The earlier Python tool remains available as a reference.
 
-Build from `~/argos-pi/gps-sensor-c`:
+Build from `~/argos-pi/src`:
 
 ```sh
 # Existing project build system (where xmake is installed):
@@ -91,7 +91,7 @@ oversized or NUL-containing frames, and detects disconnects. Configuration
 checks readback both before and after resetting the module. Ctrl+C closes the
 port and restores its original terminal settings.
 
-Run these commands from `~/argos-pi/gps-sensor-c` after the standalone build. Always select a stable USB path explicitly: the webcam
+Run these commands from `~/argos-pi/src` after the standalone build. Always select a stable USB path explicitly: the webcam
 on rider1 also exposes a serial port and must not receive UWB AT commands.
 
 ```sh

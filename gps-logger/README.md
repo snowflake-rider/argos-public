@@ -1,6 +1,6 @@
 # Canonical location: ~/argos-pi/gps-logger
 
-Migrated on 2026-10-08; the C application is in the sibling ../gps-sensor-c.
+Migrated on 2026-10-08; the C application is in the sibling ../src.
 
 # GPS field recorder
 
@@ -115,8 +115,8 @@ are required. Wi-Fi credentials are not stored in this project.
 ## Optional GPSD backend — C implementation on pi0805
 
 The active optional implementation is now in the existing C project at
-`/home/pi/argos-pi/gps-sensor-c/src/gpsd_reader.c`, using **C libgps**.
-See [the C build, operation and validation guide](../gps-sensor-c/README-GPSD.md).
+`/home/pi/argos-pi/src/src/gpsd_reader.c`, using **C libgps**.
+See [the C build, operation and validation guide](../src/README-GPSD.md).
 
 `gps-sensor-gpsd.service` now launches the C executable and writes its existing
 `gps.db` / `gps.json` formats in the C project directory. It does not use the
