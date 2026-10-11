@@ -62,7 +62,7 @@ Browser → Vercel Function → HTTPS Funnel → Argos API → PostgreSQL
 
 Set these **server-only** Vercel production environment variables, then redeploy:
 
-- `ARGOS_API_BASE_URL`: `https://argos-api.example-tailnet.ts.net`
+- `ARGOS_API_BASE_URL`: `https://argos-web-api.example-tailnet.ts.net`
 - `ARGOS_API_TOKEN`: the existing reader API token, stored as a Sensitive variable.
 
 Never put the token in a `VITE_` variable, frontend source, Git, or a URL. Local
