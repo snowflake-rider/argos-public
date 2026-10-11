@@ -70,6 +70,12 @@ environment continue to work:
 - Container environment: `/app/.venv`, backed by the deployment's `.venv`.
 - Disposable runtime state: `state/`; native codec build: `build/`.
 
+The launcher mounts its own checkout directory. `ARGOS_MODELS_DIR`,
+`ARGOS_YOLO_IMAGE`, and `ARGOS_RUN_USER` override the provisioned defaults when
+using another installation. Pass overrides to `sudo` explicitly if needed.
+`--camera /dev/video2` (or `--camera=/dev/video2`) mounts that selected device.
+Replay, image, validation, and help modes do not require a webcam mount.
+
 Models, sample images, Docker images, and environments are not in Git. A fresh
 checkout alone does not provision JetPack, CUDA, the model, or the pinned image.
 Keep the existing native NVIDIA environment and Docker environment. If recreating

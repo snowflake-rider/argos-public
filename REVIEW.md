@@ -31,6 +31,15 @@ positive detections, protobuf delivery, and recorded-video inference worked.
 It is retained. The native NVIDIA environment, pinned Docker image, `.pt`, ONNX,
 and TensorRT engine are retained for execution and rebuilding the engine.
 
+## Launcher fixes
+
+The old launcher always mounted the original deployment directory and always
+passed `/dev/video0` to Docker. That could run a different checkout from the one
+being edited, and `--camera /dev/video2` would not expose the requested device.
+The launcher now resolves its own directory and honors the camera selection.
+Replay, fixture, and help modes do not mount a webcam. Targeted tests capture the
+Docker arguments without running Docker or opening a camera.
+
 ## Follow-up limitation
 
 The Pi camera's 30 FPS setting does not imply that a live Mac-to-Nano relay exists.
