@@ -13,11 +13,16 @@ make verify-pis
 
 The Mac endpoint is **http://127.0.0.1:15000**. Both Pis reach it through
 dedicated SSH tunnels over Tailscale on their loopback ports 15000 and 5000.
-Their native C matchers and durable SQLite state stay on the Pis. pi0805's
-former local OSRM service is disabled; pi2304 does not load the country graph.
+The OSRM engine and country graph run only on the Mac. Native C clients on the
+Pis prepare HTTP requests, validate responses and publish matched events to Mac
+JetStream. Pi loopback ports are tunnel endpoints, not Pi OSRM servers. pi0805
+retains SQLite matching state and its former local OSRM service is disabled.
+pi2304 uses the client worker in `argos-sensor-stream` with bounded RAM queues;
+it writes no new Pi SQLite sensor history. UWB on pi2304 only updates its latest
+local RAM status and is not sent to JetStream.
 
 ```text
-Pi C matcher -> Pi localhost:15000 -> SSH/Tailscale -> Mac localhost:15000
+Pi C client -> Pi localhost:15000 -> SSH/Tailscale -> Mac localhost:15000
                                                           |
                                                    OSRM container
 ```
@@ -26,8 +31,11 @@ The container uses the verified ARM64 OSRM v26.10.0 image with the South Korea
 MLD graph and `bicycle-no-transit` profile. It has a 4 GiB memory limit and four
 CPU cores. Only Mac loopback is published. Docker restarts it when the engine
 starts; the two tunnel LaunchAgents reconnect at Mac login. The Mac must remain
-awake with Docker and Tailscale running for routing to be available. Raw GPS
-recording continues during outages and matching resumes from its saved cursor.
+awake with Docker and Tailscale running for routing to be available. During
+outages, pi0805 keeps recording and retries matching from its saved cursor.
+pi2304 keeps sampling and retries GPS/matched delivery and matching from bounded
+RAM queues; queue overflow is reported, and a restart or power loss loses
+unpublished RAM contents. Mac PostgreSQL stores the delivered GPS history.
 
 ## Local configuration
 
