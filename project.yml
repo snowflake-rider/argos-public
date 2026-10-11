@@ -3,9 +3,6 @@ options:
   deploymentTarget:
     iOS: '17.0'
 packages:
-  WebRTC:
-    url: https://github.com/stasel/WebRTC.git
-    exactVersion: 154.0.0
   GoogleSignIn:
     url: https://github.com/google/GoogleSignIn-iOS
     exactVersion: 10.0.0
@@ -23,7 +20,6 @@ targets:
       Debug: Configuration/App.xcconfig
       Release: Configuration/App.xcconfig
     dependencies:
-      - package: WebRTC
       - package: GoogleSignIn
         product: GoogleSignIn
     info:
@@ -39,7 +35,7 @@ targets:
           - CFBundleTypeRole: Editor
             CFBundleURLSchemes: [$(GOOGLE_REVERSED_CLIENT_ID)]
         NSLocationWhenInUseUsageDescription: Argos uses your iPhone GPS to record your ride, speed and distance, including while an active ride continues with the screen locked, and to follow your location and heading on the map.
-        NSLocalNetworkUsageDescription: Argos connects to your Raspberry Pi to display supplementary GPS points and receive rear radar and camera data.
+        NSLocalNetworkUsageDescription: Argos connects to your Raspberry Pi to display supplementary GPS points and receive rear radar data.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           NSExceptionDomains:

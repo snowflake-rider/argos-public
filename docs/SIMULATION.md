@@ -130,8 +130,7 @@ picture. Empty frames clear it normally.
 | `offline` | All fake feed requests return 503; device status unknown; dated telemetry readings and radar picture retained |
 | `cycle` | Advances through the eleven phases every ten seconds |
 
-Camera streaming is disabled in the current app, so there is no fake video or
-WHEP stream. The old Pi archive accumulator is not an active app feed. Simulation
+The app has no camera streaming, so there is no fake video. Simulation
 checks application handling, not BLE/radio/GPS hardware, real compass behavior,
 or locked-screen Core Location delivery; those still need a physical ride.
 

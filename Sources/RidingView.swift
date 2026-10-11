@@ -134,7 +134,7 @@ struct RidingView: View {
         .onAppear {
             isVisible = true
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--camera-stream") || isSimulated { showRearRadar = true }
+            if isSimulated { showRearRadar = true }
             #endif
             updateRadar()
             tracker.requestPhoneAccess()

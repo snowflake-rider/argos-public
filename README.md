@@ -10,8 +10,7 @@ The signed-in tabs are **Navigation**, **Metrics**, **Telemetry**, and
   Its arrow follows the iPhone's GPS and compass heading.
 - The recorded route is a prominent cyan trail with start/end flags. **Route**
   fits the whole ride on the map, and the latest ride survives relaunch.
-- Navigation can show rear radar in a square picture-in-picture panel;
-  camera streaming is disabled.
+- Navigation can show rear radar in a square picture-in-picture panel.
 - Telemetry separates device status from latest data for GPS, UWB, LoRa, and Rear Radar.
 - Metrics shows total distance, maximum speed, and average speed for the current
   ride and all recorded rides. Navigation's ride controls use the iPhone's GPS.
@@ -49,8 +48,7 @@ In **Settings → Raspberry Pi**, enter a Tailscale **MagicDNS name, IPv4 or
 IPv6 address**, then tap **Connect Pi**. A short name such as `pi2304` expands
 to `pi2304.example-tailnet.ts.net`. Full MagicDNS names from other shared tailnets
 are accepted. Enter IP addresses without a port; IPv6 brackets are optional.
-Argos uses API port 8766 automatically. The retained camera configuration uses
-port 8889, but camera streaming is currently disabled.
+Argos uses API port 8766 automatically.
 
 The connection indicator is gray when disconnected, amber while checking,
 and green only after the selected Pi returns an authenticated, decoded API
@@ -76,8 +74,7 @@ The Pi API token is stored at `~/.config/argos-gps/api-token` on its Pi and in t
 iPhone Keychain. Tokens do not follow edits to an unrelated Pi address. Existing
 credentials for the two known Tailscale IPv4 addresses can be reused with their
 matching MagicDNS/IPv6 names. Changing phones still requires credential
-provisioning; signing in does not download secrets. Camera credentials remain
-separate, but its endpoint now follows the Pi selected in Settings.
+provisioning; signing in does not download secrets.
 
 HTTP exceptions are limited to Tailscale `ts.net` hostnames, its IPv4/IPv6 ranges
 and private LAN ranges; no global arbitrary-load exception is enabled. Public
@@ -139,18 +136,10 @@ expanded at the top right. The full-screen radar view has been removed.
 Navigation now includes the former Optics view, so there is no separate Optics
 tab. Ride controls, map interaction, and teammate indicators remain available.
 
-Camera streaming is temporarily disabled. Navigation does not instantiate a
-camera player, make a WHEP connection, or offer camera controls. The radar lane
+Camera streaming has been removed; the app has no camera player or WebRTC
+dependency. The radar lane
 retains its last valid frame during a data dropout. The small connection dot
 turns gray until fresh readings return; there are no status text tags.
-
-Camera receiver, configuration, Keychain and native WebRTC components remain in
-source for a future re-enable. WebRTC is pinned to
-[stasel/WebRTC 154.0.0](https://github.com/stasel/WebRTC/tree/154.0.0).
-Camera provisioning is inactive while this feature is disabled.
-The legacy Debug argument `--camera-stream` opens Navigation with the radar
-panel visible after real Google authentication; it does not enable streaming
-or bypass login.
 
 ### Rear radar
 

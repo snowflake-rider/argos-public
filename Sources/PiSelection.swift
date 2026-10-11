@@ -61,11 +61,4 @@ enum PiSelection {
         }
         return [canonical, parts.url!.absoluteString]
     }
-
-    static func cameraAddress(for piAddress: String) -> String {
-        guard var parts = URLComponents(string: piAddress), parts.host != nil else { return "" }
-        parts.port = 8889
-        parts.path = "/camera/whep"
-        return parts.url?.absoluteString ?? ""
-    }
 }

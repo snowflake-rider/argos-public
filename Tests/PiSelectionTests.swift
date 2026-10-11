@@ -10,7 +10,6 @@ final class PiSelectionTests: XCTestCase {
         for input in ["fd7a:115c:a1e0::a03", "[fd7a:115c:a1e0::a03]"] {
             let address = try PiSelection.address(magicDNS: input)
             XCTAssertEqual(try PiConfiguration.baseURL(address).absoluteString, "http://[fd7a:115c:a1e0::a03]:8766")
-            XCTAssertEqual(PiSelection.cameraAddress(for: address), "http://[fd7a:115c:a1e0::a03]:8889/camera/whep")
         }
     }
 

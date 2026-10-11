@@ -10,10 +10,8 @@
 		00FDF048F6F5AC75BDDD8A95 /* LayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01B117627DFFDFE573CFEA9D /* LayoutTests.swift */; };
 		01A94ADD8F0EFC6F1A5ED8EE /* RearRadarLaneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71A9E34FF82393CC3B8EFF28 /* RearRadarLaneView.swift */; };
 		0D25D6D4A53133A7F4F5FADF /* TeamMapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97B5225214DD5535757AC5B5 /* TeamMapTests.swift */; };
-		0E92120151F2048FC7C258CB /* CameraReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD64C5234A052FA2747F388 /* CameraReceiver.swift */; };
 		127D1CDD58BC1A7D940EDE39 /* MetricsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3898B2AE8E512111C4960C57 /* MetricsUITests.swift */; };
 		155D9FF2296C7901D097C6B0 /* TeamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A9D5EAF7C195BBD3C6BBA88 /* TeamTests.swift */; };
-		192D3C31F4496A0D12998928 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = B3CE8465205418794C6640DA /* GoogleSignIn */; };
 		1A085A8191EDB0BB57C8F08A /* JetBrainsMono-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A217A72745B46C8F86952726 /* JetBrainsMono-Regular.ttf */; };
 		1B9BC9EEA998DC550C68E375 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EF52A083FE20239421BBD71 /* WelcomeView.swift */; };
 		1EE199DDAF876C0343C3AFBD /* TeamUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB84655BD3B7E0FAEF708BF2 /* TeamUITests.swift */; };
@@ -22,9 +20,8 @@
 		2E335FF3CD294E5A6BEE6A8F /* TeamMapPosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 614F2C4A93511FF0A46FD7E3 /* TeamMapPosition.swift */; };
 		2F932168985FC26FA78A41E6 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 363BF523496948CDB8C0D529 /* OFL.txt */; };
 		31CBF8994A93B67D7535276A /* PiSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F54F2797E24B6C92EEFBDA39 /* PiSelectionTests.swift */; };
-		42BA708D9517421CE3ED1BDF /* CameraConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0223131FFC6A68917E44CFF0 /* CameraConnection.swift */; };
 		4843892F74D9EB20195B10F5 /* RideTotalsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BC8D07A21E1791D0A3BEFD /* RideTotalsTests.swift */; };
-		50262D24381D99AB728C774F /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = D637C1BA63B21AFBEF28B630 /* WebRTC */; };
+		50262D24381D99AB728C774F /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = B3CE8465205418794C6640DA /* GoogleSignIn */; };
 		528EE89077CDDC283916773C /* ArgosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7732E0B96CD07B21D4D992BB /* ArgosApp.swift */; };
 		551768628106DB8226B7B6C0 /* ilsan.geojson in Resources */ = {isa = PBXBuildFile; fileRef = 0AFC3B1BEEE1357DE3AFF44B /* ilsan.geojson */; };
 		55A56BA1EAE26A8FFE73699B /* RearRadarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64CCDD5E1D4A4C11DAE25533 /* RearRadarView.swift */; };
@@ -35,10 +32,8 @@
 		6A88D0B51E2F88FA2DA5B8C4 /* RideMetricsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69F4A587211A0747A9C552D /* RideMetricsTests.swift */; };
 		7FE7DC20CB0A601A90B5ABEB /* TelemetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4526E2620D123AA949D24A72 /* TelemetryTests.swift */; };
 		82174123738429F974C7A017 /* RearRadar.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD20CA94A4E20F8355203F3 /* RearRadar.swift */; };
-		823593B26ABEEFC2717BDC41 /* CameraConnectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6790B07BB7E21B263D8E77BD /* CameraConnectionTests.swift */; };
 		835DD536071D446E9AC8DACD /* PiSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CD72382C7155EF98743B2B6 /* PiSelection.swift */; };
 		8E0BD0DB427750CC617E8FA8 /* PhoneMapLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59F3EA2AEBE346D42F6B8C56 /* PhoneMapLocation.swift */; };
-		9493F142608491CFAF9E606E /* CameraPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 877AE068D162327E4524067A /* CameraPlayer.swift */; };
 		955E118DF120A09672C80C2D /* RearRadarUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA27236D95ED4CBEC246E3AA /* RearRadarUITests.swift */; };
 		961240867671B24E498F51BD /* TeamMapOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0609E86DD62B2ABE6EE2A826 /* TeamMapOverlay.swift */; };
 		96CA01668A96B3F0BAB1197F /* ArgosStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98E643EA0E5B9EEB8099A172 /* ArgosStyle.swift */; };
@@ -86,7 +81,6 @@
 
 /* Begin PBXFileReference section */
 		01B117627DFFDFE573CFEA9D /* LayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutTests.swift; sourceTree = "<group>"; };
-		0223131FFC6A68917E44CFF0 /* CameraConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraConnection.swift; sourceTree = "<group>"; };
 		03DCFDC8644530824BE7A832 /* FloatingRearRadar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingRearRadar.swift; sourceTree = "<group>"; };
 		0609E86DD62B2ABE6EE2A826 /* TeamMapOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMapOverlay.swift; sourceTree = "<group>"; };
 		090E835441B04FE129D8DF34 /* TelemetryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryView.swift; sourceTree = "<group>"; };
@@ -114,7 +108,6 @@
 		614F2C4A93511FF0A46FD7E3 /* TeamMapPosition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMapPosition.swift; sourceTree = "<group>"; };
 		64CCDD5E1D4A4C11DAE25533 /* RearRadarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadarView.swift; sourceTree = "<group>"; };
 		663B6CBC163EA1674E1484C1 /* RidingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidingView.swift; sourceTree = "<group>"; };
-		6790B07BB7E21B263D8E77BD /* CameraConnectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraConnectionTests.swift; sourceTree = "<group>"; };
 		681BAD6ED5F6BDE53418EF2C /* PhoneMapUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneMapUITests.swift; sourceTree = "<group>"; };
 		71A9E34FF82393CC3B8EFF28 /* RearRadarLaneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadarLaneView.swift; sourceTree = "<group>"; };
 		75AE7601077EF66F3CBBFC25 /* Argos.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Argos.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -124,7 +117,6 @@
 		7E55D47C94F7EF16B9796CCA /* SimulationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationUITests.swift; sourceTree = "<group>"; };
 		8648D120CDE11C13A5ACC03D /* RecordedRideTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordedRideTests.swift; sourceTree = "<group>"; };
 		87560395DAFFF9864F636F31 /* TelemetryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryUITests.swift; sourceTree = "<group>"; };
-		877AE068D162327E4524067A /* CameraPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPlayer.swift; sourceTree = "<group>"; };
 		8A9D5EAF7C195BBD3C6BBA88 /* TeamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamTests.swift; sourceTree = "<group>"; };
 		93B4B6C1B76803F0E49DB365 /* GoogleSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleSession.swift; sourceTree = "<group>"; };
 		97B5225214DD5535757AC5B5 /* TeamMapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMapTests.swift; sourceTree = "<group>"; };
@@ -139,7 +131,6 @@
 		CAD20CA94A4E20F8355203F3 /* RearRadar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadar.swift; sourceTree = "<group>"; };
 		CB84655BD3B7E0FAEF708BF2 /* TeamUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamUITests.swift; sourceTree = "<group>"; };
 		CD3AC653A136E494AD535400 /* ArgosTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ArgosTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		CFD64C5234A052FA2747F388 /* CameraReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraReceiver.swift; sourceTree = "<group>"; };
 		D22583BA601946AA098E8B57 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
 		D4E6A86CE3753F7172A270AC /* WelcomeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeUITests.swift; sourceTree = "<group>"; };
 		E3C187F83222CB02AE7F2440 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -153,8 +144,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				50262D24381D99AB728C774F /* WebRTC in Frameworks */,
-				192D3C31F4496A0D12998928 /* GoogleSignIn in Frameworks */,
+				50262D24381D99AB728C774F /* GoogleSignIn in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -174,7 +164,6 @@
 		3DEA4C3BF553DE629BDB6080 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
-				6790B07BB7E21B263D8E77BD /* CameraConnectionTests.swift */,
 				163A5B738E280CC4A365C835 /* FloatingRearRadarTests.swift */,
 				3F475BB72DF529DB9FF96B2B /* GoogleConfigurationTests.swift */,
 				01B117627DFFDFE573CFEA9D /* LayoutTests.swift */,
@@ -199,9 +188,6 @@
 				7732E0B96CD07B21D4D992BB /* ArgosApp.swift */,
 				98E643EA0E5B9EEB8099A172 /* ArgosStyle.swift */,
 				FBA4F4100AAF410FD8BBCB45 /* Assets.xcassets */,
-				0223131FFC6A68917E44CFF0 /* CameraConnection.swift */,
-				877AE068D162327E4524067A /* CameraPlayer.swift */,
-				CFD64C5234A052FA2747F388 /* CameraReceiver.swift */,
 				03DCFDC8644530824BE7A832 /* FloatingRearRadar.swift */,
 				93B4B6C1B76803F0E49DB365 /* GoogleSession.swift */,
 				C88D379ADB1FFB25856F8A11 /* Info.plist */,
@@ -302,7 +288,6 @@
 			);
 			name = Argos;
 			packageProductDependencies = (
-				D637C1BA63B21AFBEF28B630 /* WebRTC */,
 				B3CE8465205418794C6640DA /* GoogleSignIn */,
 			);
 			productName = Argos;
@@ -378,7 +363,6 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				3DE43DA4CBFCCBCB3F4F0BC2 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
-				64D549B97D4F5501601E5160 /* XCRemoteSwiftPackageReference "WebRTC" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3A1A98094DA95E37D3FD7134 /* Products */;
@@ -420,9 +404,6 @@
 			files = (
 				528EE89077CDDC283916773C /* ArgosApp.swift in Sources */,
 				96CA01668A96B3F0BAB1197F /* ArgosStyle.swift in Sources */,
-				42BA708D9517421CE3ED1BDF /* CameraConnection.swift in Sources */,
-				9493F142608491CFAF9E606E /* CameraPlayer.swift in Sources */,
-				0E92120151F2048FC7C258CB /* CameraReceiver.swift in Sources */,
 				F6C9DA022448835EAC26BC40 /* FloatingRearRadar.swift in Sources */,
 				AF2155412AABF054D2A58ABA /* GoogleSession.swift in Sources */,
 				C3E7D108569545C1BD15AE3A /* MainTabView.swift in Sources */,
@@ -469,7 +450,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				823593B26ABEEFC2717BDC41 /* CameraConnectionTests.swift in Sources */,
 				CB2B1370302086B54048DDDC /* FloatingRearRadarTests.swift in Sources */,
 				59B4FC02E7258A6DBE7EF1BD /* GoogleConfigurationTests.swift in Sources */,
 				00FDF048F6F5AC75BDDD8A95 /* LayoutTests.swift in Sources */,
@@ -784,14 +764,6 @@
 				version = 10.0.0;
 			};
 		};
-		64D549B97D4F5501601E5160 /* XCRemoteSwiftPackageReference "WebRTC" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/stasel/WebRTC.git";
-			requirement = {
-				kind = exactVersion;
-				version = 154.0.0;
-			};
-		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -799,11 +771,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 3DE43DA4CBFCCBCB3F4F0BC2 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
 			productName = GoogleSignIn;
-		};
-		D637C1BA63B21AFBEF28B630 /* WebRTC */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 64D549B97D4F5501601E5160 /* XCRemoteSwiftPackageReference "WebRTC" */;
-			productName = WebRTC;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
