@@ -134,8 +134,8 @@ caching/referrers, and no offline tile prefetch. No public geocoder is used.
 
 The phone layout targets iPhone 15 Pro Max (430 × 932 CSS pixels) and iPhone 14
 Pro (393 × 852), with a full-height map, floating controls, a route summary, and
-a persistent five-tab dock. Plan opens a scrollable bottom panel on phones and
-a floating side panel on desktop. Coordinate entry, directions, and GPS status
+a persistent five-tab dock. This is a mobile-only app, capped at 480 CSS pixels;
+Plan always opens a scrollable bottom panel. Coordinate entry, directions, and GPS status
 remain available there. Touch targets, 16 px inputs, and safe-area padding keep
 the controls usable around Safari's browser chrome and the iPhone home indicator.
 
