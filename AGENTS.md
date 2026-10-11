@@ -45,4 +45,5 @@
 - This repository is private; the lab credentials below are recorded here on
   purpose. Do not copy them into logs, release manifests, or public output.
 - SSH: `ssh pi0805` (user `pi`), password `linuxclass`.
-- sudo on the Pi: password `linuxclass`.
+- sudo on pi0805: password `linuxclass`.
+- SSH to pi2304 (user `pi`, Tailscale `100.64.10.2`): password `raspberry`.
