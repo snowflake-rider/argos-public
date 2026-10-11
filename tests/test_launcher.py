@@ -1,4 +1,3 @@
-import getpass
 import os
 from pathlib import Path
 import subprocess
@@ -14,13 +13,14 @@ class LauncherTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         directory = Path(temporary.name)
         for name, body in (("docker", 'printf "%s\\n" "$@"'),
-                           ("getent", 'printf "video:x:44:\\n"')):
+                           ("getent", 'printf "video:x:44:\\n"'),
+                           ("id", 'printf "1000\\n"')):
             stub = directory / name
             stub.write_text("#!/bin/sh\n" + body + "\n")
             stub.chmod(0o755)
         self.environment = dict(os.environ, PATH=str(directory) + os.pathsep + os.environ["PATH"],
                                 ARGOS_MODELS_DIR=str(directory / "models"),
-                                ARGOS_YOLO_IMAGE="pinned-test-image", ARGOS_RUN_USER=getpass.getuser())
+                                ARGOS_YOLO_IMAGE="pinned-test-image", ARGOS_RUN_USER="nano-test-user")
 
     def launch(self, *args, check=True):
         return subprocess.run(["bash", str(ROOT / "run-jetson.sh"), *args],
