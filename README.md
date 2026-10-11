@@ -2,7 +2,7 @@
 
 ## Current data flow
 
-Both Pis send raw GPS, live GPS, matched GPS, UWB ranges, rear-radar snapshots and LoRa link snapshots to Mac JetStream with the native C `argos-sensor-stream` service. Nothing is recorded on the Pi; the SQLite recorder, forwarder and matcher code has been removed. Mac PostgreSQL retains GPS history. The OSRM engine and country graph run on the Mac. A Pi worker sends HTTP requests through the Mac tunnel, validates responses and publishes matched events. See [direct streaming and its RAM retry limits](jetstream/README.md).
+Both Pis send raw GPS, live GPS, UWB ranges, rear-radar snapshots and LoRa link snapshots to Mac JetStream with the native C `argos-sensor-stream` service. Nothing is recorded on the Pi; the SQLite recorder, forwarder and matcher code has been removed. Mac PostgreSQL retains GPS history. The Pis only send; since 2026-10-12 the Mac matches the stored raw GPS to the bicycle network itself (`mac-server/ingest`), so no Pi talks to OSRM. See [direct streaming and its RAM retry limits](jetstream/README.md).
 
 
 The first deployment profile contains **GPS, UWB, rear radar, LoRa, and GPS
@@ -13,11 +13,9 @@ Remote connectivity uses [Tailscale only](docs/TAILSCALE.md). GPS publishing
 reaches the Mac broker through a loopback SSH tunnel over the tailnet.
 NATS JetStream is the only supported messaging backend. GPS batches and camera
 recording events use JetStream; the separate camera adapter stores video files.
-Both Pis use [Mac-hosted South Korea bicycle routing and gap matching](docs/OSRM.md).
-The matching client is a thread of the stream on each Pi; OSRM computation and the country graph run once on the Mac.
+Bicycle map matching runs on the Mac from the raw GPS it stores; see
+[docs/OSRM.md](docs/OSRM.md) for the earlier Pi-side client.
 New GPSD readings publish immediately on a dedicated live JetStream subject.
-Both clients consume current GPS readings in RAM and publish Mac OSRM-inferred
-bicycle geometry without changing raw fixes.
 The map is deployed separately from the source package.
 
 ## Build, test, package
@@ -52,7 +50,7 @@ with `schema --json`. The Mac launcher in the parent workspace supports
 | Path | Responsibility |
 | --- | --- |
 | `src/` | C GPS/UWB project, native tests, protobuf and dependencies |
-| `jetstream/` | C sensor stream to JetStream, with its OSRM matching client |
+| `jetstream/` | C sensor stream to JetStream |
 | `rear-radar-c/` | Native BLE rear-radar receiver used by both Pis |
 | `lora/` | Native C paired GPS exchange |
 | `watchdog/` | Temporary per-minute sensor auto-recovery ([details](watchdog/README.md)) |

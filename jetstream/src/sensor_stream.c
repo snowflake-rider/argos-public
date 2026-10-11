@@ -1,16 +1,16 @@
 /* GPSD, UWB, rear radar and LoRa -> JetStream. No disk state.
  * GPS is retried until acknowledged; other telemetry is best effort so that a
- * rejected event can never hold GPS back. Requests to the Mac OSRM engine run
- * separately from sensor reads. The same latest readings are also pushed to
- * the rider's phone as UDP datagrams; nothing is received on that socket. */
+ * rejected event can never hold GPS back. Map matching is done on the Mac from
+ * the raw GPS it stores; this program only sends. The same latest readings are
+ * also pushed to the rider's phone as UDP datagrams; nothing is received on
+ * that socket. */
 #define _GNU_SOURCE
 #include "gps_bus.h"
 #include "gpsd_reader.h"
 #include "gps_protobuf.h"
 #include "gps_session.h"
 #include "uwb_sensor.h"
-#include "match_event.h"
-#include "osrm_client.h"
+#include "cJSON.h"
 #include <pb_encode.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -29,22 +29,19 @@
 #define SYNTHETIC 1
 #define SUBJECT_ROOT "sim.direct"
 #define RAW_STREAM "SIM_DIRECT_RIDER%d_GPS"
-#define MATCH_STREAM "SIM_DIRECT_MATCHED"
 #define LIVE_STREAM "SIM_DIRECT_LIVE"
 #define EVENT_STREAM "SIM_DIRECT_EVENTS"
 #else
 #define SYNTHETIC 0
 #define SUBJECT_ROOT "argos"
 #define RAW_STREAM "ARGOS_RIDER%d_GPS"
-#define MATCH_STREAM "ARGOS_GPS_MATCHED"
 #define LIVE_STREAM "ARGOS_GPS_LIVE"
 #define EVENT_STREAM "ARGOS_EVENTS"
 #endif
 #define QUEUE_CAP 2048
 #define QUEUE_BYTES (4 * 1024 * 1024)
-#define FIX_CAP 512
-enum { RAW=0, MATCHED=1, UWB=2, RADAR=3, LORA=4, PUBLISH_KINDS=5 };
-static const char *const telemetry_names[PUBLISH_KINDS]={NULL,NULL,"uwb","radar","lora"};
+enum { RAW=0, UWB=1, RADAR=2, LORA=3, PUBLISH_KINDS=4 };
+static const char *const telemetry_names[PUBLISH_KINDS]={NULL,"uwb","radar","lora"};
 typedef struct {
     char *bytes;
     size_t length;
@@ -55,9 +52,7 @@ typedef struct {
     pthread_mutex_t mutex;
     message queue[QUEUE_CAP];
     size_t head, count, bytes;
-    match_fix fixes[FIX_CAP];
-    size_t fix_head, fix_count;
-    uint64_t acknowledged[PUBLISH_KINDS], dropped, match_dropped, match_deferred, telemetry_dropped;
+    uint64_t acknowledged[PUBLISH_KINDS], dropped, telemetry_dropped;
     int64_t last_ack_ms, refused_until[PUBLISH_KINDS];
     bool connected;
     cJSON *gps, *uwb;
@@ -67,8 +62,6 @@ typedef struct {
     char session[33], identity[37];
     const char *device, *gpsd_port, *uwb_port, *status_path, *lora_status;
     int radar_port;
-    cJSON *manifest;
-    osrm_options osrm;
     int push_fd;
     struct sockaddr_in push_to;
     char host[64];
@@ -97,7 +90,7 @@ static int enqueue(stream_state *s,int kind,const char *id,char *bytes,size_t le
     /* A telemetry kind the broker just refused is skipped for a minute, so its
      * publish timeouts cannot delay GPS. */
     if (s->count==QUEUE_CAP || length>QUEUE_BYTES-s->bytes || milliseconds()<s->refused_until[kind]) {
-        if (kind>MATCHED) s->telemetry_dropped++;
+        if (kind!=RAW) s->telemetry_dropped++;
         if (kind==RAW) s->dropped++;
         if (kind==RAW && (s->dropped==1 || s->dropped%60==0))
             fprintf(stderr,"RAM publish queue full; dropped=%llu\n",(unsigned long long)s->dropped);
@@ -190,19 +183,11 @@ static void *read_gps(void *arg) {
         ++seq; cJSON *j=gps_payload(s,&p,seq,milliseconds());
         const char *id=cJSON_GetObjectItemCaseSensitive(j,"event_id")->valuestring;
         size_t length=0; char *bytes=raw_payload(s,&p,seq,&length);
-        int queued=enqueue(s,RAW,id,bytes,length);
+        enqueue(s,RAW,id,bytes,length);
         char *live=cJSON_PrintUnformatted(j); push(s,"gps",j);
         cJSON_ReplaceItemInObjectCaseSensitive(j,"fix_valid",cJSON_CreateNumber(p.position_valid));
         pthread_mutex_lock(&s->mutex);
         cJSON_Delete(s->gps); s->gps=j; free(s->live); s->live=live;
-        int64_t ts=point_time(&p);
-        if (!queued && p.position_valid && ts>0 && p.hdop<=10) {
-            if (s->fix_count<FIX_CAP) {
-                match_fix *f=&s->fixes[(s->fix_head+s->fix_count)%FIX_CAP];
-                *f=(match_fix){.row=(int64_t)seq,.ts_ms=ts,.latitude=p.latitude_deg,.longitude=p.longitude_deg};
-                strcpy(f->session,s->session); s->fix_count++;
-            } else s->match_dropped++;
-        }
         pthread_mutex_unlock(&s->mutex);
     }
     close_gpsd_reader(); return NULL;
@@ -315,48 +300,6 @@ static void *read_local(void *arg) {
     }
     return NULL;
 }
-static void *match_gps(void *arg) {
-    stream_state *s=arg; match_window w={0}; char *pending=NULL; char id[192];
-    while (!atomic_load(&stopping)) {
-        if (pending) {
-            /* Match outputs retry in this worker if the shared publish queue is full. */
-            char *copy=strdup(pending);
-            if (enqueue(s,MATCHED,id,copy,copy ? strlen(copy):0)) { pause_ms(1000); continue; }
-            free(pending); pending=NULL; w.points[0]=w.points[w.count-1]; w.count=1;
-        }
-        if (w.count<2) {
-            pthread_mutex_lock(&s->mutex);
-            if (s->fix_count) {
-                w.points[w.count++]=s->fixes[s->fix_head];
-                s->fix_head=(s->fix_head+1)%FIX_CAP; s->fix_count--;
-            }
-            pthread_mutex_unlock(&s->mutex);
-            if (w.count<2) { pause_ms(100); continue; }
-        }
-        const char *status=match_boundary(&w.points[0],&w.points[1]);
-        w.reason=status; cJSON *response=NULL;
-        if (!status) {
-            osrm_trace_point trace[2];
-            for (size_t i=0;i<2;i++) trace[i]=(osrm_trace_point){w.points[i].latitude,w.points[i].longitude,w.points[i].ts_ms/1000};
-            char *json=malloc(512*1024); size_t size=0;
-            if (!json) { pause_ms(1000); continue; }
-            osrm_status result=osrm_request_match(trace,2,&s->osrm,json,512*1024,&size);
-            if (result==OSRM_OK || result==OSRM_HTTP_ERROR) response=cJSON_ParseWithLength(json,size);
-            free(json); status=match_validate(response,w.points,2);
-            if ((result!=OSRM_OK && strcmp(status,"no_match")) || !strcmp(status,"invalid_response")) {
-                pthread_mutex_lock(&s->mutex); s->match_deferred++; pthread_mutex_unlock(&s->mutex);
-                cJSON_Delete(response); pause_ms(1000); continue;
-            }
-        }
-        pending=match_event_payload(&w,status,response,s->manifest,s->rider,SYNTHETIC,1000,id);
-        cJSON_Delete(response);
-        if (pending && strlen(pending)>512*1024) {
-            free(pending); pending=match_event_payload(&w,"geometry_too_large",NULL,s->manifest,s->rider,SYNTHETIC,1000,id);
-        }
-        if (!pending) pause_ms(1000);
-    }
-    free(pending); return NULL;
-}
 /* This is a single overwritten status snapshot on /run (tmpfs), not history. */
 static void write_status(stream_state *s) {
     cJSON *j=cJSON_CreateObject();
@@ -377,11 +320,7 @@ static void write_status(stream_state *s) {
     cJSON_AddNumberToObject(p,"radar_acked",(double)s->acknowledged[RADAR]);
     cJSON_AddNumberToObject(p,"lora_acked",(double)s->acknowledged[LORA]);
     cJSON_AddNumberToObject(p,"telemetry_dropped",(double)s->telemetry_dropped);
-    cJSON_AddNumberToObject(p,"matched_acked",(double)s->acknowledged[MATCHED]);
     cJSON_AddNumberToObject(p,"last_ack_ms",(double)s->last_ack_ms);
-    cJSON_AddNumberToObject(p,"match_pending",s->fix_count);
-    cJSON_AddNumberToObject(p,"match_dropped",(double)s->match_dropped);
-    cJSON_AddNumberToObject(p,"match_deferred",(double)s->match_deferred);
     cJSON_AddStringToObject(p,"downstream_commit","not_checked"); cJSON_AddBoolToObject(p,"delivery_verified",false);
     cJSON_AddStringToObject(p,"phone_push",s->push_fd<0 ? "disabled":"enabled");
     cJSON_AddNumberToObject(p,"phone_push_sent",(double)atomic_load(&s->push_sent));
@@ -418,21 +357,9 @@ int main(void) {
     s.lora_status=getenv("LORA_STATUS");
     const char *radar=getenv("RADAR_PORT"); if (radar) s.radar_port=atoi(radar);
     if (s.radar_port<0 || s.radar_port>65535) return 2;
-    const char *manifest=getenv("OSRM_MANIFEST"),*port=getenv("OSRM_PORT");
-    s.osrm=(osrm_options){15000,10,15};
-    if (port) {
-        char *end; long value=strtol(port,&end,10);
-        if (*end || value<1 || value>65535) return 2;
-        s.osrm.port=(unsigned)value;
+    if (!s.device || !s.uwb_port || !s.status_path) {
+        fprintf(stderr,"GPSD_DEVICE, UWB_DEVICE and ARGOS_STREAM_STATUS required\n"); return 2;
     }
-    if (!s.device || !s.uwb_port || !s.status_path || !manifest) {
-        fprintf(stderr,"GPSD_DEVICE, UWB_DEVICE, ARGOS_STREAM_STATUS and OSRM_MANIFEST required\n"); return 2;
-    }
-    FILE *file=fopen(manifest,"rb"); if (!file) return 2;
-    char content[16384]; size_t length=fread(content,1,sizeof content,file); fclose(file);
-    s.manifest=length<sizeof content ? cJSON_ParseWithLength(content,length):NULL;
-    const cJSON *profile=cJSON_GetObjectItemCaseSensitive(s.manifest,"profile");
-    if (!cJSON_IsString(profile) || strcmp(profile->valuestring,"bicycle-no-transit")) return 2;
     char uuid[37]; if (create_gps_session_id(uuid)) return 1;
     for (size_t i=0,j=0;i<36;i++) if (uuid[i]!='-') s.session[j++]=uuid[i];
 #ifdef ARGOS_STREAM_TEST
@@ -440,23 +367,18 @@ int main(void) {
 #endif
     snprintf(s.identity,sizeof s.identity,"r%d-%s",s.rider,s.session);
     signal(SIGTERM,stop_stream); signal(SIGINT,stop_stream); signal(SIGPIPE,SIG_IGN);
-    pthread_t gps,uwb,matcher,local;
+    pthread_t gps,uwb,local;
     if (pthread_create(&gps,NULL,read_gps,&s)) return 1;
     if (pthread_create(&uwb,NULL,read_uwb,&s)) { atomic_store(&stopping,true); pthread_join(gps,NULL); return 1; }
-    if (pthread_create(&matcher,NULL,match_gps,&s)) {
-        atomic_store(&stopping,true); pthread_join(gps,NULL); pthread_join(uwb,NULL); return 1;
-    }
     if (pthread_create(&local,NULL,read_local,&s)) {
-        atomic_store(&stopping,true); pthread_join(gps,NULL); pthread_join(uwb,NULL); pthread_join(matcher,NULL); return 1;
+        atomic_store(&stopping,true); pthread_join(gps,NULL); pthread_join(uwb,NULL); return 1;
     }
     printf("Direct JetStream started rider=%d session=%s; RAM only; phone push %s\n",s.rider,s.session,
         s.push_fd<0 ? "disabled":"enabled"); fflush(stdout);
     int64_t retry=0,status_at=0,live_at=0;
     char subjects[PUBLISH_KINDS][64],streams[PUBLISH_KINDS][64],live_subject[64];
     snprintf(subjects[RAW],64,SUBJECT_ROOT ".rider%d.gps.batch",s.rider);
-    snprintf(subjects[MATCHED],64,SUBJECT_ROOT ".rider%d.gps.matched",s.rider);
     snprintf(streams[RAW],64,RAW_STREAM,s.rider);
-    strcpy(streams[MATCHED],MATCH_STREAM);
     for (int kind=UWB;kind<PUBLISH_KINDS;kind++) {
         snprintf(subjects[kind],64,SUBJECT_ROOT ".rider%d.telemetry.%s",s.rider,telemetry_names[kind]);
         strcpy(streams[kind],EVENT_STREAM);
@@ -481,7 +403,7 @@ int main(void) {
             jsPubAck *ack=NULL; jsErrCode error=0;
             natsStatus result=refused ? NATS_ERR:js_Publish(&ack,bus.js,subjects[m.kind],m.bytes,(int)m.length,&options,&error);
             jsPubAck_Destroy(ack);
-            if (result==NATS_OK || m.kind>MATCHED) {
+            if (result==NATS_OK || m.kind!=RAW) {
                 pthread_mutex_lock(&s.mutex);
                 s.head=(s.head+1)%QUEUE_CAP; s.count--; s.bytes-=m.length;
                 if (result==NATS_OK) { s.acknowledged[m.kind]++; s.last_ack_ms=milliseconds(); }
@@ -501,11 +423,11 @@ int main(void) {
         } else pause_ms(20);
         if (now>=status_at) { write_status(&s); status_at=now+1000; }
     }
-    pthread_join(gps,NULL); pthread_join(uwb,NULL); pthread_join(matcher,NULL); pthread_join(local,NULL);
+    pthread_join(gps,NULL); pthread_join(uwb,NULL); pthread_join(local,NULL);
     write_status(&s);
-    fprintf(stderr,"Stopped; unpublished RAM messages=%zu pending GPS matches=%zu\n",s.count,s.fix_count);
+    fprintf(stderr,"Stopped; unpublished RAM messages=%zu\n",s.count);
     for (size_t i=0;i<s.count;i++) free(s.queue[(s.head+i)%QUEUE_CAP].bytes);
-    cJSON_Delete(s.gps); cJSON_Delete(s.uwb); cJSON_Delete(s.manifest); free(s.live);
+    cJSON_Delete(s.gps); cJSON_Delete(s.uwb); free(s.live);
     if (s.push_fd>=0) close(s.push_fd);
     gps_bus_close(&bus); nats_Close(); return 0;
 }

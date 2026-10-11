@@ -16,27 +16,21 @@ sent at most once a second and only when they change. Telemetry is best effort:
 a refused event is dropped and that kind is skipped for a minute, so it never
 delays GPS. Nothing is written to SQLite on the Pi.
 
-The OSRM engine and country graph run on the Mac. A client thread in the same
-Pi C process sends HTTP matching requests to Pi `127.0.0.1:15000`, which is an
-SSH tunnel to Mac `127.0.0.1:15000`. The Pi does not run `osrm-routed`. The client
-validates responses using the existing confidence, speed, gap and timestamp
-rules and publishes schema-v2 results on `argos.rider2.gps.matched`. The Mac matched consumer still
-commits accepted inferred points before acknowledging. GPS/UWB sampling continues
-while OSRM is unavailable. Two valid observations are sufficient; no-fix GPS
+Map matching is not done here. The Mac matches the raw GPS it stores against its
+own OSRM engine, so this process needs no OSRM tunnel or map manifest. No-fix GPS
 still streams, with null coordinates and no invented position.
 
-The direct binary does not link or open SQLite. Raw GPS and matched events share a bounded
+The direct binary does not link or open SQLite. Raw GPS and telemetry share a bounded
 RAM queue (2,048 messages / 4 MiB). Messages retain exact payload and message ID
 until PubAck. When full, new readings are dropped and the counter is visible in
-`argosctl doctor`; pending messages are not overwritten. The matcher has a
-separate 512-fix RAM queue and reports overflows. A restart or power loss loses
+`argosctl doctor`; pending messages are not overwritten. A restart or power loss loses
 unpublished RAM contents. Live GPS has no replay; it retains its original receipt
 time so downstream readers can reject stale values.
 
 `GpsBatch.source_row_id` now carries a per-session sequence for the direct path,
 not a SQLite row ID. Each process creates a fresh random session, preventing
-collisions after restart. Raw session names have the usual `r2-` prefix; matched
-source sessions omit it. Existing raw and matched consumer contracts are retained.
+collisions after restart. Raw session names have the usual `r2-` prefix. The
+existing raw consumer contract is retained.
 
 `argosctl` reads a single overwritten status snapshot under
 `/run/user/<uid>/argos-stream/status.json` on tmpfs and maps GPS/UWB diagnostics to
@@ -57,10 +51,9 @@ a loopback SSH tunnel kept by the Mac ([Tailscale networking](../docs/TAILSCALE.
 `build/test-direct-runtime` is a separate test-only build hardwired to
 `sim.direct.*`, `SIM_DIRECT_*` streams and `synthetic=true`. It rejects the normal
 broker ports. `build/test-direct-pipeline` uses this executable with fake GPSD,
-a pseudo-terminal UWB source, simulator CLI fixtures, real Mac OSRM and an empty
+a pseudo-terminal UWB source, simulator CLI fixtures and an empty
 disposable JetStream broker. It checks buffering without an available stream,
-subsequent GPS PubAck delivery, local UWB status, and
-matched-event provenance.
+subsequent GPS PubAck delivery and local UWB status.
 Never run native pipeline integration tests against production NATS.
 
 ## Phone feed (UDP)

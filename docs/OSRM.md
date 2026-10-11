@@ -1,8 +1,13 @@
 # Bicycle routing and matching
 
-## Direct streaming
+## Matching moved to the Mac (2026-10-12)
 
-The OSRM engine runs on the Mac. On both Pis, a native client thread in `argos-sensor-stream` takes current GPS readings from RAM, sends matching requests through the Mac OSRM tunnel, validates responses and publishes `gps.matched` events. No Pi runs `osrm-routed` or loads the country graph, and no matching state is kept on disk. See [direct streaming](../jetstream/README.md).
+The Pis no longer match. `argos-sensor-stream` only sends raw GPS; the Mac's
+`argos-ingest` container reads the stored raw fixes, asks its local OSRM engine
+and stores the inferred points (`mac-server/ingest/MATCHED.md` in the Argos
+workspace). The Pi client thread, `gps_match.c`, `match_event.c`, the
+`gps.matched` publication and the `OSRM_MANIFEST`/`OSRM_PORT` settings were
+removed. The rest of this document describes the earlier Pi-side deployment.
 
 
 ## Shared Mac deployment

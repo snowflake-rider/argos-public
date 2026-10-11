@@ -8,7 +8,7 @@ Paste this into the new session, or tell it to read `~/argos-pi/HANDOFF.md` on p
 - Access and passwords are in `AGENTS.md` ("Device access"). pi2304 is `pi@100.64.10.2`.
 - One service, `argos-gps-jetstream.service` (binary `argos-sensor-stream`), sends
   everything to Mac JetStream with no SQLite on the Pi:
-  - GPS: `argos.riderN.gps.batch` (stream `ARGOS_RIDERN_GPS`), `.gps.live`, `.gps.matched`
+  - GPS: `argos.riderN.gps.batch` (stream `ARGOS_RIDERN_GPS`), `.gps.live` (map matching moved to the Mac on 2026-10-12)
   - UWB, radar, LoRa: `argos.riderN.telemetry.uwb|radar|lora` (stream `ARGOS_EVENTS`)
 - The broker acknowledged all of these from both Pis. Whether the Mac consumers
   store them in PostgreSQL is NOT verified (Pi credentials cannot query the broker).

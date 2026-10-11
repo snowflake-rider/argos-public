@@ -1,7 +1,7 @@
 # Sensor source package
 
 Scope: GPS + USB UWB reading, rear-radar BLE reception, LoRa UART exchange,
-and direct JetStream publishing plus automatic OSRM matching.
+and direct JetStream publishing. Map matching is done on the Mac.
 All sensors are included. This first profile targets
 the existing **pi0805, Pi 5, Debian 13 ARM64** setup. It is a source package,
 not a prebuilt image or an unattended machine-provisioning tool.
@@ -21,11 +21,9 @@ not a prebuilt image or an unattended machine-provisioning tool.
   stream/consumer configuration, and SSH over Tailscale exposing the broker on
   Pi loopback 14222. [TAILSCALE.md](TAILSCALE.md) documents this required path.
   This package does not create or manage the host-side tunnel.
-- For gap matching, the shared Mac OSRM service and loopback SSH tunnel
-  described in [OSRM.md](OSRM.md). The matching client runs inside the Pi stream.
-  A Pi-local OSRM executable/map is an optional deployment for larger devices.
-- Provision the new live/matched JetStream streams and rider grants with the
-  host-only script in [OSRM.md](OSRM.md) before enabling the new publishers.
+- Provision the live JetStream stream and rider grants with the host-only
+  script in [OSRM.md](OSRM.md) before enabling the publishers. The Pi needs no
+  OSRM tunnel or map manifest; the Mac matches stored raw GPS itself.
 
 The root Makefile detects the existing user-local GPSD prefix. With a system
 libgps installation use `make sensors GPSD_ROOT=`. An alternative NATS dependency
@@ -135,8 +133,7 @@ systemctl --user enable --now argos-rear-radar.service \
   argos-lora.service argos-gps-jetstream.service
 ```
 
-GPSD starts through the stream's dependency. Matching needs the Mac OSRM tunnel
-and map manifest from [OSRM.md](OSRM.md); GPS still streams without them. User services require lingering
+GPSD starts through the stream's dependency. User services require lingering
 for unattended boot. Building or packaging alone never installs, enables, or
 restarts any service; the existing pi0805 LoRa test remains disabled.
 

@@ -1,4 +1,4 @@
-/* Native test harness: fake GPSD and PTY UWB, disposable JetStream, real Mac OSRM.
+/* Native test harness: fake GPSD and PTY UWB, disposable JetStream.
  * The test runtime is compiled for sim.direct.* and synthetic=true only. */
 #define _GNU_SOURCE
 #include <nats.h>
@@ -46,7 +46,6 @@ int main(void) {
     /* Raw GPS stream deliberately absent initially: verify buffering before ACK. */
     stream(js,"SIM_DIRECT_EVENTS","sim.direct.rider2.telemetry.uwb");
     stream(js,"SIM_DIRECT_LIVE","sim.direct.rider2.gps.live");
-    stream(js,"SIM_DIRECT_MATCHED","sim.direct.rider2.gps.matched");
     int listener=socket(AF_INET,SOCK_STREAM,0); assert(listener>=0);
     struct sockaddr_in addr={.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
     assert(!bind(listener,(struct sockaddr *)&addr,sizeof addr)); assert(!listen(listener,1));
@@ -84,19 +83,11 @@ int main(void) {
     assert(messages(js,"SIM_DIRECT_RIDER2_GPS")>=(uint64_t)fixes);
     assert(ranges>0 && messages(js,"SIM_DIRECT_EVENTS")==0);
     assert(messages(js,"SIM_DIRECT_LIVE")>0);
-    assert(messages(js,"SIM_DIRECT_MATCHED")>0);
-    natsMsg *last=NULL;
-    assert(js_GetLastMsg(&last,js,"SIM_DIRECT_MATCHED","sim.direct.rider2.gps.matched",NULL,&error)==NATS_OK);
-    cJSON *event=cJSON_ParseWithLength(natsMsg_GetData(last),(size_t)natsMsg_GetDataLength(last));
-    assert(cJSON_IsTrue(cJSON_GetObjectItem(event,"synthetic")));
-    assert(cJSON_GetObjectItem(event,"schema_version")->valueint==2);
-    printf("PASS direct pipeline: GPS=%llu UWB=%llu matches=%llu; retry survived missing raw stream; matched status=%s\n",
-        (unsigned long long)messages(js,"SIM_DIRECT_RIDER2_GPS"),(unsigned long long)messages(js,"SIM_DIRECT_EVENTS"),
-        (unsigned long long)messages(js,"SIM_DIRECT_MATCHED"),cJSON_GetObjectItem(event,"status")->valuestring);
-    cJSON_Delete(event); natsMsg_Destroy(last);
+    printf("PASS direct pipeline: GPS=%llu UWB=%llu; retry survived missing raw stream\n",
+        (unsigned long long)messages(js,"SIM_DIRECT_RIDER2_GPS"),(unsigned long long)messages(js,"SIM_DIRECT_EVENTS"));
     cleanup(); close(fd); close(uart);
     FILE *f=fopen(status,"r"); assert(f); size_t bytes=fread(line,1,sizeof line-1,f); fclose(f); line[bytes]=0;
-    event=cJSON_Parse(line); assert(event);
+    cJSON *event=cJSON_Parse(line); assert(event);
     cJSON *publishing=cJSON_GetObjectItem(event,"publishing");
     assert(!strcmp(cJSON_GetObjectItem(publishing,"uwb_forwarding")->valuestring,"enabled"));
     cJSON *uwb=cJSON_GetObjectItem(event,"uwb");
@@ -104,7 +95,7 @@ int main(void) {
     assert(!strcmp(cJSON_GetObjectItem(uwb,"peer_address")->valuestring,"AA01"));
     assert(cJSON_GetObjectItem(publishing,"dropped_messages")->valuedouble==0);
     assert(cJSON_GetObjectItem(publishing,"queued_messages")->valuedouble==0); cJSON_Delete(event);
-    const char *names[]={"SIM_DIRECT_RIDER2_GPS","SIM_DIRECT_EVENTS","SIM_DIRECT_LIVE","SIM_DIRECT_MATCHED"};
-    for (int i=0;i<4;i++) assert(js_DeleteStream(js,names[i],NULL,&error)==NATS_OK);
+    const char *names[]={"SIM_DIRECT_RIDER2_GPS","SIM_DIRECT_EVENTS","SIM_DIRECT_LIVE"};
+    for (int i=0;i<3;i++) assert(js_DeleteStream(js,names[i],NULL,&error)==NATS_OK);
     jsCtx_Destroy(js); natsConnection_Destroy(nc); nats_Close(); unlink(status); return 0;
 }

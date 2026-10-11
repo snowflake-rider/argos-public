@@ -76,9 +76,9 @@ it does not certify overall hardware safety or end-to-end delivery.
 `sensors list` reports registered GPS/UWB/LoRa discovery and radar availability.
 Found/configured hardware does not verify a measurement or a radio link. LoRa
 is reported but its intentionally disabled service is informational. The first
-profile uses user units for GPSD, the sensor stream, radar and LoRa. OSRM is
-available in `logs` (the stream's journal, where matching runs) but is not part
-of the required health checks; video services are outside this v1 snapshot.
+profile uses user units for GPSD, the sensor stream, radar and LoRa. `logs osrm`
+remains an alias for the stream's journal; matching itself now runs on the Mac
+and is not part of the health checks; video services are outside this v1 snapshot.
 
 `sensors latest` supports GPS, UWB, radar and LoRa. GPS/UWB values come from the
 stream's volatile `/run/user/<uid>/argos-stream/status.json`; nothing is read
@@ -90,7 +90,7 @@ position. A sensor absent from the snapshot is `no_data`; a missing snapshot is
 `unavailable`.
 
 Publishing (`publishing.mode=direct-jetstream`) exposes memory queue depth,
-dropped readings and GPS/UWB/radar/LoRa/matched PubAck counts from the same
+dropped readings and GPS/UWB/radar/LoRa PubAck counts from the same
 snapshot, never payloads or credentials. A PubAck
 does not prove a master PostgreSQL commit; `downstream_commit` is `not_checked`.
 

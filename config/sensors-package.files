@@ -39,13 +39,8 @@ jetstream/VALIDATION.md
 jetstream/src/gps_bus.c
 jetstream/src/gps_bus.h
 jetstream/src/gps_live.c
-jetstream/src/gps_match.c
-jetstream/src/gps_match.h
-jetstream/src/match_event.c
-jetstream/src/match_event.h
 jetstream/src/sensor_stream.c
 jetstream/tests/test_live.c
-jetstream/tests/test_match.c
 jetstream/tests/test_sensor_stream.c
 jetstream/tests/test_direct_pipeline.c
 jetstream/fixtures/ilsan-100.json

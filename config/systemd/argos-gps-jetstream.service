@@ -8,7 +8,6 @@ Conflicts=gps-sensor-gpsd.service argos-gps-live.service argos-gps-matcher.servi
 EnvironmentFile=%h/.config/argos/jetstream.env
 EnvironmentFile=%h/.config/argos/direct-stream.env
 Environment=ARGOS_STREAM_STATUS=%t/argos-stream/status.json
-Environment=OSRM_MANIFEST=%h/.local/share/argos-gps/osrm/shared-mac/manifest.json
 Environment=NATS_CONNECTION_NAME=argos-sensor-stream
 Environment=RADAR_PORT=8768
 Environment=LORA_STATUS=%t/argos-lora/status.json

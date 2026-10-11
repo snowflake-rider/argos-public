@@ -67,7 +67,8 @@ cJSON *ctl_schema(void)
 
 const char *ctl_unit(const char *component)
 {
-    /* UWB reading and OSRM matching both run inside the sensor stream. */
+    /* UWB reading runs inside the sensor stream. Matching moved to the Mac; "osrm"
+     * remains an alias for the stream journal. */
     if (!strcmp(component, "uwb") || !strcmp(component, "osrm")) return "argos-gps-jetstream.service";
     for (size_t i = 0; i < sizeof services / sizeof *services; ++i)
         if (!strcmp(component, services[i].name)) return services[i].unit;
@@ -470,8 +471,7 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor)
     }
     if (strcmp(string(publisher, "state"), "available"))
         check(checks, "STREAM_DISCONNECTED", "warning", "data.publishing", "Direct stream is disconnected or stale.", "Inspect publisher and Mac tunnel logs; queued data is memory-only.");
-    if ((cJSON_IsNumber(item(publisher, "dropped_messages")) && item(publisher, "dropped_messages")->valuedouble > 0) ||
-        (cJSON_IsNumber(item(publisher, "match_dropped")) && item(publisher, "match_dropped")->valuedouble > 0))
+    if (cJSON_IsNumber(item(publisher, "dropped_messages")) && item(publisher, "dropped_messages")->valuedouble > 0)
         check(checks, "STREAM_DROPPED", "warning", "data.publishing", "A bounded RAM queue overflowed during this run.", "Inspect connectivity and processing delays; counts are cumulative for this run.");
     if (storage_ok && free_bytes < 100 * 1024 * 1024)
         check(checks, "LOW_STORAGE", "warning", "data.storage", "Less than 100 MiB is available.", "Review disk use while preserving recordings.");
