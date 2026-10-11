@@ -83,6 +83,20 @@ final class SimulationIntegrationTests: XCTestCase {
         try await phase("gps-loss", client: client)
         let gpsLoss: PiState = try await client.get("v1/state")
         XCTAssertNil(gpsLoss.livePoint(receivedAt: .now, now: .now))
+        requested = Date()
+        let telemetry = TelemetryModel()
+        let noFix: TelemetrySnapshot = try await client.get("v1/telemetry")
+        telemetry.receive(noFix, requestStartedAt: requested)
+        XCTAssertEqual(telemetry.row(for: .gps, at: .now).deviceTone, .ok)
+        XCTAssertEqual(telemetry.row(for: .gps, at: .now).dataState, "Waiting")
+        XCTAssertEqual(telemetry.row(for: .lora, at: .now).dataState, "Live")
+        try await phase("lora-loss", client: client)
+        requested = Date()
+        let loraLoss: TelemetrySnapshot = try await client.get("v1/telemetry")
+        telemetry.receive(loraLoss, requestStartedAt: requested)
+        XCTAssertEqual(telemetry.row(for: .lora, at: .now).dataState, "Stale")
+        let gpsWithNoLoRa: PiState = try await client.get("v1/state")
+        XCTAssertNotNil(gpsWithNoLoRa.livePoint(receivedAt: .now, now: .now))
         try await phase("uwb-loss", client: client)
         let uwbLoss: TeamSnapshot = try await client.get("v1/team")
         let lostRange = try XCTUnwrap(uwbLoss.members.first)
@@ -93,6 +107,24 @@ final class SimulationIntegrationTests: XCTestCase {
             let _: PiState = try await client.get("v1/state")
             XCTFail("Expected simulated outage")
         } catch PiConnectionError.response(let code) { XCTAssertEqual(code, 503) }
+    }
+
+    func testTelemetryPollingRecoversAndRetainsDatedReadingsWhileStopped() async throws {
+        let client = try client()
+        let model = TelemetryModel()
+        defer { model.stop() }
+        try await phase("healthy", client: client)
+        model.start(configuration: client.configuration)
+        try await waitUntil { model.row(for: .lora, at: .now).dataState == "Live" }
+        try await phase("offline", client: client)
+        try await waitUntil { model.snapshot == nil }
+        try await phase("healthy", client: client)
+        try await waitUntil { model.row(for: .lora, at: .now).dataState == "Live" }
+        model.stop()
+        try await Task.sleep(for: .milliseconds(1200))
+        XCTAssertNil(model.snapshot)
+        XCTAssertEqual(model.row(for: .lora, at: .now).dataState, "Unavailable")
+        XCTAssertNotNil(model.row(for: .lora, at: .now).receivedAt)
     }
 
     func testLivePhoneFeedRecordsMetricsAndRecoversWithoutBridgingDropouts() async throws {

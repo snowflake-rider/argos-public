@@ -427,12 +427,12 @@ The iPhone 14 Pro UI runner timed out enabling automation mode before executing
 the test. This is not recorded as an app connectivity failure or a passing
 hardware check. The updated app is installed for manual Settings verification.
 
-## Switch back to Tailscale — 2026-10-10
+## Tailscale connectivity — 2026-10-10
 
 Built and installed the signed update on both physical iPhones. Added narrowly
 scoped HTTP exceptions for the two Pi Tailscale IPv4 addresses and Rider 2's
-full Tailscale hostname; removed the Cloudflare Mesh IP exception and connection
-guidance. Provisioned the iPhone 15 Pro Max for `pi0805` (`100.64.10.1`) and
+full Tailscale hostname. Provisioned the iPhone 15 Pro Max for `pi0805`
+(`100.64.10.1`) and
 the iPhone 14 Pro for `pi2304` (`100.64.10.2`) over paired USB, with separate
 Pi API tokens and camera viewer passwords. Temporary Mac provisioning files
 were deleted; phone files import into Keychain on opening the relevant views.
@@ -440,39 +440,15 @@ were deleted; phone files import into Keychain on opening the relevant views.
 Installed the standard GPS API and pinned MediaMTX relay on Rider 2. Its API
 binds only to its Tailscale IPv4 address. User lingering was already enabled.
 Both Pis' authenticated `/v1/state` endpoints returned 200 from the Mac over
-Tailscale, and anonymous reads returned 401. WARP is inactive and disabled on
-both Pis. Rider 1's Mesh firewall exceptions and the three Argos Cloudflare
-Gateway allow rules were disabled; the Mesh block was retained.
+Tailscale, and anonymous reads returned 401.
 
 Neither Pi currently publishes camera video. Rider 1's earlier temporary webcam
 test expired. Rider 2 has no configured logger source at `~/gps-sensor/data`,
 so its API explicitly reports an unavailable source and no valid GPS fix.
 Tailscale installation was confirmed on both phones and the client opened on
 each. Enrollment/connection is still pending; both phones need connected
-Tailscale sessions before end-to-end validation. Earlier live
-camera/radar results below do not establish current phone connectivity.
-
-## Camera over Cloudflare Mesh — 2026-10-10
-
-Built and installed the signed app, updated the camera connection guidance,
-and provisioned `http://100.96.0.2:8889/camera/whep` with the existing viewer
-credential through the one-use USB import. Added a scoped administrator Gateway
-rule and three interface/port-specific Pi firewall exceptions; MediaMTX now
-advertises CloudflareWARP alongside existing interfaces. Anonymous WHEP through
-Mesh returned HTTP 401. No public tunnel or publishing permission was added.
-
-Verified on the physical iPhone with Cloudflare One connected: camera Live at
-1280×720 and simultaneous fresh rear radar (`ok`, sequence 2789, zero targets).
-To distinguish video from signaling, temporarily excluded the relay's direct
-LAN traffic to the phone and reconnected. The established WebRTC session used
-the phone's Mesh address `100.96.0.3`; decoded frame count rose from 43 to 911
-over 29 seconds (about 30 fps). Thus media, not only WHEP, traversed Cloudflare.
-Temporary test blocks were removed; the three permanent camera rules were
-verified after a service restart. No packet payloads or camera frames were saved.
-
-The USB publisher remains a one-hour transient test, restarted at 15:12 KST
-(expires approximately 16:12 KST). It is not enabled at boot. A Pi reboot and
-cellular handover were not tested in this check.
+Tailscale sessions before end-to-end validation. These checks do not establish
+current phone connectivity or end-to-end camera playback.
 
 ## Persistent rear-view lane — 2026-10-10
 

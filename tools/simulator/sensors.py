@@ -3,7 +3,7 @@ import math
 from .route import distance
 
 PHASES = ("healthy", "radar-danger", "radar-stale", "radar-empty", "gps-loss",
-          "peer-gps-loss", "uwb-loss", "offscreen", "phone-gps-loss", "offline")
+          "peer-gps-loss", "uwb-loss", "lora-loss", "offscreen", "phone-gps-loss", "offline")
 
 
 def active_phase(phase, elapsed):
@@ -59,4 +59,43 @@ def readings(route, elapsed, epoch, speed_kmh=18, phase="healthy", loop=False):
     phone = {"synthetic": True, "timestamp": timestamp, "fix_valid": phase != "phone-gps-loss",
              "lat": point["lat"], "lon": point["lon"], "speed_mps": point["speed_kmh"] / 3.6,
              "horizontal_accuracy": 3, "course_deg": point["course_deg"]}
-    return {"/v1/state": state, "/v1/team": team, "/v1/rear-radar": radar, "/sim/phone": phone}
+    # Match the paired radio's native argosctl contract and five-second cadence.
+    lora_valid = phase != "lora-loss"
+    radio_tick = math.floor(elapsed / 5) * 5
+    radio_time = (epoch + radio_tick if lora_valid else epoch - 20) * 1000
+    lora = {"synthetic": True, "schema_version": 1, "device": "pi0805", "ok": True,
+            "observed_at_ms": (epoch + elapsed) * 1000,
+            "data": {"sensor": "lora", "source": "lora:runtime-memory",
+                     "state": "available" if lora_valid else "waiting",
+                     "freshness": "fresh" if lora_valid else "stale",
+                     "age_ms": (epoch + elapsed) * 1000 - radio_time,
+                     "sample": {"rider_id": 1, "peer_rider_id": 2, "connected": lora_valid,
+                                "delivery_confirmed": lora_valid, "last_ack_ms": radio_time,
+                                "received_at_ms": radio_time, "sent_count": int(radio_tick / 5) + 1,
+                                "fix_valid": gps_valid and peer_valid}}}
+    observed = (epoch + elapsed) * 1000
+    uwb_time = timestamp * 1000 if uwb_valid else (epoch - 20) * 1000
+    radar_time = (epoch + math.floor(elapsed * 2) / 2) * 1000 if phase != "radar-stale" else (epoch - 5) * 1000
+    native_sensors = {
+        "gps": {"sensor": "gps", "source": "synthetic", "state": "fix" if gps_valid else "no_fix",
+                "freshness": "fresh", "age_ms": observed - timestamp * 1000,
+                "sample": {"recorded_at_ms": timestamp * 1000, "fix_valid": int(gps_valid),
+                           "latitude": point["lat"] if gps_valid else None,
+                           "longitude": point["lon"] if gps_valid else None,
+                           "satellites_used": 8 if gps_valid else 0}},
+        "uwb": {"sensor": "uwb", "source": "synthetic", "state": "available",
+                "freshness": "fresh" if uwb_valid else "stale", "age_ms": observed - uwb_time,
+                "sample": {"received_at_ms": uwb_time, "peer_address": "AA02",
+                           "distance_m": team["members"][0]["uwb"]["distance_m"]}},
+        "radar": {"sensor": "radar", "source": "synthetic", "state": radar["status"],
+                  "freshness": "stale" if radar["stale"] else "fresh", "age_ms": observed - radar_time,
+                  "sample": {"received_at_ms": radar_time, "connected": radar["connected"],
+                             "stale": radar["stale"], "radar_present": radar["radar_present"],
+                             "target_count": radar["target_count"], "targets": targets}},
+        "lora": lora["data"]}
+    telemetry = {"synthetic": True, "schema_version": 1, "device": "pi0805", "ok": True,
+                 "observed_at_ms": observed, "data": {"inventory": {
+                     "gps": {"state": "found"}, "uwb": {"state": "found"}, "lora": {"state": "configured"}},
+                     "sensors": native_sensors}}
+    return {"/v1/telemetry": telemetry, "/v1/state": state, "/v1/team": team, "/v1/rear-radar": radar,
+            "/v1/lora": lora, "/sim/phone": phone}

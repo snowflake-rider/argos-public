@@ -50,6 +50,31 @@ class RouteTests(unittest.TestCase):
 
 
 class SensorTests(unittest.TestCase):
+    def test_telemetry_separates_device_detection_from_measurement_and_keeps_old_dates(self):
+        route = Route()
+        no_fix = readings(route, 12.25, 1_700_000_000, phase="gps-loss")["/v1/telemetry"]
+        self.assertEqual(no_fix["data"]["inventory"]["gps"]["state"], "found")
+        self.assertEqual(no_fix["data"]["sensors"]["gps"]["sample"]["fix_valid"], 0)
+        for phase, sensor in [("uwb-loss", "uwb"), ("radar-stale", "radar"), ("lora-loss", "lora")]:
+            old = readings(route, 12.25, 1_700_000_000, phase=phase)["/v1/telemetry"]["data"]["sensors"][sensor]
+            later = readings(route, 24.25, 1_700_000_000, phase=phase)["/v1/telemetry"]["data"]["sensors"][sensor]
+            self.assertEqual(old["sample"]["received_at_ms"], later["sample"]["received_at_ms"])
+            self.assertEqual(later["age_ms"] - old["age_ms"], 12_000)
+
+    def test_lora_link_is_independent_of_gps_and_uses_five_second_packets(self):
+        route = Route()
+        for phase in ("healthy", "gps-loss", "peer-gps-loss"):
+            lora = readings(route, 12.25, 1_700_000_000, phase=phase)["/v1/lora"]
+            self.assertTrue(lora["synthetic"])
+            self.assertEqual(lora["data"]["age_ms"], 2250)
+            self.assertTrue(lora["data"]["sample"]["connected"])
+            self.assertTrue(lora["data"]["sample"]["delivery_confirmed"])
+            self.assertEqual(lora["observed_at_ms"] - lora["data"]["sample"]["last_ack_ms"], 2250)
+        loss = readings(route, 12.25, 1_700_000_000, phase="lora-loss")
+        self.assertFalse(loss["/v1/lora"]["data"]["sample"]["connected"])
+        self.assertTrue(loss["/v1/state"]["fix_valid"])
+        self.assertEqual(loss["/v1/team"]["members"][0]["uwb"]["status"], "live")
+
     def test_peer_stays_nearby_at_route_ends_and_offscreen_phase_is_far_away(self):
         route = Route()
         for loop in (False, True):

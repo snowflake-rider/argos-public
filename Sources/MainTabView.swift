@@ -57,7 +57,7 @@ struct MainTabView: View {
                 .tabItem { Label("Metrics", systemImage: "chart.bar.fill") }
                 .tag(1)
 
-            TelemetryView(tracker: tracker, team: team)
+            TelemetryView(address: tracker.address)
                 .modifier(SimulationBanner())
                 .tabItem { Label("Telemetry", systemImage: "waveform.path.ecg") }
                 .tag(2)

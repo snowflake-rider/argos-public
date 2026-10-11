@@ -39,7 +39,7 @@ class HTTPTests(unittest.TestCase):
     def test_real_http_endpoints_auth_and_control(self):
         self.assertEqual(self.request("/v1/state", token="wrong")[0], 401)
         self.assertEqual(self.request("/v1/state", origin="https://example.com")[0], 403)
-        for path in ("/v1/state", "/v1/team", "/v1/rear-radar", "/sim/phone"):
+        for path in ("/v1/state", "/v1/team", "/v1/rear-radar", "/v1/lora", "/v1/telemetry", "/sim/phone"):
             code, body = self.request(path)
             self.assertEqual(code, 200)
             self.assertTrue(body["synthetic"])
@@ -47,6 +47,8 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(self.request("/sim/control", {"phase": "unknown"})[0], 400)
         self.request("/sim/control", {"phase": "offline"})
         self.assertEqual(self.request("/v1/state")[0], 503)
+        self.assertEqual(self.request("/v1/lora")[0], 503)
+        self.assertEqual(self.request("/v1/telemetry")[0], 503)
         self.assertEqual(self.request("/sim/phone")[0], 503)
         self.assertEqual(self.request("/sim/status")[1]["phase"], "offline")
         self.request("/sim/control", {"phase": "healthy"})

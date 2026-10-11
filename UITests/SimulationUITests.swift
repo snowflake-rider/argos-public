@@ -147,26 +147,32 @@ final class SimulationUITests: XCTestCase {
         capture("Simulated off-screen rider direction")
         try await phase("healthy")
         app.tabBars.buttons["Telemetry"].tap()
-        for name in ["gps", "uwb", "radar"] {
-            waitValue(element("telemetry-" + name, in: app), contains: "Receiving data")
+        func telemetryData(_ sensor: String) -> XCUIElement {
+            let item = element("telemetry-" + sensor + "-data", in: app)
+            for _ in 0..<3 where !item.isHittable { app.swipeDown() }
+            for _ in 0..<5 where !item.isHittable { app.swipeUp() }
+            return item
+        }
+        for name in ["gps", "uwb", "lora", "radar"] {
+            waitValue(telemetryData(name), contains: "Live")
         }
         XCTAssertTrue(banner.isHittable)
         capture("Simulated telemetry all sensors receiving")
-        for (name, sensor) in [("gps-loss", "gps"), ("uwb-loss", "uwb"), ("radar-stale", "radar")] {
+        for (name, sensor) in [("gps-loss", "gps"), ("uwb-loss", "uwb"), ("lora-loss", "lora"), ("radar-stale", "radar")] {
             XCTAssertTrue(app.tabBars.buttons["Telemetry"].isSelected, "Keep the test device on the tab selected by the test.")
             try await phase(name)
-            waitValue(element("telemetry-" + sensor, in: app), contains: "No current data")
+            waitValue(telemetryData(sensor), contains: sensor == "gps" ? "Waiting" : "Stale")
             try await phase("healthy")
-            waitValue(element("telemetry-" + sensor, in: app), contains: "Receiving data")
+            waitValue(telemetryData(sensor), contains: "Live")
         }
         try await phase("offline")
-        for name in ["gps", "uwb", "radar"] {
-            waitValue(element("telemetry-" + name, in: app), contains: "No current data")
+        for name in ["gps", "uwb", "lora", "radar"] {
+            waitValue(telemetryData(name), contains: "Unavailable")
         }
         capture("Simulated telemetry during Pi outage")
         try await phase("healthy")
-        for name in ["gps", "uwb", "radar"] {
-            waitValue(element("telemetry-" + name, in: app), contains: "Receiving data")
+        for name in ["gps", "uwb", "lora", "radar"] {
+            waitValue(telemetryData(name), contains: "Live")
         }
         app.tabBars.buttons["Metrics"].tap()
         let current = element("currentRide-distance", in: app)

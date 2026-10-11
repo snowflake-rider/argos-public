@@ -12,7 +12,7 @@ The signed-in tabs are **Navigation**, **Metrics**, **Telemetry**, and
   fits the whole ride on the map, and the latest ride survives relaunch.
 - Navigation can show rear radar in a square picture-in-picture panel;
   camera streaming is disabled.
-- Telemetry shows green/red lights for readable Pi GPS, UWB, and rear radar data.
+- Telemetry separates device status from latest data for GPS, UWB, LoRa, and Rear Radar.
 - Metrics shows total distance, maximum speed, and average speed for the current
   ride and all recorded rides. Navigation's ride controls use the iPhone's GPS.
 - Settings accepts Pi MagicDNS, IPv4, or IPv6 and confirms authenticated access.
@@ -101,21 +101,30 @@ The connected iPhone is provisioned this way so no API token is embedded in the 
 
 ## Telemetry
 
-Telemetry has three sensor rows. Green means the iPhone has a fresh, valid
-reading; red means data is missing, stale, invalid, or unreachable.
+Telemetry shows **Device** and **Latest data** separately for GPS, UWB, LoRa
+and Rear Radar. A connected device can still be waiting for measurements.
 
-- **GPS (Pi)** uses the Pi's GPS fix, independently of iPhone location.
-- **UWB** uses the measured range in the team feed, which starts automatically
-  with GPS sharing. Its light stays red until a fresh range is available.
-- **Rear Radar** accepts fresh readings even with zero targets. A retained
-  stale Navigation frame does not turn this light green.
+| Sensor | Device | Latest data |
+| --- | --- | --- |
+| GPS | Receiver identified by GPSD, independently of a fix | Fix acquired / waiting for satellites, with satellite count when available |
+| UWB | USB adapter detected | Distance and actual last receipt time |
+| LoRa | Radio response verified by incoming traffic, ACK, or an increasing module-accepted send counter | Peer acknowledgement status and last incoming packet time |
+| Rear Radar | BLE connection and radar presence | Target count, including zero, and last frame time |
 
-The lights use the existing freshness limits: three seconds for Pi GPS, eight
-seconds for UWB, and two seconds for radar. Telemetry reuses the existing GPS
-and team feeds and checks radar while this tab is active, even if the Navigation
-radar panel is hidden. Its radar polling stops when leaving the tab or
-backgrounding. GPS sharing runs automatically throughout the foreground session.
-VoiceOver reads each sensor's name and whether current data is being received.
+Green means a verified connection/response or live data, amber means waiting or
+stale, red means a detected disconnection, and gray means status is unknown.
+Each GPS report or sensor receipt includes relative age and an absolute date/time in the phone's
+local timezone. Polling does not change its receipt timestamp. Previous values
+remain visible during an outage with explicit stale/unavailable status; cached
+values are cleared when the selected Pi or credentials change.
+
+The selected Pi's authenticated `/v1/telemetry` forwards inventory and sensor
+readings from the existing native C CLI. It accepts partial collection results
+so one failed sensor does not hide the others. The screen polls once per second
+while visible and active, independently of team sharing and the Navigation
+radar panel. Freshness limits are three seconds for GPS data, eight for UWB,
+fifteen for LoRa, and two for radar, including network and display time. A recent no-fix recorder report alone does not prove the GPS receiver is present. See [contract and validation](docs/TELEMETRY.md).
+VoiceOver exposes device and latest-data status separately for each sensor.
 
 ## Navigation: rear radar picture-in-picture
 
@@ -163,7 +172,7 @@ shows only the lane and rider.
 
 Argos polls the authenticated `/v1/rear-radar` endpoint on the existing Pi GPS
 API at port 8766 twice per second while the radar panel is shown on active
-Navigation or while Telemetry is open. It uses **Settings → Pi connection** and the existing Keychain
+Navigation. Telemetry reads the same native radar status through its combined endpoint. Both use **Settings → Pi connection** and the existing Keychain
 token; no new credentials or Bluetooth
 pairing are needed on the iPhone. The Pi remains the ESP32's only BLE consumer.
 The underlying radar receiver stays on loopback port 8768.

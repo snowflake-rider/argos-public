@@ -16,13 +16,19 @@ final class TelemetryUITests: XCTestCase {
         XCTAssertEqual(app.tabBars.buttons.allElementsBoundByIndex.map(\.label),
                        ["Navigation", "Metrics", "Telemetry", "Settings"])
         XCTAssertTrue(telemetry.isSelected)
-        let indicators = ["telemetry-gps", "telemetry-uwb", "telemetry-radar"].map {
+        let indicators = ["telemetry-gps", "telemetry-uwb", "telemetry-lora", "telemetry-radar"].map {
             app.descendants(matching: .any).matching(identifier: $0).firstMatch
         }
-        for indicator in indicators {
-            XCTAssertTrue(indicator.waitForExistence(timeout: 5))
-            XCTAssertTrue(["Receiving data", "No current data"].contains(indicator.value as? String ?? ""))
+        for (index, name) in ["gps", "uwb", "lora", "radar"].enumerated() {
+            if !indicators[index].isHittable { app.swipeUp() }
+            XCTAssertTrue(indicators[index].waitForExistence(timeout: 5))
+            for field in ["device", "data"] {
+                let item = app.descendants(matching: .any).matching(identifier: "telemetry-\(name)-\(field)").firstMatch
+                XCTAssertTrue(item.exists)
+                XCTAssertFalse((item.value as? String ?? "").isEmpty)
+            }
         }
+        app.swipeDown()
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshot.name = "Telemetry sensor status on iPhone"
         screenshot.lifetime = .keepAlways

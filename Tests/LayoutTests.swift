@@ -44,6 +44,7 @@ final class LayoutTests: XCTestCase {
         var allRides = RideTotals()
         allRides.add(distance: 234_567, movingTime: 30_000, maximumSpeed: 15)
         let referenceRoute = try ReferenceBikeRoute.metrics()
+        let telemetryRows = try TelemetryFixture.rows()
 
         for (name, view) in [
             ("welcome", AnyView(WelcomeView(session: GoogleSession()).preferredColorScheme(.dark))),
@@ -110,7 +111,7 @@ final class LayoutTests: XCTestCase {
             ("telemetry", AnyView(NavigationStack {
                 VStack(spacing: 0) {
                     Text("SIMULATED LAYOUT CHECK").font(.caption.monospaced()).padding()
-                    TelemetrySensorList(gps: true, uwb: false, rearRadar: true)
+                    TelemetrySensorList(rows: telemetryRows)
                 }
                 .background(ArgosStyle.background)
             }.preferredColorScheme(.dark))),

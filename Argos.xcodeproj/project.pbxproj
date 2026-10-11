@@ -33,6 +33,7 @@
 		5DEB3391B55CCB923B222A7D /* PhoneMapUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 681BAD6ED5F6BDE53418EF2C /* PhoneMapUITests.swift */; };
 		6033F916CB1FBDFAB66D7B69 /* TelemetryUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87560395DAFFF9864F636F31 /* TelemetryUITests.swift */; };
 		6A88D0B51E2F88FA2DA5B8C4 /* RideMetricsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69F4A587211A0747A9C552D /* RideMetricsTests.swift */; };
+		7FE7DC20CB0A601A90B5ABEB /* TelemetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4526E2620D123AA949D24A72 /* TelemetryTests.swift */; };
 		82174123738429F974C7A017 /* RearRadar.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD20CA94A4E20F8355203F3 /* RearRadar.swift */; };
 		823593B26ABEEFC2717BDC41 /* CameraConnectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6790B07BB7E21B263D8E77BD /* CameraConnectionTests.swift */; };
 		835DD536071D446E9AC8DACD /* PiSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CD72382C7155EF98743B2B6 /* PiSelection.swift */; };
@@ -44,6 +45,7 @@
 		9D0C631A46EB6781D3AC054D /* PiConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24971EE0F53DC2D19ABC2186 /* PiConnection.swift */; };
 		9D3D6AA4D72E2691F0125E42 /* RecordedRideTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8648D120CDE11C13A5ACC03D /* RecordedRideTests.swift */; };
 		9D608C8BF76E2754724BCBFF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FBA4F4100AAF410FD8BBCB45 /* Assets.xcassets */; };
+		9F0E22F0ECCA6DB1E04B23C9 /* Telemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7613D5E94C20135A3F32719C /* Telemetry.swift */; };
 		A68E99DA65FA96C41992E940 /* PiSimulation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4330B28BA1DBDD7FB023EF4C /* PiSimulation.swift */; };
 		AF2155412AABF054D2A58ABA /* GoogleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93B4B6C1B76803F0E49DB365 /* GoogleSession.swift */; };
 		B74D8EDF212F797E1AAC04F4 /* ReferenceBikeRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0899D9F38BC331F26A66A8C /* ReferenceBikeRouteTests.swift */; };
@@ -106,6 +108,7 @@
 		3F475BB72DF529DB9FF96B2B /* GoogleConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleConfigurationTests.swift; sourceTree = "<group>"; };
 		4330B28BA1DBDD7FB023EF4C /* PiSimulation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiSimulation.swift; sourceTree = "<group>"; };
 		44DEFC1A319ED1B3BA5E5A85 /* RideMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideMetrics.swift; sourceTree = "<group>"; };
+		4526E2620D123AA949D24A72 /* TelemetryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryTests.swift; sourceTree = "<group>"; };
 		4C91984D25233E72D49B2F9B /* PiConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiConnectionView.swift; sourceTree = "<group>"; };
 		59F3EA2AEBE346D42F6B8C56 /* PhoneMapLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneMapLocation.swift; sourceTree = "<group>"; };
 		614F2C4A93511FF0A46FD7E3 /* TeamMapPosition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMapPosition.swift; sourceTree = "<group>"; };
@@ -115,6 +118,7 @@
 		681BAD6ED5F6BDE53418EF2C /* PhoneMapUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneMapUITests.swift; sourceTree = "<group>"; };
 		71A9E34FF82393CC3B8EFF28 /* RearRadarLaneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadarLaneView.swift; sourceTree = "<group>"; };
 		75AE7601077EF66F3CBBFC25 /* Argos.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Argos.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7613D5E94C20135A3F32719C /* Telemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Telemetry.swift; sourceTree = "<group>"; };
 		7732E0B96CD07B21D4D992BB /* ArgosApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArgosApp.swift; sourceTree = "<group>"; };
 		78F110DC58BB3211882598D6 /* ArgosUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ArgosUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7E55D47C94F7EF16B9796CCA /* SimulationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationUITests.swift; sourceTree = "<group>"; };
@@ -184,6 +188,7 @@
 				1613D481E2E72EF3E5782CBD /* SimulationTests.swift */,
 				97B5225214DD5535757AC5B5 /* TeamMapTests.swift */,
 				8A9D5EAF7C195BBD3C6BBA88 /* TeamTests.swift */,
+				4526E2620D123AA949D24A72 /* TelemetryTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -219,6 +224,7 @@
 				0609E86DD62B2ABE6EE2A826 /* TeamMapOverlay.swift */,
 				614F2C4A93511FF0A46FD7E3 /* TeamMapPosition.swift */,
 				251F1ECA21BDEE72F4277D83 /* TeamView.swift */,
+				7613D5E94C20135A3F32719C /* Telemetry.swift */,
 				090E835441B04FE129D8DF34 /* TelemetryView.swift */,
 				2EF52A083FE20239421BBD71 /* WelcomeView.swift */,
 				D051F24963F7E11C61C25202 /* Fonts */,
@@ -438,6 +444,7 @@
 				961240867671B24E498F51BD /* TeamMapOverlay.swift in Sources */,
 				2E335FF3CD294E5A6BEE6A8F /* TeamMapPosition.swift in Sources */,
 				C9C21F8247DDAC5C3BC27799 /* TeamView.swift in Sources */,
+				9F0E22F0ECCA6DB1E04B23C9 /* Telemetry.swift in Sources */,
 				ED6E3A143B8C8A5BFA7A38A8 /* TelemetryView.swift in Sources */,
 				1B9BC9EEA998DC550C68E375 /* WelcomeView.swift in Sources */,
 			);
@@ -476,6 +483,7 @@
 				F31BC29CC64A790E70F23F89 /* SimulationTests.swift in Sources */,
 				0D25D6D4A53133A7F4F5FADF /* TeamMapTests.swift in Sources */,
 				155D9FF2296C7901D097C6B0 /* TeamTests.swift in Sources */,
+				7FE7DC20CB0A601A90B5ABEB /* TelemetryTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

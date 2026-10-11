@@ -46,6 +46,7 @@ tools/argos-sim status
 tools/argos-sim restart
 tools/argos-sim phase radar-danger
 tools/argos-sim phase radar-stale
+tools/argos-sim phase lora-loss
 tools/argos-sim phase healthy
 tools/argos-sim phase cycle
 tools/argos-sim sample --at 120 --phase uwb-loss
@@ -103,6 +104,8 @@ Release builds contain no simulation mode. Google authentication is never faked.
 | `POST /v1/team` | Per-session GPS sharing lease, renewal, release and sequence ordering |
 | `GET /v1/team` | Rider 2 GPS ahead of the phone, speed, freshness and UWB range with small deterministic noise |
 | `GET /v1/rear-radar` | 2 Hz targets: relative angle, distance, approaching/receding direction, speed, SNR, TTC and warning |
+| `GET /v1/telemetry` | Native device inventory and per-sensor reading timestamps; separate device/data status |
+| `GET /v1/lora` | Native CLI envelope for paired LoRa status, five-second packets and peer acknowledgements |
 | `GET /sim/phone` | Explicitly synthetic iPhone coordinates, accuracy, speed, timestamp and course at 1 Hz |
 | `GET /sim/status`, `POST /sim/control` | Inspection and CLI phase control |
 | `POST /sim/restart` | Return playback to the route start without restarting the HTTP server |
@@ -114,17 +117,18 @@ picture. Empty frames clear it normally.
 
 | Phase | Expected behavior |
 | --- | --- |
-| `healthy` | Live phone/Pi GPS, teammate GPS and UWB; approaching/receding radar traffic |
+| `healthy` | Live phone/Pi GPS, teammate GPS, UWB and LoRa; approaching/receding radar traffic |
 | `radar-danger` | Close approaching target and urgent rear warning |
-| `radar-stale` | Frozen radar picture; Rear Radar light turns red |
-| `radar-empty` | Empty radar picture; Rear Radar light stays green |
-| `gps-loss` | Local Pi fix lost; Pi light red, phone route continues |
+| `radar-stale` | Frozen radar picture; BLE connected, latest radar data stale |
+| `radar-empty` | Empty radar picture; latest radar data live with zero targets |
+| `gps-loss` | GPS receiver detected, waiting for satellites; phone route continues |
 | `peer-gps-loss` | Rider 2 bearing lost; marker/glow hidden, UWB still readable |
-| `uwb-loss` | UWB light red; teammate uses fresh GPS only |
+| `uwb-loss` | UWB USB connected with stale distance; teammate uses fresh GPS only |
+| `lora-loss` | LoRa peer data stale while local module sends continue; other sensors keep their independent states |
 | `offscreen` | Teammate far away; directional orange edge glow in the normal follow view |
 | `phone-gps-loss` | Phone route stops growing; recovery begins a separate segment |
-| `offline` | All fake feed requests return 503; telemetry red, radar picture retained |
-| `cycle` | Advances through the ten phases every ten seconds |
+| `offline` | All fake feed requests return 503; device status unknown; dated telemetry readings and radar picture retained |
+| `cycle` | Advances through the eleven phases every ten seconds |
 
 Camera streaming is disabled in the current app, so there is no fake video or
 WHEP stream. The old Pi archive accumulator is not an active app feed. Simulation
