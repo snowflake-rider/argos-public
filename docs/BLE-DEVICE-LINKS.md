@@ -84,7 +84,6 @@ for the distinction between a connection, pairing, and stored bonding keys.
 
 The firmware is versioned separately at
 [argos-esp32](https://github.com/snowflake-rider/argos-esp32).
-In the parent workspace it remains at `rear-radar/firmware/esp32_rear_radar`.
 The verified build uses Arduino core 3.3.2, NimBLE-Arduino 2.3.0 and
 `tools/build.py pi0805_radar` or `tools/build.py pi2304_radar` in that repository.
 Both builds use the same `src/main.cpp`; name is supplied at build time.

@@ -13,9 +13,8 @@ not a prebuilt image or an unattended machine-provisioning tool.
 - NATS C headers and static library. The existing installation uses
   `~/.local/share/argos-stream-test/nats.c/src` and
   `~/.local/share/argos-stream-test/nats-build/lib/libnats_static.a`.
-- Python 3.11+, uv, BlueZ, and Bluetooth access for the existing radar receiver.
-  `make sensor-deps` installs the locked Bleak and pyserial dependencies; GUI
-  dependencies are excluded. No new Python runtime implementation is added.
+- BlueZ, Bluetooth access, `libglib2.0-dev` and `pkg-config` for the native
+  radar receiver in `rear-radar-c/`.
 - Serial-device permissions, normally the `dialout` group, and the UART wiring
   and boot settings in [PI0805-SENSORS.md](PI0805-SENSORS.md).
 - Tailscale connected on the Pi and master, provisioned NATS credentials and
@@ -58,15 +57,13 @@ On the Pi, from the project root:
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
 make sensors
-make sensor-deps
 make test-sensors
 ```
 
 The build produces `src/build/linux/arm64/release/gps-recorder`, `find-modules`,
 `uwb-sensor`, and `jetstream/build/argos-gps-jetstream`, `argos-gps-live` and
 `argos-gps-matcher`, plus `argos-sensor-stream` and `lora/build/argos-lora`.
-The retained pi0805 radar receiver uses `rear-radar/.venv/`; the native Rider 2
-receiver builds with `make -C rear-radar-c all test`.
+Both Pis use the native radar receiver `rear-radar-c/build/argos-radar`.
 Native tests do not open physical sensor ports. JetStream broker integration
 is skipped unless `NATS_TEST_URL` points to an isolated disposable broker, as
 described in [jetstream/README.md](../jetstream/README.md).

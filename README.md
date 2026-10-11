@@ -27,7 +27,6 @@ On an ARM64 Pi with the documented dependencies:
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
 make sensors
-make sensor-deps
 make test-sensors
 make test-package
 ```
@@ -54,8 +53,7 @@ with `schema --json`. The Mac launcher in the parent workspace supports
 | --- | --- |
 | `src/` | C GPS/UWB project, native tests, protobuf and dependencies |
 | `jetstream/` | C GPS history publisher, immediate live publisher, OSRM matcher |
-| `rear-radar/` | Existing BLE receiver and locked Python environment |
-| `rear-radar-c/` | Native BLE receiver used by Rider 2 |
+| `rear-radar-c/` | Native BLE rear-radar receiver used by both Pis |
 | `lora/` | Native C paired GPS exchange |
 | `watchdog/` | Temporary per-minute sensor auto-recovery ([details](watchdog/README.md)) |
 | `config/systemd/` | Canonical sensor service templates |
@@ -84,8 +82,8 @@ packaged GPSD launcher and local recordings. Host deployment/orchestration remai
 
 This pass removes generated sensor recordings from Git tracking, consolidates
 service templates, and defines a tested package boundary. It does not delete
-local recordings, change database schemas, or migrate pi0805’s retained Python
-radar receiver. The paired [LoRa GPS service](lora/README.md) now uses C on both
+local recordings or change database schemas. Both Pis run the native C radar
+receiver in `rear-radar-c/`. The paired [LoRa GPS service](lora/README.md) now uses C on both
 Pis, with measured peer reports and application acknowledgments.
 
 Pre-merge backups remain under

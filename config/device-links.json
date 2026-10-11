@@ -17,7 +17,7 @@
       "base_mac": "7C:E8:B1:D3:8B:4C",
       "usb_serial": "7C:E8:B1:D3:8B:4C",
       "board": "ESP32-C3 SuperMini",
-      "receiver_runtime": "legacy-python",
+      "receiver_runtime": "c",
       "radar_rx_gpio": 4,
       "radar_tx_gpio": 5,
       "radar_baud": 115200,

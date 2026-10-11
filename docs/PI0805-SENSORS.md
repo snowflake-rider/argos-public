@@ -65,9 +65,8 @@ omit `--gpsd_root` below, and change the GPSD override's executable to
 `/usr/sbin/gpsd`. Do not run a system GPSD and the user GPSD simultaneously.
 The user needs serial-device access, normally through the `dialout` group.
 
-The retained pi0805 radar runtime is installed separately with
-`uv sync --locked` in `rear-radar/`. GPS/UWB runtime and the tests below are C;
-this change does not migrate the working radar receiver.
+The radar receiver is the native C program in `rear-radar-c/`, built by
+`make sensors`.
 
 ## Clean build and tests
 

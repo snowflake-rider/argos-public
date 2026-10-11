@@ -1,9 +1,8 @@
 # LD2451 BLE receiver (C)
 
 A BlueZ D-Bus NUS subscriber with an address-pinned connection and a read-only
-JSON API on `127.0.0.1:8768`. This supplies pi2304's previously missing radar
-receiver. pi0805 retains its existing legacy Python receiver; both consume the
-same ESP32-C3 firmware protocol and expose compatible status/target fields.
+JSON API on `127.0.0.1:8768`. Both Pis run this receiver; pi0805 moved from the
+earlier Python receiver, which exposed the same status/target fields.
 
 ## Build and deploy
 

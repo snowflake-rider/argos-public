@@ -65,11 +65,6 @@ lora/src/main.c
 lora/src/protocol.c
 lora/src/protocol.h
 lora/tests/test_protocol.c
-rear-radar/README.md
-rear-radar/pyproject.toml
-rear-radar/uv.lock
-rear-radar/receiver.py
-rear-radar/protocol.py
 rear-radar-c/README.md
 rear-radar-c/Makefile
 rear-radar-c/src/main.c
