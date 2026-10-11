@@ -83,10 +83,9 @@ Vercel serves this through the fixed `api/data/status.js` route. Keep it static:
 dynamic route parameters are included in Vercel's query object and would be
 rejected by the endpoint's query validation.
 
-This is the connection foundation; the app does not yet show GPS records.
-The shared upstream token can read all riders, so future rider/session endpoints
-must map the verified Google identity to a database `user_id` and enforce session
-ownership before returning points. A client-supplied `user_id` is not authorization.
+Live GPS now uses the verified Google email to look up an active registered rider
+and the assigned Pi in `public.users`. The browser cannot supply a rider ID.
+Historical GPS endpoints remain server-only.
 
 The Mac, Docker, and the API/Tailscale/PostgreSQL containers must remain running.
 Funnel configuration and restart instructions are in the sibling
@@ -98,11 +97,11 @@ The initial route follows the supplied OSRM example near Ilsan Lake Park:
 `37.650984, 126.770795` → `37.657503, 126.766874`. Riders can drag A/B, pick on
 the map, enter latitude/longitude, reverse the route, and select a turn to zoom
 to it. Distance, time, geometry, and instructions come from the existing bicycle
-graph on **pi0805**. There is no public routing-service fallback.
+graph in the **Mac OSRM Docker container**. There is no public routing-service fallback.
 
 ```text
 Browser → /api/route on Vercel → authenticated HTTPS Funnel → Mac Argos API
-  → localhost SSH forward over Tailscale → pi0805 OSRM on 127.0.0.1:5000
+  → Mac OSRM on 127.0.0.1:15000 (Docker port 5000)
 ```
 
 `GET /api/route` requires a valid Google session and exactly four query parameters:
@@ -110,19 +109,17 @@ Browser → /api/route on Vercel → authenticated HTTPS Funnel → Mac Argos AP
 only validated coordinates to the fixed `/v1/route` endpoint, with the existing
 server-only token. Responses are bounded to 4 MB; upstream redirects are rejected.
 The Mac API allows two simultaneous calculations, a 12-second engine timeout, and
-100 m maximum endpoint snapping. Unroutable points return 422; an offline Pi or
-tunnel returns a visible retryable error. Previous/in-flight routes are cleared
+100 m maximum endpoint snapping. Unroutable points return 422; an unavailable
+Mac engine returns a visible retryable error. Previous/in-flight routes are cleared
 or discarded when locations change.
 
-The sibling `mac-server/api/install-routing-tunnel.py` installs the Mac launch
-agent that forwards `127.0.0.1:15000` to the Pi. Its container uses
-`ARGOS_OSRM_URL=http://host.docker.internal:15000` (OrbStack). SSH credentials stay
-on the Mac. Keep the Mac, Tailscale, Docker, and pi0805 online for route calculation.
+The API container uses `ARGOS_OSRM_URL=http://host.docker.internal:15000`
+(OrbStack). Keep the Mac and Docker online for route calculation.
 Changing the profile text in an OSRM URL does not turn a bicycle graph into a
 car or walking graph, so this version deliberately offers cycling only.
 
-This is route planning, not live GPS navigation; it works without satellite lock.
-The Pi recorder, JetStream publication rate, and GPS history remain unchanged.
+Route planning works without satellite lock. Live position uses measured Pi GPS
+independently of OSRM, so moving the dot does not recalculate the route.
 Street tiles come from OpenStreetMap with visible attribution, normal browser
 caching/referrers, and no offline tile prefetch. No public geocoder is used.
 
@@ -131,6 +128,34 @@ Pro (393 × 852), with a shorter map above the form, a visible time/distance
 summary, at least 44 px form/button targets, 16 px input text, and safe-area
 padding. Directions remain scrollable below the route controls. The layout
 also adapts to shorter Safari viewports and landscape orientation.
+
+## Live Pi position
+
+The Routes map refreshes `GET /api/gps/live` once per second while the browser
+is visible. Requests never overlap, time out after five seconds, and stop on
+expired or unauthorized sessions. Freshness expires locally even during a
+pending request. A valid fix shows a separate live marker; **Follow my Pi**
+centers the map. Dragging the map or planning/fitting a route stops following.
+No-fix, waiting, offline and stale states contain no position marker.
+
+```text
+Pi GPSD → gps.live over hotspot/Tailscale → Mac NATS → Mac API latest cache
+  → authenticated HTTPS Funnel → Vercel session proxy → map (1-second polling)
+```
+
+The Mac API checks `public.users.userid` against the verified Google email and
+requires `user_active = true`. Rider 1 / `pi0805` and rider 2 / `pi2304` receive
+only their assigned feed. It subscribes to the two existing `.gps.live` subjects
+with a dedicated subscribe-only broker role, without consuming or modifying
+historical messages. Run `python3 setup-live-gps.py` from `mac-server/api` once
+and rebuild its Compose stack (including the existing Tailscale overlay).
+Credentials are written only to `~/.config/argos/api/gps.env`.
+
+Reports and fix timestamps must be fresh (under five seconds); synthetic,
+inferred, invalid, mismatched-rider and out-of-order reports are rejected.
+The Pi must have satellite lock to show a dot. Indoors, fresh no-fix reports
+still update the last-report time. The phone hotspot provides network access;
+this feature does not use the phone's GPS or promise iOS background tracking.
 
 ## Check and build
 

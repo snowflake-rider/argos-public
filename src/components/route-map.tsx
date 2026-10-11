@@ -12,6 +12,7 @@ import {
   ZoomControl,
 } from "react-leaflet"
 import type { BicycleRoute, Point } from "@/lib/routing"
+import type { LivePoint } from "@/lib/live-gps"
 import "leaflet/dist/leaflet.css"
 
 const pinIcons = ["A", "B"].map((letter) =>
@@ -22,6 +23,12 @@ const pinIcons = ["A", "B"].map((letter) =>
     iconAnchor: [18, 44],
   })
 )
+const liveIcon = divIcon({
+  className: "gps-position",
+  html: "<span></span>",
+  iconSize: [44, 44],
+  iconAnchor: [22, 22],
+})
 
 type Props = {
   points: [Point, Point]
@@ -30,6 +37,9 @@ type Props = {
   onMove: (index: 0 | 1, point: Point) => void
   fitVersion: number
   focus: [number, number] | null
+  livePoint: LivePoint | null
+  following: boolean
+  onStopFollowing: () => void
 }
 
 function RoutePin({
@@ -77,8 +87,20 @@ function MapBehavior({
   onMove,
   fitVersion,
   focus,
+  livePoint,
+  following,
+  onStopFollowing,
 }: Props) {
+  const liveRef = useRef(livePoint)
+  const followingRef = useRef(following)
+  useEffect(() => {
+    liveRef.current = livePoint
+  }, [livePoint])
+  useEffect(() => {
+    followingRef.current = following
+  }, [following])
   const map = useMapEvents({
+    dragstart: onStopFollowing,
     click: ({ latlng }) => {
       if (picking !== null)
         onMove(picking, {
@@ -92,12 +114,14 @@ function MapBehavior({
     const positions: [number, number][] = route
       ? route.geometry.coordinates.map(([lng, lat]) => [lat, lng])
       : points.map((p) => [p.lat, p.lng])
-    const fit = () =>
+    const fit = () => {
+      if (followingRef.current && liveRef.current) return
       map.fitBounds(positions, {
         padding: [54, 54],
         maxZoom: 16,
         animate: false,
       })
+    }
     fit()
     const observer = new ResizeObserver(() => {
       map.invalidateSize()
@@ -106,6 +130,12 @@ function MapBehavior({
     observer.observe(map.getContainer())
     return () => observer.disconnect()
   }, [map, points, route, fitVersion])
+  useEffect(() => {
+    if (following && livePoint)
+      map.setView([livePoint.lat, livePoint.lng], Math.max(map.getZoom(), 16), {
+        animate: false,
+      })
+  }, [map, livePoint, following])
   useEffect(() => {
     if (focus) map.setView([focus[1], focus[0]], 18, { animate: false })
   }, [map, focus])
@@ -159,6 +189,18 @@ export function RouteMap(props: Props) {
       {props.route && <RouteLine route={props.route} />}
       <RoutePin point={props.points[0]} index={0} onMove={props.onMove} />
       <RoutePin point={props.points[1]} index={1} onMove={props.onMove} />
+      {props.livePoint && (
+        <Marker
+          position={[props.livePoint.lat, props.livePoint.lng]}
+          icon={liveIcon}
+          zIndexOffset={1000}
+          title="Your Pi's live GPS position"
+        >
+          <Tooltip direction="top" offset={[0, -16]}>
+            Live Pi location
+          </Tooltip>
+        </Marker>
+      )}
     </MapContainer>
   )
 }

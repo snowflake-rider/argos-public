@@ -13,6 +13,8 @@ import {
   MapPin,
   RotateCcw,
   Route,
+  Radio,
+  Satellite,
   TriangleAlert,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -30,6 +32,8 @@ import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { RouteMap } from "@/components/route-map"
 import type { User } from "@/lib/auth"
+import { useLiveGps } from "@/hooks/use-live-gps"
+import { liveStatusText } from "@/lib/live-gps"
 import {
   distanceText,
   durationText,
@@ -79,6 +83,9 @@ export default function RoutePlanner({
   const [fitVersion, setFitVersion] = useState(0)
   const [focus, setFocus] = useState<[number, number] | null>(null)
   const [selectedStep, setSelectedStep] = useState<number | null>(null)
+  const [following, setFollowing] = useState(true)
+  const live = useLiveGps()
+  const stopFollowing = useCallback(() => setFollowing(false), [])
   const key = `${points.map(pointText).join(";")}:${attempt}`
   const route = result?.key === key ? result.route : null
   const error = result?.key === key ? result.error : ""
@@ -110,6 +117,7 @@ export default function RoutePlanner({
   }, [points, key])
 
   const movePoint = useCallback((index: 0 | 1, point: Point) => {
+    setFollowing(false)
     setPoints((current) =>
       index === 0 ? [point, current[1]] : [current[0], point]
     )
@@ -129,6 +137,7 @@ export default function RoutePlanner({
     const parsed = drafts.map(parsePoint)
     setInvalid(parsed.map((point) => !point))
     if (!parsed[0] || !parsed[1]) return
+    setFollowing(false)
     setPoints(
       parsed.map((point, i) =>
         pointText(points[i]) === pointText(point!) ? points[i] : point!
@@ -141,6 +150,7 @@ export default function RoutePlanner({
   }
 
   function reverse() {
+    setFollowing(false)
     setPoints([points[1], points[0]])
     setDrafts([pointText(points[1]), pointText(points[0])])
     setInvalid([false, false])
@@ -150,6 +160,7 @@ export default function RoutePlanner({
   }
 
   function reset() {
+    setFollowing(false)
     setPoints(examplePoints)
     setDrafts(examplePoints.map(pointText))
     setInvalid([false, false])
@@ -199,6 +210,32 @@ export default function RoutePlanner({
             </p>
           </div>
 
+          <section className="planner-live" aria-label="Live Pi GPS">
+            <Alert role="group">
+              {live.status === "live" ? <Radio /> : <Satellite />}
+              <AlertTitle>
+                <span role="status">{liveStatusText[live.status]}</span>
+              </AlertTitle>
+              <AlertDescription>
+                {live.status === "no_fix"
+                  ? "Pi connected. Waiting for an outdoor GPS fix."
+                  : live.status === "live"
+                    ? "Your Pi’s measured position · Refreshes every second."
+                    : live.status === "forbidden"
+                      ? "Sign in with an active rider account registered in Argos."
+                      : live.status === "expired"
+                        ? "Sign out and sign in again to resume live GPS."
+                        : "Waiting for fresh readings from your Pi. Reconnects automatically."}
+                {live.receivedAt && (
+                  <span className="block">
+                    {live.device} · Last report{" "}
+                    {new Date(live.receivedAt).toLocaleTimeString()}
+                  </span>
+                )}
+              </AlertDescription>
+            </Alert>
+          </section>
+
           <form onSubmit={calculate} className="planner-form">
             <FieldGroup>
               {([0, 1] as const).map((index) => (
@@ -216,6 +253,7 @@ export default function RoutePlanner({
                       size="sm"
                       aria-pressed={picking === index}
                       onClick={() => {
+                        setFollowing(false)
                         setPicking(picking === index ? null : index)
                         document
                           .getElementById("route-map-region")
@@ -342,6 +380,7 @@ export default function RoutePlanner({
                         className="route-step"
                         aria-pressed={selectedStep === index}
                         onClick={() => {
+                          setFollowing(false)
                           setSelectedStep(index)
                           setFocus([...step.location])
                           document
@@ -371,8 +410,8 @@ export default function RoutePlanner({
           </section>
 
           <footer className="planner-footer">
-            <span>Routing by your Raspberry Pi · OSRM</span>
-            <span>South Korea bicycle map · Route preview</span>
+            <span>Pi GPS · Routing by OSRM on your Mac</span>
+            <span>South Korea bicycle map</span>
           </footer>
         </aside>
 
@@ -388,23 +427,43 @@ export default function RoutePlanner({
             onMove={movePoint}
             fitVersion={fitVersion}
             focus={focus}
+            livePoint={live.point}
+            following={following}
+            onStopFollowing={stopFollowing}
           />
           <div className="map-toolbar">
-            <Badge variant="secondary">
-              <Bike data-icon="inline-start" />
-              Bicycle route
+            <Badge variant={live.status === "live" ? "default" : "secondary"}>
+              <Satellite data-icon="inline-start" />
+              {liveStatusText[live.status]}
             </Badge>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setFocus(null)
-                setSelectedStep(null)
-                setFitVersion((current) => current + 1)
-              }}
-            >
-              <LocateFixed data-icon="inline-start" />
-              Fit route
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant={following && live.point ? "default" : "secondary"}
+                size="icon"
+                disabled={!live.point}
+                aria-label="Follow my Pi"
+                title="Follow my Pi"
+                aria-pressed={following && Boolean(live.point)}
+                onClick={() => {
+                  setFocus(null)
+                  setFollowing((value) => !value)
+                }}
+              >
+                <Radio />
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setFollowing(false)
+                  setFocus(null)
+                  setSelectedStep(null)
+                  setFitVersion((current) => current + 1)
+                }}
+              >
+                <LocateFixed data-icon="inline-start" />
+                Fit route
+              </Button>
+            </div>
           </div>
           {picking !== null && (
             <div className="map-pick-prompt" role="status">

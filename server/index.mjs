@@ -6,6 +6,7 @@ import express from "express"
 import { createAuth } from "./auth.mjs"
 import { createData } from "./data.mjs"
 import { createRouting } from "./routing.mjs"
+import { createLiveGps } from "./live-gps.mjs"
 
 const { values } = parseArgs({
   options: {
@@ -54,6 +55,12 @@ app.use("/api/data", createData({
   secure,
 }).router)
 app.use("/api/route", createRouting({
+  baseUrl: process.env.ARGOS_API_BASE_URL,
+  token: process.env.ARGOS_API_TOKEN,
+  secret,
+  secure,
+}).router)
+app.use("/api/gps/live", createLiveGps({
   baseUrl: process.env.ARGOS_API_BASE_URL,
   token: process.env.ARGOS_API_TOKEN,
   secret,

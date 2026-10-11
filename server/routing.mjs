@@ -8,7 +8,7 @@ const coordinateNames = [
   "destination_lon",
 ]
 const unavailableMessage =
-  "The Pi routing engine is temporarily unavailable. Please try again."
+  "The routing engine is temporarily unavailable. Please try again."
 
 function endpointFor(baseUrl) {
   try {
