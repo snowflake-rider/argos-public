@@ -26,6 +26,8 @@ export function GoogleSignIn({ clientId, nonce, onCredential }: Props) {
         client_id: clientId,
         nonce,
         auto_select: false,
+        use_fedcm_for_button: true,
+        button_auto_select: false,
         ux_mode: "popup",
         callback: ({ credential }) => {
           if (active) onCredential(credential)

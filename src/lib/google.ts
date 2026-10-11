@@ -5,6 +5,8 @@ type GoogleIdentity = {
         client_id: string
         nonce: string
         auto_select: boolean
+        use_fedcm_for_button: boolean
+        button_auto_select: boolean
         ux_mode: "popup"
         callback: (response: { credential: string }) => void
       }) => void
