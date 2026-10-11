@@ -141,6 +141,29 @@ test("a stalled upstream request is aborted", async (t) => {
   assert.equal(response.status, 503)
 })
 
+test("server diagnostics expose only failure categories and allowlisted network codes", async (t) => {
+  const warnings = []
+  t.mock.method(console, "warn", (...args) => warnings.push(args))
+  const cookie = await cookieFor()
+  for (const code of ["ENOTFOUND", token]) {
+    const api = await fixture(t, { request: async () => {
+      throw new Error(`Private error: ${token}`, {
+        cause: { code, message: user.email },
+      })
+    } })
+    const response = await api.request("/status", { cookie })
+    assert.equal(response.status, 503)
+    assert.deepEqual(await response.json(), {
+      connected: false, error: "Argos data is temporarily unavailable.",
+    })
+  }
+  assert.deepEqual(warnings.map((entry) => entry[1].code), ["ENOTFOUND", "UNKNOWN"])
+  const output = JSON.stringify(warnings)
+  for (const sensitive of [token, user.email, cookie, "Private error"]) {
+    assert.ok(!output.includes(sensitive))
+  }
+})
+
 test("the connection endpoint cannot proxy rider data or make writes", async (t) => {
   const api = await fixture(t)
   const cookie = await cookieFor()
