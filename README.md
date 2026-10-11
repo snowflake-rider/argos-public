@@ -1,21 +1,68 @@
-# React + TypeScript + Vite + shadcn/ui
+# Argos Webapp
 
-This is a template for a new Vite project with React, TypeScript, and shadcn/ui.
+A responsive showcase of the Argos iOS welcome screen, built with React,
+TypeScript, Vite, Tailwind CSS, and shadcn/ui.
 
-## Adding components
+This prototype contains the welcome screen and Google sign-in. Google Identity
+Services opens the account picker; the server verifies the ID token before
+creating an encrypted HttpOnly session cookie. Signed-in users can sign out.
 
-To add components to your app, run the following command:
+## Run locally
 
-```bash
-npx shadcn@latest add button
+```sh
+npm install
+cp .env.example .env.local
+npm run dev
 ```
 
-This will place the ui components in the `src/components` directory.
+Set `GOOGLE_CLIENT_ID` in `.env.local` to a Google OAuth **Web application** client
+ID, then restart the server. The existing Argos iOS client cannot be used here.
+No Google client secret is required.
 
-## Using components
+In [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients),
+add these Authorized JavaScript origins:
 
-To use the components in your app, import them as follows:
+- `http://localhost`
+- `http://localhost:5173`
+- `http://127.0.0.1:5173`
+- Your exact deployed HTTPS origin when available (no trailing slash or path).
 
-```tsx
-import { Button } from "@/components/ui/button"
+Use the same Google Cloud project as Argos iOS. This integration uses the popup
+flow, so it does not require a redirect URI. Without a client ID, sign-in remains
+unavailable and no local/demo identity is created.
+
+## Vercel
+
+The Vite frontend builds to `dist/`; `api/auth/[action].js` serves the authentication
+endpoints as a Vercel Function. Set these Vercel environment variables:
+
+- `GOOGLE_CLIENT_ID`: the Web application client ID.
+- `SESSION_SECRET`: a random secret of at least 32 characters, stored as a Secret.
+- `APP_ORIGIN`: the stable HTTPS URL registered with Google. If omitted, the
+  Vercel production domain is used via `VERCEL_PROJECT_PRODUCTION_URL`.
+
+Use different session secrets for Preview and Production. Sign-in works only on
+origins registered with Google; a new preview URL is not automatically allowed.
+Never put the session secret in a `VITE_` variable or commit `.env.local`.
+
+Sessions work across Vercel instances, survive refreshes, and expire within one
+hour or when the verified Google token expires, whichever comes first. Sign-out
+clears this browser's cookie. This stateless prototype does not provide remote
+session revocation; add a shared session store before requiring that behavior.
+Google ID tokens are never kept in browser storage or saved in the session.
+
+## Check and build
+
+```sh
+npm run lint
+npm test
+npm run build
+npm start
 ```
+
+`npm start` previews the built frontend with the same authentication endpoints.
+Tests cover session verification, nonce and origin checks, expiration, tampered
+cookies, cross-instance restoration, and sign-out. A real Google account flow
+still needs the configured Web client and an interactive account selection.
+
+The globe artwork is copied from the Argos iOS app's `WelcomeBackground` asset.

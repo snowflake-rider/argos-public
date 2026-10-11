@@ -1,21 +1,117 @@
-import { Button } from "@/components/ui/button"
+import { useCallback, useEffect, useState } from "react"
 
-export function App() {
+import { Button } from "@/components/ui/button"
+import { GoogleSignIn } from "@/components/google-sign-in"
+import { readSession, signIn, signOut, type AuthSession } from "@/lib/auth"
+
+export default function App() {
+  const [session, setSession] = useState<AuthSession | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState("")
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    let active = true
+    readSession()
+      .then((result) => { if (active) setSession(result) })
+      .catch(() => { if (active) setError("Could not load sign-in. Please try again.") })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  const handleCredential = useCallback(async (credential: string) => {
+    setBusy("Signing in…")
+    setError("")
+    try {
+      const user = await signIn(credential)
+      setSession((current) => current && { ...current, user, nonce: null })
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not sign in. Please try again.")
+    } finally {
+      setBusy("")
+    }
+  }, [])
+
+  async function reloadSession() {
+    setLoading(true)
+    setError("")
+    try {
+      setSession(await readSession())
+    } catch {
+      setError("Could not load sign-in. Please try again.")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleSignOut() {
+    setBusy("Signing out…")
+    setError("")
+    try {
+      await signOut()
+      setSession(null)
+      setSession(await readSession())
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not sign out. Please try again.")
+    } finally {
+      setBusy("")
+    }
+  }
+
   return (
-    <div className="flex min-h-svh p-6">
-      <div className="flex max-w-md min-w-0 flex-col gap-4 text-sm leading-loose">
-        <div>
-          <h1 className="font-medium">Project ready!</h1>
-          <p>You may now add components and start building.</p>
-          <p>We&apos;ve already added the button component for you.</p>
-          <Button className="mt-2">Button</Button>
-        </div>
-        <div className="font-mono text-xs text-muted-foreground">
-          (Press <kbd>d</kbd> to toggle dark mode)
+    <main className="welcome" aria-labelledby="welcome-title">
+      <img
+        className="welcome-art"
+        src="/argos-globe.png"
+        alt=""
+        fetchPriority="high"
+      />
+      <div className="welcome-shade" aria-hidden="true" />
+
+      <div className="welcome-content">
+        <header className="welcome-copy">
+          <p className="welcome-eyebrow">
+            <span className="size-1.5 bg-foreground" aria-hidden="true" />
+            Welcome to Argos
+          </p>
+          <h1 id="welcome-title">Argos</h1>
+          <p className="welcome-tagline">Smart Riding Experience</p>
+        </header>
+
+        <div className="welcome-action flex flex-col gap-4" aria-busy={loading || Boolean(busy)}>
+          {session?.user && (
+            <div className="flex flex-col gap-1" role="status">
+              <p className="text-sm text-muted-foreground">You’re signed in</p>
+              <p className="break-words text-xl">{session.user.name}</p>
+              <p className="break-all text-sm text-muted-foreground">{session.user.email}</p>
+            </div>
+          )}
+
+          {loading || busy ? (
+            <Button size="welcome" className="w-full" disabled>
+              {busy || "Loading…"}
+            </Button>
+          ) : session?.user ? (
+            <Button size="welcome" className="w-full" variant="outline" onClick={handleSignOut}>
+              Sign out
+            </Button>
+          ) : session?.clientId && session.nonce ? (
+            <GoogleSignIn clientId={session.clientId} nonce={session.nonce} onCredential={handleCredential} />
+          ) : !session ? (
+            <Button size="welcome" className="w-full" onClick={reloadSession}>Try again</Button>
+          ) : (
+            <>
+              <Button size="welcome" className="w-full" disabled>
+                <span data-icon="inline-start" aria-hidden="true">G</span>
+                Continue with Google
+              </Button>
+              <p className="auth-message" role="status">Google sign-in is being set up.</p>
+            </>
+          )}
+
+          {error && <p className="auth-message" role="alert">{error}</p>}
         </div>
       </div>
-    </div>
+    </main>
   )
 }
-
-export default App
