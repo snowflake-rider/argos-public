@@ -1,5 +1,10 @@
 # Bicycle routing and matching
 
+## pi2304 direct streaming
+
+pi2304 now runs the matcher as a worker thread in `argos-sensor-stream`, fed by current GPS readings in RAM. It uses the same Mac OSRM tunnel, map provenance, validation rules and `gps.matched` schema. The separate SQLite follower is disabled there. Mac matched ingestion and pi0805 remain unchanged. See [direct streaming](../jetstream/README.md).
+
+
 ## Shared Mac deployment
 
 As of 2026-10-11, production OSRM runs once on the Mac in the pinned ARM64

@@ -137,3 +137,12 @@ providers, freshness and clock skew, large SQLite IDs, missing files/tables,
 committed versus uncommitted WAL rows, log redaction, and process time/output
 limits using native fixtures. It does not open hardware ports or need root.
 Mac launcher tests are documented in the companion directory.
+
+## Direct JetStream deployments
+
+Devices with `config/direct-jetstream` read current GPS/UWB and publish counters
+from the stream's volatile `/run/user/<uid>/argos-stream/status.json`. No SQLite
+queries are used for these checks. Missing runtime state is unavailable, even if
+old databases remain. GPS and UWB logs refer to `argos-gps-jetstream.service`.
+`publishing.mode=direct-jetstream` exposes memory queue depth, dropped readings
+and GPS/UWB/matched PubAck counts. PubAck still does not prove a Mac DB commit.

@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <unistd.h>
 
 static const struct { const char *name, *unit; bool required; } services[] = {
     {"gpsd", "argos-gpsd.service", true},
@@ -105,6 +106,37 @@ static cJSON *parse(ctl_context *ctx, const char *component, const char *text)
     return value;
 }
 
+/* A persistent mode marker prevents a stopped stream from falling back to old
+ * SQLite history. Only the latest diagnostic snapshot lives in volatile /run. */
+static bool direct_mode(const ctl_context *ctx)
+{
+    char path[CTL_PATH_MAX + 64];
+    snprintf(path, sizeof path, "%s/config/direct-jetstream", ctx->root);
+    return access(path, F_OK) == 0;
+}
+
+static cJSON *direct_snapshot(ctl_context *ctx)
+{
+    char path[CTL_PATH_MAX + 64], fallback[64];
+    snprintf(fallback, sizeof fallback, "/run/user/%lu", (unsigned long)getuid());
+    const char *runtime = getenv("XDG_RUNTIME_DIR");
+    snprintf(path, sizeof path, "%s/argos-stream/status.json", runtime ? runtime : fallback);
+    FILE *file = fopen(path, "rb");
+    if (!file) {
+        ctl_error(ctx, "stream", "STREAM_UNAVAILABLE", "Direct JetStream runtime snapshot is unavailable; old SQLite history is not used.");
+        return NULL;
+    }
+    char bytes[65537]; size_t count = fread(bytes, 1, sizeof bytes - 1, file);
+    bool failed = ferror(file) || count == sizeof bytes - 1; fclose(file); bytes[count] = 0;
+    cJSON *value = failed ? NULL : parse(ctx, "stream", bytes);
+    if (value && (strcmp(string(value, "mode"), "direct-jetstream") ||
+                  !cJSON_IsNumber(item(value, "observed_at_ms")))) {
+        cJSON_Delete(value); value = NULL;
+        ctl_error(ctx, "stream", "INVALID_RESPONSE", "Invalid direct stream snapshot.");
+    }
+    return value;
+}
+
 /* systemctl show exposes machine-readable properties; never parse status's
  * decorative, localized output or read service Environment properties. */
 cJSON *ctl_services(ctl_context *ctx)
@@ -140,11 +172,12 @@ cJSON *ctl_services(ctl_context *ctx)
     }
     for (size_t i = 0; i < sizeof services / sizeof *services; ++i) {
         cJSON *entry = cJSON_CreateObject();
-        cJSON_AddStringToObject(entry, "unit", services[i].unit);
+        const char *unit = direct_mode(ctx) && !strcmp(services[i].name, "gps") ? "argos-gps-jetstream.service" : services[i].unit;
+        cJSON_AddStringToObject(entry, "unit", unit);
         cJSON_AddBoolToObject(entry, "required", services[i].required);
         const cJSON *found = NULL, *block;
         cJSON_ArrayForEach(block, blocks) {
-            if (!strcmp(string(block, "Id"), services[i].unit)) { found = block; break; }
+            if (!strcmp(string(block, "Id"), unit)) { found = block; break; }
         }
         bool known = found && *string(found, "LoadState") && *string(found, "ActiveState");
         const char *keys[] = {"LoadState", "ActiveState", "SubState", "UnitFileState"};
@@ -343,6 +376,16 @@ cJSON *ctl_latest(ctl_context *ctx, const char *sensor)
             cJSON_ReplaceItemInObjectCaseSensitive(out, "freshness", cJSON_CreateString(
                 age->valuedouble >= 2 || cJSON_IsTrue(item(sample, "stale")) ? "stale" : "fresh"));
         }
+    } else if (direct_mode(ctx)) {
+        cJSON *snapshot = direct_snapshot(ctx);
+        const cJSON *latest = item(snapshot, sensor);
+        sample = cJSON_IsObject(latest) ? cJSON_Duplicate(latest, true) : NULL;
+        cJSON_AddStringToObject(out, "source", "direct-jetstream:runtime-memory");
+        cJSON_AddStringToObject(out, "state", !snapshot ? "unavailable" : !sample ? "no_data" :
+            !strcmp(sensor, "gps") ? (cJSON_IsNumber(item(sample, "fix_valid")) &&
+            item(sample, "fix_valid")->valueint == 1 ? "fix" : "no_fix") : "available");
+        add_freshness(out, item(sample, "received_at_ms"), !strcmp(sensor, "gps") ? 5000 : 15000);
+        cJSON_Delete(snapshot);
     } else {
         char path[CTL_PATH_MAX + 16];
         snprintf(path, sizeof path, "%s/src/gps.db", ctx->root);
@@ -373,6 +416,15 @@ cJSON *ctl_latest(ctl_context *ctx, const char *sensor)
 
 static cJSON *publishing(ctl_context *ctx, const cJSON *gps)
 {
+    if (direct_mode(ctx)) {
+        cJSON *snapshot = direct_snapshot(ctx);
+        cJSON *out = cJSON_IsObject(item(snapshot, "publishing")) ?
+            cJSON_Duplicate(item(snapshot, "publishing"), true) : state("unavailable");
+        cJSON_AddStringToObject(out, "source", "direct-jetstream:runtime-memory");
+        if (snapshot && ctl_wall_ms() - item(snapshot, "observed_at_ms")->valuedouble > 5000)
+            cJSON_ReplaceItemInObjectCaseSensitive(out, "state", cJSON_CreateString("stale"));
+        cJSON_Delete(snapshot); return out;
+    }
     cJSON *checkpoint = query_one(ctx, "publisher", ctx->outbox,
         "SELECT last_row,pending_row FROM checkpoint WHERE id=1");
     cJSON *out = state(!checkpoint ? "unavailable" : !cJSON_GetArraySize(checkpoint) ? "uninitialized" : "available");
@@ -476,6 +528,13 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor)
         check(checks, "SOURCE_BEHIND_CHECKPOINT", "warning", "data.publishing", "Source row IDs are behind the saved checkpoint.", "Review source/outbox consistency; never reset the checkpoint to hide this.");
     else if (*string(publisher, "row_id_gap") && strcmp(string(publisher, "row_id_gap"), "0"))
         check(checks, "PUBLISHING_PENDING", "info", "data.publishing", "The local checkpoint has not reached the source tail.", "Repeat after a batch interval; inspect publisher and Tailscale tunnel if the gap persists.");
+    if (direct_mode(ctx)) {
+        if (strcmp(string(publisher, "state"), "available"))
+            check(checks, "STREAM_DISCONNECTED", "warning", "data.publishing", "Direct stream is disconnected or stale.", "Inspect publisher and Mac tunnel logs; queued data is memory-only.");
+        if ((cJSON_IsNumber(item(publisher, "dropped_messages")) && item(publisher, "dropped_messages")->valuedouble > 0) ||
+            (cJSON_IsNumber(item(publisher, "match_dropped")) && item(publisher, "match_dropped")->valuedouble > 0))
+            check(checks, "STREAM_DROPPED", "warning", "data.publishing", "A bounded RAM queue overflowed during this run.", "Inspect connectivity and processing delays; counts are cumulative for this run.");
+    }
     if (storage_ok && free_bytes < 100 * 1024 * 1024)
         check(checks, "LOW_STORAGE", "warning", "data.storage", "Less than 100 MiB is available.", "Review disk use while preserving recordings and outbox state.");
     check(checks, "DOWNSTREAM_NOT_CHECKED", "info", "data.publishing.downstream_commit",
@@ -511,7 +570,8 @@ static bool sensitive(const char *text)
 
 cJSON *ctl_logs(ctl_context *ctx, const char *component, int seconds, int limit)
 {
-    const char *unit = ctl_unit(component);
+    const char *unit = direct_mode(ctx) && (!strcmp(component, "gps") || !strcmp(component, "uwb") || !strcmp(component, "osrm")) ?
+        "argos-gps-jetstream.service" : ctl_unit(component);
     if (!unit) { ctl_error(ctx, "arguments", "INVALID_ARGUMENT", "Unknown log component."); return NULL; }
     char since[40], lines[32];
     snprintf(since, sizeof since, "--since=-%ds", seconds);

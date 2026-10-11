@@ -1,5 +1,10 @@
 # Argos Pi Sensors
 
+## Current pi2304 data flow
+
+pi2304 sends GPS and UWB directly to Mac JetStream with the native C `argos-sensor-stream` service. It does not record new sensor data in Pi SQLite. Mac PostgreSQL retains history. OSRM requests use the Mac tunnel in a separate worker thread. pi0805 retains the older pipeline. See [direct streaming and its RAM retry limits](jetstream/README.md).
+
+
 The first deployment profile contains **GPS, UWB, rear radar, LoRa, and GPS
 publishing**. LoRa is required, not an optional package component.
 Start with [deployment](docs/SENSORS-DEPLOY.md) and

@@ -1,10 +1,18 @@
 [Unit]
-Description=Argos C GPS SQLite outbox to NATS JetStream
-After=gps-sensor-gpsd.service
+Description=Argos GPS and UWB directly to NATS JetStream
+Requires=argos-gpsd.service
+After=argos-gpsd.service
+Conflicts=gps-sensor-gpsd.service argos-gps-live.service argos-gps-matcher.service
 
 [Service]
 EnvironmentFile=%h/.config/argos/jetstream.env
-ExecStart=%h/argos-pi/jetstream/build/argos-gps-jetstream %h/argos-pi/src/gps.db %h/.local/share/argos-jetstream/outbox.sqlite3
+EnvironmentFile=%h/.config/argos/direct-stream.env
+Environment=ARGOS_STREAM_STATUS=%t/argos-stream/status.json
+Environment=OSRM_MANIFEST=%h/.local/share/argos-gps/osrm/shared-mac/manifest.json
+Environment=NATS_CONNECTION_NAME=argos-sensor-stream
+RuntimeDirectory=argos-stream
+RuntimeDirectoryMode=0700
+ExecStart=%h/argos-pi/jetstream/build/argos-sensor-stream
 Restart=always
 RestartSec=5
 UMask=0077

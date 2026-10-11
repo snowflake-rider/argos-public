@@ -1,5 +1,10 @@
 # EBYTE UWB ranging over USB
 
+## pi2304 direct streaming
+
+On pi2304, UWB ranges now publish directly to `argos.rider2.telemetry.uwb` in `ARGOS_EVENTS` and are stored by the Mac consumer in `messaging.events`. No new `uwb_range` rows are written on this Pi. `argosctl` reads the latest RAM snapshot. The historical recorder instructions below still apply to pi0805 and rollback.
+
+
 ## Recording alongside GPS
 
 `gps-recorder` uses `src/find_module.c` to identify the registered USB adapter

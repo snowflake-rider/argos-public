@@ -1,4 +1,67 @@
-# Native C GPS channels
+# Direct sensor streaming (pi2304)
+
+Current pi2304 flow:
+
+`GPSD / UWB -> argos-sensor-stream (C) -> Mac JetStream -> Mac PostgreSQL`
+
+One `argos-gps-jetstream` user service publishes GPS protobuf on
+`argos.rider2.gps.batch`, current GPS JSON on `argos.rider2.gps.live`, and every
+UWB range on `argos.rider2.telemetry.uwb`. The Mac raw GPS consumer stores history
+in `gps_ingest.points` (also browsable through `app.location`); the existing
+`events-postgres` consumer stores UWB JSON in `messaging.events`. `ARGOS_EVENTS`
+must include `argos.rider2.telemetry.>` as well as rider 1 and video subjects.
+
+A separate thread in the same C process calls the Mac OSRM tunnel at port 15000.
+It reuses the existing confidence, speed, gap and timestamp rules and publishes
+schema-v2 results on `argos.rider2.gps.matched`. The Mac matched consumer still
+commits accepted inferred points before acknowledging. GPS/UWB sampling continues
+while OSRM is unavailable. Two valid observations are sufficient; no-fix GPS
+still streams, with null coordinates and no invented position.
+
+The direct binary does not link or open SQLite. Raw GPS and UWB share a bounded
+RAM queue (2,048 messages / 4 MiB). Messages retain exact payload and message ID
+until PubAck. When full, new readings are dropped and the counter is visible in
+`argosctl doctor`; pending messages are not overwritten. The matcher has a
+separate 512-fix RAM queue and reports overflows. A restart or power loss loses
+unpublished RAM contents. Live GPS has no replay; it retains its original receipt
+time so downstream readers can reject stale values.
+
+`GpsBatch.source_row_id` now carries a per-session sequence for the direct path,
+not a SQLite row ID. Each process creates a fresh random session, preventing
+collisions after restart. Raw session names have the usual `r2-` prefix; matched
+source sessions omit it. Existing raw and matched consumer contracts are retained.
+
+`config/direct-jetstream` is a per-device deployment marker (not tracked in Git).
+With this marker, `argosctl` reads a single overwritten status snapshot under
+`/run/user/<uid>/argos-stream/status.json` on tmpfs and maps GPS/UWB diagnostics to
+the stream service. A missing snapshot reports unavailable, never old SQLite data.
+The Mac sensor status bridge therefore keeps using the same CLI contract.
+
+Deploy the canonical `config/systemd/argos-gps-jetstream.service` together with
+`~/.config/argos/direct-stream.env` (see the example). Stop the old recorder, let
+its raw publisher and matcher drain, preserve the old databases, then disable the
+recorder, live publisher and SQLite matcher before starting direct streaming.
+Do not delete the old databases or reset their checkpoints. The service retains
+the existing private rider NATS credential and GPSD device ownership. LoRa and
+radar are separate components; this change does not enable or reconfigure LoRa.
+
+Build with `make build/argos-sensor-stream` and run `make test-direct`. The direct
+binary uses libgps API 14 and the existing native nats library. No Python runtime
+or SQLite development library is required for the direct binary.
+
+`build/test-direct-runtime` is a separate test-only build hardwired to
+`sim.direct.*`, `SIM_DIRECT_*` streams and `synthetic=true`. It rejects the normal
+broker ports. `build/test-direct-pipeline` uses this executable with fake GPSD,
+a pseudo-terminal UWB source, simulator CLI fixtures, real Mac OSRM and an empty
+disposable JetStream broker. It checks buffering without an available stream,
+subsequent PubAck delivery, GPS/UWB ingestion and matched-event provenance.
+Never run native pipeline integration tests against production NATS.
+
+## Retained SQLite deployment (pi0805 / rollback)
+
+The following documents the older path retained for pi0805 and recovery of
+existing deployments. It is not the active pi2304 path.
+
 
 | Purpose | Input | Subject (rider 1) | Service |
 | --- | --- | --- | --- |

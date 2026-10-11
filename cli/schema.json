@@ -5,7 +5,7 @@
   "read_only": true,
   "default_output": "json",
   "commands": [
-    {"name": "status", "arguments": [], "description": "Snapshot services, hardware discovery, latest samples, storage and publisher checkpoint.", "data_fields": ["services", "inventory", "sensors", "storage", "publishing", "health", "partial"]},
+    {"name": "status", "arguments": [], "description": "Snapshot services, hardware discovery, latest samples, storage and publisher checkpoint or direct-stream RAM counters.", "data_fields": ["services", "inventory", "sensors", "storage", "publishing", "health", "partial"]},
     {"name": "doctor", "arguments": [], "description": "Status snapshot plus evidence references and suggested actions; never repairs anything.", "data_fields": ["services", "inventory", "sensors", "storage", "publishing", "health", "partial", "checks"]},
     {"name": "sensors list", "arguments": [], "description": "Read-only GPSD/USB/UART discovery plus the existing radar API. Discovery does not prove a measurement.", "data_fields": ["profile", "gps", "uwb", "lora", "radar"]},
     {"name": "sensors latest", "arguments": [{"name": "sensor", "type": "string", "enum": ["gps", "uwb", "radar"]}], "description": "Latest recorded GPS/UWB sample or radar API snapshot, with freshness. LoRa has no structured measurement source in v1.", "data_fields": ["sensor", "source", "state", "sample", "age_ms", "freshness", "stale_after_ms"]},
@@ -41,12 +41,13 @@
     "exit_codes": {"0": "Collection completed, even if device health is degraded.", "1": "One or more checks could not be collected; inspect partial data and errors.", "2": "Invalid arguments.", "3": "Host transport, missing helper, or incompatible/invalid helper response."},
     "health": ["healthy", "degraded", "unknown"],
     "freshness": ["fresh", "stale", "unknown", "clock_skew"],
-    "row_ids": "Decimal strings preserve exact SQLite int64 IDs. A row ID gap is not an exact backlog count.",
+    "row_ids": "Decimal strings preserve exact SQLite int64 IDs in legacy mode, or per-session source sequences in direct mode. A row ID gap is not an exact backlog count.",
     "gps_stale_after_ms": 120000,
+    "direct_gps_stale_after_ms": 5000,
     "uwb_stale_after_ms": 15000,
     "radar_stale_after_ms": 2000,
     "lora": "Observe-only in the existing profile; disabled LoRa is reported but not repaired or treated as an unexpected service failure. Link delivery remains unverified.",
-    "publishing": "A local checkpoint is not proof of a downstream PostgreSQL commit. Downstream delivery is not checked in v1.",
+    "publishing": "A local checkpoint or direct-stream PubAck counter is not proof of a downstream PostgreSQL commit. Downstream delivery is not checked in v1.",
     "security": "No serial ports opened, no AT commands, no service changes, no credential files read, no arbitrary SQL or shell command interface. Log redaction is best effort."
   }
 }

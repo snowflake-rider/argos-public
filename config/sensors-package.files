@@ -14,6 +14,7 @@ cli/tests/test_argosctl.c
 config/sensors-package.files
 config/device-links.json
 config/jetstream.env.example
+config/direct-stream.env.example
 config/pi0805/boot-config.txt
 config/pi0805/argos-gpsd.service.d/90-sensors.conf
 config/pi0805/gps-sensor-gpsd.service.d/90-sensors.conf
@@ -43,11 +44,16 @@ jetstream/src/gps_live.c
 jetstream/src/gps_match.c
 jetstream/src/gps_match.h
 jetstream/src/gps_matcher.c
+jetstream/src/match_event.c
+jetstream/src/match_event.h
+jetstream/src/sensor_stream.c
 jetstream/tests/test_forwarder.c
 jetstream/tests/test_live.c
 jetstream/tests/test_match.c
 jetstream/tests/test_matcher.c
 jetstream/tests/test_pipeline.c
+jetstream/tests/test_sensor_stream.c
+jetstream/tests/test_direct_pipeline.c
 jetstream/fixtures/ilsan-100.json
 jetstream/fixtures/README.md
 lora/README.md

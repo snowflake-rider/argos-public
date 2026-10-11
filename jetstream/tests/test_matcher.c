@@ -32,7 +32,7 @@ static void test_point_storage(sqlite3 *state) {
         "\"legs\":[{\"distance\":11,\"steps\":[{\"mode\":\"cycling\",\"geometry\":{\"type\":\"LineString\","
         "\"coordinates\":[[127,37],[127,37.00002],[127,37.0001]]}}]}]}]}");
     cJSON *manifest=cJSON_Parse("{\"profile\":\"bicycle-no-transit\"}");
-    char id[192]; char *payload=make_payload(&w,"matched",response,manifest,1,1,1000,id);
+    char id[192]; char *payload=match_event_payload(&w,"matched",response,manifest,1,1,1000,id);
     assert(payload && strstr(payload,"\"timestamps_inferred\":true") && strstr(payload,"bike-v2"));
     assert(!sql(state,"CREATE TRIGGER fail_point BEFORE INSERT ON matched_points WHEN NEW.point_index=1 "
         "BEGIN SELECT RAISE(ABORT,'test write failure'); END"));
@@ -52,7 +52,7 @@ static void test_point_storage(sqlite3 *state) {
     assert(!sql(state,"UPDATE matches SET published=1"));
     assert(scalar(state,"SELECT count(*) FROM matched_points")==3);
     free(payload);
-    payload=make_payload(&w,"low_confidence",response,manifest,1,1,1000,id);
+    payload=match_event_payload(&w,"low_confidence",response,manifest,1,1,1000,id);
     assert(payload && !strstr(payload,"timed_points") && strstr(payload,"\"timestamps_inferred\":false"));
     free(payload); cJSON_Delete(response); cJSON_Delete(manifest);
 }

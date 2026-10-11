@@ -203,6 +203,34 @@ int main(void)
     eq(value, "state", "unavailable"); assert(access(database, F_OK) != 0);
     cJSON_Delete(value); cJSON_Delete(ctx.errors);
 
+    /* Direct mode must never read retained SQLite files, even when its RAM
+     * snapshot disappears. A stopped direct service is unavailable, not old GPS. */
+    char config[CTL_PATH_MAX], marker[CTL_PATH_MAX], runtime[CTL_PATH_MAX], snapshot[CTL_PATH_MAX];
+    snprintf(config,sizeof config,"%s/config",root); assert(!mkdir(config,0700));
+    snprintf(marker,sizeof marker,"%s/config/direct-jetstream",root);
+    FILE *f=fopen(marker,"w"); assert(f); fclose(f);
+    snprintf(runtime,sizeof runtime,"%s/argos-stream",root); assert(!mkdir(runtime,0700));
+    snprintf(snapshot,sizeof snapshot,"%s/argos-stream/status.json",root);
+    assert(!setenv("XDG_RUNTIME_DIR",root,1));
+    f=fopen(snapshot,"w"); assert(f);
+    fprintf(f,"{\"mode\":\"direct-jetstream\",\"observed_at_ms\":%lld,"
+        "\"gps\":{\"fix_valid\":0,\"received_at_ms\":%lld},"
+        "\"uwb\":{\"distance_m\":0,\"received_at_ms\":%lld},"
+        "\"publishing\":{\"state\":\"available\",\"mode\":\"direct-jetstream\",\"queued_messages\":0,\"dropped_messages\":0}}",
+        (long long)ctl_wall_ms(),(long long)ctl_wall_ms(),(long long)ctl_wall_ms()); fclose(f);
+    ctx=context(root); value=ctl_status(&ctx,true);
+    assert(!cJSON_GetArraySize(ctx.errors));
+    eq(get(get(value,"services"),"gps"),"unit","argos-gps-jetstream.service");
+    eq(get(get(value,"sensors"),"gps"),"state","no_fix");
+    eq(get(get(value,"sensors"),"uwb"),"freshness","fresh");
+    assert(get(get(get(value,"sensors"),"uwb"),"sample") && !has_check(value,"STREAM_DISCONNECTED"));
+    cJSON_Delete(value); cJSON_Delete(ctx.errors);
+    assert(!unlink(snapshot));
+    ctx=context(root); value=ctl_latest(&ctx,"gps"); eq(value,"state","unavailable");
+    eq(cJSON_GetArrayItem(ctx.errors,0),"code","STREAM_UNAVAILABLE");
+    cJSON_Delete(value); cJSON_Delete(ctx.errors);
+    assert(!unlink(marker)); assert(!rmdir(config)); assert(!rmdir(runtime)); unsetenv("XDG_RUNTIME_DIR");
+
     const char *const good[] = {"/bin/sh", "-c", "printf hello", NULL};
     ctl_process process = ctl_run(good, 1000, 100);
     assert(process.exit_code == 0 && !strcmp(process.text, "hello")); free(process.text);

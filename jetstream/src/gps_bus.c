@@ -5,7 +5,7 @@
 
 static void live_ack(jsCtx *js,natsMsg *msg,jsPubAck *ack,jsPubAckErr *error,void *closure) {
     (void)js; (void)ack; (void)closure;
-    if (error) fprintf(stderr,"Live PubAck failed; history is retained independently\n");
+    if (error) fprintf(stderr,"Live PubAck failed\n");
     natsMsg_Destroy(msg);
 }
 int gps_bus_configure(gps_bus *bus) {
@@ -26,7 +26,7 @@ int gps_bus_connect(gps_bus *bus,int live) {
     jsopts.PublishAsync.AckHandler=live_ack;
     int ok=natsOptions_Create(&options)==NATS_OK && natsOptions_SetURL(options,url)==NATS_OK &&
         natsOptions_SetUserInfo(options,user,password)==NATS_OK &&
-        natsOptions_SetCustomInboxPrefix(options,inbox)==NATS_OK && natsOptions_SetName(options,name)==NATS_OK &&
+        natsOptions_SetCustomInboxPrefix(options,inbox)==NATS_OK && natsOptions_SetName(options,getenv("NATS_CONNECTION_NAME") ? getenv("NATS_CONNECTION_NAME"):name)==NATS_OK &&
         natsOptions_SetTimeout(options,1000)==NATS_OK && natsOptions_SetMaxReconnect(options,-1)==NATS_OK &&
         natsOptions_SetReconnectBufSize(options,0)==NATS_OK &&
         natsConnection_Connect(&bus->connection,options)==NATS_OK &&
