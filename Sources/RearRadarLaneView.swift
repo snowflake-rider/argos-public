@@ -5,6 +5,7 @@ import SwiftUI
 struct RearRadarLaneView: View {
     let targets: [RearRadarSnapshot.Target]
     let warning: String
+    var compact = false
 
     private var range: Double {
         max(50, ceil((targets.map(\.distanceM).max() ?? 0) / 50) * 50)
@@ -19,11 +20,11 @@ struct RearRadarLaneView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: compact ? 0 : 10) {
             GeometryReader { geometry in
                 let size = geometry.size
-                let top = CGFloat(52)
-                let travel = size.height - 94
+                let top = CGFloat(compact ? 24 : 52)
+                let travel = max(0, size.height - (compact ? 44 : 94))
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 18)
                         .fill(Color(red: 0.035, green: 0.04, blue: 0.045))
@@ -60,7 +61,7 @@ struct RearRadarLaneView: View {
                                               control: CGPoint(x: mid, y: y + 12))
                             context.stroke(band, with: .color(.white.opacity(0.16)), lineWidth: 1)
                             context.draw(Text("\(Int(range * fraction)) m")
-                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .font(.system(size: compact ? 8 : 10, weight: .medium, design: .monospaced))
                                 .foregroundColor(.white.opacity(0.55)),
                                 at: CGPoint(x: 13, y: y + 9), anchor: .topLeading)
                         }
@@ -68,14 +69,16 @@ struct RearRadarLaneView: View {
 
                     // Blue rider marker stays separate from all sensor targets.
                     VStack(spacing: 4) {
-                        Text("YOU · 0 m")
-                            .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(.white.opacity(0.65))
-                        Circle().fill(.cyan).frame(width: 14, height: 14)
+                        if !compact {
+                            Text("YOU · 0 m")
+                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.65))
+                        }
+                        Circle().fill(.cyan).frame(width: compact ? 9 : 14, height: compact ? 9 : 14)
                             .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 1.5))
                             .shadow(color: .cyan.opacity(0.45), radius: 8)
                     }
-                    .position(x: size.width / 2, y: 23)
+                    .position(x: size.width / 2, y: compact ? 10 : 23)
 
                     ForEach(Array(targets.enumerated()), id: \.offset) { index, target in
                         let fraction = target.distanceM / range
@@ -84,24 +87,27 @@ struct RearRadarLaneView: View {
                         // the exact sensor bearing remains in the target row.
                         let bearing = min(1, max(-1, target.angleDeg / 90))
                         RearRadarVehicleMarker(target: target, number: index + 1)
+                            .scaleEffect(compact ? 0.5 : 1)
                             .position(x: size.width / 2 + bearing * halfWidth * 0.78,
                                       y: top + fraction * travel)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 18))
             }
-            .frame(height: 330)
+            .frame(height: compact ? nil : 330)
             .accessibilityHidden(true)
 
-            HStack {
-                Text("Left")
-                Spacer()
-                Text("REAR ↓")
-                Spacer()
-                Text("Right")
+            if !compact {
+                HStack {
+                    Text("Left")
+                    Spacer()
+                    Text("REAR ↓")
+                    Spacer()
+                    Text("Right")
+                }
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(ArgosStyle.secondary)
             }
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(ArgosStyle.secondary)
         }
         .accessibilityIdentifier("rearRadarLane")
     }
