@@ -63,6 +63,28 @@ subsequent GPS PubAck delivery, local UWB status, and
 matched-event provenance.
 Never run native pipeline integration tests against production NATS.
 
+## Phone feed (UDP)
+
+With `ARGOS_PHONE_UDP=<Tailscale IPv4>:<port>` in `direct-stream.env`, the stream
+also sends each latest reading to the rider's phone as one UDP datagram: GPS on
+every GPSD report, each UWB range, the radar frame twice a second and the LoRa
+snapshot once a second. The Pi only sends; it opens no listening port and expects
+no reply. The target must be a Tailscale address (`100.64.0.0/10`), because the
+datagrams are plaintext and rely on Tailscale for encryption and access control;
+any other address stops the service at start. Unset, the feed is disabled.
+
+```json
+{"v":1,"kind":"gps|uwb|radar|lora","device":"pi0805","rider_id":1,"session":"…",
+ "seq":42,"sent_at_ms":1791733853332,"body":{}}
+```
+
+`body` is the same JSON the stream publishes for that sensor (the radar frame
+without receiver diagnostics). `seq` increases across all kinds within a
+session. A lost datagram is not resent; the next one supersedes it, and the
+phone treats a silent feed as stale. `argosctl status` reports
+`publishing.phone_push`, `phone_push_sent` and `phone_push_failed`. The iOS app
+listens on port 8770.
+
 ## Standalone live publisher
 
 `argos-gps-live` (`src/gps_live.c`, unit `argos-gps-live.service`) publishes each

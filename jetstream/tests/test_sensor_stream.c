@@ -4,8 +4,8 @@
 #include <assert.h>
 
 int main(void) {
-    static stream_state s={.mutex=PTHREAD_MUTEX_INITIALIZER,.rider=2,
-        .device="/dev/test",.uwb_port="/dev/uwb-test"};
+    static stream_state s={.mutex=PTHREAD_MUTEX_INITIALIZER,.rider=2,.push_fd=-1,
+        .device="/dev/test",.uwb_port="/dev/uwb-test",.host="pi2304"};
     strcpy(s.session,"0123456789abcdef0123456789abcdef");
     snprintf(s.identity,sizeof s.identity,"r2-%s",s.session);
     gps_data_point point={0}; size_t a=0,b=0;
@@ -58,6 +58,40 @@ int main(void) {
     assert(!enqueue(&s,RAW,"large",calloc(1,QUEUE_BYTES),QUEUE_BYTES));
     assert(enqueue(&s,RAW,"bytes-overflow",strdup("x"),1)==-1);
     assert(s.count==1 && s.bytes==QUEUE_BYTES); free(s.queue[0].bytes);
-    puts("PASS direct stream: protobuf contracts, distinct no-fix identity, real GPS time, UWB zero range, radar/LoRa telemetry events and change detection, bounded RAM overflow preserves pending bytes");
+    /* Phone feed: only Tailscale or loopback targets, one self-describing datagram per reading. */
+    static stream_state none={.push_fd=-1};
+    assert(!push_configure(&none,NULL) && none.push_fd<0);
+    push(&none,"gps",NULL); push_radar(&none,NULL);
+    assert(push_configure(&none,"192.168.1.20:8770")==-1 && push_configure(&none,"8.8.8.8:8770")==-1);
+    assert(push_configure(&none,"100.64.10.5")==-1 && push_configure(&none,"100.64.10.5:0")==-1);
+    assert(push_configure(&none,"100.128.0.1:8770")==-1 && push_configure(&none,"phone.ts.net:8770")==-1);
+    assert(!push_configure(&none,"100.64.10.5:8770") && none.push_fd>=0); close(none.push_fd);
+    int receiver=socket(AF_INET,SOCK_DGRAM,0); assert(receiver>=0);
+    struct sockaddr_in local={.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_LOOPBACK)}; socklen_t size=sizeof local;
+    assert(!bind(receiver,(struct sockaddr *)&local,sizeof local) && !getsockname(receiver,(struct sockaddr *)&local,&size));
+    struct timeval wait={.tv_sec=2}; setsockopt(receiver,SOL_SOCKET,SO_RCVTIMEO,&wait,sizeof wait);
+    char target[32],datagram[2048]; snprintf(target,sizeof target,"127.0.0.1:%u",ntohs(local.sin_port));
+    assert(!push_configure(&s,target));
+    cJSON *frame=cJSON_Parse("{\"schema_version\":1,\"source\":\"rear-radar\",\"status\":\"ok\",\"connected\":true,"
+        "\"stale\":false,\"radar_present\":true,\"age_seconds\":0.1,\"sequence\":9,\"warning\":\"SAFE\",\"target_count\":0,"
+        "\"targets\":[],\"device_address\":\"AA:BB\",\"last_error\":\"private\",\"frames_received\":3}");
+    cJSON *targets=cJSON_GetObjectItem(frame,"targets");
+    for (int i=0;i<10;i++) cJSON_AddItemToArray(targets,cJSON_Parse(
+        "{\"distance_m\":42,\"speed_kmh\":35,\"angle_deg\":-12,\"direction\":1,\"snr\":120,\"ttc_seconds\":4.32}"));
+    push_radar(&s,frame); cJSON_Delete(frame);
+    ssize_t got=recv(receiver,datagram,sizeof datagram-1,0); assert(got>0 && got<=1252); datagram[got]=0;
+    assert(!strstr(datagram,"private") && !strstr(datagram,"AA:BB"));
+    json=cJSON_Parse(datagram);
+    assert(cJSON_GetObjectItem(json,"v")->valueint==1 && !strcmp(cJSON_GetObjectItem(json,"kind")->valuestring,"radar"));
+    assert(!strcmp(cJSON_GetObjectItem(json,"device")->valuestring,"pi2304") && cJSON_GetObjectItem(json,"rider_id")->valueint==2);
+    assert(cJSON_GetObjectItem(json,"seq")->valueint==1 && cJSON_GetObjectItem(json,"sent_at_ms")->valuedouble>0);
+    assert(cJSON_GetArraySize(cJSON_GetObjectItem(cJSON_GetObjectItem(json,"body"),"targets"))==10); cJSON_Delete(json);
+    json=gps_payload(&s,&point,4,12345); push(&s,"gps",json); cJSON_Delete(json);
+    got=recv(receiver,datagram,sizeof datagram-1,0); assert(got>0 && got<=1200); datagram[got]=0;
+    json=cJSON_Parse(datagram);
+    assert(cJSON_GetObjectItem(json,"seq")->valueint==2 && cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetObjectItem(json,"body"),"fix_valid")));
+    cJSON_Delete(json); close(receiver); close(s.push_fd);
+    assert(atomic_load(&s.push_sent)==2 && !atomic_load(&s.push_failed));
+    puts("PASS direct stream: protobuf contracts, distinct no-fix identity, real GPS time, UWB zero range, radar/LoRa telemetry events and change detection, bounded RAM overflow preserves pending bytes, Tailscale-only phone datagrams");
     return 0;
 }
