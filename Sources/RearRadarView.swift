@@ -5,48 +5,53 @@ struct RearRadarPictureInPicture: View {
     let requestStartedAt: Date?
     let now: Date
     var isCollapsed = false
+    var isReceiving = true
 
     private var live: RearRadarSnapshot? {
-        guard let snapshot, let requestStartedAt,
+        guard isReceiving, let snapshot, let requestStartedAt,
               snapshot.isFresh(requestStartedAt: requestStartedAt, now: now) else { return nil }
         return snapshot
     }
 
-    private var status: String {
-        guard let live else { return "Unavailable" }
-        if live.targets.isEmpty { return "No targets" }
-        switch live.warning {
+    private var targetDescription: String {
+        guard let snapshot else { return "Waiting for radar readings" }
+        if snapshot.targets.isEmpty { return "No targets" }
+        switch snapshot.warning {
         case "DANGER": return "Urgent approach"
         case "WARNING": return "Approach warning"
         case "CAUTION": return "Approaching"
-        default: return "\(live.targets.count) rear \(live.targets.count == 1 ? "target" : "targets")"
+        default: return "\(snapshot.targets.count) rear \(snapshot.targets.count == 1 ? "target" : "targets")"
         }
     }
 
+    private var accessibilityStatus: String {
+        live == nil && snapshot != nil ? "Stale, last reading: \(targetDescription)" : targetDescription
+    }
+
+    private var connectionDot: some View {
+        Circle().fill(live == nil ? Color.gray : .green).frame(width: 5, height: 5)
+    }
+
     var body: some View {
-        let color = live.map { warningColor($0.warning) } ?? ArgosStyle.secondary
+        let color = snapshot.map { warningColor($0.warning) } ?? ArgosStyle.secondary
         Group {
             if isCollapsed {
-                Image(systemName: live == nil ? "antenna.radiowaves.left.and.right.slash" : "dot.radiowaves.left.and.right")
+                Image(systemName: "dot.radiowaves.left.and.right")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(color)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .topTrailing) { connectionDot.padding(5) }
             } else {
                 VStack(spacing: 6) {
                     HStack(spacing: 5) {
                         Image(systemName: "dot.radiowaves.left.and.right")
                         Text("Rear radar").lineLimit(1).minimumScaleFactor(0.7)
                         Spacer(minLength: 0)
-                        Circle().fill(live == nil ? Color.gray : .green).frame(width: 5, height: 5)
+                        connectionDot
                     }
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white)
-                    RearRadarLaneView(targets: live?.targets ?? [], warning: live?.warning ?? "UNKNOWN", compact: true)
-                    Text(status)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(color)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                    RearRadarLaneView(targets: snapshot?.targets ?? [], warning: snapshot?.warning ?? "UNKNOWN", compact: true)
                 }
                 .padding(10)
             }
@@ -59,7 +64,7 @@ struct RearRadarPictureInPicture: View {
         .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Rear radar")
-        .accessibilityValue("\(isCollapsed ? "Minimized" : "Expanded"), \(status)")
+        .accessibilityValue("\(isCollapsed ? "Minimized" : "Expanded"), \(accessibilityStatus)")
     }
 }
 

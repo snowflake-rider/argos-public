@@ -109,8 +109,8 @@ tab. Ride controls, map interaction, and teammate indicators remain available.
 
 Camera streaming is temporarily disabled. Navigation does not instantiate a
 camera player, make a WHEP connection, or offer camera controls. The radar lane
-remains visible when readings are unavailable, with an explicit unavailable
-status and no stale targets.
+retains its last valid frame during a data dropout. The small connection dot
+turns gray until fresh readings return; there are no status text tags.
 
 Camera receiver, configuration, Keychain and native WebRTC components remain in
 source for a future re-enable. WebRTC is pinned to
@@ -133,8 +133,10 @@ Numbered markers identify targets within the current frame, not persistent
 target identities. The distance scale expands in 50 m increments to include every target.
 Approaching targets have yellow/orange/red warning halos and badges; the lane
 edges reflect the most severe approach warning. Empty fresh readings show an
-empty lane. The lane and rider remain visible while readings are missing or stale,
-with an unavailable status and no target markers or warning illumination.
+empty lane. Missing or stale readings freeze the last valid targets, warning
+colors, and distance scale until another valid frame arrives. The panel has no
+“No targets” or “Unavailable” text tags. Before the first valid reading, it
+shows only the lane and rider.
 
 Argos polls the authenticated `/v1/rear-radar` endpoint on the existing Pi GPS
 API at port 8766 twice per second while the radar panel is shown on active
@@ -143,16 +145,17 @@ token; no new credentials or Bluetooth
 pairing are needed on the iPhone. The Pi remains the ESP32's only BLE consumer.
 The underlying radar receiver stays on loopback port 8768.
 
-The card only renders targets from validated, connected, fresh readings. The
-2-second freshness limit includes server sample age, network transit and time
-since the request; hiding the panel, leaving Navigation, or backgrounding stops
-polling and clears the readings. Changing Pi restarts polling against the new
-selection. Minimizing keeps polling active and displays the current warning
-color on the radar icon; a crossed-out gray icon means unavailable. Missing
-radar, disconnected ESP32, invalid payloads and stale samples display unavailable,
-never a clear-road indication. Zero targets is shown only for a fresh zero-target
-frame. Approach warning levels retain the receiver's documented prototype
-thresholds; they are not validated collision predictions.
+Only validated, connected readings younger than two seconds can replace the
+displayed frame. This limit includes server sample age, network transit and
+time since the request. A dropout does not refresh the retained frame's age.
+The small dot is green for fresh data and gray for stale or missing data;
+VoiceOver identifies a retained reading as stale. Minimizing keeps polling
+active and retains the same radar icon and last warning color.
+Hiding the panel, leaving Navigation, or backgrounding stops polling and clears
+the retained frame. Changing Pi also clears it before polling the new selection.
+Fresh zero-target frames clear old targets normally. Approach warning levels
+retain the receiver's documented prototype thresholds; they are not validated
+collision predictions.
 
 Debug builds write `RearRadarDiagnostics.json` with receipt time, status,
 freshness, sequence and target count for USB verification. It contains no

@@ -61,6 +61,7 @@ struct RearRadarSnapshot: Decodable {
 final class RearRadarModel: ObservableObject {
     @Published private(set) var snapshot: RearRadarSnapshot?
     @Published private(set) var requestStartedAt: Date?
+    @Published private(set) var isReceiving = false
     @Published private(set) var message = "Connecting to rear radar…"
     private var task: Task<Void, Never>?
     private var generation = UUID()
@@ -78,14 +79,12 @@ final class RearRadarModel: ObservableObject {
                     let value: RearRadarSnapshot = try await client.get("v1/rear-radar")
                     try Task.checkCancellation()
                     guard let self, self.generation == id else { return }
-                    self.snapshot = value
-                    self.requestStartedAt = started
+                    self.receive(value, requestStartedAt: started)
                     self.message = ""
                     self.writeDiagnostics(value, started: started)
                 } catch {
                     guard !Task.isCancelled, let self, self.generation == id else { return }
-                    self.snapshot = nil
-                    self.requestStartedAt = nil
+                    self.receive(nil, requestStartedAt: started)
                     if case PiConnectionError.unauthorized = error {
                         self.message = "Pi access denied. Check Pi connection in Settings."
                     } else {
@@ -97,12 +96,24 @@ final class RearRadarModel: ObservableObject {
         }
     }
 
+    func receive(_ value: RearRadarSnapshot?, requestStartedAt started: Date, now: Date = .now) {
+        guard let value, value.isFresh(requestStartedAt: started, now: now) else {
+            // Keep the last validated frame and its original age during a dropout.
+            isReceiving = false
+            return
+        }
+        snapshot = value
+        requestStartedAt = started
+        isReceiving = true
+    }
+
     func stop() {
         generation = UUID()
         task?.cancel()
         task = nil
         snapshot = nil
         requestStartedAt = nil
+        isReceiving = false
         message = "Rear radar paused"
     }
 

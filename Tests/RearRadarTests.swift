@@ -77,4 +77,58 @@ final class RearRadarTests: XCTestCase {
         XCTAssertFalse(value.targets[0].approaching)
         XCTAssertFalse(value.targets[1].approaching)
     }
+
+    @MainActor
+    func testDropoutsKeepLastValidTargetsAndOriginalTimestamp() throws {
+        let radar = RearRadarModel()
+        radar.receive(try snapshot(["targets": [target], "target_count": 1, "warning": "WARNING"]),
+                      requestStartedAt: now, now: now)
+        XCTAssertTrue(radar.isReceiving)
+        let interruptions: [RearRadarSnapshot?] = [nil,
+            try snapshot(["status": "disconnected"]),
+            try snapshot(["stale": true]),
+            try snapshot(["age_seconds": 3]),
+            try snapshot(["target_count": 1])]
+        for interruption in interruptions {
+            radar.receive(interruption, requestStartedAt: now.addingTimeInterval(0.5),
+                          now: now.addingTimeInterval(0.5))
+            XCTAssertFalse(radar.isReceiving)
+            XCTAssertEqual(radar.snapshot?.sequence, 123)
+            XCTAssertEqual(radar.snapshot?.targets.first?.distanceM, 24)
+            XCTAssertEqual(radar.snapshot?.warning, "WARNING")
+            XCTAssertEqual(radar.requestStartedAt, now)
+        }
+        let retained = try XCTUnwrap(radar.snapshot)
+        XCTAssertFalse(retained.isFresh(requestStartedAt: try XCTUnwrap(radar.requestStartedAt),
+                                       now: now.addingTimeInterval(10)))
+    }
+
+    @MainActor
+    func testFreshZeroTargetFrameReplacesFrozenTargetsAfterRecovery() throws {
+        let radar = RearRadarModel()
+        radar.receive(try snapshot(["targets": [target], "target_count": 1, "warning": "WARNING"]),
+                      requestStartedAt: now, now: now)
+        radar.receive(nil, requestStartedAt: now, now: now)
+        let recovered = now.addingTimeInterval(4)
+        radar.receive(try snapshot(["sequence": 124]), requestStartedAt: recovered, now: recovered)
+        XCTAssertTrue(radar.isReceiving)
+        XCTAssertEqual(radar.snapshot?.sequence, 124)
+        XCTAssertTrue(try XCTUnwrap(radar.snapshot).targets.isEmpty)
+        XCTAssertEqual(radar.snapshot?.warning, "SAFE")
+        XCTAssertEqual(radar.requestStartedAt, recovered)
+    }
+
+    @MainActor
+    func testNoFrameBeforeFirstValidReadingAndStoppingClearsRetainedData() throws {
+        let radar = RearRadarModel()
+        radar.receive(try snapshot(["status": "waiting"]), requestStartedAt: now, now: now)
+        XCTAssertNil(radar.snapshot)
+        XCTAssertNil(radar.requestStartedAt)
+        XCTAssertFalse(radar.isReceiving)
+        radar.receive(try snapshot(), requestStartedAt: now, now: now)
+        radar.stop()
+        XCTAssertNil(radar.snapshot)
+        XCTAssertNil(radar.requestStartedAt)
+        XCTAssertFalse(radar.isReceiving)
+    }
 }

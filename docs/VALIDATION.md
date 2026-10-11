@@ -1,5 +1,41 @@
 # Validation
 
+## Retain rear radar during data dropouts — 2026-10-11
+
+Removed the radar's status-text footer, including the alternating “No targets”
+and “Unavailable” labels. Invalid, stale, disconnected, or failed responses
+now leave the last validated radar frame in place, including targets, warning
+colors, and scale. The original timestamp is retained. A fresh frame replaces
+it normally, including a fresh empty frame clearing old targets.
+
+The small dot is green for fresh data and gray otherwise, in both panel sizes.
+The minimized icon stays the same. VoiceOver identifies retained readings as
+stale. Before any valid reading, the lane and rider remain visible without
+status text. Stopping polling or switching Pis still clears the retained frame.
+
+- Full iPhone 15 Pro Max simulator suite: 58 executed, 57 passed, one
+  configuration-dependent Google test skipped, zero failures.
+- Three new model tests cover failed/stale/invalid response retention without
+  refreshing the timestamp, recovery with zero targets, empty initial state,
+  and clearing the retained frame when polling stops.
+- Inspected labeled fresh/stale target fixtures and empty/unavailable fixtures.
+  The stale target frame keeps the same markers and warning colors, and no
+  status text appears below the lane.
+- iPhone SE simulator layout passed after restarting the simulator. The first
+  attempt could not create a window scene and stalled during test cleanup;
+  the unchanged build passed after the restart.
+- Physical iPhone 15 Pro Max radar UI test passed for tap-to-minimize, dragging,
+  edge clamping, map gestures, rotation, visibility, and app lifecycle. Inspected
+  the actual Navigation screenshot and installed the updated signed build.
+  Retaining targets through a dropout was verified with tests and fixtures.
+
+Simulator result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_14-18-35-+0900.xcresult`.
+Final SE layout result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_14-23-00-+0900.xcresult`.
+Device result:
+`/tmp/argos-tabs-device-build/Logs/Test/Test-Argos-2026.10.11_14-18-35-+0900.xcresult`.
+
 ## Orange teammate position and directional edge glow — 2026-10-11
 
 Removed the large Rider 2 GPS/UWB card from Navigation. Detailed readings stay

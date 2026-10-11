@@ -36,6 +36,9 @@ final class LayoutTests: XCTestCase {
                 .init(angleDeg: -42, distanceM: 8, direction: 1, speedKmh: 22, snr: 15, ttcSeconds: 1.3),
                 .init(angleDeg: 48, distanceM: 32, direction: 0, speedKmh: 14, snr: 18, ttcSeconds: nil)
             ])
+        let emptyRadar = RearRadarSnapshot(schemaVersion: 1, source: "rear-radar", status: "ok",
+            connected: true, stale: false, radarPresent: true, ageSeconds: 0.1, sequence: 2,
+            warning: "SAFE", targetCount: 0, targets: [])
 
         for (name, view) in [
             ("welcome", AnyView(WelcomeView(session: GoogleSession()).preferredColorScheme(.dark))),
@@ -47,7 +50,7 @@ final class LayoutTests: XCTestCase {
                         .frame(width: 176, height: 176)
                     RearRadarPictureInPicture(snapshot: sampleRadar, requestStartedAt: radarTime,
                                               now: radarTime.addingTimeInterval(3))
-                        .frame(width: 128, height: 128)
+                        .frame(width: 176, height: 176)
                 }
                 HStack(spacing: 24) {
                     RearRadarPictureInPicture(snapshot: sampleRadar, requestStartedAt: radarTime,
@@ -56,6 +59,16 @@ final class LayoutTests: XCTestCase {
                     RearRadarPictureInPicture(snapshot: sampleRadar, requestStartedAt: radarTime,
                                               now: radarTime.addingTimeInterval(3), isCollapsed: true)
                         .frame(width: 44, height: 44)
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(ArgosStyle.background)
+                .preferredColorScheme(.dark))),
+            ("radar-pip-empty", AnyView(VStack(spacing: 24) {
+                Text("SIMULATED LAYOUT CHECK").font(.caption.monospaced())
+                HStack {
+                    RearRadarPictureInPicture(snapshot: emptyRadar, requestStartedAt: radarTime, now: radarTime)
+                        .frame(width: 176, height: 176)
+                    RearRadarPictureInPicture(snapshot: nil, requestStartedAt: nil, now: radarTime)
+                        .frame(width: 176, height: 176)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity).background(ArgosStyle.background)
                 .preferredColorScheme(.dark))),

@@ -18,7 +18,8 @@ struct FloatingRearRadar: View {
                 TimelineView(.periodic(from: .now, by: 0.25)) { context in
                     RearRadarPictureInPicture(snapshot: radar.snapshot,
                                               requestStartedAt: radar.requestStartedAt,
-                                              now: context.date, isCollapsed: isCollapsed)
+                                              now: context.date, isCollapsed: isCollapsed,
+                                              isReceiving: radar.isReceiving)
                 }
                 .frame(width: layout.side, height: layout.side)
                 .frame(width: layout.touchSide, height: layout.touchSide)
