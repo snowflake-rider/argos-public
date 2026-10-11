@@ -90,6 +90,26 @@ changes and the migration record. The native matcher service and its policy
 are documented in the separate
 [argos-pi repository](https://github.com/snowflake-rider/argos-pi/blob/main/docs/OSRM.md).
 
+## GPS fixture and comparison
+
+The synthetic 100-point Ilsan fixture for the native Pi matcher tests is
+generated here. JSON is the versioned source of truth; SQLite files under
+`argos-pi/jetstream/build/fixtures/` are generated test inputs, and the
+generator refuses to overwrite existing ones.
+
+```sh
+node make-gps-fixture.mjs pi0805 --from-json
+node make-comparison.mjs
+node --test tests/fixture.test.mjs
+```
+
+Without `--from-json`, the fixture is regenerated from the bicycle graph through
+the Pi's OSRM tunnel. `make-comparison.mjs` writes
+`validation/ilsan-gps-comparison.html` from the replay outputs described in
+[the fixture README](../argos-pi/jetstream/fixtures/README.md). Browser checks
+in `tests/preview.cjs` need Playwright on the Mac. The fixture is synthetic and
+labelled; it contains no recorded GPS data.
+
 Map attribution: OpenStreetMap contributors, ODbL 1.0; extract by Geofabrik.
 The profile allows bicycle-accessible roads, paths and pushing-bike sections,
 and excludes rail/ferry travel. OSRM geometry is inferred, not recovered GPS.

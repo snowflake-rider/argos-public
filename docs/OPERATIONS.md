@@ -59,7 +59,7 @@ Each Pi retains its prior service files and matching-state snapshot at
 `~/.local/share/argos-backups/osrm-to-mac/shared-mac-20261011T173126/`.
 The full original migration evidence, including the former Mac-to-Pi forward,
 remains at
-`~/Dropbox/Iot-Project-Prototype/Argos/mac-server/osrm/validation/shared-mac-20261011T173126/`.
+`validation/shared-mac-20261011T173126/` in this project.
 That directory is historical evidence; current Mac deployment files live here.
 Source/publisher database identities were preserved during migration. GPS had
 no fix on both Pis, and pi2304 UWB was already stale before the OSRM switch.
@@ -91,7 +91,7 @@ saves diagnostics into the project without changing macOS privacy permissions.
 Pi connectivity also requires the existing SSH identity, known hosts and
 Tailscale access on the destination Mac. Those account credentials are not
 copied into this project. Historical migration evidence elsewhere under
-`~/Dropbox/Iot-Project-Prototype/Argos/` is already in Dropbox.
+`~/Dropbox/Argos/` is already in Dropbox.
 
 Dropbox synchronization is independent of service health. The migration checks
 local files and live routing; it does not claim that cloud sync has completed.
