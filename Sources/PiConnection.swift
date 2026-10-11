@@ -39,22 +39,13 @@ struct PiState: Decodable {
     }
 }
 
-struct PiTrackPage: Decodable {
-    let storeId: String
-    let rideId: String
-    let points: [PiPoint]
-    let more: Bool
-    let nextSeq: Int
-}
-
 enum PiConnectionError: LocalizedError {
-    case address, unauthorized, response(Int), invalidTrack, keychain(OSStatus)
+    case address, unauthorized, response(Int), keychain(OSStatus)
     var errorDescription: String? {
         switch self {
         case .address: return "Enter a Tailscale MagicDNS name, IPv4 address or IPv6 address, without a port or path."
         case .unauthorized: return "The Pi rejected the API token. Open Pi connection to update it."
         case .response(let code): return "The Pi returned HTTP \(code). Check its GPS API service."
-        case .invalidTrack: return "The Pi returned an inconsistent GPS track. Reconnect to retry."
         case .keychain: return "Could not securely save the Pi API token. Please try again."
         }
     }

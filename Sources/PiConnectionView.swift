@@ -1,20 +1,5 @@
 import SwiftUI
 
-struct PiConnectionView: View {
-    @ObservedObject var tracker: PiRideTracker
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Form { PiConnectionControls(tracker: tracker) }
-                .navigationTitle("Pi connection")
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                }
-        }
-    }
-}
-
 struct PiConnectionControls: View {
     @ObservedObject var tracker: PiRideTracker
     @State private var host = ""

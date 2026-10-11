@@ -7,8 +7,8 @@ final class RecordedRideTests: XCTestCase {
     private func route() -> RideMetrics {
         var metrics = RideMetrics()
         for (time, longitude) in [(0.0, 126.7691), (1, 126.76915), (20, 126.771), (21, 126.77105)] {
-            metrics.ingestPi(coordinate: .init(latitude: 37.6558, longitude: longitude),
-                             speedKmh: 18, timestamp: 1_700_000_000 + time)
+            metrics.ingestFix(coordinate: .init(latitude: 37.6558, longitude: longitude),
+                              speedKmh: 18, timestamp: 1_700_000_000 + time)
         }
         return metrics
     }

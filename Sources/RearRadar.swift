@@ -41,20 +41,6 @@ struct RearRadarSnapshot: Decodable {
               ["SAFE", "CAUTION", "WARNING", "DANGER"].contains(warning) else { return false }
         return true
     }
-
-    func unavailableMessage(requestStartedAt: Date, now: Date) -> String {
-        switch status {
-        case "disconnected": return "ESP32 disconnected"
-        case "waiting": return "Waiting for radar readings"
-        case "radar_missing": return "Radar sensor not responding"
-        case "stale": return "Radar data is stale"
-        default:
-            if let ageSeconds, ageSeconds + now.timeIntervalSince(requestStartedAt) >= 2 {
-                return "Radar data is stale"
-            }
-            return "Radar readings unavailable"
-        }
-    }
 }
 
 @MainActor
@@ -62,7 +48,6 @@ final class RearRadarModel: ObservableObject {
     @Published private(set) var snapshot: RearRadarSnapshot?
     @Published private(set) var requestStartedAt: Date?
     @Published private(set) var isReceiving = false
-    @Published private(set) var message = "Connecting to rear radar…"
     private var task: Task<Void, Never>?
     private var generation = UUID()
 
@@ -70,7 +55,6 @@ final class RearRadarModel: ObservableObject {
         guard task == nil else { return }
         let id = UUID()
         generation = id
-        message = "Connecting to rear radar…"
         let client = PiClient(configuration: PiConfiguration.load())
         task = Task { [weak self] in
             while !Task.isCancelled {
@@ -80,16 +64,10 @@ final class RearRadarModel: ObservableObject {
                     try Task.checkCancellation()
                     guard let self, self.generation == id else { return }
                     self.receive(value, requestStartedAt: started)
-                    self.message = ""
                     self.writeDiagnostics(value, started: started)
                 } catch {
                     guard !Task.isCancelled, let self, self.generation == id else { return }
                     self.receive(nil, requestStartedAt: started)
-                    if case PiConnectionError.unauthorized = error {
-                        self.message = "Pi access denied. Check Pi connection in Settings."
-                    } else {
-                        self.message = "Rear radar unavailable. Check the Pi connection and ESP32."
-                    }
                 }
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             }
@@ -119,7 +97,6 @@ final class RearRadarModel: ObservableObject {
         snapshot = nil
         requestStartedAt = nil
         isReceiving = false
-        message = "Rear radar paused"
     }
 
     private func writeDiagnostics(_ value: RearRadarSnapshot, started: Date) {

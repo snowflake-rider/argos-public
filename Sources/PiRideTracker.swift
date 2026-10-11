@@ -2,57 +2,6 @@ import SwiftUI
 import CoreLocation
 import OSLog
 
-/// Uses the Pi's persistent sequence cursor, so readings missed while the phone
-/// sleeps can be replayed once, in order, when the app returns to the foreground.
-struct PiRideAccumulator {
-    private(set) var metrics = RideMetrics()
-    private(set) var storeID: String?
-    private(set) var rideID: String?
-    private(set) var cursor = 0
-    private var afterTimestamp = 0.0
-    private var previousSegment: Int?
-
-    mutating func begin(_ state: PiState, reset: Bool, cutoff: Double? = nil) {
-        if reset { metrics = RideMetrics() }
-        metrics.breakContinuity()
-        storeID = state.storeId
-        rideID = state.ride?.id
-        cursor = state.position?.seq ?? 0
-        afterTimestamp = cutoff ?? state.timestamp
-        previousSegment = nil
-    }
-
-    mutating func switchLoggerRide(to id: String) {
-        rideID = id
-        cursor = 0
-        previousSegment = nil
-        metrics.breakContinuity()
-    }
-
-    mutating func append(_ page: PiTrackPage) throws {
-        guard page.storeId == storeID, page.rideId == rideID,
-              page.nextSeq >= cursor,
-              !page.more || page.nextSeq > cursor else { throw PiConnectionError.invalidTrack }
-        var last = cursor
-        for point in page.points {
-            guard point.seq > last, point.seq <= page.nextSeq, point.timestamp.isFinite else {
-                throw PiConnectionError.invalidTrack
-            }
-            last = point.seq
-        }
-        if let lastPoint = page.points.last, lastPoint.seq != page.nextSeq { throw PiConnectionError.invalidTrack }
-        if page.points.isEmpty, page.nextSeq != cursor { throw PiConnectionError.invalidTrack }
-        for point in page.points {
-            guard point.timestamp >= afterTimestamp else { continue }
-            if previousSegment != point.segment { metrics.breakContinuity() }
-            previousSegment = point.segment
-            guard let coordinate = point.coordinate else { metrics.breakContinuity(); continue }
-            metrics.ingestPi(coordinate: coordinate, speedKmh: point.speedKmh, timestamp: point.timestamp)
-        }
-        cursor = page.nextSeq
-    }
-}
-
 /// Owns the iPhone ride and an independent, supplementary Pi position feed.
 @MainActor
 final class PiRideTracker: ObservableObject {

@@ -2,6 +2,15 @@ import XCTest
 import CoreLocation
 @testable import Argos
 
+extension RideMetrics {
+    /// A synthetic accurate fix whose arrival time equals its GPS timestamp.
+    mutating func ingestFix(coordinate: CLLocationCoordinate2D, speedKmh: Double, timestamp: Double) {
+        let date = Date(timeIntervalSince1970: timestamp)
+        ingest(CLLocation(coordinate: coordinate, altitude: 0, horizontalAccuracy: 5, verticalAccuracy: -1,
+                          course: -1, speed: speedKmh / 3.6, timestamp: date), now: date)
+    }
+}
+
 enum ReferenceBikeRoute {
     private struct Feature: Decodable {
         struct Geometry: Decodable { let coordinates: [[Double]] }
@@ -20,7 +29,7 @@ enum ReferenceBikeRoute {
         let points = try coordinates()
         var metrics = RideMetrics()
         var timestamp = 1_700_000_000.0
-        metrics.ingestPi(coordinate: try XCTUnwrap(points.first), speedKmh: 18, timestamp: timestamp)
+        metrics.ingestFix(coordinate: try XCTUnwrap(points.first), speedKmh: 18, timestamp: timestamp)
         for (from, to) in zip(points, points.dropFirst()) {
             let length = CLLocation(latitude: from.latitude, longitude: from.longitude)
                 .distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude))
@@ -28,7 +37,7 @@ enum ReferenceBikeRoute {
             for step in 1...steps {
                 let fraction = Double(step) / Double(steps)
                 timestamp += length / 5 / Double(steps)
-                metrics.ingestPi(coordinate: .init(
+                metrics.ingestFix(coordinate: .init(
                     latitude: from.latitude + (to.latitude - from.latitude) * fraction,
                     longitude: from.longitude + (to.longitude - from.longitude) * fraction),
                     speedKmh: 18, timestamp: timestamp)

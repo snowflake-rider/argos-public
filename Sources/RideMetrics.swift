@@ -46,29 +46,7 @@ struct RideMetrics {
     /// Returns false for stale, inaccurate, out-of-order or implausible fixes.
     @discardableResult
     mutating func ingest(_ location: CLLocation, now: Date) -> Bool {
-        ingest(location, now: now, requiresAccuracy: true)
-    }
-
-    /// The Pi API reports validity and speed, but no horizontal accuracy.
-    /// Do not invent an accuracy measurement or infer speed from GPS jitter.
-    mutating func ingestPi(coordinate: CLLocationCoordinate2D, speedKmh: Double?, timestamp: Double) {
-        guard timestamp.isFinite, let speedKmh, speedKmh.isFinite, (0...162).contains(speedKmh) else {
-            breakContinuity()
-            return
-        }
-        let date = Date(timeIntervalSince1970: timestamp)
-        let location = CLLocation(coordinate: coordinate, altitude: 0, horizontalAccuracy: -1,
-                                  verticalAccuracy: -1, course: -1, speed: speedKmh / 3.6, timestamp: date)
-        // Archive catch-up uses GPS sample timestamps, not phone arrival time.
-        _ = ingest(location, now: date, requiresAccuracy: false)
-    }
-
-    private mutating func ingest(_ location: CLLocation, now: Date, requiresAccuracy: Bool) -> Bool {
-        guard CLLocationCoordinate2DIsValid(location.coordinate),
-              !requiresAccuracy || Self.isUsable(location, now: now),
-              now.timeIntervalSince(location.timestamp) >= -2,
-              now.timeIntervalSince(location.timestamp) <= 10,
-              location.speed <= 45 else {
+        guard Self.isUsable(location, now: now) else {
             breakContinuity()
             return false
         }
@@ -81,7 +59,7 @@ struct RideMetrics {
             guard duration > 0 else { return false }
             guard duration <= 10 else {
                 breakContinuity()
-                return ingest(location, now: now, requiresAccuracy: requiresAccuracy)
+                return ingest(location, now: now)
             }
             guard distance / duration <= 45 else {
                 breakContinuity()
