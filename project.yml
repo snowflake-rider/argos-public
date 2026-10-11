@@ -22,6 +22,20 @@ targets:
     dependencies:
       - package: GoogleSignIn
         product: GoogleSignIn
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: Accelerate.framework
+    postBuildScripts:
+      - name: Bundle voice command model
+        basedOnDependencyAnalysis: false
+        script: |
+          # Optional: Configuration/Local.xcconfig names the EmbeddingGemma 2 GGUF on machines that have it.
+          destination="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/voice-model.gguf"
+          if [ "$PLATFORM_NAME" = iphoneos ] && [ -n "$ARGOS_VOICE_MODEL" ] && [ -f "$ARGOS_VOICE_MODEL" ]; then
+            cmp -s "$ARGOS_VOICE_MODEL" "$destination" || cp -f "$ARGOS_VOICE_MODEL" "$destination"
+          else
+            rm -f "$destination"
+          fi
     info:
       path: Sources/Info.plist
       properties:
@@ -31,10 +45,13 @@ targets:
         UIUserInterfaceStyle: Dark
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         GIDClientID: $(GOOGLE_CLIENT_ID)
+        ArgosSessionAPIURL: $(ARGOS_SESSION_API_URL)
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor
             CFBundleURLSchemes: [$(GOOGLE_REVERSED_CLIENT_ID)]
         NSLocationWhenInUseUsageDescription: Argos uses your iPhone GPS to record your ride, speed and distance, including while an active ride continues with the screen locked, and to follow your location and heading on the map.
+        NSMicrophoneUsageDescription: Argos listens for "아르고스" ride commands on Navigation while voice commands are turned on.
+        NSSpeechRecognitionUsageDescription: Argos converts spoken ride commands to text to start, pause or finish your ride.
         NSLocalNetworkUsageDescription: Argos connects to your Raspberry Pi to display supplementary GPS points and receive rear radar data.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -62,6 +79,14 @@ targets:
         MARKETING_VERSION: '1.0'
         CURRENT_PROJECT_VERSION: '1'
         GENERATE_INFOPLIST_FILE: false
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Argos-Bridging-Header.h
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        ENABLE_USER_SCRIPT_SANDBOXING: false
+        # Empty unless Configuration/Local.xcconfig supplies llama.cpp for voice commands.
+        HEADER_SEARCH_PATHS: $(inherited) $(ARGOS_LLAMA_HEADERS)
+        LIBRARY_SEARCH_PATHS: $(inherited) $(ARGOS_LLAMA_LIBRARIES)
+        OTHER_LDFLAGS: $(inherited) $(ARGOS_LLAMA_LDFLAGS)
+        GCC_PREPROCESSOR_DEFINITIONS: $(inherited) $(ARGOS_LLAMA_DEFINES)
   ArgosTests:
     type: bundle.unit-test
     platform: iOS

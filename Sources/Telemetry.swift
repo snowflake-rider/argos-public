@@ -12,7 +12,8 @@ enum TelemetrySensor: String, CaseIterable, Identifiable {
     }
 }
 
-/// /v1/telemetry forwards native inventory and readings. Collection success is not sensor health.
+/// The Pi's native inventory and readings: assembled from its UDP feed, or read from
+/// /v1/telemetry on the local simulator. Collection success is not sensor health.
 struct TelemetrySnapshot: Decodable {
     struct Inventory: Decodable { let state: String }
     struct Sample: Decodable {
@@ -160,6 +161,7 @@ final class TelemetryModel: ObservableObject {
     private var task: Task<Void, Never>?
     private var generation = UUID()
     private var configuration: PiConfiguration?
+    private var subscription: UUID?
     private var device: String?
     private var previousSendCount: Int?
     private var previousCountAt: Date?
@@ -177,6 +179,24 @@ final class TelemetryModel: ObservableObject {
         let id = UUID()
         generation = id
         message = "Connecting to Pi…"
+        if PiConfiguration.usesFeed {
+            let expected = PiFeed.device(for: configuration.address)
+            subscription = PiFeed.shared.subscribe { _ in }
+            task = Task { [weak self] in
+                while !Task.isCancelled {
+                    guard let self, self.generation == id else { return }
+                    let latest = PiFeed.shared.state(device: expected)?.telemetry()
+                    // The last datagram's arrival ages the readings, so a silent Pi turns unreachable.
+                    if let latest { self.receive(latest.snapshot, requestStartedAt: latest.receivedAt) }
+                    else {
+                        self.receive(nil, requestStartedAt: .now)
+                        if expected == nil { self.message = "Choose pi0805 or pi2304 in Settings to receive its data." }
+                    }
+                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                }
+            }
+            return
+        }
         let client = PiClient(configuration: configuration)
         task = Task { [weak self] in
             while !Task.isCancelled {
@@ -344,6 +364,8 @@ final class TelemetryModel: ObservableObject {
         generation = UUID()
         task?.cancel()
         task = nil
+        subscription.map(PiFeed.shared.unsubscribe)
+        subscription = nil
         snapshot = nil
         requestStartedAt = nil
         previousSendCount = nil

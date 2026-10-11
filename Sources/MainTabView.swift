@@ -7,10 +7,15 @@ struct MainTabView: View {
     @Environment(\.scenePhase) private var phase
     @State private var selectedTab = initialTab
     let onSignOut: () -> Void
+    private let userID: String?
+    private let historyService: (any RideHistoryService)?
 
-    init(userID: String? = nil, onSignOut: @escaping () -> Void) {
+    init(userID: String? = nil, onSignOut: @escaping () -> Void,
+         historyService: (any RideHistoryService)? = nil) {
         _tracker = StateObject(wrappedValue: Self.makeTracker(userID: userID))
         self.onSignOut = onSignOut
+        self.userID = userID
+        self.historyService = historyService
     }
 
     private static func makeTracker(userID: String?) -> PiRideTracker {
@@ -25,7 +30,11 @@ struct MainTabView: View {
                 routeStore: PiSimulation.routeStore(userID: userID))
         }
         #endif
-        return PiRideTracker(totalsStore: RideTotalsStore(userID: userID), routeStore: RideRouteStore(userID: userID))
+        let session = RideSessionClient(userID: userID)
+        return PiRideTracker(totalsStore: RideTotalsStore(userID: userID), routeStore: RideRouteStore(userID: userID),
+            sessionService: session,
+            sessionStore: userID.map { RideSessionStore(userID: $0) },
+            phoneGPS: userID.map { PhoneGPSUploader(userID: $0, client: PhoneGPSClient(session: session)) })
     }
 
     private var preferences: UserDefaults {
@@ -37,6 +46,7 @@ struct MainTabView: View {
 
     private static var initialTab: Int {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--history") { return 4 }
         if ProcessInfo.processInfo.arguments.contains("--pi-settings") { return 3 }
         if ProcessInfo.processInfo.arguments.contains("--metrics") { return 1 }
         return ProcessInfo.processInfo.arguments.contains("--telemetry") ? 2 : 0
@@ -51,6 +61,10 @@ struct MainTabView: View {
                 .modifier(SimulationBanner())
                 .tabItem { Label("Navigation", systemImage: "location.fill") }
                 .tag(0)
+
+            HistoryView(service: historyService ?? RideHistoryClient(userID: userID))
+                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+                .tag(4)
 
             MetricsView(currentRide: RideTotals(metrics: tracker.metrics), allRides: tracker.allRides)
                 .modifier(SimulationBanner())

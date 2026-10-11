@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>ArgosSessionAPIURL</key>
+	<string>$(ARGOS_SESSION_API_URL)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
@@ -82,6 +84,10 @@
 	<string>Argos connects to your Raspberry Pi to display supplementary GPS points and receive rear radar data.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Argos uses your iPhone GPS to record your ride, speed and distance, including while an active ride continues with the screen locked, and to follow your location and heading on the map.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Argos listens for "아르고스" ride commands on Navigation while voice commands are turned on.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Argos converts spoken ride commands to text to start, pause or finish your ride.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>JetBrainsMono-Regular.ttf</string>

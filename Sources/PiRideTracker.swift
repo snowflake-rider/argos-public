@@ -19,6 +19,15 @@ final class PiRideTracker: ObservableObject {
     @Published private(set) var connected = false
     @Published private(set) var notice: String?
     @Published private(set) var address = PiConfiguration.load().address
+    @Published private(set) var sessionBusy = false
+    @Published private(set) var sessionNotice: String?
+    @Published private(set) var serverSession: ServerRideSession?
+    private let sessionService: (any RideSessionService)?
+    private let sessionStore: RideSessionStore?
+    private let phoneGPS: PhoneGPSUploader?
+    private var sessionTask: Task<Void, Never>?
+    private var startRequestID: String?
+    private var recordedSessionID: String?
     private let phone: any PhoneLocationSource
     private let now: () -> Date
     private let totalsStore: RideTotalsStore?
@@ -34,7 +43,13 @@ final class PiRideTracker: ObservableObject {
 
     init(phone: (any PhoneLocationSource)? = nil, now: @escaping () -> Date = Date.init,
          totalsStore: RideTotalsStore? = nil, routeStore: RideRouteStore? = nil,
-         fetchPiState: ((PiConfiguration) async throws -> PiState)? = nil) {
+         fetchPiState: ((PiConfiguration) async throws -> PiState)? = nil,
+         sessionService: (any RideSessionService)? = nil, sessionStore: RideSessionStore? = nil,
+         phoneGPS: PhoneGPSUploader? = nil) {
+        self.sessionService = sessionService
+        self.phoneGPS = phoneGPS
+        self.sessionStore = sessionStore
+        startRequestID = sessionStore?.pendingStartID
         let locationSource = phone ?? PhoneMapLocation()
         self.phone = locationSource
         self.now = now
@@ -44,8 +59,20 @@ final class PiRideTracker: ObservableObject {
         if let ride = routeStore?.load(), !ride.segments.isEmpty {
             metrics = RideMetrics(recordedRide: ride)
             state = ride.finished ? .finished : .paused
+            recordedSessionID = ride.sessionID
         }
-        self.fetchPiState = fetchPiState ?? { try await PiClient(configuration: $0).get("v1/state") }
+        self.fetchPiState = fetchPiState ?? { @MainActor configuration in
+            guard PiConfiguration.usesFeed else { return try await PiClient(configuration: configuration).get("v1/state") }
+            // The Pi pushes its position; wait briefly for the first datagram after the listener starts.
+            let listening = PiFeed.shared.subscribe { _ in }
+            defer { PiFeed.shared.unsubscribe(listening) }
+            let device = PiFeed.device(for: configuration.address)
+            for attempt in 0..<4 {
+                if let state = PiFeed.shared.state(device: device)?.position(now: .now), !state.stale { return state }
+                if attempt < 3 { try await Task.sleep(for: .milliseconds(500)) }
+            }
+            throw PiFeedError.silent
+        }
         authorization = locationSource.authorization
         locationSource.onLocations = { [weak self] in self?.receivePhoneLocations($0) }
         locationSource.onAuthorization = { [weak self] status in
@@ -108,6 +135,10 @@ final class PiRideTracker: ObservableObject {
                     phoneLocation = nil
                     continue
                 }
+                // The same points that count toward the ride are stored on the server.
+                if let session = serverSession, session.status == "recording" {
+                    phoneGPS?.add(location, sessionID: session.id)
+                }
                 var updated = allRides
                 updated.add(distance: metrics.distanceMeters - previousDistance,
                             movingTime: metrics.movingSeconds - previousMovingTime,
@@ -128,7 +159,7 @@ final class PiRideTracker: ObservableObject {
         let date = now()
         guard force || lastRouteSave == nil || date.timeIntervalSince(lastRouteSave!) >= 5 else { return }
         do {
-            try routeStore.save(RecordedRide(metrics: metrics, finished: state == .finished))
+            try routeStore.save(RecordedRide(metrics: metrics, finished: state == .finished, sessionID: recordedSessionID))
             lastRouteSave = date
             routeNotice = nil
         } catch {
@@ -149,6 +180,7 @@ final class PiRideTracker: ObservableObject {
     }
 
     func activateMap() {
+        refreshSession()
         foreground = true
         running = true
         updatePhoneCapture()
@@ -179,6 +211,7 @@ final class PiRideTracker: ObservableObject {
     }
 
     func shutDown() {
+        sessionTask?.cancel()
         running = false
         suspendMap()
         phoneLocation = nil
@@ -209,7 +242,7 @@ final class PiRideTracker: ObservableObject {
     }
 
     func start() {
-        guard running, foreground, state != .recording else { return }
+        guard running, foreground, state != .recording, !sessionBusy else { return }
         requestPhoneAccess()
         guard phoneAuthorized else {
             phoneNotice = "Allow iPhone location access to record a ride."
@@ -218,6 +251,10 @@ final class PiRideTracker: ObservableObject {
         let date = now()
         guard currentPhoneLocation(at: date) != nil else {
             phoneNotice = "Start needs a fresh iPhone GPS fix. Wait for a location, then tap Start or Resume."
+            return
+        }
+        if sessionService != nil {
+            changeSession(serverSession?.status == "paused" ? "resume" : "start")
             return
         }
         if state != .paused { metrics = RideMetrics() }
@@ -233,7 +270,8 @@ final class PiRideTracker: ObservableObject {
     }
 
     func pause() {
-        guard state == .recording else { return }
+        guard state == .recording, !sessionBusy else { return }
+        if sessionService != nil { changeSession("pause"); return }
         state = .paused
         recordingSince = nil
         metrics.breakContinuity()
@@ -243,6 +281,8 @@ final class PiRideTracker: ObservableObject {
     }
 
     func finish() {
+        guard !sessionBusy else { return }
+        if sessionService != nil { changeSession("finish"); return }
         state = .finished
         recordingSince = nil
         phoneNotice = nil
@@ -250,6 +290,89 @@ final class PiRideTracker: ObservableObject {
         saveRoute(force: true)
         updatePhoneCapture()
         UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    func refreshSession() {
+        guard let service = sessionService, !sessionBusy else { return }
+        sessionBusy = true
+        sessionTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.sessionBusy = false }
+            do {
+                if let session = try await service.current() {
+                    try Task.checkCancellation()
+                    self.acceptSession(session)
+                }
+                self.sessionNotice = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.sessionNotice = "Could not confirm the saved session. Try again when connected."
+            }
+        }
+    }
+
+    private func changeSession(_ action: String) {
+        guard let service = sessionService, !sessionBusy else { return }
+        let command: RideSessionCommand
+        if action == "start" {
+            if startRequestID == nil { startRequestID = UUID().uuidString.lowercased() }
+            sessionStore?.saveStart(startRequestID)
+            command = RideSessionCommand(action: action, requestID: startRequestID)
+        } else {
+            guard let current = serverSession else {
+                sessionNotice = "No saved session is available. Connect and try again."
+                refreshSession()
+                return
+            }
+            command = RideSessionCommand(action: action, sessionID: current.id, revision: current.revision)
+        }
+        sessionBusy = true
+        sessionNotice = nil
+        sessionTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.sessionBusy = false }
+            do {
+                let session = try await service.send(command)
+                try Task.checkCancellation()
+                self.acceptSession(session)
+                self.startRequestID = nil
+                self.sessionStore?.saveStart(nil)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.sessionNotice = error.localizedDescription
+                if case RideSessionError.conflict = error,
+                   let latest = try? await service.current() {
+                    self.acceptSession(latest)
+                }
+            }
+        }
+    }
+
+    private func acceptSession(_ session: ServerRideSession) {
+        let next: State
+        switch session.status {
+        case "recording": next = .recording
+        case "paused": next = .paused
+        case "finished": next = .finished
+        default: sessionNotice = "The server returned an unknown session state."; return
+        }
+        let changedRide = recordedSessionID != session.id
+        if changedRide { metrics = RideMetrics() }
+        if changedRide || state != next {
+            metrics.breakContinuity()
+            recordingSince = next == .recording ? now() : nil
+        }
+        recordedSessionID = session.id
+        startRequestID = nil
+        sessionStore?.saveStart(nil)
+        if next == .recording { requestPhoneAccess() }
+        serverSession = session
+        state = next
+        phoneGPS?.flush(force: true)
+        phoneNotice = nil
+        saveRoute(force: true)
+        updatePhoneCapture()
+        UIApplication.shared.isIdleTimerDisabled = state == .recording
     }
 
     private func refresh(configuration: PiConfiguration, generation: UUID) async {
@@ -265,8 +388,8 @@ final class PiRideTracker: ObservableObject {
             guard !Task.isCancelled, connectionGeneration == generation else { return }
             Self.logger.error("Pi request failed: \(error.localizedDescription, privacy: .public)")
             connected = false
-            notice = error is PiConnectionError ? error.localizedDescription
-                : "Optional Pi unavailable. Check its GPS API, address and network connection. iPhone ride tracking is independent."
+            notice = error is PiConnectionError || error is PiFeedError ? error.localizedDescription
+                : "Optional Pi unavailable. Check its address and network connection. iPhone ride tracking is independent."
         }
     }
 
@@ -280,6 +403,8 @@ final class PiRideTracker: ObservableObject {
     }
 
     func status(at date: Date) -> String {
+        if sessionBusy { return "Saving session…" }
+        if let sessionNotice { return sessionNotice }
         if let routeNotice { return routeNotice }
         if authorization == .denied || authorization == .restricted {
             return "iPhone location access is off · enable it in Settings"

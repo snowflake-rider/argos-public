@@ -1,7 +1,7 @@
 # Argos iOS
 
 Native SwiftUI + MapKit app for iOS 17 and later, with real Google sign-in.
-The signed-in tabs are **Navigation**, **Metrics**, **Telemetry**, and
+The signed-in tabs are **Navigation**, **History**, **Metrics**, **Telemetry**, and
 **Settings**, in that order.
 
 - Pi GPS sharing over Tailscale starts automatically; Settings shows its status.
@@ -11,6 +11,7 @@ The signed-in tabs are **Navigation**, **Metrics**, **Telemetry**, and
 - The recorded route is a prominent cyan trail with start/end flags. **Route**
   fits the whole ride on the map, and the latest ride survives relaunch.
 - Navigation can show rear radar in a square picture-in-picture panel.
+- History lists completed server sessions and replays their saved routes by time.
 - Telemetry separates device status from latest data for GPS, UWB, LoRa, and Rear Radar.
 - Metrics shows total distance, maximum speed, and average speed for the current
   ride and all recorded rides. Navigation's ride controls use the iPhone's GPS.
@@ -35,7 +36,7 @@ firmware are separate dependencies and are not included here.
    from the Settings tab after finishing a ride.
 7. Tap the Navigation arrow to use iPhone GPS and compass; allow location access
    when prompted. A fresh **iPhone** fix is required to **Start** a ride.
-   Use **Pause → Resume** or **Finish** for the ride session.
+   Use **Pause → Resume** or **Finish** for the PostgreSQL ride session.
 
 To test without sensor hardware, see [the local Pi simulator](docs/SIMULATION.md).
 
@@ -182,6 +183,66 @@ Debug builds write `RearRadarDiagnostics.json` with receipt time, status,
 freshness, sequence and target count for USB verification. It contains no
 credentials, video or location data.
 
+## History
+
+History lists only the signed-in rider's sessions with both a start and an end
+time, newest first. Finish a ride, then open History; pull down to refresh or
+load older rides at the bottom. Select a session to see its route, start/end
+flags, distance and recorded time range. Drag the horizontal timeline to move
+the cyan point to that time and show its recorded speed. Tap START or END to
+jump to the exact boundary; the toolbar button fits the entire route.
+
+The app reads PostgreSQL through the existing Google-authenticated Mac API.
+It uses the ride's iPhone GPS when available, falling back to its Pi GPS for
+older/demo rides. Sources are never combined into one trail. Pauses, GPS gaps
+over ten seconds and implausible jumps break the route; the timeline shows
+"Paused" or "No GPS at this time" when no position can be determined.
+History does not start, stop or modify sessions.
+
+`HistoryTests` checks completed-session validation, route continuity, time
+interpolation and authenticated pagination. `HistoryUITests` exercises the tabs,
+map and scrubber; its offline fixture is compiled only for Debug Simulator
+builds. The physical-iPhone test uses a real Google session and a saved GPS ride.
+
+## iPhone GPS upload
+
+While a server-confirmed ride is recording, every iPhone GPS point that counts
+toward the ride is also queued for the Mac API (`POST /v1/session/points`) and
+sent as it arrives, about once a second (one request at a time; anything that
+queued up meanwhile goes in the next request), and immediately on Pause, Finish
+or session restore. Points wait in `Application Support/Argos/PendingPhoneGPS`
+through outages (newest 20,000 kept) and are removed only after the server
+confirms them; a batch the server rejects outright is dropped. Nothing is
+uploaded outside a recording ride or in the Pi simulator.
+
+## Voice commands (optional)
+
+On a physical iPhone build that bundles the voice model, Navigation shows a
+microphone button. While it is on and Navigation is visible, say **"아르고스"**
+followed by a command:
+
+| Say | Action |
+| --- | --- |
+| 아르고스 출발 | Start, or Resume when paused |
+| 아르고스 정지 | Pause |
+| 아르고스 끝 | Opens the existing **Finish this ride?** confirmation |
+| 아르고스 오늘 날씨 | Shows the STM32 board's latest room temperature, humidity and light from the Mac API |
+
+Speech without the wake word is ignored. Apple speech recognition (`ko-KR`)
+produces the text, on the iPhone when Korean on-device recognition is installed
+and otherwise through Apple's servers. EmbeddingGemma 2 (llama.cpp, Metal) then
+picks the label whose example phrase in `Sources/VoiceCommands.json` is closest;
+it acts only when the top two labels differ by at least 0.05. Negations such as
+"~지 마" never act. Listening stops when Navigation is hidden or the app leaves
+the foreground. Spoken commands call the same code as the buttons, so Start
+still needs a fresh iPhone GPS fix.
+
+The 176 MB model and the llama.cpp iPhone libraries are not in this repository.
+`Configuration/Local.xcconfig` names them (see `Local.example.xcconfig`); without
+those entries, and on every Simulator build, the app builds normally and the
+microphone button is hidden. The threshold and phrases were checked with typed
+text on an iPhone 15 Pro Max, not with ride recordings.
+
 ## Ride measurement and background behavior
 
 - **iPhone GPS is the default ride source.** Start and Resume require location
@@ -220,8 +281,8 @@ credentials, video or location data.
   tracking; no Pi archive is merged into iPhone metrics on return.
 - The latest ride's route and measurements are saved locally per Google account
   every five seconds and on Pause, Finish and backgrounding. A force quit can
-  lose the last few seconds of route points. Reopening restores an unfinished
-  ride as **paused**; Resume starts a separate segment after a fresh phone fix.
+  lose the last few seconds of route points. Reopening restores the local route and obtains its recording/paused/finished
+  state from the session API; new measurements start a separate segment.
   A finished ride stays on the map until a new Start replaces it. Restoring a
   route does not add its measurements to All rides again. Earlier unsaved routes
   cannot be recovered; there is no multi-ride route library or device sync yet.
@@ -247,7 +308,8 @@ GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.YOUR_IOS_CLIENT_ID
 
 The build inserts the ID and callback scheme into Info.plist. An unconfigured
 build reports an error and never simulates authentication. No client secret or
-server client ID is required for this app's local authentication flow.
+additional server client ID is required. The API verifies the native client ID.
+Set ARGOS_SESSION_API_URL to the HTTPS endpoint for PostgreSQL sessions.
 [Google setup](https://developers.google.com/identity/sign-in/ios/start-integrating),
 [sign-in lifecycle](https://developers.google.com/identity/sign-in/ios/sign-in).
 
@@ -334,3 +396,26 @@ gestures.
 GPS expires after three seconds and UWB after eight seconds, including network
 transit and time on screen. Missing or stale ranges never become zero; a real
 measured zero is retained. The recorder commits ranges in five-second batches.
+
+## PostgreSQL sessions
+
+This native app is the ride controller. Start/Pause/Resume/Finish go directly to
+the Mac HTTPS `/v1/session` endpoint with the refreshed Google ID token.
+PostgreSQL creates the session ID. The iPhone's persisted Start request UUID is
+only an idempotency key. Server confirmation controls the displayed state;
+network failures show an error and leave the last confirmed state visible.
+Retrying Start is safe after an app restart. Pause/Resume keep the same ID;
+Finish records stopped_at. Reopening the app restores the server session state.
+
+Pi GPS and telemetry continue to arrive during pauses and after Finish. Those
+samples remain in PostgreSQL with NULL session_id. Completed pauses are retained
+so delayed samples are assigned correctly. The phone GPS route and local metrics
+remain independent; this integration writes session boundaries, not phone points.
+
+`ARGOS_SESSION_API_URL` supplies the HTTPS service URL through xcconfig and
+Info.plist. `ARGOS_IOS_GOOGLE_CLIENT_ID` on the server must match GOOGLE_CLIENT_ID.
+No shared API token is stored in the app. Debug sensor simulations and unit-test
+trackers remain local and do not create production sessions.
+
+See [API contract](../mac-server/api/README.md) and
+[deployment verification](../mac-server/postgres/ios-sessions-verification.md).

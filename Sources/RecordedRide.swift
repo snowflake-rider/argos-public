@@ -26,12 +26,14 @@ struct RecordedRide: Codable {
     let totals: RideTotals
     let segments: [[Point]]
     let finished: Bool
+    let sessionID: String?
 
-    init(metrics: RideMetrics, finished: Bool) {
+    init(metrics: RideMetrics, finished: Bool, sessionID: String? = nil) {
         version = 1
         totals = RideTotals(metrics: metrics)
         segments = metrics.segments.map { $0.map(Point.init) }
         self.finished = finished
+        self.sessionID = sessionID
     }
 
     var isValid: Bool {
@@ -67,6 +69,15 @@ struct RideRouteStore {
         guard let file, ride.isValid else { return }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
+        // The first server-linked ride must not erase a route from the earlier
+        // local-only app. Keep that snapshot once, under the same account key.
+        if ride.sessionID != nil, let previous = load(), previous.sessionID == nil,
+           !previous.segments.isEmpty {
+            let archive = file.deletingPathExtension().appendingPathExtension("before-session-sync.json")
+            if !FileManager.default.fileExists(atPath: archive.path) {
+                try FileManager.default.copyItem(at: file, to: archive)
+            }
+        }
         let data = try JSONEncoder().encode(ride)
         try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }

@@ -2,3 +2,13 @@ ARGOS_BUNDLE_ID = com.yourcompany.argos
 DEVELOPMENT_TEAM = YOUR_APPLE_TEAM_ID
 GOOGLE_CLIENT_ID = YOUR_IOS_CLIENT_ID.apps.googleusercontent.com
 GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.YOUR_IOS_CLIENT_ID
+
+// Optional voice commands ("아르고스 출발 / 정지 / 끝"), physical iPhone builds only.
+// Needs an EmbeddingGemma 2 GGUF and llama.cpp built for iphoneos; without these the mic button is hidden.
+// ARGOS_VOICE_AI = /path/to/voice-ai
+// ARGOS_VOICE_MODEL = $(ARGOS_VOICE_AI)/embeddinggemma-2-UD-Q4_K_XL.gguf
+// ARGOS_LLAMA_HEADERS = $(ARGOS_VOICE_AI)/llama.cpp/include $(ARGOS_VOICE_AI)/llama.cpp/ggml/include
+// ARGOS_LLAMA_BUILD = $(ARGOS_VOICE_AI)/llama-ios
+// ARGOS_LLAMA_LIBRARIES[sdk=iphoneos*] = $(ARGOS_LLAMA_BUILD)/src/Release-iphoneos $(ARGOS_LLAMA_BUILD)/ggml/src/Release-iphoneos $(ARGOS_LLAMA_BUILD)/ggml/src/ggml-blas/Release-iphoneos $(ARGOS_LLAMA_BUILD)/ggml/src/ggml-metal/Release-iphoneos $(ARGOS_LLAMA_BUILD)/vendor/hash/Release-iphoneos
+// ARGOS_LLAMA_LDFLAGS[sdk=iphoneos*] = -lllama -lggml -lggml-base -lggml-cpu -lggml-blas -lggml-metal -lvendor-hash
+// ARGOS_LLAMA_DEFINES[sdk=iphoneos*] = ARGOS_LLAMA=1

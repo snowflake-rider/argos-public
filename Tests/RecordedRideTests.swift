@@ -59,4 +59,20 @@ final class RecordedRideTests: XCTestCase {
         XCTAssertGreaterThan(onePoint.height, 0)
         XCTAssertTrue(onePoint.contains(MKMapPoint(segments[0][0])))
     }
+
+    func testFirstServerSessionPreservesTheEarlierLocalRoute() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = RideRouteStore(userID: "rider", directory: directory)
+        try store.save(RecordedRide(metrics: route(), finished: true))
+        let id = UUID().uuidString.lowercased()
+        try store.save(RecordedRide(metrics: RideMetrics(), finished: false, sessionID: id))
+        XCTAssertEqual(store.load()?.sessionID, id)
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        let archive = try XCTUnwrap(files.first { $0.lastPathComponent.hasSuffix("before-session-sync.json") })
+        let original = try JSONDecoder().decode(RecordedRide.self, from: Data(contentsOf: archive))
+        XCTAssertEqual(original.segments.count, 2)
+        XCTAssertTrue(original.finished)
+        XCTAssertNil(original.sessionID)
+    }
 }

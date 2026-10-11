@@ -1,0 +1,241 @@
+import AVFoundation
+import Speech
+import SwiftUI
+
+enum VoiceCommand: String, CaseIterable {
+    case start, pause, finish, weather
+}
+
+/// "아르고스 출발 / 정지 / 끝 / 오늘 날씨": speech without the wake word is ignored.
+enum VoiceCommandText {
+    // Speech recognition spells the name several ways. "알고" alone is an ordinary word, so it needs 스.
+    private static let wakeWord = try! NSRegularExpression(
+        pattern: "아\\s*르\\s*고(\\s*[스쓰])?|알\\s*고\\s*[스쓰]|아\\s*고\\s*[스쓰]|argos", options: .caseInsensitive)
+    // The embedding model handles negation poorly, so it is a plain rule.
+    private static let negations = ["지 마", "지마", "지 말", "지말", "하지 않", "안 돼", "안돼", "don't", "do not", "dont"]
+    static let hints = ["아르고스", "아르고스 출발", "아르고스 정지", "아르고스 끝", "아르고스 오늘 날씨"]
+
+    /// Text after the last wake word, or nil when the wake word was not said.
+    static func command(in text: String) -> String? {
+        let range = NSRange(text.startIndex..., in: text)
+        guard let match = wakeWord.matches(in: text, range: range).last,
+              let end = Range(match.range, in: text)?.upperBound else { return nil }
+        return String(text[end...]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+    }
+
+    static func isNegated(_ text: String) -> Bool {
+        let lowered = text.lowercased()
+        return negations.contains { lowered.contains($0) }
+    }
+}
+
+/// EmbeddingGemma 2 nearest-phrase classifier over `VoiceCommands.json`.
+final class VoiceCommandClassifier {
+    // Same task prefix as the earlier EmbeddingGemma 2 classification experiments.
+    private static let prefix = "task: classification | query: "
+    // From 34 typed phrases in temp/voice-command-lab ("고마워" reached 0.035); not calibrated on ride recordings.
+    private static let minimumMargin = 0.05
+
+    private let bridge: EmbeddingBridge
+    private var phrases = [(label: String, vectors: [[Double]])]()
+
+    init(modelPath: String) throws {
+        bridge = EmbeddingBridge(modelPath: modelPath)
+        guard let url = Bundle.main.url(forResource: "VoiceCommands", withExtension: "json") else {
+            throw VoiceCommandError(message: "Voice command phrases are missing.")
+        }
+        let file = try JSONDecoder().decode([String: [String]].self, from: Data(contentsOf: url))
+        for label in VoiceCommand.allCases.map(\.rawValue) + ["none"] {
+            let vectors = try (file[label] ?? []).map(embed)
+            guard !vectors.isEmpty else { throw VoiceCommandError(message: "No phrases for \(label).") }
+            phrases.append((label, vectors))
+        }
+    }
+
+    private func embed(_ text: String) throws -> [Double] {
+        guard let vector = bridge.embed(Self.prefix + text), vector.count == 768 else {
+            throw VoiceCommandError(message: bridge.status)
+        }
+        return vector.map(\.doubleValue)
+    }
+
+    /// nil means no action: unrelated, negated, or too close to call.
+    func command(for text: String) throws -> VoiceCommand? {
+        guard !VoiceCommandText.isNegated(text) else { return nil }
+        let vector = try embed(text)
+        // A label scores by its closest phrase; label averages put "정지" and "끝" too close together.
+        let scores = phrases.map { item in
+            (label: item.label, score: item.vectors.map { zip(vector, $0).reduce(0) { $0 + $1.0 * $1.1 } }.max()!)
+        }.sorted { $0.score > $1.score }
+        guard scores[0].score - scores[1].score >= Self.minimumMargin else { return nil }
+        return VoiceCommand(rawValue: scores[0].label)
+    }
+}
+
+struct VoiceCommandError: Error { let message: String }
+
+/// Loads the model once and keeps all inference on one background queue.
+private final class VoiceCommandWorker {
+    private let queue = DispatchQueue(label: "argos.voice.embedding")
+    private var classifier: VoiceCommandClassifier?
+
+    /// `text: nil` only loads the model so the first command is not delayed.
+    func run(modelPath: String, text: String?, completion: @escaping (Result<VoiceCommand?, Error>) -> Void) {
+        queue.async {
+            let result = Result { () -> VoiceCommand? in
+                if self.classifier == nil { self.classifier = try VoiceCommandClassifier(modelPath: modelPath) }
+                return try text.flatMap { try self.classifier?.command(for: $0) }
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+}
+
+@MainActor
+final class VoiceCommandListener: ObservableObject {
+    /// The model is bundled only when Configuration/Local.xcconfig names it; otherwise the feature is hidden.
+    static let modelPath = Bundle.main.path(forResource: "voice-model", ofType: "gguf")
+    static var isAvailable: Bool { modelPath != nil }
+
+    @Published private(set) var listening = false
+    @Published private(set) var notice: String?
+    var onCommand: ((VoiceCommand) -> Void)?
+
+    private let worker = VoiceCommandWorker()
+    private let engine = AVAudioEngine()
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var silence: Task<Void, Never>?
+    private var heard = ""
+    private var command: String?
+
+    func start() {
+        guard !listening, Self.isAvailable else { return }
+        listening = true
+        Task {
+            let speech = await withCheckedContinuation { continuation in
+                SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
+            }
+            guard speech, await AVAudioApplication.requestRecordPermission() else {
+                fail("Allow Microphone and Speech Recognition for Argos in Settings.")
+                return
+            }
+            guard listening, let modelPath = Self.modelPath else { return }
+            worker.run(modelPath: modelPath, text: nil) { result in
+                if case .failure(let error) = result { self.report(error) }
+            }
+            beginUtterance()
+        }
+    }
+
+    /// Shows the result of a command, such as the STM32 reading.
+    func announce(_ message: String) {
+        if listening { notice = message }
+    }
+
+    func stop() {
+        guard listening else { return }
+        listening = false
+        notice = nil
+        endUtterance()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func fail(_ message: String) {
+        stop()
+        notice = message
+    }
+
+    /// One recognition request covers one utterance; the next one starts automatically.
+    private func beginUtterance() {
+        do {
+            guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ko-KR")), recognizer.isAvailable else {
+                throw VoiceCommandError(message: "Korean speech recognition is unavailable.")
+            }
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker])
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+
+            let request = SFSpeechAudioBufferRecognitionRequest()
+            request.shouldReportPartialResults = true
+            request.contextualStrings = VoiceCommandText.hints
+            // Audio stays on the iPhone when Korean on-device recognition is installed; otherwise Apple's servers transcribe it.
+            request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+            self.request = request
+            heard = ""
+            command = nil
+
+            let input = engine.inputNode
+            input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
+                request.append(buffer)
+            }
+            engine.prepare()
+            try engine.start()
+            if notice == nil { notice = "Say “아르고스 출발”, “정지” or “끝”" }
+
+            task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+                let text = result?.bestTranscription.formattedString
+                let done = result?.isFinal == true || error != nil
+                Task { @MainActor in
+                    guard let self, self.request === request else { return }
+                    // The final result can arrive empty; keep the last words that were heard.
+                    if let text, !text.isEmpty, text != self.heard { self.receive(text) }
+                    if done { self.finishUtterance() }
+                }
+            }
+        } catch {
+            report(error)
+        }
+    }
+
+    private func receive(_ text: String) {
+        heard = text
+        command = VoiceCommandText.command(in: text)
+        // After the wake word alone, allow a longer pause before the command.
+        let wait: UInt64 = command?.isEmpty == true ? 3_000_000_000 : 1_200_000_000
+        silence?.cancel()
+        silence = Task {
+            try? await Task.sleep(nanoseconds: wait)
+            if !Task.isCancelled { self.finishUtterance() }
+        }
+    }
+
+    private func finishUtterance() {
+        guard request != nil else { return }
+        if let command, !command.isEmpty { classify(command) }
+        endUtterance()
+        guard listening else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            if self.listening, self.request == nil { self.beginUtterance() }
+        }
+    }
+
+    private func endUtterance() {
+        silence?.cancel()
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        request?.endAudio()
+        request = nil
+        task?.cancel()
+        task = nil
+    }
+
+    private func classify(_ text: String) {
+        guard let modelPath = Self.modelPath else { return }
+        worker.run(modelPath: modelPath, text: text) { [weak self] result in
+            guard let self, self.listening else { return }
+            switch result {
+            case .success(let command):
+                self.notice = "“\(text)” → \(command?.rawValue ?? "no action")"
+                if let command { self.onCommand?(command) }
+            case .failure(let error):
+                self.report(error)
+            }
+        }
+    }
+
+    private func report(_ error: Error) {
+        fail((error as? VoiceCommandError)?.message ?? error.localizedDescription)
+    }
+}

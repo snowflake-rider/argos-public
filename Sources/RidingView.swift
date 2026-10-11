@@ -6,6 +6,8 @@ struct RidingView: View {
     @ObservedObject var team: TeamModel = TeamModel()
     @StateObject private var radar = RearRadarModel()
     @AppStorage("showRearRadar") private var showRearRadar = false
+    @StateObject private var voice = VoiceCommandListener()
+    @AppStorage("voiceCommands") private var voiceCommands = false
     @State private var camera: MapCameraPosition = .region(MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 37.5397, longitude: 126.8473),
         span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)))
@@ -103,6 +105,17 @@ struct RidingView: View {
                     .accessibilityValue(showRearRadar ? "On" : "Off")
                     .accessibilityIdentifier("toggleRearRadar")
 
+                    if VoiceCommandListener.isAvailable {
+                        Button { voiceCommands.toggle() } label: {
+                            Image(systemName: voiceCommands ? "mic.fill" : "mic.slash")
+                                .foregroundStyle(voice.listening ? Color.cyan : .white)
+                                .frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel(voiceCommands ? "Turn off voice commands" : "Turn on voice commands")
+                        .accessibilityValue(voice.listening ? "Listening" : "Off")
+                        .accessibilityIdentifier("toggleVoiceCommands")
+                    }
+
                     Button {
                         following = false
                         wantsPhoneTracking = true
@@ -137,6 +150,8 @@ struct RidingView: View {
             if isSimulated { showRearRadar = true }
             #endif
             updateRadar()
+            voice.onCommand = { perform($0) }
+            updateVoice()
             tracker.requestPhoneAccess()
             if !framedSavedRoute && !tracker.metrics.segments.isEmpty && tracker.state != .recording {
                 showRoute()
@@ -147,6 +162,7 @@ struct RidingView: View {
         .onDisappear {
             isVisible = false
             radar.stop()
+            voice.stop()
             if let visibleCamera { camera = .camera(visibleCamera) }
         }
         .onChange(of: tracker.authorization) { _, _ in
@@ -154,10 +170,12 @@ struct RidingView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             updateRadar()
+            updateVoice()
             if phase == .active && isVisible && wantsPhoneTracking { followPhone() }
             else if phase == .background, let visibleCamera { camera = .camera(visibleCamera) }
         }
         .onChange(of: showRearRadar) { _, _ in updateRadar() }
+        .onChange(of: voiceCommands) { _, _ in updateVoice() }
         .onChange(of: tracker.address) { _, _ in
             radar.stop()
             updateRadar()
@@ -206,11 +224,53 @@ struct RidingView: View {
                         .padding(.trailing, shortMap ? 0 : 48)
                 }
                 .frame(width: shortMap ? min(280, geometry.size.width * 0.4) : nil, alignment: .leading)
+                if let notice = voice.notice {
+                    Text(notice)
+                        .font(.footnote)
+                        .padding(8)
+                        .background(ArgosStyle.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 10))
+                        .accessibilityIdentifier("voiceCommandNotice")
+                }
                 FloatingRearRadar(radar: radar, isVisible: showRearRadar, preferredSide: side)
             }
             .padding(12)
             .padding(.bottom, shortMap ? 0 : 72)
             .padding(.trailing, shortMap ? 116 : 0)
+        }
+    }
+
+    private func updateVoice() {
+        if voiceCommands && isVisible && scenePhase == .active { voice.start() }
+        else { voice.stop() }
+    }
+
+    /// Spoken commands follow the same paths as the buttons; Finish still asks for confirmation.
+    private func perform(_ command: VoiceCommand) {
+        if command == .weather {
+            Task {
+                do {
+                    let reading = try await RoomEnvironmentClient.latest()
+                    voice.announce(reading?.summary ?? "No STM32 reading in the last day.")
+                } catch {
+                    voice.announce(error.localizedDescription)
+                }
+            }
+            return
+        }
+        guard !tracker.sessionBusy else { return }
+        switch command {
+        case .start: startRide()
+        case .pause: tracker.pause()
+        case .finish:
+            if tracker.state == .recording || tracker.state == .paused { showFinish = true }
+        case .weather: break
+        }
+    }
+
+    private func startRide() {
+        tracker.start()
+        if tracker.authorization == .denied || tracker.authorization == .restricted {
+            showLocationSettings = true
         }
     }
 
@@ -226,20 +286,16 @@ struct RidingView: View {
                     .buttonStyle(ArgosButtonStyle())
                     .accessibilityIdentifier("pauseRide")
             } else {
-                Button(tracker.state == .paused ? "Resume" : "Start") {
-                    tracker.start()
-                    if tracker.authorization == .denied || tracker.authorization == .restricted {
-                        showLocationSettings = true
-                    }
-                }
+                Button(tracker.state == .paused ? "Resume" : "Start") { startRide() }
                 .buttonStyle(ArgosButtonStyle())
                 .accessibilityIdentifier("startRide")
             }
-            if tracker.state == .paused {
+            if tracker.state == .paused || tracker.state == .recording {
                 Button("Finish") { showFinish = true }
                     .buttonStyle(ArgosButtonStyle(secondary: true))
             }
         }
+        .disabled(tracker.sessionBusy)
         .padding(.horizontal, 24)
         .padding(.top, 8)
         .padding(.bottom, 6)

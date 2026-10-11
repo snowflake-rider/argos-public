@@ -1,0 +1,7 @@
+{
+  "start": ["출발", "주행 출발", "주행 시작", "시작", "출발하자", "다시 출발", "Start the ride.", "Resume the ride."],
+  "pause": ["정지", "주행 정지", "일시정지", "잠깐 멈춰줘", "잠시 쉬었다 갈게", "Pause the ride."],
+  "finish": ["끝", "주행 끝", "주행 종료", "주행 끝내줘", "오늘 주행 마칠게", "Finish the ride.", "End the ride and save it."],
+  "weather": ["오늘 날씨", "날씨", "날씨 어때", "지금 온도 몇 도야", "습도 알려줘", "온도 알려줘", "What's the weather?", "How hot is it?"],
+  "none": ["배터리 얼마나 남았어", "저기 차 온다 조심해", "배고프다 뭐 먹을까", "어제 주행 기록 보여줘", "속도 얼마야", "Tell me a joke.", "How far is the next turn?", "주행 기록 지워줘"]
+}

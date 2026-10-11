@@ -50,11 +50,28 @@ final class RearRadarModel: ObservableObject {
     @Published private(set) var isReceiving = false
     private var task: Task<Void, Never>?
     private var generation = UUID()
+    private var subscription: UUID?
 
     func start() {
         guard task == nil else { return }
         let id = UUID()
         generation = id
+        if PiConfiguration.usesFeed {
+            let device = PiFeed.device(for: PiConfiguration.load().address)
+            subscription = PiFeed.shared.subscribe { [weak self] datagram in
+                guard let self, self.generation == id, datagram.kind == "radar", datagram.device == device else { return }
+                self.receive(datagram.decodeBody(RearRadarSnapshot.self), requestStartedAt: datagram.receivedAt)
+            }
+            // A silent feed is a dropout: the last frame stays, marked as not receiving.
+            task = Task { [weak self] in
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                    guard let self, self.generation == id else { return }
+                    if !self.hasFreshReading(at: .now) { self.isReceiving = false }
+                }
+            }
+            return
+        }
         let client = PiClient(configuration: PiConfiguration.load())
         task = Task { [weak self] in
             while !Task.isCancelled {
@@ -94,6 +111,8 @@ final class RearRadarModel: ObservableObject {
         generation = UUID()
         task?.cancel()
         task = nil
+        subscription.map(PiFeed.shared.unsubscribe)
+        subscription = nil
         snapshot = nil
         requestStartedAt = nil
         isReceiving = false

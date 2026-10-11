@@ -45,7 +45,7 @@ enum PiConnectionError: LocalizedError {
         switch self {
         case .address: return "Enter a Tailscale MagicDNS name, IPv4 address or IPv6 address, without a port or path."
         case .unauthorized: return "The Pi rejected the API token. Open Pi connection to update it."
-        case .response(let code): return "The Pi returned HTTP \(code). Check its GPS API service."
+        case .response(let code): return "The Pi returned HTTP \(code). Check its API service."
         case .keychain: return "Could not securely save the Pi API token. Please try again."
         }
     }
@@ -75,6 +75,15 @@ struct PiConfiguration: Codable {
     }
 
     static func token(for address: String) -> String { PiTokenStore.read(address: address) }
+
+    /// Real Pis push their readings over UDP; only the local simulator is polled over HTTP.
+    static var usesFeed: Bool {
+        #if DEBUG
+        return PiSimulation.configuration == nil
+        #else
+        return true
+        #endif
+    }
 
     func save() throws {
         let normalized = try Self.baseURL(address).absoluteString
