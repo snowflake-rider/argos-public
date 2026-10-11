@@ -1,0 +1,128 @@
+#if DEBUG
+import XCTest
+@testable import Argos
+
+@MainActor
+final class SimulationTests: XCTestCase {
+    func testSimulationIsExplicitAndMalformedArgumentsNeverSelectRealPi() throws {
+        XCTAssertNil(PiSimulation.configuration(arguments: ["Argos"], environment: [:]))
+        let configured = try XCTUnwrap(PiSimulation.configuration(arguments: ["Argos", "--pi-simulator", "http://127.0.0.1:18766"], environment: [:]))
+        XCTAssertEqual(configured.address, "http://127.0.0.1:18766")
+        XCTAssertEqual(configured.token, "argos-simulation-only")
+        let invalid = try XCTUnwrap(PiSimulation.configuration(arguments: ["Argos", "--pi-simulator"], environment: [:]))
+        XCTAssertThrowsError(try PiConfiguration.baseURL(invalid.address))
+    }
+
+    func testPhoneSourceRequiresMarkedFreshValidSimulationData() {
+        let now = Date().timeIntervalSince1970
+        let valid = SimulatedPhoneLocation.Sample(synthetic: true, timestamp: now, fixValid: true,
+            lat: 37.6558, lon: 126.7691, speedMps: 5, horizontalAccuracy: 3, courseDeg: 90)
+        XCTAssertEqual(valid.location?.speed, 5)
+        for (synthetic, timestamp, fixValid) in [(false, now, true), (true, now - 30, true), (true, now, false)] {
+            let invalid = SimulatedPhoneLocation.Sample(synthetic: synthetic, timestamp: timestamp, fixValid: fixValid,
+                lat: 37.6558, lon: 126.7691, speedMps: 5, horizontalAccuracy: 3, courseDeg: 90)
+            XCTAssertNil(invalid.location)
+        }
+    }
+}
+
+@MainActor
+final class SimulationIntegrationTests: XCTestCase {
+    private struct Control: Decodable { let phase: String }
+    private struct Lease: Decodable { let enabled: Bool }
+
+    private func client() throws -> PiClient {
+        guard let configuration = PiSimulation.configuration else {
+            throw XCTSkip("Set ARGOS_SIMULATOR_URL to run against tools/argos-sim serve.")
+        }
+        return PiClient(configuration: configuration)
+    }
+
+    private func phase(_ name: String, client: PiClient) async throws {
+        let result: Control = try await client.post("sim/control", body: JSONSerialization.data(withJSONObject: ["phase": name]))
+        XCTAssertEqual(result.phase, name)
+    }
+
+    override func tearDown() async throws {
+        if let client = try? client() { try await phase("healthy", client: client) }
+    }
+
+    func testRealHTTPContractsAndIndependentSensorFailures() async throws {
+        let client = try client()
+        try await phase("radar-danger", client: client)
+        let state: PiState = try await client.get("v1/state")
+        XCTAssertNotNil(state.livePoint(receivedAt: .now, now: .now))
+        let lease: Lease = try await client.post("v1/team", body: JSONSerialization.data(withJSONObject: [
+            "session": UUID().uuidString, "sequence": 1, "enabled": true]))
+        XCTAssertTrue(lease.enabled)
+        let team: TeamSnapshot = try await client.get("v1/team")
+        let member = try XCTUnwrap(team.members.first)
+        XCTAssertNotNil(member.coordinate(receivedAt: .now, now: .now))
+        XCTAssertNotNil(member.uwb?.distance(receivedAt: .now, now: .now))
+        let radar = RearRadarModel()
+        var requested = Date()
+        let danger: RearRadarSnapshot = try await client.get("v1/rear-radar")
+        radar.receive(danger, requestStartedAt: requested)
+        XCTAssertTrue(radar.hasFreshReading(at: .now))
+        XCTAssertEqual(radar.snapshot?.warning, "DANGER")
+
+        try await phase("radar-stale", client: client)
+        requested = Date()
+        let stale: RearRadarSnapshot = try await client.get("v1/rear-radar")
+        radar.receive(stale, requestStartedAt: requested)
+        XCTAssertFalse(radar.hasFreshReading(at: .now))
+        XCTAssertEqual(radar.snapshot?.sequence, danger.sequence)
+        XCTAssertEqual(radar.snapshot?.warning, "DANGER")
+        try await phase("radar-empty", client: client)
+        requested = Date()
+        let empty: RearRadarSnapshot = try await client.get("v1/rear-radar")
+        radar.receive(empty, requestStartedAt: requested)
+        XCTAssertTrue(radar.hasFreshReading(at: .now))
+        XCTAssertEqual(radar.snapshot?.targets.count, 0)
+
+        try await phase("gps-loss", client: client)
+        let gpsLoss: PiState = try await client.get("v1/state")
+        XCTAssertNil(gpsLoss.livePoint(receivedAt: .now, now: .now))
+        try await phase("uwb-loss", client: client)
+        let uwbLoss: TeamSnapshot = try await client.get("v1/team")
+        let lostRange = try XCTUnwrap(uwbLoss.members.first)
+        XCTAssertNil(lostRange.uwb?.distance(receivedAt: .now, now: .now))
+        XCTAssertNotNil(lostRange.coordinate(receivedAt: .now, now: .now))
+        try await phase("offline", client: client)
+        do {
+            let _: PiState = try await client.get("v1/state")
+            XCTFail("Expected simulated outage")
+        } catch PiConnectionError.response(let code) { XCTAssertEqual(code, 503) }
+    }
+
+    func testLivePhoneFeedRecordsMetricsAndRecoversWithoutBridgingDropouts() async throws {
+        let client = try client()
+        try await phase("healthy", client: client)
+        let tracker = PiRideTracker(phone: SimulatedPhoneLocation(configuration: client.configuration))
+        defer { tracker.shutDown() }
+        tracker.requestPhoneAccess()
+        try await waitUntil { tracker.phoneLocation != nil }
+        tracker.start()
+        try await waitUntil { tracker.metrics.distanceMeters >= 10 }
+        XCTAssertEqual(tracker.metrics.maximumKilometersPerHour!, 18, accuracy: 0.1)
+        XCTAssertEqual(tracker.metrics.averageKilometersPerHour!, 18, accuracy: 0.2)
+        try await phase("phone-gps-loss", client: client)
+        try await waitUntil { tracker.phoneLocation == nil }
+        let before = tracker.metrics.distanceMeters
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(tracker.metrics.distanceMeters, before)
+        try await phase("healthy", client: client)
+        try await waitUntil { tracker.metrics.distanceMeters > before }
+        XCTAssertLessThan(tracker.metrics.distanceMeters - before, 7)
+        tracker.pause()
+        tracker.finish()
+        XCTAssertEqual(tracker.allRides.distanceMeters, tracker.metrics.distanceMeters, accuracy: 0.01)
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(10)
+        while !condition() && Date() < deadline { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertTrue(condition(), "Timed out waiting for simulator readings")
+    }
+}
+#endif

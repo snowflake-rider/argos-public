@@ -76,6 +76,9 @@ struct PiConfiguration: Codable {
     }
 
     static func load() -> PiConfiguration {
+        #if DEBUG
+        if let simulation = PiSimulation.configuration { return simulation }
+        #endif
         let address = PiSelection.address(email: PiSelection.email)
         return .init(address: address, token: PiTokenStore.read(address: address))
     }
@@ -93,6 +96,9 @@ struct PiConfiguration: Codable {
     /// Development provisioning over the paired USB connection. The token is
     /// moved into Keychain and this one-use file is removed; never bundled.
     static func importProvisioningFile() throws {
+        #if DEBUG
+        if PiSimulation.configuration != nil { return }
+        #endif
         let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("PiConnection.json")
         guard FileManager.default.fileExists(atPath: file.path) else { return }

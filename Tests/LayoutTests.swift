@@ -47,6 +47,7 @@ final class LayoutTests: XCTestCase {
         for (name, view) in [
             ("welcome", AnyView(WelcomeView(session: GoogleSession()).preferredColorScheme(.dark))),
             ("navigation-tabs", AnyView(MainTabView(onSignOut: {}).preferredColorScheme(.dark))),
+            ("recorded-ilsan-route", AnyView(RecordedRouteFixture())),
             ("radar-pip-states", AnyView(VStack(spacing: 24) {
                 Text("SIMULATED LAYOUT CHECK").font(.caption.monospaced())
                 HStack {
@@ -131,6 +132,41 @@ final class LayoutTests: XCTestCase {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("argos-\(name).png")
             try image.pngData()?.write(to: url)
         }
+    }
+}
+
+private struct RecordedRouteFixture: View {
+    private let metrics: RideMetrics = {
+        let pins: [(Double, Double)] = [(37.6558, 126.7691), (37.6534, 126.7694),
+            (37.6495, 126.7725), (37.6521, 126.7645), (37.6550, 126.7635),
+            (37.6582, 126.7610), (37.6620, 126.7565), (37.6645, 126.7540),
+            (37.6612, 126.7615), (37.6575, 126.7670), (37.6558, 126.7691)]
+        var result = RideMetrics()
+        var timestamp = 1_700_000_000.0
+        for (from, to) in zip(pins, pins.dropFirst()) {
+            for step in 0..<100 {
+                let fraction = Double(step) / 100
+                result.ingestPi(coordinate: .init(latitude: from.0 + (to.0 - from.0) * fraction,
+                    longitude: from.1 + (to.1 - from.1) * fraction), speedKmh: 18, timestamp: timestamp)
+                timestamp += 1
+            }
+        }
+        result.ingestPi(coordinate: .init(latitude: pins[0].0, longitude: pins[0].1),
+                        speedKmh: 18, timestamp: timestamp)
+        return result
+    }()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("SIMULATED ROUTE · Ilsan Lake Park").font(.caption.bold()).padding(8)
+                .frame(maxWidth: .infinity).foregroundStyle(.black).background(.orange)
+            RideStatistics(metrics: metrics, currentSpeed: nil)
+            Map(initialPosition: .rect(RideRouteGeometry.bounds(for: metrics.segments)!)) {
+                RecordedRouteMapContent(metrics: metrics, showsEnd: true)
+            }
+            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+        }
+        .background(ArgosStyle.background).preferredColorScheme(.dark)
     }
 }
 

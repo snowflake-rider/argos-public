@@ -16,6 +16,15 @@ struct RidingView: View {
     @State private var showLocationSettings = false
     @State private var following = true
     @State private var showFinish = false
+    @State private var framedSavedRoute = false
+
+    private var isSimulated: Bool {
+        #if DEBUG
+        return PiSimulation.configuration != nil
+        #else
+        return false
+        #endif
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,7 +39,16 @@ struct RidingView: View {
                              receivedAt: team.receivedAt, now: mapContext.date)
             }
             Map(position: $camera) {
-                if tracker.phoneAuthorized && isVisible && scenePhase == .active {
+                RecordedRouteMapContent(metrics: tracker.metrics, showsEnd: tracker.state != .recording)
+                if isSimulated, let location = tracker.currentPhoneLocation(at: mapContext.date) {
+                    Annotation("Simulated iPhone", coordinate: location.coordinate) {
+                        Image(systemName: "location.north.fill")
+                            .font(.title2).foregroundStyle(.cyan)
+                            .rotationEffect(.degrees(location.course - (visibleCamera?.heading ?? 0)))
+                            .accessibilityIdentifier("simulatedPhoneMarker")
+                    }
+                    .annotationTitles(.hidden)
+                } else if !isSimulated && tracker.phoneAuthorized && isVisible && scenePhase == .active {
                     UserAnnotation()
                 }
                 ForEach(riders) { rider in
@@ -47,12 +65,6 @@ struct RidingView: View {
                             .overlay(Circle().stroke(.white, lineWidth: 3))
                             .padding(12).background(.purple.opacity(0.18), in: Circle())
                             .accessibilityLabel("Raspberry Pi GPS position")
-                    }
-                }
-                ForEach(Array(tracker.metrics.segments.enumerated()), id: \.offset) { _, segment in
-                    if segment.count > 1 {
-                        MapPolyline(coordinates: segment)
-                            .stroke(.cyan, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                     }
                 }
             }
@@ -72,6 +84,16 @@ struct RidingView: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 HStack(spacing: 8) {
+                    if !tracker.metrics.segments.isEmpty {
+                        Button { showRoute() } label: {
+                            Label("Route", systemImage: "map")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 10).frame(height: 44)
+                        }
+                        .accessibilityLabel("Show recorded route")
+                        .accessibilityValue(String(format: "%.2f km recorded", tracker.metrics.distanceMeters / 1000))
+                        .accessibilityIdentifier("showRecordedRoute")
+                    }
                     Button { showRearRadar.toggle() } label: {
                         Image(systemName: "dot.radiowaves.left.and.right")
                             .foregroundStyle(showRearRadar ? Color.cyan : .white)
@@ -112,11 +134,14 @@ struct RidingView: View {
         .onAppear {
             isVisible = true
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--camera-stream") { showRearRadar = true }
+            if ProcessInfo.processInfo.arguments.contains("--camera-stream") || isSimulated { showRearRadar = true }
             #endif
             updateRadar()
             tracker.requestPhoneAccess()
-            if wantsPhoneTracking { followPhone() }
+            if !framedSavedRoute && !tracker.metrics.segments.isEmpty && tracker.state != .recording {
+                showRoute()
+                framedSavedRoute = true
+            } else if wantsPhoneTracking { followPhone() }
             else if following { recenter() }
         }
         .onDisappear {
@@ -147,6 +172,14 @@ struct RidingView: View {
         }
         .onChange(of: tracker.phoneLocation?.timestamp) { _, _ in
             if following { recenter() }
+        }
+        .onChange(of: tracker.state) { _, state in
+            if state == .finished { showRoute() }
+            if state == .recording {
+                following = true
+                wantsPhoneTracking = false
+                recenter()
+            }
         }
         .confirmationDialog("Finish this ride?", isPresented: $showFinish, titleVisibility: .visible) {
             Button("Finish ride") { tracker.finish() }
@@ -215,6 +248,12 @@ struct RidingView: View {
 
     private func followPhone() {
         guard wantsPhoneTracking else { return }
+        if isSimulated, let location = tracker.currentPhoneLocation(at: .now) {
+            following = true
+            camera = .camera(MapCamera(centerCoordinate: location.coordinate, distance: 700,
+                                       heading: location.course, pitch: 0))
+            return
+        }
         guard tracker.phoneAuthorized else {
             if tracker.authorization == .denied || tracker.authorization == .restricted {
                 if let visibleCamera { camera = .camera(visibleCamera) }
@@ -227,11 +266,58 @@ struct RidingView: View {
     }
 
     private func recenter() {
+        if isSimulated && wantsPhoneTracking { followPhone(); return }
         guard let coordinate = tracker.currentPhoneLocation(at: .now)?.coordinate else { return }
         camera = .region(MKCoordinateRegion(center: coordinate,
                           span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006)))
     }
 
+    private func showRoute() {
+        guard let bounds = RideRouteGeometry.bounds(for: tracker.metrics.segments) else { return }
+        following = false
+        wantsPhoneTracking = false
+        camera = .rect(bounds)
+    }
+}
+
+struct RecordedRouteMapContent: MapContent {
+    let metrics: RideMetrics
+    let showsEnd: Bool
+
+    var body: some MapContent {
+        ForEach(Array(metrics.segments.enumerated()), id: \.offset) { _, segment in
+            if segment.count > 1 {
+                MapPolyline(coordinates: segment)
+                    .stroke(.black.opacity(0.8), style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+                MapPolyline(coordinates: segment)
+                    .stroke(.cyan, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+            }
+        }
+        if let start = metrics.segments.first?.first {
+            Annotation("Ride start", coordinate: start, anchor: .bottomTrailing) {
+                Image(systemName: "flag.fill")
+                    .font(.caption.bold()).foregroundStyle(.white)
+                    .padding(8).background(.green, in: Circle())
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .shadow(radius: 3)
+                    .accessibilityLabel("Recorded route start")
+                    .accessibilityIdentifier("recordedRouteStart")
+            }
+            .annotationTitles(.hidden)
+        }
+        if showsEnd, let end = metrics.segments.last?.last {
+            Annotation("Ride end", coordinate: end, anchor: .bottomLeading) {
+                Image(systemName: "flag.checkered")
+                    .font(.caption.bold()).foregroundStyle(.white)
+                    .padding(8).background(.black, in: Circle())
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .shadow(radius: 3)
+                    .accessibilityLabel("Recorded route end")
+                    .accessibilityIdentifier("recordedRouteEnd")
+            }
+            .annotationTitles(.hidden)
+        }
+    }
 }
 
 struct RideStatistics: View {
@@ -240,23 +326,13 @@ struct RideStatistics: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 36) {
-                metric("CURRENT SPEED", value: currentSpeed.map { String(format: "%.1f", $0) } ?? "—", unit: "km/h")
-                metric("AVERAGE SPEED", value: metrics.averageKilometersPerHour.map { String(format: "%.1f", $0) } ?? "—", unit: "km/h")
-            }
-            Rectangle().fill(ArgosStyle.divider).frame(height: 1)
-            HStack(spacing: 36) {
-                metric("MOVING TIME", value: metrics.movingTime)
-                metric("DISTANCE", value: String(format: "%.2f", metrics.distanceMeters / 1000), unit: "km")
-            }
+        HStack(spacing: 12) {
+            metric("SPEED", value: currentSpeed.map { String(format: "%.1f", $0) } ?? "—", unit: "km/h")
+            metric("DISTANCE", value: String(format: "%.2f", metrics.distanceMeters / 1000), unit: "km")
+            metric("MOVING TIME", value: metrics.movingTime)
         }
-        .overlay {
-            Rectangle().fill(ArgosStyle.divider).frame(width: 1)
-                .padding(.bottom, 7)
-        }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 5)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
         .background(ArgosStyle.background)
         .accessibilityIdentifier("rideStatistics")
     }
@@ -267,8 +343,8 @@ struct RideStatistics: View {
                 .font(.custom("JetBrainsMono-Regular", size: 10, relativeTo: .caption2))
                 .foregroundStyle(ArgosStyle.secondary)
                 .frame(minHeight: 14, alignment: .leading)
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(value).font(.system(size: typeSize.isAccessibilitySize ? 40 : 35, weight: .light))
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value).font(.system(size: typeSize.isAccessibilitySize ? 34 : 26, weight: .medium))
                     .monospacedDigit()
                     .minimumScaleFactor(0.55)
                     .lineLimit(1)
@@ -278,7 +354,7 @@ struct RideStatistics: View {
                         .fixedSize()
                 }
             }
-            .frame(minHeight: 40, alignment: .leading)
+            .frame(minHeight: 32, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)

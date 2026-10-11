@@ -64,6 +64,7 @@ final class PiRideTracker: ObservableObject {
     @Published private(set) var phoneLocation: CLLocation?
     @Published private(set) var authorization: CLAuthorizationStatus
     @Published private(set) var phoneNotice: String?
+    @Published private(set) var routeNotice: String?
     @Published private(set) var source: PiState?
     @Published private(set) var receivedAt: Date?
     @Published private(set) var connected = false
@@ -72,6 +73,8 @@ final class PiRideTracker: ObservableObject {
     private let phone: any PhoneLocationSource
     private let now: () -> Date
     private let totalsStore: RideTotalsStore?
+    private let routeStore: RideRouteStore?
+    private var lastRouteSave: Date?
     private let fetchPiState: (PiConfiguration) async throws -> PiState
     private var polling: Task<Void, Never>?
     private var connectionGeneration = UUID()
@@ -81,13 +84,18 @@ final class PiRideTracker: ObservableObject {
     private var running = true
 
     init(phone: (any PhoneLocationSource)? = nil, now: @escaping () -> Date = Date.init,
-         totalsStore: RideTotalsStore? = nil,
+         totalsStore: RideTotalsStore? = nil, routeStore: RideRouteStore? = nil,
          fetchPiState: ((PiConfiguration) async throws -> PiState)? = nil) {
         let locationSource = phone ?? PhoneMapLocation()
         self.phone = locationSource
         self.now = now
         self.totalsStore = totalsStore
+        self.routeStore = routeStore
         allRides = totalsStore?.load() ?? RideTotals()
+        if let ride = routeStore?.load(), !ride.segments.isEmpty {
+            metrics = RideMetrics(recordedRide: ride)
+            state = ride.finished ? .finished : .paused
+        }
         self.fetchPiState = fetchPiState ?? { try await PiClient(configuration: $0).get("v1/state") }
         authorization = locationSource.authorization
         locationSource.onLocations = { [weak self] in self?.receivePhoneLocations($0) }
@@ -163,6 +171,21 @@ final class PiRideTracker: ObservableObject {
             phoneLocation = location
             phoneNotice = nil
         }
+        if state == .recording { saveRoute() }
+    }
+
+    private func saveRoute(force: Bool = false) {
+        guard let routeStore else { return }
+        let date = now()
+        guard force || lastRouteSave == nil || date.timeIntervalSince(lastRouteSave!) >= 5 else { return }
+        do {
+            try routeStore.save(RecordedRide(metrics: metrics, finished: state == .finished))
+            lastRouteSave = date
+            routeNotice = nil
+        } catch {
+            routeNotice = "Could not save this route on your iPhone."
+            Self.logger.error("Route save failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     /// Optional Pi marker only. Never contributes to the iPhone ride totals.
@@ -196,6 +219,7 @@ final class PiRideTracker: ObservableObject {
     }
 
     func suspendMap() {
+        saveRoute(force: true)
         foreground = false
         connectionGeneration = UUID()
         polling?.cancel()
@@ -251,6 +275,9 @@ final class PiRideTracker: ObservableObject {
         metrics.breakContinuity()
         recordingSince = date
         state = .recording
+        lastRouteSave = nil
+        saveRoute(force: true)
+        lastRouteSave = nil
         phoneNotice = nil
         updatePhoneCapture()
         UIApplication.shared.isIdleTimerDisabled = true
@@ -261,6 +288,7 @@ final class PiRideTracker: ObservableObject {
         state = .paused
         recordingSince = nil
         metrics.breakContinuity()
+        saveRoute(force: true)
         updatePhoneCapture()
         UIApplication.shared.isIdleTimerDisabled = false
     }
@@ -270,6 +298,7 @@ final class PiRideTracker: ObservableObject {
         recordingSince = nil
         phoneNotice = nil
         metrics.breakContinuity()
+        saveRoute(force: true)
         updatePhoneCapture()
         UIApplication.shared.isIdleTimerDisabled = false
     }
@@ -302,6 +331,7 @@ final class PiRideTracker: ObservableObject {
     }
 
     func status(at date: Date) -> String {
+        if let routeNotice { return routeNotice }
         if authorization == .denied || authorization == .restricted {
             return "iPhone location access is off · enable it in Settings"
         }

@@ -1,5 +1,72 @@
 # Validation
 
+## Recorded route and sensor simulation — 2026-10-11
+
+Navigation now prioritizes the map, with one compact row for speed, distance
+and moving time. The traveled path has a six-point cyan stroke over a dark
+outline, start/end flags, and a Route button that frames all recorded segments.
+Finishing frames the route automatically. GPS outages, rejected fixes, pauses
+and resumes leave separate segments rather than invented connecting lines.
+
+The latest route and its metrics are stored in an atomic, protected local file
+per Google account. Five-second checkpoints and Pause/Finish/background saves
+preserve it across launches. An unfinished saved ride returns paused and can
+resume after a fresh iPhone fix; a completed ride remains visible until the next
+Start. Recovery never recounts totals. Only the latest route is retained;
+earlier unsaved routes cannot be recovered. Force quitting can lose the last
+few seconds of the route snapshot. All-rides aggregates remain independent.
+
+Added a Python CLI that serves all currently active app sensor APIs: Pi GPS,
+team GPS/sharing, UWB range, rear-radar targets/warnings, and fake iPhone GPS.
+The ten Notion Scenario pins produce a synthetic 4.883 km Ilsan lap; radar and
+UWB events are deterministic test additions. Controllable cases cover sensor
+loss, stale/empty/dangerous radar, an off-screen teammate, and HTTP 503 outages.
+No production database or Pi service was changed. Camera streaming remains
+disabled and is not simulated. See [SIMULATION.md](SIMULATION.md) for commands.
+
+Debug simulation requires explicit launch arguments/environment and real
+Google authentication, displays an orange label, isolates preferences/totals/
+routes from real rides, and leaves real Pi credentials untouched. Release has
+no simulation mode. Fake location delivery validates app behavior, not physical
+sensors, satellite reception or locked-screen Core Location delivery.
+
+- Python simulator: 7 tests passed, covering the full lap, displacement limits,
+  sensor consistency, all phases, real HTTP contracts, auth and sharing leases.
+- iPhone 15 Pro Max simulator regression: 70 executed, 67 passed, 3 skipped,
+  zero failures. Skips are one Google configuration case and the two opt-in
+  HTTP integration cases. New tests cover saved route statistics/segments,
+  account isolation, invalid/corrupt files, framing, checkpoints, paused
+  recovery, safe resume, finished recovery and new-ride reset.
+- Opt-in live HTTP integration: all 4 tests passed against the CLI. The actual
+  Swift clients decoded the feeds; the actual phone tracker recorded distance,
+  speed and a new segment after simulated GPS loss. Radar preserved the last
+  danger frame when stale, then cleared on a valid empty frame.
+- Layout checks passed on iPhone 15 Pro Max and iPhone SE. Inspected a clearly
+  labeled full-lap route fixture and the Navigation screen. A separate SE run
+  exercised the actual Debug simulation view and live feeds.
+- Connected iPhone end-to-end test passed. It recorded a fake ride, checked
+  orange teammate marker/edge direction, radar collapse/expand/stale/empty,
+  each red/green telemetry transition and recovery from a Pi outage, and
+  nonzero current/all-rides metrics. Paused and finished routes survived
+  relaunch; real all-rides values matched the pre-simulation baseline.
+- The first device attempt was interrupted while the test expected Telemetry;
+  its recording shows Navigation instead, followed by a network timeout.
+  A rerun completed. Screenshot review then exposed a simulation-label layout
+  issue, addressed by placing the label inside each tab's content layout.
+- Final device tab-layout test passed for Navigation, Telemetry, Metrics and
+  Settings. Inspected the final Navigation and Telemetry screenshots: the label
+  remains visible and no longer overlaps the content. The final Debug device
+  build and Release simulator build both succeeded.
+
+Results retained locally:
+
+- `/tmp/argos-route-regression.xcresult`
+- `/tmp/argos-route-live-integration.xcresult`
+- `/tmp/argos-route-se-layout.xcresult`
+- `/tmp/argos-route-simulation-se.xcresult`
+- `/tmp/argos-route-device-final.xcresult`
+- `/tmp/argos-simulation-tabs-final.xcresult`
+
 ## Current ride and all-rides metrics — 2026-10-11
 
 Replaced the Metrics placeholder with Current ride and All rides summaries.

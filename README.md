@@ -8,6 +8,8 @@ The signed-in tabs are **Navigation**, **Metrics**, **Telemetry**, and
 - Navigation uses orange teammate markers and edge glows, with GPS direction
   and fresh UWB radio-to-radio distance for approximate positioning.
   Its arrow follows the iPhone's GPS and compass heading.
+- The recorded route is a prominent cyan trail with start/end flags. **Route**
+  fits the whole ride on the map, and the latest ride survives relaunch.
 - Navigation can show rear radar in a square picture-in-picture panel;
   camera streaming is disabled.
 - Telemetry shows green/red lights for readable Pi GPS, UWB, and rear radar data.
@@ -35,6 +37,8 @@ firmware are separate dependencies and are not included here.
 7. Tap the Navigation arrow to use iPhone GPS and compass; allow location access
    when prompted. A fresh **iPhone** fix is required to **Start** a ride.
    Use **Pause → Resume** or **Finish** for the ride session.
+
+To test without sensor hardware, see [the local Pi simulator](docs/SIMULATION.md).
 
 ## Raspberry Pi connection
 
@@ -196,6 +200,12 @@ credentials, video or location data.
 - Start/Resume exclude fixes from before the button tap. Pause preserves totals
   and breaks route continuity, so paused travel is excluded. Finish keeps final
   metrics visible until a new Start clears them.
+- Navigation gives the map most of the screen, with speed, distance and moving
+  time in a compact row. A cyan trail with a dark outline marks the path already
+  ridden. Green/checkered flags mark its start/end; **Route** frames every
+  recorded segment. Pan to inspect it or use the arrow to follow the phone again.
+  Finishing automatically fits the completed route. This is a recorded GPS trail,
+  not planned turn-by-turn directions or a road-snapped path.
 - Metrics displays **Current ride** and **All rides**, with distance in km and
   maximum/average speed in km/h. Maximum speed uses accepted GPS readings;
   average speed is total moving distance divided by total moving time. An
@@ -210,8 +220,13 @@ credentials, video or location data.
   Only recording enables background updates, with the system location indicator.
   Pi polling stops in the background. Pause, Finish and sign-out end background
   tracking; no Pi archive is merged into iPhone metrics on return.
-- The current ride and route are in memory only: force-quitting/relaunching does
-  not resume the session. Its accumulated measurements remain in All rides.
+- The latest ride's route and measurements are saved locally per Google account
+  every five seconds and on Pause, Finish and backgrounding. A force quit can
+  lose the last few seconds of route points. Reopening restores an unfinished
+  ride as **paused**; Resume starts a separate segment after a fresh phone fix.
+  A finished ride stays on the map until a new Start replaces it. Restoring a
+  route does not add its measurements to All rides again. Earlier unsaved routes
+  cannot be recovered; there is no multi-ride route library or device sync yet.
   The Pi's independent recordings remain on the Pi.
 - Pi connection changes and sign-out are available after finishing a ride.
 
@@ -292,8 +307,9 @@ map to north. Denied location access offers a link to iOS Settings.
 
 This control uses MapKit `userLocation(followsHeading: true, fallback:)`; when
 phone location is unavailable, it keeps the current view as its fallback.
-Phone location display stops when Navigation is hidden/backgrounded. Pi ride
-metrics and Team GPS sharing remain on their existing Pi data paths.
+Phone map-following stops when Navigation is hidden/backgrounded. An active
+iPhone ride continues recording independently; Team GPS sharing uses its
+existing Pi data path while the app is in the foreground.
 
 ### Teammate position on Navigation
 

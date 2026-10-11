@@ -294,6 +294,67 @@ final class PhoneRideTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.metrics.distanceMeters, 5, accuracy: 0.1)
     }
 
+    func testRouteRecoveryResumesAsSeparateSegmentWithoutRecountingTotals() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "RouteRecoveryTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let store = RideRouteStore(userID: "rider", directory: directory)
+        let totals = RideTotalsStore(userID: "rider", defaults: defaults)
+        let phone = TestPhoneLocation()
+        var now = epoch
+        let tracker = PiRideTracker(phone: phone, now: { now }, totalsStore: totals, routeStore: store)
+        tracker.requestPhoneAccess()
+        phone.onLocations?([fix(0, meters: 0)])
+        tracker.start()
+        for i in 1...7 {
+            now = epoch.addingTimeInterval(Double(i))
+            phone.onLocations?([fix(Double(i), meters: Double(i) * 5)])
+        }
+        // The first fix and then five-second checkpoints are saved during a ride.
+        XCTAssertEqual(store.load()?.segments.first?.count, 6)
+        tracker.suspendMap()
+        XCTAssertEqual(store.load()?.segments.first?.count, 7)
+        tracker.shutDown()
+
+        let nextPhone = TestPhoneLocation()
+        let recovered = PiRideTracker(phone: nextPhone, now: { now }, totalsStore: totals, routeStore: store)
+        XCTAssertEqual(recovered.state, .paused)
+        XCTAssertEqual(recovered.metrics.segments.first?.count, 7)
+        XCTAssertNil(recovered.phoneLocation)
+        XCTAssertNil(recovered.currentSpeed(at: now))
+        XCTAssertEqual(recovered.allRides, tracker.allRides)
+        XCTAssertEqual(recovered.metrics.distanceMeters, 30, accuracy: 0.1)
+        now = epoch.addingTimeInterval(100)
+        recovered.requestPhoneAccess()
+        nextPhone.onLocations?([fix(100, meters: 5_000)])
+        recovered.start()
+        now = epoch.addingTimeInterval(102)
+        nextPhone.onLocations?([fix(101, meters: 5_005), fix(102, meters: 5_010)])
+        recovered.pause()
+        XCTAssertEqual(recovered.metrics.segments.map(\.count), [7, 2])
+        XCTAssertEqual(recovered.metrics.distanceMeters, 35, accuracy: 0.1)
+        XCTAssertEqual(recovered.allRides.distanceMeters, 35, accuracy: 0.1)
+        recovered.finish()
+        recovered.shutDown()
+
+        let lastPhone = TestPhoneLocation()
+        let finished = PiRideTracker(phone: lastPhone, now: { now }, totalsStore: totals, routeStore: store)
+        XCTAssertEqual(finished.state, .finished)
+        XCTAssertEqual(finished.metrics.segments.map(\.count), [7, 2])
+        XCTAssertEqual(finished.allRides, recovered.allRides)
+        finished.requestPhoneAccess()
+        lastPhone.onLocations?([fix(102, meters: 5_010)])
+        finished.start()
+        XCTAssertTrue(finished.metrics.segments.isEmpty)
+        XCTAssertTrue(try XCTUnwrap(store.load()).segments.isEmpty)
+        XCTAssertEqual(finished.allRides, recovered.allRides)
+        finished.shutDown()
+    }
+
     func testPermissionLossAndLocationErrorBreakContinuity() {
         let phone = TestPhoneLocation()
         var now = epoch

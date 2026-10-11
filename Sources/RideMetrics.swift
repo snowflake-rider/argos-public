@@ -10,6 +10,17 @@ struct RideMetrics {
     private(set) var segments: [[CLLocationCoordinate2D]] = []
     private var previous: CLLocation?
 
+    init() {}
+
+    init(recordedRide: RecordedRide) {
+        guard recordedRide.isValid else { return }
+        distanceMeters = recordedRide.totals.distanceMeters
+        movingSeconds = recordedRide.totals.movingSeconds
+        maximumSpeedMetersPerSecond = recordedRide.totals.maximumSpeedMetersPerSecond
+        segments = recordedRide.segments.map { $0.map(\.coordinate) }
+        // Resume starts a new segment; an archived fix is never a live location.
+    }
+
     var averageKilometersPerHour: Double? {
         movingSeconds > 0 ? distanceMeters / movingSeconds * 3.6 : nil
     }

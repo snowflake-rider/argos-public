@@ -9,8 +9,30 @@ struct MainTabView: View {
     let onSignOut: () -> Void
 
     init(userID: String? = nil, onSignOut: @escaping () -> Void) {
-        _tracker = StateObject(wrappedValue: PiRideTracker(totalsStore: RideTotalsStore(userID: userID)))
+        _tracker = StateObject(wrappedValue: Self.makeTracker(userID: userID))
         self.onSignOut = onSignOut
+    }
+
+    private static func makeTracker(userID: String?) -> PiRideTracker {
+        #if DEBUG
+        if let configuration = PiSimulation.configuration {
+            if ProcessInfo.processInfo.arguments.contains("--reset-simulated-ride") {
+                PiSimulation.preferences.removePersistentDomain(forName: "com.argos.ride.simulation")
+                try? PiSimulation.routeStore(userID: userID).clear()
+            }
+            return PiRideTracker(phone: SimulatedPhoneLocation(configuration: configuration),
+                totalsStore: RideTotalsStore(userID: userID, defaults: PiSimulation.preferences),
+                routeStore: PiSimulation.routeStore(userID: userID))
+        }
+        #endif
+        return PiRideTracker(totalsStore: RideTotalsStore(userID: userID), routeStore: RideRouteStore(userID: userID))
+    }
+
+    private var preferences: UserDefaults {
+        #if DEBUG
+        if PiSimulation.configuration != nil { return PiSimulation.preferences }
+        #endif
+        return .standard
     }
 
     private static var initialTab: Int {
@@ -26,21 +48,26 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             RidingView(tracker: tracker, team: team)
+                .modifier(SimulationBanner())
                 .tabItem { Label("Navigation", systemImage: "location.fill") }
                 .tag(0)
 
             MetricsView(currentRide: RideTotals(metrics: tracker.metrics), allRides: tracker.allRides)
+                .modifier(SimulationBanner())
                 .tabItem { Label("Metrics", systemImage: "chart.bar.fill") }
                 .tag(1)
 
             TelemetryView(tracker: tracker, team: team)
+                .modifier(SimulationBanner())
                 .tabItem { Label("Telemetry", systemImage: "waveform.path.ecg") }
                 .tag(2)
 
             SettingsView(tracker: tracker, team: team, onSignOut: onSignOut)
+                .modifier(SimulationBanner())
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
                 .tag(3)
         }
+        .defaultAppStorage(preferences)
         .tint(.white)
         .task { tracker.activateMap(); team.activate() }
         .onChange(of: tracker.address) { _, _ in team.changedPi() }
@@ -49,6 +76,26 @@ struct MainTabView: View {
             else if phase == .background { tracker.suspendMap(); team.suspend() }
         }
         .onDisappear { tracker.shutDown(); team.suspend() }
+    }
+}
+
+private struct SimulationBanner: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if DEBUG
+        if PiSimulation.configuration != nil {
+            VStack(spacing: 0) {
+                Text("SIMULATED DATA · Ilsan Lake Park")
+                    .font(.caption.bold())
+                    .frame(maxWidth: .infinity).padding(6)
+                    .foregroundStyle(.black).background(.orange)
+                    .accessibilityIdentifier("simulationBanner")
+                content
+            }
+        } else { content }
+        #else
+        content
+        #endif
     }
 }
 

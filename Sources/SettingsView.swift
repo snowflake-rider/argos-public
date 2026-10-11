@@ -15,6 +15,9 @@ struct SettingsView: View {
                 GPSSharingSettings(team: team)
 
                 PiConnectionControls(tracker: tracker)
+                    #if DEBUG
+                    .disabled(PiSimulation.configuration != nil)
+                    #endif
 
                 Section {
                     Button("Sign out", role: .destructive) {
