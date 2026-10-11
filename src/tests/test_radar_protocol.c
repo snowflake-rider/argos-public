@@ -26,5 +26,15 @@ int main(void) {
  const unsigned char nul[]={ 'N',',','9',0,'1','\n' };
  radar_feed(&d,nul,sizeof(nul),receive,NULL);
  assert(d.errors==2 && accepted==3);
- puts("protocol checks passed");
+ /* Warning levels: receding or stopped targets are SAFE; distance and TTC thresholds. */
+ double ttc;
+ assert(radar_target_level(&(struct radar_target){.distance=5,.direction=0,.speed=40},&ttc)==0 && ttc==-1);
+ assert(radar_target_level(&(struct radar_target){.distance=5,.direction=1,.speed=0},&ttc)==0 && ttc==-1);
+ assert(radar_target_level(&(struct radar_target){.distance=10,.direction=1,.speed=1},&ttc)==3);
+ assert(radar_target_level(&(struct radar_target){.distance=50,.direction=1,.speed=90},&ttc)==3 && ttc==2);
+ assert(radar_target_level(&(struct radar_target){.distance=30,.direction=1,.speed=1},&ttc)==2);
+ assert(radar_target_level(&(struct radar_target){.distance=100,.direction=1,.speed=90},&ttc)==2 && ttc==4);
+ assert(radar_target_level(&(struct radar_target){.distance=100,.direction=1,.speed=36},&ttc)==1 && ttc==10);
+ assert(!strcmp(radar_warnings[3],"DANGER"));
+ puts("protocol and warning-level checks passed");
 }

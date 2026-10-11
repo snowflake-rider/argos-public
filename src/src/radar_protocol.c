@@ -51,3 +51,14 @@ void radar_feed(struct radar_decoder *d,const unsigned char *bytes,size_t n,rada
         }
     }
 }
+const char *const radar_warnings[4] = {"SAFE", "CAUTION", "WARNING", "DANGER"};
+/* The prototype thresholds: <=10 m or TTC <=2 s is DANGER, <=30 m or TTC <=4 s
+ * is WARNING, any other approaching target is CAUTION. Not a road-safety rating. */
+unsigned radar_target_level(const struct radar_target *t, double *ttc) {
+    *ttc = -1;
+    if (t->direction != 1 || t->speed <= 0) return 0;
+    *ttc = t->distance * 3.6 / t->speed;
+    if (t->distance <= 10 || *ttc <= 2) return 3;
+    if (t->distance <= 30 || *ttc <= 4) return 2;
+    return 1;
+}
