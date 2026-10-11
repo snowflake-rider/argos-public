@@ -31,6 +31,13 @@ inactive partners have no GPS; stale/no-fix/offline readings and failed requests
 hide the marker. A fix expires after five seconds, including request travel time.
 The existing live NATS feeds supply both Pis; no additional Pi publisher is needed.
 
+Record labels both riders by name and shows their live separation. It prefers
+the paired rider's fresh UWB range, including when GPS has no satellite fix.
+When UWB is unavailable, two fresh GPS fixes provide an approximate straight-line
+distance (not road distance). With neither source, the display is unavailable;
+expired readings are never retained as live distance. The people button fits both
+riders on the map when both have positions.
+
 ## Ride recording and combined map
 
 Routes and Record combine blue measured GPS points and the green OSRM estimated

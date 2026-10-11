@@ -15,23 +15,43 @@ const liveIcon = divIcon({
   iconAnchor: [22, 22],
 })
 
-export function LiveMarker({ point }: { point: LivePoint | null }) {
+export function LiveMarker({
+  point,
+  name,
+}: {
+  point: LivePoint | null
+  name?: string
+}) {
   if (!point) return null
   return (
     <Marker
       position={[point.lat, point.lng]}
       icon={liveIcon}
       zIndexOffset={1000}
-      title="Your Pi's live GPS position"
+      title={
+        name
+          ? `${name} · Your live GPS position`
+          : "Your Pi's live GPS position"
+      }
     >
-      <Tooltip direction="top" offset={[0, -16]}>
-        Measured Pi GPS
+      <Tooltip
+        permanent={Boolean(name)}
+        direction={name ? "left" : "top"}
+        offset={name ? [-16, 0] : [0, -16]}
+      >
+        {name ? `${name} · You` : "Measured Pi GPS"}
       </Tooltip>
     </Marker>
   )
 }
 
-export function TeammateMarker({ member }: { member: Teammate | null }) {
+export function TeammateMarker({
+  member,
+  direction = "top",
+}: {
+  member: Teammate | null
+  direction?: "top" | "right"
+}) {
   if (!member?.point) return null
   return (
     <CircleMarker
@@ -44,7 +64,11 @@ export function TeammateMarker({ member }: { member: Teammate | null }) {
         fillOpacity: 1,
       }}
     >
-      <Tooltip permanent direction="top" offset={[0, -10]}>
+      <Tooltip
+        permanent
+        direction={direction}
+        offset={direction === "right" ? [12, 0] : [0, -10]}
+      >
         {member.name} · Live GPS
       </Tooltip>
     </CircleMarker>

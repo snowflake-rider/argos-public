@@ -206,6 +206,7 @@ export default function AppShell(props: Props) {
           }
         >
           <RecordView
+            riderName={displayName}
             live={live}
             recording={recording}
             uwb={sensors.uwb}

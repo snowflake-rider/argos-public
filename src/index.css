@@ -1195,6 +1195,7 @@
 .record-metrics dt { color: var(--muted-foreground); font-size: 11px; }
 .record-metrics dd { margin: 4px 0 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .record-map-actions { bottom: calc(var(--app-tab-space) + 300px); }
+.rider-distance-value { font-size: 26px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .record-control [data-slot="alert"] { margin-top: 12px; }
 .sensor-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
 .sensor-list li { display: flex; align-items: center; gap: 12px; padding-block: 16px; }

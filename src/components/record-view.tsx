@@ -24,7 +24,6 @@ import {
   LiveMarker,
   TrailLayer,
   TrailLegend,
-  UwbBadge,
   TeammateMarker,
 } from "@/components/trail-layer"
 import { liveStatusText, type LivePoint } from "@/lib/live-gps"
@@ -33,9 +32,11 @@ import { elapsedText } from "@/lib/ride"
 import type { useLiveGps } from "@/hooks/use-live-gps"
 import type { useRide } from "@/hooks/use-ride"
 import type { Sensor } from "@/hooks/use-sensors"
+import { RiderDistance } from "@/components/rider-distance"
 import "leaflet/dist/leaflet.css"
 
 type Props = {
+  riderName: string
   live: ReturnType<typeof useLiveGps>
   recording: ReturnType<typeof useRide>
   uwb: Sensor | null
@@ -53,7 +54,7 @@ function RecordMapBehavior({
   following: boolean
   stopFollowing: () => void
   fitVersion: number
-  focus: LivePoint | null
+  focus: LivePoint[] | null
 }) {
   const map = useMap()
   const pointsRef = useRef(recording.trail.raw)
@@ -75,7 +76,20 @@ function RecordMapBehavior({
       )
   }, [map, following, live.point])
   useEffect(() => {
-    if (focus) map.setView([focus.lat, focus.lng], 17, { animate: false })
+    if (!focus?.length) return
+    if (focus.length === 1) {
+      map.setView([focus[0].lat, focus[0].lng], 17, { animate: false })
+    } else {
+      map.fitBounds(
+        latLngBounds(focus.map((point) => [point.lat, point.lng])),
+        {
+          paddingTopLeft: [100, 240],
+          paddingBottomRight: [100, 370],
+          maxZoom: 17,
+          animate: false,
+        }
+      )
+    }
   }, [map, focus])
   useEffect(() => {
     if (!fitVersion || !map.getSize().x) return
@@ -91,10 +105,16 @@ function RecordMapBehavior({
   return null
 }
 
-export default function RecordView({ live, recording, uwb, teammate }: Props) {
+export default function RecordView({
+  riderName,
+  live,
+  recording,
+  uwb,
+  teammate,
+}: Props) {
   const [following, setFollowing] = useState(true)
   const [fitVersion, setFitVersion] = useState(0)
-  const [focus, setFocus] = useState<LivePoint | null>(null)
+  const [focus, setFocus] = useState<LivePoint[] | null>(null)
   const active = recording.ride?.status === "recording"
   const [clock, setClock] = useState(Date.now)
   useEffect(() => {
@@ -138,8 +158,8 @@ export default function RecordView({ live, recording, uwb, teammate }: Props) {
               fitVersion={fitVersion}
             />
             <TrailLayer trail={recording.trail} />
-            <LiveMarker point={live.point} />
-            <TeammateMarker member={teammate} />
+            <LiveMarker point={live.point} name={riderName} />
+            <TeammateMarker member={teammate} direction="right" />
           </MapContainer>
           <div className="explorer-topbar">
             <div className="explorer-status">
@@ -147,8 +167,13 @@ export default function RecordView({ live, recording, uwb, teammate }: Props) {
                 <Satellite data-icon="inline-start" />
                 <span role="status">{liveStatusText[live.status]}</span>
               </Badge>
-              <UwbBadge uwb={uwb} />
             </div>
+            <RiderDistance
+              name={riderName}
+              teammate={teammate}
+              point={live.point}
+              uwb={uwb}
+            />
             <TrailLegend />
           </div>
           <div className="explorer-map-actions record-map-actions">
@@ -170,12 +195,22 @@ export default function RecordView({ live, recording, uwb, teammate }: Props) {
                 variant="map"
                 size="map-icon"
                 disabled={!teammate.point}
-                aria-label={`Locate ${teammate.name}`}
-                title={`Locate ${teammate.name}`}
+                aria-label={
+                  live.point && teammate.point
+                    ? "Show both riders"
+                    : `Locate ${teammate.name}`
+                }
+                title={
+                  live.point && teammate.point
+                    ? "Show both riders"
+                    : `Locate ${teammate.name}`
+                }
                 onClick={() => {
                   if (!teammate.point) return
                   setFollowing(false)
-                  setFocus({ ...teammate.point })
+                  setFocus(
+                    live.point ? [live.point, teammate.point] : [teammate.point]
+                  )
                 }}
               >
                 <UsersRound />
