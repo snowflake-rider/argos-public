@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { GoogleSignIn } from "@/components/google-sign-in"
-import { DataConnection } from "@/components/data-connection"
 import { readSession, signIn, signOut, type AuthSession } from "@/lib/auth"
+
+const RoutePlanner = lazy(() => import("@/components/route-planner"))
 
 export default function App() {
   const [session, setSession] = useState<AuthSession | null>(null)
@@ -14,10 +15,18 @@ export default function App() {
   useEffect(() => {
     let active = true
     readSession()
-      .then((result) => { if (active) setSession(result) })
-      .catch(() => { if (active) setError("Could not load sign-in. Please try again.") })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+      .then((result) => {
+        if (active) setSession(result)
+      })
+      .catch(() => {
+        if (active) setError("Could not load sign-in. Please try again.")
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
   }, [])
 
   const handleCredential = useCallback(async (credential: string) => {
@@ -27,7 +36,11 @@ export default function App() {
       const user = await signIn(credential)
       setSession((current) => current && { ...current, user, nonce: null })
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not sign in. Please try again.")
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Could not sign in. Please try again."
+      )
     } finally {
       setBusy("")
     }
@@ -53,11 +66,33 @@ export default function App() {
       setSession(null)
       setSession(await readSession())
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not sign out. Please try again.")
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Could not sign out. Please try again."
+      )
     } finally {
       setBusy("")
     }
   }
+
+  if (session?.user)
+    return (
+      <Suspense
+        fallback={
+          <main className="planner-loading" role="status">
+            Opening your route planner…
+          </main>
+        }
+      >
+        <RoutePlanner
+          user={session.user}
+          onSignOut={handleSignOut}
+          busy={Boolean(busy)}
+          authError={error}
+        />
+      </Suspense>
+    )
 
   return (
     <main className="welcome" aria-labelledby="welcome-title">
@@ -79,40 +114,43 @@ export default function App() {
           <p className="welcome-tagline">Smart Riding Experience</p>
         </header>
 
-        <div className="welcome-action flex flex-col gap-4" aria-busy={loading || Boolean(busy)}>
-          {session?.user && (
-            <div className="flex flex-col gap-1" role="status">
-              <p className="text-sm text-muted-foreground">You’re signed in</p>
-              <p className="break-words text-xl">{session.user.name}</p>
-              <p className="break-all text-sm text-muted-foreground">{session.user.email}</p>
-            </div>
-          )}
-
-          {session?.user && <DataConnection key={session.user.id} />}
-
+        <div
+          className="welcome-action flex flex-col gap-4"
+          aria-busy={loading || Boolean(busy)}
+        >
           {loading || busy ? (
             <Button size="welcome" className="w-full" disabled>
               {busy || "Loading…"}
             </Button>
-          ) : session?.user ? (
-            <Button size="welcome" className="w-full" variant="outline" onClick={handleSignOut}>
-              Sign out
-            </Button>
           ) : session?.clientId && session.nonce ? (
-            <GoogleSignIn clientId={session.clientId} nonce={session.nonce} onCredential={handleCredential} />
+            <GoogleSignIn
+              clientId={session.clientId}
+              nonce={session.nonce}
+              onCredential={handleCredential}
+            />
           ) : !session ? (
-            <Button size="welcome" className="w-full" onClick={reloadSession}>Try again</Button>
+            <Button size="welcome" className="w-full" onClick={reloadSession}>
+              Try again
+            </Button>
           ) : (
             <>
               <Button size="welcome" className="w-full" disabled>
-                <span data-icon="inline-start" aria-hidden="true">G</span>
+                <span data-icon="inline-start" aria-hidden="true">
+                  G
+                </span>
                 Continue with Google
               </Button>
-              <p className="auth-message" role="status">Google sign-in is being set up.</p>
+              <p className="auth-message" role="status">
+                Google sign-in is being set up.
+              </p>
             </>
           )}
 
-          {error && <p className="auth-message" role="alert">{error}</p>}
+          {error && (
+            <p className="auth-message" role="alert">
+              {error}
+            </p>
+          )}
         </div>
       </div>
     </main>

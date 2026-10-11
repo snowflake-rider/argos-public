@@ -1,0 +1,156 @@
+import { useEffect, useRef } from "react"
+import { divIcon, type Marker as LeafletMarker } from "leaflet"
+import {
+  MapContainer,
+  Marker,
+  Polyline,
+  ScaleControl,
+  TileLayer,
+  Tooltip,
+  useMap,
+  useMapEvents,
+  ZoomControl,
+} from "react-leaflet"
+import type { BicycleRoute, Point } from "@/lib/routing"
+import "leaflet/dist/leaflet.css"
+
+const pinIcons = ["A", "B"].map((letter) =>
+  divIcon({
+    className: "route-pin",
+    html: `<span>${letter}</span>`,
+    iconSize: [36, 44],
+    iconAnchor: [18, 44],
+  })
+)
+
+type Props = {
+  points: [Point, Point]
+  route: BicycleRoute | null
+  picking: 0 | 1 | null
+  onMove: (index: 0 | 1, point: Point) => void
+  fitVersion: number
+  focus: [number, number] | null
+}
+
+function RoutePin({
+  point,
+  index,
+  onMove,
+}: {
+  point: Point
+  index: 0 | 1
+  onMove: Props["onMove"]
+}) {
+  const ref = useRef<LeafletMarker>(null)
+  return (
+    <Marker
+      ref={ref}
+      position={[point.lat, point.lng]}
+      icon={pinIcons[index]}
+      draggable
+      title={`${index === 0 ? "Start" : "Destination"}: ${point.label}. Drag to move.`}
+      autoPan
+      eventHandlers={{
+        dragend: () => {
+          const location = ref.current?.getLatLng()
+          if (location)
+            onMove(index, {
+              lat: location.lat,
+              lng: location.lng,
+              label: "Selected on map",
+            })
+        },
+      }}
+    >
+      <Tooltip direction="top" offset={[0, -42]}>
+        {index === 0 ? "Start" : "Destination"} · {point.label}
+      </Tooltip>
+    </Marker>
+  )
+}
+
+function MapBehavior({
+  points,
+  route,
+  picking,
+  onMove,
+  fitVersion,
+  focus,
+}: Props) {
+  const map = useMapEvents({
+    click: ({ latlng }) => {
+      if (picking !== null)
+        onMove(picking, {
+          lat: latlng.lat,
+          lng: latlng.lng,
+          label: "Selected on map",
+        })
+    },
+  })
+  useEffect(() => {
+    const positions: [number, number][] = route
+      ? route.geometry.coordinates.map(([lng, lat]) => [lat, lng])
+      : points.map((p) => [p.lat, p.lng])
+    map.fitBounds(positions, { padding: [54, 54], maxZoom: 16, animate: false })
+  }, [map, points, route, fitVersion])
+  useEffect(() => {
+    if (focus) map.setView([focus[1], focus[0]], 18, { animate: false })
+  }, [map, focus])
+  useEffect(() => {
+    const observer = new ResizeObserver(() => map.invalidateSize())
+    observer.observe(map.getContainer())
+    return () => observer.disconnect()
+  }, [map])
+  useEffect(() => {
+    map.getContainer().style.cursor = picking === null ? "" : "crosshair"
+  }, [map, picking])
+  return null
+}
+
+function RouteLine({ route }: { route: BicycleRoute }) {
+  const map = useMap()
+  const positions: [number, number][] = route.geometry.coordinates.map(
+    ([lng, lat]) => [lat, lng]
+  )
+  return (
+    <>
+      <Polyline
+        positions={positions}
+        pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.9 }}
+        interactive={false}
+      />
+      <Polyline
+        positions={positions}
+        pathOptions={{ color: "#197954", weight: 5, opacity: 1 }}
+        eventHandlers={{
+          click: () =>
+            map.fitBounds(positions, { padding: [54, 54], maxZoom: 16 }),
+        }}
+      />
+    </>
+  )
+}
+
+export function RouteMap(props: Props) {
+  return (
+    <MapContainer
+      center={[37.65425, 126.772092]}
+      zoom={16}
+      zoomControl={false}
+      className="route-map"
+      aria-label="Bicycle route map. Drag markers A and B, or use the coordinate fields to move them."
+    >
+      <TileLayer
+        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        maxZoom={19}
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">Fix the map</a>'
+      />
+      <ZoomControl position="bottomright" />
+      <ScaleControl position="bottomleft" imperial={false} />
+      <MapBehavior {...props} />
+      {props.route && <RouteLine route={props.route} />}
+      <RoutePin point={props.points[0]} index={0} onMove={props.onMove} />
+      <RoutePin point={props.points[1]} index={1} onMove={props.onMove} />
+    </MapContainer>
+  )
+}

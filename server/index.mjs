@@ -5,6 +5,7 @@ import { parseArgs } from "node:util"
 import express from "express"
 import { createAuth } from "./auth.mjs"
 import { createData } from "./data.mjs"
+import { createRouting } from "./routing.mjs"
 
 const { values } = parseArgs({
   options: {
@@ -47,6 +48,12 @@ const auth = createAuth({
 })
 app.use("/api/auth", auth.router)
 app.use("/api/data", createData({
+  baseUrl: process.env.ARGOS_API_BASE_URL,
+  token: process.env.ARGOS_API_TOKEN,
+  secret,
+  secure,
+}).router)
+app.use("/api/route", createRouting({
   baseUrl: process.env.ARGOS_API_BASE_URL,
   token: process.env.ARGOS_API_TOKEN,
   secret,
