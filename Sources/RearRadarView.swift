@@ -52,11 +52,8 @@ struct RearRadarView: View {
                             .accessibilityElement(children: .combine)
                         }
                     }
-                    Text("Distances and speeds are sensor estimates. Approach warnings use prototype thresholds.")
-                        .font(.caption2)
-                        .foregroundStyle(ArgosStyle.secondary)
                 } else {
-                    Label("Waiting for fresh ESP32 readings", systemImage: "antenna.radiowaves.left.and.right.slash")
+                    Label("Waiting for radar", systemImage: "antenna.radiowaves.left.and.right.slash")
                         .font(.footnote)
                         .foregroundStyle(ArgosStyle.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)

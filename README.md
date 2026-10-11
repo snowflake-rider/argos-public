@@ -1,10 +1,10 @@
 # Argos iOS
 
 Native SwiftUI + MapKit app for iOS 17 and later, with real Google sign-in.
-The signed-in tabs are **Team**, **Navigation**, **Optics**, **Metrics**, and
-**Settings**, with Team first.
+The signed-in tabs are **Navigation**, **Optics**, **Metrics**, and **Settings**,
+with Navigation first.
 
-- Team controls opt-in Pi GPS sharing over Tailscale.
+- Settings controls Pi GPS sharing over Tailscale, enabled by default.
 - Navigation displays teammate GPS positions and UWB radio-to-radio distance.
   Its arrow follows the iPhone's GPS and compass heading.
 - Optics currently shows rear radar only; camera streaming is disabled.
@@ -210,21 +210,25 @@ and background catch-up on a real ride.
 
 ### Team GPS sharing
 
-Team is the first tab. `Share my GPS` is off by default and controls the selected
-Pi's team-sharing lease. Both riders opt in to see fresh teammate markers on
-Navigation; their positions do not affect your ride metrics or map centering.
+**Settings → GPS sharing** contains `Share my GPS`, enabled by default, and the
+team member list. The switch controls the selected Pi's team-sharing lease and
+remembers the choice on this phone. Both riders need sharing on to see fresh
+teammate markers on Navigation; their positions do not affect your ride metrics
+or map centering.
 GPS coordinates travel between the paired Pis over Tailscale. UWB continues to
 record pairwise distance and does not carry GPS coordinates.
 
 The app renews sharing while foregrounded. Turning off, changing Pi, signing out,
 or backgrounding hides teammates immediately and requests sharing off. If the
-phone cannot contact its Pi, the lease expires within 15 seconds. Relaunching or
-returning from the background requires opting in again. Peer positions older
-than three seconds are omitted. Both Pi GPS receivers need a current fix.
+phone cannot contact its Pi, the lease expires within 15 seconds. Returning to
+the foreground, relaunching, or selecting another Pi restores the saved sharing
+preference. An explicit off stays off. Peer positions older than three seconds
+are omitted. Both Pi GPS receivers need a current fix.
 
 Pairing for the two prototype riders lives in private Pi configuration; see
-`mac-server/team/README.md` in the separate Argos workspace. The Team tab shows unavailable when the selected Pi
-has no pairing. Switching Pi in Settings does not enroll it into a team.
+`mac-server/team/README.md` in the separate Argos workspace. Settings shows
+unavailable when the selected Pi has no pairing. Switching Pi in Settings does
+not enroll it into a team.
 
 ### iPhone GPS compass button
 

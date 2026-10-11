@@ -69,7 +69,7 @@ struct RidingView: View {
             }
             .overlay(alignment: .topLeading) {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(camera.followsUserLocation ? "iPhone GPS · Compass mode" : tracker.status(at: context.date))
+                    Text(tracker.status(at: context.date))
                         .font(.footnote)
                         .padding(12)
                         .background(ArgosStyle.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 10))
@@ -78,11 +78,8 @@ struct RidingView: View {
                 }
             }
             .overlay(alignment: .bottomLeading) {
-                if team.sharing {
+                if team.sharing && !team.members.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        if team.members.isEmpty {
-                            Text("Waiting for team data…").font(.footnote)
-                        }
                         ForEach(team.members) { member in
                             Button {
                                 guard let coordinate = member.coordinate(receivedAt: team.receivedAt, now: mapContext.date) else { return }
@@ -159,8 +156,6 @@ struct RidingView: View {
         .confirmationDialog("Finish this ride?", isPresented: $showFinish, titleVisibility: .visible) {
             Button("Finish ride") { tracker.finish() }
             Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("Your final metrics will stay on this screen until you start another ride. Ride history is not saved.")
         }
     }
 

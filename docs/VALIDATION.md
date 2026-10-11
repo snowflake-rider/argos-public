@@ -1,5 +1,37 @@
 # Validation
 
+## GPS sharing in Settings and interface text cleanup — 2026-10-11
+
+The signed-in tab bar now contains Navigation, Optics, Metrics, and Settings.
+Settings contains the GPS sharing switch, sharing status, and team members.
+Sharing defaults on and remembers a manual off/on choice across relaunches,
+background/foreground transitions, and Pi changes. Backgrounding still releases
+the sharing lease; returning resumes the saved preference. Navigation retains
+teammate markers and UWB distance cards.
+
+Removed the explanatory GPS/Pi, map, ride-finish, and radar notes and replaced
+the Metrics future-update copy with a concise empty state. Connection errors,
+GPS availability, permissions, and ride controls remain visible when needed.
+
+- Simulator suite: 44 tests executed, 43 passed, one configuration-dependent
+  Google test skipped, zero failures. Inspected the Navigation, Settings, and
+  Optics layout screenshots.
+- Signed build installed on the connected iPhone 15 Pro Max. The physical UI
+  test verified four tabs with no Team tab, GPS sharing in Settings, a teammate
+  card on Navigation, and the sharing preference after backgrounding and
+  relaunching. The UI test passed with zero failures.
+- The first device build encountered a revoked development certificate. Xcode
+  automatic provisioning refreshed signing and the subsequent build and test
+  succeeded. Test targets used the existing development team via a command-line
+  override; project signing settings were not changed.
+- Rider 2 GPS and UWB readings were unavailable during this check; the app
+  displayed that state explicitly. This does not validate a live peer GPS fix.
+
+Simulator result:
+`/tmp/argos-tabs-build/Logs/Test/Test-Argos-2026.10.11_12-43-12-+0900.xcresult`.
+Device result:
+`/tmp/argos-tabs-device-build/Logs/Test/Test-Argos-2026.10.11_12-44-48-+0900.xcresult`.
+
 ## Settings: Pi address and verified connection — 2026-10-10
 
 Settings now contains a MagicDNS/IPv4/IPv6 field, a separate secure API-token

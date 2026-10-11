@@ -4,9 +4,7 @@ struct MetricsView: View {
     var body: some View {
         NavigationStack {
             ContentUnavailableView {
-                Label("Metrics coming soon", systemImage: "chart.bar")
-            } description: {
-                Text("Your ride insights will appear here in a future update.")
+                Label("No ride metrics", systemImage: "chart.bar")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(ArgosStyle.background)

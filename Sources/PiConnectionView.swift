@@ -79,9 +79,6 @@ struct PiConnectionControls: View {
                 Text(tracker.status(at: .now)).font(.footnote).foregroundStyle(.secondary)
             }
         } header: { Text("Raspberry Pi") }
-        footer: {
-            Text("Enter a name such as pi2304.example-tailnet.ts.net, or copy the Pi’s Tailscale IP address. Keep Tailscale connected. Green confirms access to the Pi; GPS and camera feeds may still be unavailable. This Pi is used for GPS, rear radar and camera, and saved for your Google account.")
-        }
         .onAppear {
             let config = PiConfiguration.load()
             host = URLComponents(string: config.address)?.host ?? ""

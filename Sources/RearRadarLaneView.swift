@@ -102,10 +102,6 @@ struct RearRadarLaneView: View {
             }
             .font(.caption2.weight(.medium))
             .foregroundStyle(ArgosStyle.secondary)
-            Text("Schematic view · positions follow sensor bearing, not detected lanes. Vehicle icons represent radar targets.")
-                .font(.caption2)
-                .foregroundStyle(ArgosStyle.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityIdentifier("rearRadarLane")
     }
