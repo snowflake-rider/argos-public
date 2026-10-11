@@ -23,6 +23,9 @@
 
 extern char **environ;
 
+static osrm_status request_url(char *url, unsigned seconds,
+                               char *json, size_t json_capacity, size_t *json_size);
+
 /**
  * @brief 위도·경도가 유한한 수이고 지구 좌표 범위 안인지 검사한다.
  */
@@ -95,7 +98,7 @@ osrm_status osrm_request_route(const gps_data_point *current,
         freelocale(numeric);
         return OSRM_IO_ERROR;
     }
-    char url[512], timeout[16];
+    char url[512];
     int length = snprintf(url, sizeof url,
         "http://127.0.0.1:%u/route/v1/bike/%.8f,%.8f;%.8f,%.8f"
         "?overview=full&geometries=geojson&steps=true&alternatives=false"
@@ -106,7 +109,54 @@ osrm_status osrm_request_route(const gps_data_point *current,
     uselocale(previous);
     freelocale(numeric);
     if (length < 0 || (size_t)length >= sizeof url) return OSRM_INVALID_ARGUMENT;
-    snprintf(timeout, sizeof timeout, "%u", config.timeout_seconds);
+    return request_url(url, config.timeout_seconds, json, json_capacity, json_size);
+}
+
+osrm_status osrm_request_match(const osrm_trace_point *points, size_t count,
+                               const osrm_options *options,
+                               char *json, size_t capacity, size_t *size)
+{
+    if (size) *size = 0;
+    if (json && capacity) json[0] = '\0';
+    osrm_options config = options ? *options : OSRM_OPTIONS_DEFAULT;
+    if (!points || count < 2 || count > 100 || !json || capacity < 2 || !size ||
+        !config.port || config.port > 65535 || !config.timeout_seconds ||
+        config.timeout_seconds > 120 || !config.snap_radius_m || config.snap_radius_m > 10000)
+        return OSRM_INVALID_ARGUMENT;
+    for (size_t i = 0; i < count; ++i)
+        if (!valid_position(points[i].latitude, points[i].longitude) ||
+            points[i].timestamp_seconds <= 0 ||
+            (i && points[i].timestamp_seconds <= points[i-1].timestamp_seconds))
+            return OSRM_INVALID_ARGUMENT;
+    locale_t numeric = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
+    if (!numeric) return OSRM_IO_ERROR;
+    locale_t previous = uselocale(numeric);
+    if (!previous) { freelocale(numeric); return OSRM_IO_ERROR; }
+    /* Each point needs less than 100 bytes including its timestamp and radius. */
+    char url[11000];
+    size_t used = (size_t)snprintf(url, sizeof url, "http://127.0.0.1:%u/match/v1/bike/", config.port);
+    for (size_t i = 0; i < count; ++i)
+        used += (size_t)snprintf(url + used, sizeof url - used, "%s%.8f,%.8f",
+                                i ? ";" : "", points[i].longitude, points[i].latitude);
+    used += (size_t)snprintf(url + used, sizeof url - used,
+        "?overview=full&geometries=geojson&steps=true&tidy=false&gaps=ignore&timestamps=");
+    for (size_t i = 0; i < count; ++i)
+        used += (size_t)snprintf(url + used, sizeof url - used, "%s%lld",
+                                i ? ";" : "", (long long)points[i].timestamp_seconds);
+    used += (size_t)snprintf(url + used, sizeof url - used, "&radiuses=");
+    for (size_t i = 0; i < count; ++i)
+        used += (size_t)snprintf(url + used, sizeof url - used, "%s%u", i ? ";" : "", config.snap_radius_m);
+    uselocale(previous);
+    freelocale(numeric);
+    if (used >= sizeof url) return OSRM_INVALID_ARGUMENT;
+    return request_url(url, config.timeout_seconds, json, capacity, size);
+}
+
+static osrm_status request_url(char *url, unsigned seconds,
+                               char *json, size_t json_capacity, size_t *json_size)
+{
+    char timeout[16];
+    snprintf(timeout, sizeof timeout, "%u", seconds);
 
     int descriptors[2];
     if (response_pipe(descriptors) != 0) return OSRM_IO_ERROR;

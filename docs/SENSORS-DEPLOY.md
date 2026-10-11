@@ -1,7 +1,8 @@
 # Sensor source package
 
 Scope: GPS + USB UWB recording, rear-radar BLE reception, LoRa UART reception,
-and GPS JetStream publishing. All five are included. This first profile targets
+and GPS JetStream history/live publishing plus automatic local OSRM matching.
+All sensors are included. This first profile targets
 the existing **pi0805, Pi 5, Debian 13 ARM64** setup. It is a source package,
 not a prebuilt image or an unattended machine-provisioning tool.
 
@@ -21,6 +22,10 @@ not a prebuilt image or an unattended machine-provisioning tool.
   stream/consumer configuration, and SSH over Tailscale exposing the broker on
   Pi loopback 14222. [TAILSCALE.md](TAILSCALE.md) documents this required path.
   This package does not create or manage the host-side tunnel.
+- For gap matching, the separately installed native OSRM executable, prepared
+  bicycle map, and `argos-osrm` unit described in [OSRM.md](OSRM.md).
+- Provision the new live/matched JetStream streams and rider grants with the
+  host-only script in [OSRM.md](OSRM.md) before enabling the new publishers.
 
 The root Makefile detects the existing user-local GPSD prefix. With a system
 libgps installation use `make sensors GPSD_ROOT=`. An alternative NATS dependency
@@ -57,7 +62,8 @@ make test-sensors
 ```
 
 The build produces `src/build/linux/arm64/release/gps-recorder`, `find-modules`,
-`uwb-sensor`, and `jetstream/build/argos-gps-jetstream`. The existing radar and
+`uwb-sensor`, and `jetstream/build/argos-gps-jetstream`, `argos-gps-live` and
+`argos-gps-matcher`. The existing radar and
 LoRa receivers use the locked environment in `rear-radar/.venv/`.
 Native tests do not open physical sensor ports. JetStream broker integration
 is skipped unless `NATS_TEST_URL` points to an isolated disposable broker, as
@@ -107,7 +113,9 @@ units, back them up and inspect existing overrides with `systemctl --user cat`.
 ```sh
 mkdir -p "$HOME/.config/systemd/user" "$HOME/.config/argos"
 mkdir -p "$HOME/.local/share/argos-jetstream"
-cp config/systemd/*.service "$HOME/.config/systemd/user/"
+for unit in argos-gpsd gps-sensor-gpsd argos-gps-jetstream argos-gps-live argos-gps-matcher argos-rear-radar argos-lora; do
+  cp "config/systemd/$unit.service" "$HOME/.config/systemd/user/"
+done
 cp -R config/pi0805/argos-gpsd.service.d "$HOME/.config/systemd/user/"
 cp -R config/pi0805/gps-sensor-gpsd.service.d "$HOME/.config/systemd/user/"
 cp -R config/pi0805/argos-rear-radar.service.d "$HOME/.config/systemd/user/"
@@ -129,6 +137,9 @@ the effective units and configuration, start the complete sensor profile:
 systemctl --user daemon-reload
 systemctl --user enable --now gps-sensor-gpsd.service argos-rear-radar.service \
   argos-lora.service argos-gps-jetstream.service
+systemctl --user enable --now argos-gps-live.service
+# Only after the separate bicycle map/OSRM deployment is healthy:
+systemctl --user enable --now argos-gps-matcher.service
 ```
 
 GPSD starts through the recorder's dependency. User services require lingering
@@ -152,6 +163,8 @@ Keep `src/gps.db` (including SQLite WAL/SHM while active) and the publisher's
 them together across upgrades; never replace the source with a historical
 database or reset its row IDs. Use SQLite backup after a graceful service stop
 for a consistent recovery point.
+Also retain `~/.local/share/argos-gps-matcher/matches.sqlite3`. Live delivery has
+no disk queue and is deliberately separate from these durable history paths.
 
 Indoor no-fix GPS, an unpowered UWB peer, and the confirmed powered-off radar
 cannot establish live measurement success. Use the timestamp and health checks

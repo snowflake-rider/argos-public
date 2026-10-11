@@ -49,7 +49,7 @@ static const char *SCHEMA_SQL =
     //      정상적인 저장 장치 동작을 전제로 다음에 열 때 기록을 이용해 복구한다.
     "PRAGMA journal_mode=WAL;"
     // FULL: COMMIT할 때마다 저장 장치에 확실히 적었는지 확인하고 넘어간다.
-    //       동기화 비용이 있으므로 묶음으로 저장한다. 메모리에만 있는 점은 보호하지 못한다.
+    //       recorder는 즉시 전송을 위해 매 점 COMMIT한다. 메모리만의 점은 보호하지 못한다.
     "PRAGMA synchronous=FULL;"
     "CREATE TABLE IF NOT EXISTS fix ("
     "  session         TEXT    NOT NULL," // 측정 묶음의 이름

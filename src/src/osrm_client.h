@@ -10,6 +10,7 @@
 
 #include "gps_data.h"
 #include <stddef.h>
+#include <stdint.h>
 
 /**
  * @brief 로컬 경로 서버에 접속할 때 적용할 제한이다.
@@ -64,6 +65,18 @@ osrm_status osrm_request_route(const gps_data_point *current,
                                const osrm_options *options,
                                char *json, size_t json_capacity,
                                size_t *json_size);
+
+typedef struct {
+    double latitude, longitude;
+    int64_t timestamp_seconds;
+} osrm_trace_point;
+
+/* At most 100 ordered observations. Radius is GPS standard deviation here,
+ * not a hard snap limit. Callers must validate confidence and snap distances.
+ * gaps=ignore only disables OSRM's time split; callers must bound gaps first. */
+osrm_status osrm_request_match(const osrm_trace_point *points, size_t count,
+                               const osrm_options *options,
+                               char *json, size_t capacity, size_t *size);
 
 /**
  * @brief 요청 결과를 설명하는 고정 문자열을 반환한다.

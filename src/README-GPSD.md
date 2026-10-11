@@ -120,9 +120,11 @@ Simulation bypasses all hardware discovery and UWB recording.
   also clear the cache. libgps 3.25 does not decode the legacy numeric
   `activated: 0` form; those notifications rely on the three-second freshness
   timeout instead.
-- SQLite keeps 60-sample batching. JSON now writes on full batches as well as
-  partial final batches (the old code omitted the exact-multiple-of-60 snapshot).
-  SIGINT/SIGTERM flush the pending batch; write errors return failure.
+- SQLite commits each sample immediately at approximately 1 Hz, so history
+  publishing and OSRM matching can see it before the next measurement. JSON
+  retains its 60-sample snapshots and writes a partial snapshot on shutdown.
+  SIGINT/SIGTERM stop recording without inserting committed points again;
+  write errors return failure.
 
 ## Validation
 
@@ -134,6 +136,8 @@ xmake run test-find-module
 xmake run test-uwb-recorder
 xmake run test-uwb-sensor
 xmake build gps-sensor-c gps-recorder test-gpsd test-db-writer test-gps-protobuf
+xmake build test-recorder-streaming
+xmake run test-recorder-streaming build/linux/arm64/release/gps-recorder
 xmake run test-gpsd
 xmake run test-db-writer
 xmake run test-gps-protobuf

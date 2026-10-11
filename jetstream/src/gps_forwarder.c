@@ -25,6 +25,7 @@ static const rider_profile *profile = &profiles[0];
 static volatile sig_atomic_t stopping;
 static void stop(int sig) { (void)sig; stopping = 1; }
 static void pause_retry(void) { struct timespec t={1,0}; nanosleep(&t,NULL); }
+static void pause_idle(void) { struct timespec t={0,100000000}; nanosleep(&t,NULL); }
 static int exec_sql(sqlite3 *db,const char *sql) {
     int rc=sqlite3_exec(db,sql,NULL,NULL,NULL);
     if (rc!=SQLITE_OK) fprintf(stderr,"SQLite operation failed: %s\n",sqlite3_errmsg(db));
@@ -163,7 +164,7 @@ int main(int argc,char **argv) {
             if (highest<cursor) { fprintf(stderr,"Source database was reset/unavailable; manual checkpoint review required\n"); goto done; }
             int queued=enqueue(source,state,cursor);
             if (queued<0) goto done;
-            if (!queued) pause_retry();
+            if (!queued) pause_idle();
             continue;
         }
         sqlite3_int64 row=sqlite3_column_int64(q,1);

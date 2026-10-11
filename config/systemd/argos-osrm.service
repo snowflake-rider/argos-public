@@ -1,0 +1,15 @@
+[Unit]
+Description=Argos offline South Korea bicycle routing and matching
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/argos-gps/osrm/bin/osrm-routed --algorithm mld --threads 2 --verbosity WARNING --ip 127.0.0.1 --port 5000 %h/.local/share/argos-gps/osrm/current/south-korea.osrm
+Restart=on-failure
+RestartSec=5
+MemoryMax=2G
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target

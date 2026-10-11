@@ -32,6 +32,19 @@ int main(int argc, char **argv)
     options.port = 65536;
     assert(osrm_request_route(&fix, 37.515, 127.105, &options, small, sizeof small,
                               &size) == OSRM_INVALID_ARGUMENT);
+    osrm_trace_point trace[2] = {{37.513, 127.099, 1700000000},
+                               {37.515, 127.105, 1700000020}};
+    options = OSRM_OPTIONS_DEFAULT;
+    assert(osrm_request_match(trace, 1, &options, small, sizeof small,
+                              &size) == OSRM_INVALID_ARGUMENT);
+    trace[1].timestamp_seconds = trace[0].timestamp_seconds;
+    assert(osrm_request_match(trace, 2, &options, small, sizeof small,
+                              &size) == OSRM_INVALID_ARGUMENT);
+    trace[1].timestamp_seconds++;
+    trace[1].latitude = NAN;
+    assert(osrm_request_match(trace, 2, &options, small, sizeof small,
+                              &size) == OSRM_INVALID_ARGUMENT);
+    assert(size == 0 && small[0] == '\0');
     if (argc == 1) return 0;
     // Used by the Python HTTP fixture and an optional live OSRM smoke check.
     assert(argc == 5 || argc == 6);

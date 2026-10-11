@@ -1,13 +1,13 @@
 /**
  * @file recorder.c
- * @brief GPS를 일정 개수씩 모아 SQLite와 JSON에 기록하는 실행 파일이다.
+ * @brief GPS를 즉시 SQLite에 기록하고 최근 묶음을 JSON으로 남긴다.
  *
- * 기본값은 약 1초마다 1200번 읽고, 60개가 모일 때마다 DB에 저장하는 것이다.
- * SQLite에는 전체 기록이 쌓이고 JSON에는 최근 묶음만 남는다.
- * 사용자가 종료 신호를 보내면 반복문을 끝낸 뒤 남은 점들도 저장하려고 시도한다.
+ * 기본값은 약 1초마다 1200번 읽고, 각 점을 즉시 COMMIT하는 것이다.
+ * JetStream 전송기와 OSRM 매처는 다음 읽기를 기다리지 않고 그 행을 볼 수 있다.
+ * JSON은 기존처럼 60개 단위의 최근 묶음과 종료 시 남은 점들을 기록한다.
  *
  * @note 강제 종료나 전원 차단 때는 정리 코드가 실행되지 않을 수 있다.
- * 아직 메모리에만 있는 점은 다음 COMMIT 전에 사라질 수 있다.
+ * 아직 COMMIT되지 않은 현재 점은 사라질 수 있다.
  */
 #define _POSIX_C_SOURCE 200809L
 #include "gps_data.h"
@@ -30,9 +30,7 @@
 // 20분 = 20 * 60 = 1200번
 #define READ_COUNT (20 * 60)
 
-// 몇 개를 모아서 한 번에 저장할지.
-// 60개(약 1분치)를 모아 COMMIT 횟수와 동기화 비용을 줄인다.
-// 아직 메모리에 있는 묶음은 전원 차단 때 잃을 수 있다.
+// JSON 스냅샷에 담을 개수. SQLite는 이 묶음을 기다리지 않고 매 점 저장한다.
 #define BATCH_SIZE 60
 
 // 저장할 데이터베이스 파일 (프로그램을 실행한 곳에 만들어진다)
@@ -50,9 +48,7 @@ static volatile sig_atomic_t stopping;
  * @brief 종료 요청을 표시하고 저장 작업은 정상 실행 흐름에 맡긴다.
  */
 static void stop_recording(int sig) { (void)sig; stopping = 1; }
-// 측정값을 모아둘 배열. BATCH_SIZE만큼 차면 데이터베이스에 저장하고 다시 처음부터 채운다.
-// READ_COUNT 전체를 담아두지 않는 이유: 1200개를 메모리에 들고 있다가 마지막에 저장하면,
-// 중간에 전원이 꺼질 때 20분치를 전부 잃는다.
+// 이미 SQLite에 저장된 최근 점들만 JSON 스냅샷용으로 모아 둔다.
 static gps_data_point gdp[BATCH_SIZE];
 
 /**
@@ -82,7 +78,7 @@ static void make_session_id(char *out, size_t size)
 }
 
 /**
- * @brief 입력 옵션을 해석하고 읽기·묶음 저장·남은 점 저장·자원 정리를 수행한다.
+ * @brief 입력 옵션을 해석하고 읽기·즉시 저장·JSON 스냅샷·자원 정리를 수행한다.
  * @note DB 저장이 성공한 뒤 JSON 쓰기가 실패할 수도 있다.
  * 이 경우 DB에 저장된 행은 남아 있으며 프로그램은 실패 상태로 종료한다.
  */
@@ -100,7 +96,7 @@ int main(int argc, char **argv)
             puts("gps-recorder [--sim] [--gpsd-port PORT] [--gpsd-device PATH]\n"
                  "             [--sim-file PATH] [--count N] [--db PATH] [--json PATH]\n"
                  "             [--no-uwb] (otherwise record the registered UWB peer when present)\n"
-                 "Defaults: discover GPS through localhost GPSD, 1200 samples, gps.db, gps.json.");
+                 "Defaults: localhost GPSD, 1200 samples, per-point SQLite commits, 60-point JSON snapshots.");
             return EXIT_SUCCESS;
         }
         if (strcmp(argv[i], "--sim") == 0) { simulate = true; continue; }
@@ -181,35 +177,23 @@ int main(int argc, char **argv)
                gdp[batch_count].position_valid, gdp[batch_count].latitude_deg,
                gdp[batch_count].longitude_deg, gdp[batch_count].satellites_used,
                gdp[batch_count].datetime_valid);
+        // 먼저 COMMIT한다. 전송기와 매처가 1분치 JSON 묶음을 기다리면 안 된다.
+        if (write_gps_db(db, &gdp[batch_count], 1) == -1)
+        {
+            failed = true;
+            break;
+        }
+        ++saved;
         ++batch_count;
 
-        // 1분치가 모였으면 한 덩어리로 저장하고 배열을 다시 비운다.
+        // JSON 파일의 기존 60개 스냅샷 형식은 유지한다.
         if (batch_count == BATCH_SIZE)
         {
-            if (write_gps_db(db, gdp, batch_count) == -1)
-            {
-                failed = true;
-                break;
-            }
-            saved += batch_count;
 #ifdef WRITE_JSON_SNAPSHOT
             if (write_gps_json(json_path, gdp, batch_count) == -1) { failed = true; break; }
 #endif
             batch_count = 0;
             printf("  ...%zu개 저장함\n", saved);
-        }
-    }
-
-    // 배열에 남아 있는 것도 저장한다. 안 하면 마지막 1분치가 사라진다.
-    if (!failed && batch_count > 0)
-    {
-        if (write_gps_db(db, gdp, batch_count) == -1)
-        {
-            failed = true;
-        }
-        else
-        {
-            saved += batch_count;
         }
     }
 
