@@ -10,8 +10,8 @@ struct MainTabView: View {
 
     private static var initialTab: Int {
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--pi-settings") { return 4 }
-        return ProcessInfo.processInfo.arguments.contains("--camera-stream") ? 2 : 0
+        if ProcessInfo.processInfo.arguments.contains("--pi-settings") { return 3 }
+        return ProcessInfo.processInfo.arguments.contains("--camera-stream") ? 1 : 0
         #else
         return 0
         #endif
@@ -19,25 +19,21 @@ struct MainTabView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            TeamView(team: team)
-                .tabItem { Label("Team", systemImage: "person.2.fill") }
-                .tag(0)
-
             RidingView(tracker: tracker, team: team)
                 .tabItem { Label("Navigation", systemImage: "location.fill") }
-                .tag(1)
+                .tag(0)
 
             OpticsView()
                 .tabItem { Label("Optics", systemImage: "eye.fill") }
-                .tag(2)
+                .tag(1)
 
             MetricsView()
                 .tabItem { Label("Metrics", systemImage: "chart.bar.fill") }
-                .tag(3)
+                .tag(2)
 
-            SettingsView(tracker: tracker, onSignOut: onSignOut)
+            SettingsView(tracker: tracker, team: team, onSignOut: onSignOut)
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
-                .tag(4)
+                .tag(3)
         }
         .tint(.white)
         .task { tracker.activateMap(); team.activate() }

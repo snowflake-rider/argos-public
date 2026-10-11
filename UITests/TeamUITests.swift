@@ -2,21 +2,30 @@ import XCTest
 
 final class TeamUITests: XCTestCase {
     @MainActor
-    func testTeamToggleAndNavigation() throws {
+    func testSettingsSharingAndNavigation() throws {
         #if targetEnvironment(simulator)
         throw XCTSkip("Requires a signed-in physical phone and paired Pi.")
         #else
         let app = XCUIApplication()
         app.launch()
-        let toggle = app.switches["shareTeamGPS"]
-        guard toggle.waitForExistence(timeout: 15) else {
+        let settings = app.tabBars.buttons["Settings"]
+        guard settings.waitForExistence(timeout: 15) else {
             throw XCTSkip("Requires an existing Google session.")
         }
-        let enabled = NSPredicate(format: "enabled == true")
-        expectation(for: enabled, evaluatedWith: toggle)
-        waitForExpectations(timeout: 15)
-        XCTAssertEqual(toggle.value as? String, "0")
-        toggle.switches.firstMatch.tap()
+        XCTAssertFalse(app.tabBars.buttons["Team"].exists)
+        XCTAssertEqual(app.tabBars.buttons.count, 4)
+        XCTAssertTrue(app.buttons["startRide"].waitForExistence(timeout: 5))
+        settings.tap()
+        let toggle = app.switches["shareTeamGPS"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let initiallySharing = toggle.value as? String == "1"
+        defer {
+            settings.tap()
+            if (toggle.value as? String == "1") != initiallySharing {
+                toggle.switches.firstMatch.tap()
+            }
+        }
+        if !initiallySharing { toggle.switches.firstMatch.tap() }
         XCTAssertTrue(app.staticTexts["Sharing on"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Navigation"].tap()
         XCTAssertTrue(app.buttons["startRide"].waitForExistence(timeout: 5))
@@ -27,12 +36,26 @@ final class TeamUITests: XCTestCase {
         navigationScreenshot.name = "Navigation teammate and UWB distance card"
         navigationScreenshot.lifetime = .keepAlways
         add(navigationScreenshot)
-        app.tabBars.buttons["Team"].tap()
+        settings.tap()
         XCTAssertEqual(toggle.value as? String, "1")
         toggle.switches.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Sharing off"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Sharing off"].firstMatch.waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertEqual(toggle.value as? String, "0")
+        app.terminate()
+        app.launchArguments = ["--pi-settings"]
+        app.launch()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15))
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Sharing on"].waitForExistence(timeout: 10))
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertTrue(app.staticTexts["Sharing on"].waitForExistence(timeout: 10))
         let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Team tab on device"
+        screenshot.name = "GPS sharing in Settings on device"
         screenshot.lifetime = .keepAlways
         add(screenshot)
         #endif

@@ -54,17 +54,25 @@ struct TeamSnapshot: Decodable {
 
 @MainActor
 final class TeamModel: ObservableObject {
-    @Published private(set) var sharing = false
+    @Published private(set) var sharing: Bool
     @Published private(set) var configured = false
     @Published private(set) var connected = false
     @Published private(set) var members: [TeamMember] = []
     @Published private(set) var receivedAt = Date.distantPast
-    @Published private(set) var message = "Connect your Pi in Settings."
+    @Published private(set) var message = "Connect your Pi."
+    private static let sharingKey = "shareTeamGPS"
+    private let defaults: UserDefaults
     private var configuration: PiConfiguration?
     private var polling: Task<Void, Never>?
     private var generation = UUID()
     private let session = UUID().uuidString
     private var sequence = 0
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        sharing = defaults.object(forKey: Self.sharingKey) as? Bool ?? true
+        if !sharing { message = "Sharing off" }
+    }
 
     func activate() {
         guard polling == nil else { return }
@@ -74,6 +82,7 @@ final class TeamModel: ObservableObject {
 
     func setSharing(_ enabled: Bool) {
         sharing = enabled
+        defaults.set(enabled, forKey: Self.sharingKey)
         connected = false
         message = enabled ? "Starting GPS sharing…" : "Stopping GPS sharing…"
         members = []
@@ -83,10 +92,10 @@ final class TeamModel: ObservableObject {
     func suspend() {
         let config = configuration
         let wasSharing = sharing
+        configuration = nil
         generation = UUID()
         polling?.cancel()
         polling = nil
-        sharing = false
         connected = false
         members = []
         if wasSharing, let config {
@@ -136,14 +145,13 @@ final class TeamModel: ObservableObject {
                     self.connected = true
                     self.receivedAt = requestStarted
                     self.members = desired && snapshot.enabled ? snapshot.members : []
-                    self.message = !snapshot.configured ? "Team pairing is not configured on this Pi." :
-                        desired ? "Sharing Pi GPS with your team over Tailscale." : "Your location is not being shared with the team."
+                    self.message = !snapshot.configured ? "GPS sharing unavailable on this Pi." :
+                        desired ? "Sharing on" : "Sharing off"
                 } catch {
                     guard !Task.isCancelled, self.generation == current else { return }
                     self.connected = false
                     self.members = []
-                    self.message = desired ? "Connection lost. Sharing expires within 15 seconds unless reconnected." :
-                        "Pi unavailable. Any previous sharing expires within 15 seconds."
+                    self.message = desired ? "Pi disconnected" : "Sharing off"
                 }
                 first = false
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -152,44 +160,34 @@ final class TeamModel: ObservableObject {
     }
 }
 
-struct TeamView: View {
+struct GPSSharingSettings: View {
     @ObservedObject var team: TeamModel
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Toggle("Share my GPS", isOn: Binding(get: { team.sharing }, set: team.setSharing))
-                        .tint(.green)
-                        .disabled(!team.sharing && (!team.connected || !team.configured))
-                        .accessibilityIdentifier("shareTeamGPS")
-                    Label(team.sharing ? (team.connected ? "Sharing on" : "Reconnecting…") : "Sharing off",
-                          systemImage: team.sharing && team.connected ? "location.fill" : "location.slash")
-                        .foregroundStyle(team.sharing && team.connected ? .green : .secondary)
-                    Text(team.message).font(.footnote).foregroundStyle(.secondary)
-                } header: { Text("GPS sharing") } footer: {
-                    Text("Both riders must turn sharing on to appear on Navigation. Sharing turns off when Argos leaves the foreground. UWB remains the distance sensor; GPS travels over Tailscale.")
-                }
-                Section("Team members") {
-                    if !team.sharing {
-                        Text("Turn on sharing to see your team.").foregroundStyle(.secondary)
-                    } else if team.members.isEmpty {
-                        Text("Waiting for your Pi…").foregroundStyle(.secondary)
-                    } else {
-                        TimelineView(.periodic(from: .now, by: 1)) { context in
-                            ForEach(team.members) { member in
-                                TeamMemberRow(member: member, receivedAt: team.receivedAt, now: context.date)
-                            }
+        Group {
+            Section("GPS sharing") {
+                Toggle("Share my GPS", isOn: Binding(get: { team.sharing }, set: team.setSharing))
+                    .tint(.green)
+                    .accessibilityIdentifier("shareTeamGPS")
+                Label(team.message,
+                      systemImage: team.sharing && team.connected && team.configured ? "location.fill" : "location.slash")
+                    .foregroundStyle(team.sharing && team.connected && team.configured ? .green : .secondary)
+            }
+            Section("Team members") {
+                if !team.sharing {
+                    Text("Sharing off").foregroundStyle(.secondary)
+                } else if team.members.isEmpty {
+                    Text("No riders connected").foregroundStyle(.secondary)
+                } else {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        ForEach(team.members) { member in
+                            TeamMemberRow(member: member, receivedAt: team.receivedAt, now: context.date)
                         }
                     }
                 }
             }
-            .navigationTitle("Team")
-            .scrollContentBackground(.hidden)
-            .background(ArgosStyle.background)
         }
     }
-
 }
 
 /// Independent GPS and UWB states: a missing fix never hides a valid range.

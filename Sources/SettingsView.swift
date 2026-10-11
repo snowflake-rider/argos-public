@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var tracker: PiRideTracker
+    @ObservedObject var team: TeamModel
     let onSignOut: () -> Void
 
     private var rideInProgress: Bool {
@@ -11,6 +12,8 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                GPSSharingSettings(team: team)
+
                 PiConnectionControls(tracker: tracker)
 
                 Section {

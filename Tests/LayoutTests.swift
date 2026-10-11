@@ -23,7 +23,7 @@ final class LayoutTests: XCTestCase {
 
         for (name, view) in [
             ("welcome", AnyView(WelcomeView(session: GoogleSession()).preferredColorScheme(.dark))),
-            ("team-tabs", AnyView(MainTabView(onSignOut: {}).preferredColorScheme(.dark))),
+            ("navigation-tabs", AnyView(MainTabView(onSignOut: {}).preferredColorScheme(.dark))),
             ("optics", AnyView(OpticsView().preferredColorScheme(.dark))),
             ("rear-lane-sample", AnyView(VStack(alignment: .leading, spacing: 16) {
                 Text("SIMULATED LAYOUT CHECK").font(.caption.monospaced()).foregroundStyle(.secondary)
@@ -36,7 +36,7 @@ final class LayoutTests: XCTestCase {
                 ], warning: "DANGER")
             }.padding(24).background(ArgosStyle.background).preferredColorScheme(.dark))),
             ("metrics", AnyView(MetricsView().preferredColorScheme(.dark))),
-            ("settings", AnyView(SettingsView(tracker: PiRideTracker(), onSignOut: {}).preferredColorScheme(.dark)))
+            ("settings", AnyView(SettingsView(tracker: PiRideTracker(), team: TeamModel(), onSignOut: {}).preferredColorScheme(.dark)))
         ] {
             let host = UIHostingController(rootView: view)
             window.rootViewController = host
