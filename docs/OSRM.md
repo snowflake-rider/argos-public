@@ -14,10 +14,12 @@ Pi legacy routing callers -> Pi 127.0.0.1:5000 -----------^
 ```
 
 The Mac keeps the verified South Korea bicycle graph under
-`~/.local/share/argos-osrm/releases/south-korea-09dde8629b9d5fd2/`.
+`~/Dropbox/Argos/argos-osrm/data/releases/south-korea-09dde8629b9d5fd2/`.
 Host deployment files are in the standalone `~/Dropbox/Argos/argos-osrm/` project:
 `compose.yaml`, `install-tunnels.py`, and `activate-remote-matcher.sh`.
 Run `make up`, `make status`, and `make verify-pis` from that project on the Mac.
+Map builds, the saved Docker image, local configuration and tunnel logs are
+also kept in the Dropbox project, outside Git.
 Separate OSRM-only LaunchAgents reconnect each Pi tunnel; the existing NATS
 and video tunnels are independent. The previous Mac-to-Pi OSRM forward is retired.
 
