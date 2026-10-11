@@ -67,7 +67,7 @@ app.use("/api/gps/live", createLiveGps({
   secret,
   secure,
 }).router)
-for (const resource of ["ride", "sensors"]) app.use(`/api/${resource}`, createRider({
+for (const resource of ["ride", "sensors", "team"]) app.use(`/api/${resource}`, createRider({
   resource, baseUrl: process.env.ARGOS_API_BASE_URL, token: process.env.ARGOS_API_TOKEN,
   secret, secure, origins,
 }).router)

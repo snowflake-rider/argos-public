@@ -16,6 +16,7 @@ import {
   Route,
   Satellite,
   TriangleAlert,
+  UsersRound,
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -35,6 +36,7 @@ import { RouteMap } from "@/components/route-map"
 import { GpsStatus } from "@/components/gps-status"
 import { TrailLegend, UwbBadge } from "@/components/trail-layer"
 import type { Trail } from "@/lib/ride"
+import type { Teammate } from "@/lib/team"
 import type { Sensor } from "@/hooks/use-sensors"
 import type { useLiveGps } from "@/hooks/use-live-gps"
 import { liveStatusText } from "@/lib/live-gps"
@@ -71,10 +73,12 @@ export default function RoutePlanner({
   live,
   trail,
   uwb,
+  teammate,
 }: {
   live: ReturnType<typeof useLiveGps>
   trail: Trail
   uwb: Sensor | null
+  teammate: Teammate | null
 }) {
   const [panelOpen, setPanelOpen] = useState(false)
   const panelHeading = useRef<HTMLHeadingElement>(null)
@@ -417,6 +421,7 @@ export default function RoutePlanner({
             fitVersion={fitVersion}
             focus={focus}
             livePoint={live.point}
+            teammate={teammate}
             following={following}
             onStopFollowing={stopFollowing}
           />
@@ -472,6 +477,22 @@ export default function RoutePlanner({
             >
               <LocateFixed />
             </Button>
+            {teammate && (
+              <Button
+                variant="map"
+                size="map-icon"
+                disabled={!teammate.point}
+                aria-label={`Locate ${teammate.name}`}
+                title={`Locate ${teammate.name}`}
+                onClick={() => {
+                  if (!teammate.point) return
+                  setFollowing(false)
+                  setFocus([teammate.point.lng, teammate.point.lat])
+                }}
+              >
+                <UsersRound />
+              </Button>
+            )}
             <Button
               variant="map"
               size="map-icon"

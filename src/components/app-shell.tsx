@@ -15,6 +15,9 @@ import { GpsStatus } from "@/components/gps-status"
 import { useLiveGps } from "@/hooks/use-live-gps"
 import { useRide } from "@/hooks/use-ride"
 import { useSensors } from "@/hooks/use-sensors"
+import { useTeam } from "@/hooks/use-team"
+import { TeamProfile } from "@/components/team-profile"
+import { riderName } from "@/lib/team"
 import { SensorReadings } from "@/components/sensor-readings"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -61,7 +64,9 @@ export default function AppShell(props: Props) {
   const live = useLiveGps()
   const recording = useRide()
   const sensors = useSensors()
-  const firstName = user.name.trim().split(/\s+/)[0] || "rider"
+  const team = useTeam()
+  const displayName = riderName(user.email, user.name)
+  const firstName = displayName.trim().split(/\s+/)[0] || "rider"
 
   useEffect(() => {
     const syncView = () => {
@@ -183,7 +188,12 @@ export default function AppShell(props: Props) {
             </div>
           }
         >
-          <RoutePlanner live={live} trail={recording.trail} uwb={sensors.uwb} />
+          <RoutePlanner
+            live={live}
+            trail={recording.trail}
+            uwb={sensors.uwb}
+            teammate={team.members[0] ?? null}
+          />
         </Suspense>
       </TabsContent>
 
@@ -195,7 +205,12 @@ export default function AppShell(props: Props) {
             </div>
           }
         >
-          <RecordView live={live} recording={recording} uwb={sensors.uwb} />
+          <RecordView
+            live={live}
+            recording={recording}
+            uwb={sensors.uwb}
+            teammate={team.members[0] ?? null}
+          />
         </Suspense>
       </TabsContent>
 
@@ -208,9 +223,9 @@ export default function AppShell(props: Props) {
           <Card>
             <CardHeader>
               <div className="profile-monogram" aria-hidden="true">
-                {firstName.slice(0, 1).toUpperCase()}
+                {firstName.slice(0, 3).toUpperCase()}
               </div>
-              <CardTitle>{user.name}</CardTitle>
+              <CardTitle>{displayName}</CardTitle>
               <CardDescription>{user.email}</CardDescription>
             </CardHeader>
             <CardContent>
@@ -233,6 +248,7 @@ export default function AppShell(props: Props) {
               </Button>
             </CardFooter>
           </Card>
+          <TeamProfile team={team} />
         </main>
       </TabsContent>
 

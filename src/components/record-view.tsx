@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react"
-import { CircleDot, LocateFixed, Satellite, Square, Route } from "lucide-react"
+import {
+  CircleDot,
+  LocateFixed,
+  Satellite,
+  Square,
+  Route,
+  UsersRound,
+} from "lucide-react"
 import { MapContainer, TileLayer, useMap, useMapEvents } from "react-leaflet"
 import { latLngBounds } from "leaflet"
 import { Button } from "@/components/ui/button"
@@ -18,8 +25,10 @@ import {
   TrailLayer,
   TrailLegend,
   UwbBadge,
+  TeammateMarker,
 } from "@/components/trail-layer"
-import { liveStatusText } from "@/lib/live-gps"
+import { liveStatusText, type LivePoint } from "@/lib/live-gps"
+import type { Teammate } from "@/lib/team"
 import { elapsedText } from "@/lib/ride"
 import type { useLiveGps } from "@/hooks/use-live-gps"
 import type { useRide } from "@/hooks/use-ride"
@@ -30,6 +39,7 @@ type Props = {
   live: ReturnType<typeof useLiveGps>
   recording: ReturnType<typeof useRide>
   uwb: Sensor | null
+  teammate: Teammate | null
 }
 
 function RecordMapBehavior({
@@ -38,10 +48,12 @@ function RecordMapBehavior({
   following,
   stopFollowing,
   fitVersion,
-}: Props & {
+  focus,
+}: Pick<Props, "live" | "recording"> & {
   following: boolean
   stopFollowing: () => void
   fitVersion: number
+  focus: LivePoint | null
 }) {
   const map = useMap()
   const pointsRef = useRef(recording.trail.raw)
@@ -63,6 +75,9 @@ function RecordMapBehavior({
       )
   }, [map, following, live.point])
   useEffect(() => {
+    if (focus) map.setView([focus.lat, focus.lng], 17, { animate: false })
+  }, [map, focus])
+  useEffect(() => {
     if (!fitVersion || !map.getSize().x) return
     const points = pointsRef.current
     if (points.length)
@@ -76,9 +91,10 @@ function RecordMapBehavior({
   return null
 }
 
-export default function RecordView({ live, recording, uwb }: Props) {
+export default function RecordView({ live, recording, uwb, teammate }: Props) {
   const [following, setFollowing] = useState(true)
   const [fitVersion, setFitVersion] = useState(0)
+  const [focus, setFocus] = useState<LivePoint | null>(null)
   const active = recording.ride?.status === "recording"
   const [clock, setClock] = useState(Date.now)
   useEffect(() => {
@@ -116,13 +132,14 @@ export default function RecordView({ live, recording, uwb }: Props) {
             <RecordMapBehavior
               live={live}
               recording={recording}
-              uwb={uwb}
+              focus={focus}
               following={following}
               stopFollowing={() => setFollowing(false)}
               fitVersion={fitVersion}
             />
             <TrailLayer trail={recording.trail} />
             <LiveMarker point={live.point} />
+            <TeammateMarker member={teammate} />
           </MapContainer>
           <div className="explorer-topbar">
             <div className="explorer-status">
@@ -141,10 +158,29 @@ export default function RecordView({ live, recording, uwb }: Props) {
               disabled={!live.point}
               aria-label="Follow my Pi"
               aria-pressed={following && Boolean(live.point)}
-              onClick={() => setFollowing(!following)}
+              onClick={() => {
+                setFocus(null)
+                setFollowing(!following)
+              }}
             >
               <LocateFixed />
             </Button>
+            {teammate && (
+              <Button
+                variant="map"
+                size="map-icon"
+                disabled={!teammate.point}
+                aria-label={`Locate ${teammate.name}`}
+                title={`Locate ${teammate.name}`}
+                onClick={() => {
+                  if (!teammate.point) return
+                  setFollowing(false)
+                  setFocus({ ...teammate.point })
+                }}
+              >
+                <UsersRound />
+              </Button>
+            )}
             <Button
               variant="map"
               size="map-icon"
@@ -152,6 +188,7 @@ export default function RecordView({ live, recording, uwb }: Props) {
               aria-label="Fit recorded ride"
               onClick={() => {
                 setFollowing(false)
+                setFocus(null)
                 setFitVersion((v) => v + 1)
               }}
             >

@@ -19,7 +19,12 @@ import {
 import type { BicycleRoute, Point } from "@/lib/routing"
 import type { LivePoint } from "@/lib/live-gps"
 import type { Trail } from "@/lib/ride"
-import { TrailLayer, LiveMarker } from "@/components/trail-layer"
+import {
+  TrailLayer,
+  LiveMarker,
+  TeammateMarker,
+} from "@/components/trail-layer"
+import type { Teammate } from "@/lib/team"
 import "leaflet/dist/leaflet.css"
 
 const pinIcons = ["A", "B"].map((letter) =>
@@ -50,6 +55,7 @@ type Props = {
   fitVersion: number
   focus: [number, number] | null
   livePoint: LivePoint | null
+  teammate: Teammate | null
   following: boolean
   onStopFollowing: () => void
 }
@@ -105,12 +111,16 @@ function MapBehavior({
 }: Props) {
   const liveRef = useRef(livePoint)
   const followingRef = useRef(following)
+  const focusRef = useRef(focus)
   useEffect(() => {
     liveRef.current = livePoint
   }, [livePoint])
   useEffect(() => {
     followingRef.current = following
   }, [following])
+  useEffect(() => {
+    focusRef.current = focus
+  }, [focus])
   const map = useMapEvents({
     dragstart: onStopFollowing,
     click: ({ latlng }) => {
@@ -126,15 +136,22 @@ function MapBehavior({
     const positions: [number, number][] = route
       ? route.geometry.coordinates.map(([lng, lat]) => [lat, lng])
       : points.map((p) => [p.lat, p.lng])
+    let fitted = false
     const fit = () => {
-      if (followingRef.current && liveRef.current) return
-      if (map.getSize().x > 0 && map.getSize().y > 0)
+      if ((followingRef.current && liveRef.current) || focusRef.current) {
+        fitted = true
+        return
+      }
+      if (map.getSize().x > 0 && map.getSize().y > 0) {
         map.fitBounds(positions, fitOptions(map))
+        fitted = true
+      }
     }
     fit()
     const observer = new ResizeObserver(() => {
       map.invalidateSize()
-      fit()
+      // A hidden tab needs its first fit; later resizes keep the rider's focus.
+      if (!fitted) fit()
     })
     observer.observe(map.getContainer())
     return () => observer.disconnect()
@@ -205,6 +222,7 @@ export function RouteMap(props: Props) {
       <RoutePin point={props.points[0]} index={0} onMove={props.onMove} />
       <RoutePin point={props.points[1]} index={1} onMove={props.onMove} />
       <LiveMarker point={props.livePoint} />
+      <TeammateMarker member={props.teammate} />
     </MapContainer>
   )
 }

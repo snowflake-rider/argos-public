@@ -1,10 +1,30 @@
 import express from "express"
 import { isSignedIn, readSession } from "./session.mjs"
+import { liveResult } from "./live-gps.mjs"
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const coordinate = (p) => p && Number.isFinite(p.lat) && Math.abs(p.lat) <= 90 &&
   Number.isFinite(p.lng) && Math.abs(p.lng) <= 180 && Number.isFinite(p.recorded_at_ms) && p.recorded_at_ms > 0
 const short = (s) => typeof s === "string" && s.length > 0 && s.length <= 512
+const teammates = {
+  "rider1@example.com": { rider_id: 1, name: "KHS", device: "pi0805" },
+  "rider2@example.com": { rider_id: 2, name: "LJH", device: "pi2304" },
+}
+
+function teamResult(data, email) {
+  const self = teammates[email]
+  const partner = Object.values(teammates).find((member) => member.rider_id !== self?.rider_id)
+  const sameMember = (actual, expected) => actual?.rider_id === expected?.rider_id &&
+    actual?.name === expected?.name && actual?.device === expected?.device
+  if (!self || data?.team?.id !== "argos-duo" || data.team.name !== "Argos Team" ||
+      !sameMember(data.self, self) || !Array.isArray(data.members) || data.members.length !== 1 ||
+      !sameMember(data.members[0], partner)) throw new Error("Invalid team")
+  const gps = data.members[0].gps === null ? null : liveResult(data.members[0].gps)
+  if (gps && (gps.rider_id !== partner.rider_id || gps.device !== partner.device))
+    throw new Error("Invalid teammate GPS")
+  return { team: { id: "argos-duo", name: "Argos Team" }, self: { ...self },
+    members: [{ ...partner, gps }] }
+}
 
 function rideResult(ride) {
   if (ride === null) return null
@@ -17,7 +37,8 @@ function rideResult(ride) {
     stopped_at_ms: ride.stopped_at_ms, elapsed_s: ride.elapsed_s }
 }
 
-function sanitize(data, resource, method) {
+function sanitize(data, resource, method, email) {
+  if (resource === "team") return teamResult(data, email)
   if (resource === "sensors") {
     if (!["pi0805", "pi2304"].includes(data?.device) || !Array.isArray(data.sensors) || data.sensors.length !== 4 ||
         (data.observed_at_ms !== null && !Number.isFinite(data.observed_at_ms))) throw new Error("Invalid sensors")
@@ -54,7 +75,7 @@ function sanitize(data, resource, method) {
   return { ride, raw, matched, more: data.more, reset: data.reset, cursor: data.cursor, window_start_ms: data.window_start_ms }
 }
 
-async function boundedJson(response) {
+async function boundedJson(response, maxBytes = 1_000_000) {
   const reader = response.body.getReader()
   const chunks = []
   let bytes = 0
@@ -63,7 +84,7 @@ async function boundedJson(response) {
       const { done, value } = await reader.read()
       if (done) break
       bytes += value.byteLength
-      if (bytes > 1_000_000) throw new Error("Oversized response")
+      if (bytes > maxBytes) throw new Error("Oversized response")
       chunks.push(value)
     }
     return JSON.parse(Buffer.concat(chunks).toString("utf8"))
@@ -79,7 +100,8 @@ export function createRider({ resource, baseUrl, token, secret, secure = false, 
       endpoint = new URL(`/v1/${resource}`, base)
   } catch { /* Invalid configuration fails closed. */ }
   const unavailable = (res) => res.status(503).json({ error: resource === "ride" ?
-    "Could not reach ride recording. Reconnecting…" : "Sensor readings unavailable. Reconnecting…" })
+    "Could not reach ride recording. Reconnecting…" : resource === "team" ?
+      "Team GPS unavailable. Reconnecting…" : "Sensor readings unavailable. Reconnecting…" })
   router.use((_req, res, next) => {
     res.set("Cache-Control", "private, no-store").set("X-Content-Type-Options", "nosniff")
     next()
@@ -87,9 +109,11 @@ export function createRider({ resource, baseUrl, token, secret, secure = false, 
   router.use(async (req, res, next) => {
     if (typeof secret !== "string" || secret.length < 32) return unavailable(res)
     const session = await readSession(req, res, { secret, secure })
-    if (!isSignedIn(session)) return res.status(401).json({ error: "Sign in again to see your ride and sensors." })
-    res.locals.email = session.user.email
-    if (req.method === "POST" && !origins.includes(req.get("origin")))
+    if (!isSignedIn(session)) return res.status(401).json({ error: "Sign in again to see your rider data." })
+    res.locals.email = session.user.email.trim().toLowerCase()
+    if (resource === "team" && !Object.hasOwn(teammates, res.locals.email))
+      return res.status(403).json({ error: "Team sharing is available to team members." })
+    if (resource === "ride" && req.method === "POST" && !origins.includes(req.get("origin")))
       return res.status(403).json({ error: "Request origin not allowed." })
     next()
   })
@@ -117,10 +141,11 @@ export function createRider({ resource, baseUrl, token, secret, secure = false, 
       if (!response.ok) {
         await response.body?.cancel()
         if (response.status === 403) return res.status(403).json({ error: "A registered rider with an assigned Pi is required." })
-        if (response.status === 404) return res.status(404).json({ error: "Ride not found." })
+        if (response.status === 404 && resource === "ride") return res.status(404).json({ error: "Ride not found." })
         return unavailable(res)
       }
-      return res.json(sanitize(await boundedJson(response), resource, req.method))
+      return res.json(sanitize(await boundedJson(response, resource === "team" ? 16_384 : 1_000_000),
+        resource, req.method, res.locals.email))
     } catch { return unavailable(res) }
   })
   router.use((_req, res) => res.status(404).json({ error: "Not found." }))

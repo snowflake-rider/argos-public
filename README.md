@@ -15,6 +15,22 @@ the signed-in account and its assigned device; Settings includes the data
 connection, fresh sensor indicators, UWB range, and sign-out. Record is a map
 with Start recording and Stop & save; it has no route planning controls.
 
+## Team profiles and live GPS
+
+Profile displays `rider1@example.com` as **KHS** and `rider2@example.com` as
+**LJH**. Both belong to Argos Team. Each sees the other rider's profile, assigned
+Pi, GPS status, and current coordinates. Routes and Record show the teammate's
+named marker; the people button locates it. Teammate points do not enter the
+signed-in rider's recording.
+
+`GET /api/team` polls once per second while visible and proxies `/v1/team` on the
+Mac. The server accepts only these two verified Google accounts, checks both
+active database/device assignments on every request, and returns only the fixed
+partner's current GPS. There are no caller-selected rider parameters. Missing or
+inactive partners have no GPS; stale/no-fix/offline readings and failed requests
+hide the marker. A fix expires after five seconds, including request travel time.
+The existing live NATS feeds supply both Pis; no additional Pi publisher is needed.
+
 ## Ride recording and combined map
 
 Routes and Record combine blue measured GPS points and the green OSRM estimated

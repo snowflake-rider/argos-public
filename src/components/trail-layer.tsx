@@ -3,6 +3,7 @@ import { CircleMarker, Marker, Polyline, Tooltip } from "react-leaflet"
 import { divIcon } from "leaflet"
 import type { Trail } from "@/lib/ride"
 import type { LivePoint } from "@/lib/live-gps"
+import type { Teammate } from "@/lib/team"
 import type { Sensor } from "@/hooks/use-sensors"
 import { Badge } from "@/components/ui/badge"
 import { Radio } from "lucide-react"
@@ -27,6 +28,26 @@ export function LiveMarker({ point }: { point: LivePoint | null }) {
         Measured Pi GPS
       </Tooltip>
     </Marker>
+  )
+}
+
+export function TeammateMarker({ member }: { member: Teammate | null }) {
+  if (!member?.point) return null
+  return (
+    <CircleMarker
+      center={[member.point.lat, member.point.lng]}
+      radius={9}
+      pathOptions={{
+        color: "#fff",
+        weight: 3,
+        fillColor: "#a1478b",
+        fillOpacity: 1,
+      }}
+    >
+      <Tooltip permanent direction="top" offset={[0, -10]}>
+        {member.name} · Live GPS
+      </Tooltip>
+    </CircleMarker>
   )
 }
 

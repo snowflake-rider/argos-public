@@ -19,7 +19,7 @@ function endpointFor(baseUrl) {
   }
 }
 
-function liveResult(data) {
+export function liveResult(data) {
   const devices = { 1: "pi0805", 2: "pi2304" }
   if (
     !devices[data?.rider_id] ||
