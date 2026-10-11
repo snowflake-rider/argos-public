@@ -20,31 +20,31 @@
   },
   "files": [
     {
-      "path": "src/main.c",
+      "path": "main.c",
       "role": "CLI defaults, reader setup, main read loop, encoding, telemetry, shutdown."
     },
     {
-      "path": "src/gpsd_reader.h",
+      "path": "gpsd_reader.h",
       "role": "Public reader interface."
     },
     {
-      "path": "src/gpsd_reader.c",
+      "path": "gpsd_reader.c",
       "role": "libgps connection, JSON subscription, decoding, filtering, conversion and freshness."
     },
     {
-      "path": "src/gps_data.h",
+      "path": "gps_data.h",
       "role": "Shared gps_data_point fields and validity flags."
     },
     {
-      "path": "src/gps_stream.c",
+      "path": "gps_stream.c",
       "role": "Protobuf encoding and synchronous output callback."
     },
     {
-      "path": "src/gps_protobuf.c",
+      "path": "gps_protobuf.c",
       "role": "Maps measurement validity to protobuf optional fields."
     },
     {
-      "path": "src/recorder.c",
+      "path": "recorder.c",
       "role": "Alternative entry point using the same reader to write SQLite/JSON."
     },
     {
@@ -65,7 +65,7 @@
       "id": "prepare",
       "title": "1. Configure the reader",
       "source": {
-        "path": "src/gpsd_reader.c",
+        "path": "gpsd_reader.c",
         "start": 157,
         "end": 166
       },
@@ -85,7 +85,7 @@
       "id": "connect",
       "title": "2. Connect and subscribe",
       "source": {
-        "path": "src/gpsd_reader.c",
+        "path": "gpsd_reader.c",
         "start": 168,
         "end": 194
       },
@@ -108,7 +108,7 @@
       "id": "receive",
       "title": "3. Wait for and decode reports",
       "source": {
-        "path": "src/gpsd_reader.c",
+        "path": "gpsd_reader.c",
         "start": 195,
         "end": 228
       },
@@ -131,7 +131,7 @@
       "id": "select",
       "title": "4. Decide what changed",
       "source": {
-        "path": "src/gpsd_reader.c",
+        "path": "gpsd_reader.c",
         "start": 119,
         "end": 140
       },
@@ -154,7 +154,7 @@
       "id": "convert",
       "title": "5. Convert into our measurement type",
       "source": {
-        "path": "src/gpsd_reader.c",
+        "path": "gpsd_reader.c",
         "start": 66,
         "end": 91
       },
@@ -178,7 +178,7 @@
       "id": "sample",
       "title": "6. Return the current sample",
       "source": {
-        "path": "src/gpsd_reader.c",
+        "path": "gpsd_reader.c",
         "start": 229,
         "end": 238
       },
@@ -198,7 +198,7 @@
       "id": "encode",
       "title": "7. Encode and dispatch",
       "source": {
-        "path": "src/gps_stream.c",
+        "path": "gps_stream.c",
         "start": 19,
         "end": 29
       },
@@ -218,7 +218,7 @@
       "id": "close",
       "title": "8. Cancel WATCH and close",
       "source": {
-        "path": "src/gpsd_reader.c",
+        "path": "gpsd_reader.c",
         "start": 142,
         "end": 155
       },

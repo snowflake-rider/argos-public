@@ -21,4 +21,4 @@ if [ ! -x "$tools_dir/venv/bin/python" ]; then
 fi
 "$tools_dir/venv/bin/python" -m pip install -r tools/protobuf-requirements.txt
 "$tools_dir/venv/bin/python" "$tools_dir/source/generator/nanopb_generator.py" \
-    -I proto -D src/generated proto/gps.proto
+    -I proto -D generated proto/gps.proto

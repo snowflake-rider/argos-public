@@ -49,16 +49,16 @@ with `schema --json`. The Mac launcher in the parent workspace supports
 | Path | Responsibility |
 | --- | --- |
 | `src/` | Sensor build (`Makefile` for the stream, `xmake.lua` for find-modules/uwb-sensor), protobuf and dependencies |
-| `src/src/` | All sensor C sources: the stream (`sensor_stream.c`), GPS, UWB, LoRa (`lora_*`) and rear radar (`radar_*`) |
+| `src/` | All sensor C sources: the stream (`sensor_stream.c`), GPS, UWB, LoRa (`lora_*`) and rear radar (`radar_*`) |
 | `src/tests/`, `src/fixtures/` | Native sensor tests and fixtures |
 | `watchdog/` | Temporary per-minute sensor auto-recovery ([details](watchdog/README.md)) |
 | `config/systemd/` | Canonical sensor service templates |
 | `config/pi0805/` | Hardware-specific overrides and boot settings |
 | `docs/` | Deployment, wiring and verification |
 
-The C project moved from `gps-sensor-c/` to `src/`; C files remain under
-`src/src/` for this first, directory-only step. Native executable names and
-sensor logic are unchanged. The root Makefile selects the production targets;
+The C project moved from `gps-sensor-c/` to `src/`, and every C source and
+header now sits directly in `src/` (the interim `src/src/` is gone). Native
+executable names and sensor logic are unchanged. The root Makefile selects the production targets;
 the full checkout still retains the separate `gps-sensor-c` protobuf dry-run
 and its libtailscale build for legacy work.
 

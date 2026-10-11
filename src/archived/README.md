@@ -9,6 +9,6 @@ Nothing in this directory is compiled by the active build.
 - `gps_reader-placeholder.c`: the empty `src/gps_reader.c` IDE placeholder
   present at the time of the migration.
 
-The active reader is `../src/gpsd_reader.c`, using libgps JSON streaming only.
-The shared measurement contract is `../src/gps_data.h`. Simulation remains
+The active reader is `../gpsd_reader.c`, using libgps JSON streaming only.
+The shared measurement contract is `../gps_data.h`. Simulation remains
 available without restoring any of these archived readers.

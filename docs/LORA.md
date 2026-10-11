@@ -50,7 +50,7 @@ message. Counters reset when the service restarts.
 
 ## Status and read-only verification
 
-The radio runs on a thread of the sensor stream (`src/src/lora_link.c`). The stream
+The radio runs on a thread of the sensor stream (`src/lora_link.c`). The stream
 writes the link state as the `lora` section of
 `/run/user/<uid>/argos-stream/status.json`, refreshed every 250 ms in memory and
 written every second. Consumers must check `observed_at_ms` as well as peer
@@ -85,7 +85,7 @@ valid coordinates. Coordinate delivery requires actual satellite fixes.
 
 ## Build and deployment
 
-The protocol (`src/src/lora_protocol.c`) and radio (`src/src/lora_link.c`) are C
+The protocol (`src/lora_protocol.c`) and radio (`src/lora_link.c`) are C
 and built into `src/build/argos-sensor-stream`, which
 also owns GPSD; the radio receives the stream's latest GPS point instead of
 running its own GPSD client. Protocol tests run on the Mac or the Pi:

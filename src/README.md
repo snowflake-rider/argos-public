@@ -2,7 +2,7 @@
 
 ## Built-in sensor simulation and JSON replay
 
-`src/sim.h` and `src/sim.c` supply the same `gps_data_point` as the hardware
+`sim.h` and `sim.c` supply the same `gps_data_point` as the hardware
 readers. `--sim` produces one valid fix per second around a synthetic 250 m
 radius circle near Jamsil at 18 km/h, using current system UTC. Ctrl+C stops it.
 It opens neither GPSD nor a serial device.
@@ -90,14 +90,14 @@ Running without `--dry-run` reports that the server transport is not configured.
 GPSD is the only acquisition backend; `--sim` and `--sim-file` are the only
 alternatives. The hand-rolled direct serial reader that preceded GPSD is
 retired and kept for reference in [`archived/`](archived/README.md).
-The shared `gps_data_point` type lives in `src/gps_data.h`. The old GGA-only
+The shared `gps_data_point` type lives in `gps_data.h`. The old GGA-only
 parser is also archived in `archived/gga-parser/`; no archived code is compiled.
 The reader uses libgps JSON reports exclusively, including TPV status and SKY
 satellite/HDOP diagnostics. See [GPSD behavior](README-GPSD.md#options-and-behavior).
 
 ## Connecting a server later
 
-`src/gps_stream.h` exposes:
+`gps_stream.h` exposes:
 
 - `init_gps_stream()` creates a UUID v4 session in memory and registers a sender
   callback plus its context.
@@ -114,7 +114,7 @@ selected. The GPSD backend opens only a local GPSD connection.
 
 ## Calling OSRM from C
 
-`src/osrm_client.h` and `src/osrm_client.c` provide `osrm_request_route()` for
+`osrm_client.h` and `osrm_client.c` provide `osrm_request_route()` for
 initial routing and rerouting from a current GPS fix to a destination. The
 `osrm-client` static library is a dependency of the application target. OSRM is
 still managed by `argos-osrm.service`; this client does not start the daemon.
@@ -197,7 +197,7 @@ sh tools/generate-protobuf.sh
 
 This development step requires Git, Python with venv/pip, and network access. It
 uses the pinned nanopb generator in ignored `build/` storage and regenerates
-`src/generated/gps.pb.c` and `.h`. Include both files with schema changes.
+`generated/gps.pb.c` and `.h`. Include both files with schema changes.
 
 Nanopb source/license: [upstream](https://github.com/nanopb/nanopb),
 [vendored runtime](third_party/nanopb/README.md).

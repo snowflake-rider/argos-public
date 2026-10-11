@@ -14,7 +14,7 @@ not a prebuilt image or an unattended machine-provisioning tool.
   `~/.local/share/argos-stream-test/nats.c/src` and
   `~/.local/share/argos-stream-test/nats-build/lib/libnats_static.a`.
 - BlueZ, Bluetooth access, `libglib2.0-dev` and `pkg-config` for the native
-  radar receiver (`src/src/radar_receiver.c`).
+  radar receiver (`src/radar_receiver.c`).
 - Serial-device permissions, normally the `dialout` group, and the UART wiring
   and boot settings in [PI0805-SENSORS.md](PI0805-SENSORS.md).
 - Tailscale connected on the Pi and master, provisioned NATS credentials and
@@ -59,7 +59,7 @@ make test-sensors
 
 The build produces `src/build/linux/arm64/release/find-modules` and
 `uwb-sensor` (xmake) and `src/build/argos-sensor-stream` (`src/Makefile`). All
-sensor sources are in `src/src/`; the stream contains the LoRa radio
+sensor sources are in `src/`; the stream contains the LoRa radio
 (`lora_link.c`) and the BLE radar receiver (`radar_receiver.c`). There are no
 separate LoRa or radar binaries.
 Native tests do not open physical sensor ports or connect to a broker; the

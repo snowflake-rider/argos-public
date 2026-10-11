@@ -1,9 +1,9 @@
 # GPSD reader in C
 
-Implementation: `src/gpsd_reader.c` and `src/gpsd_reader.h`, using the official
+Implementation: `gpsd_reader.c` and `gpsd_reader.h`, using the official
 **C libgps API**. The runtime does not use Python. The production sensor stream
-(`src/sensor_stream.c`) and the `gps-sensor-c` protobuf dry run
-share this reader and the measurement type in `src/gps_data.h`. All legacy
+(`sensor_stream.c`) and the `gps-sensor-c` protobuf dry run
+share this reader and the measurement type in `gps_data.h`. All legacy
 serial/NMEA readers are retained under [`archived/`](archived/README.md) and
 excluded from the build. The implementation follows the
 [GPSD Client HOWTO](https://gpsd.io/client-howto.html) and
@@ -61,7 +61,7 @@ fix is not required for discovery. Multiple receivers fail closed; select one
 with `--gpsd-device PATH`. `auto` restores discovery.
 
 `find-modules` prints the inventory without opening serial ports or sending
-radio commands. UWB USB identities are registered in `src/find_module.c` for
+radio commands. UWB USB identities are registered in `find_module.c` for
 pi0805 (serial `5CDB259119`, peer `AA02`) and pi2304 (serial `5CDB259220`,
 peer `AA01`). Missing/ambiguous UWB devices do not stop GPS. LoRa discovery
 only reports its configured UART; it never enables a LoRa service.

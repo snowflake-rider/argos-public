@@ -1,5 +1,5 @@
 #define main direct_main
-#include "../src/sensor_stream.c"
+#include "../sensor_stream.c"
 #undef main
 #include <assert.h>
 #include <fcntl.h>

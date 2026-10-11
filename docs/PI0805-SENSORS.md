@@ -5,6 +5,9 @@ This profile records GPS and UWB on the Raspberry Pi 5 named `pi0805` (or
 of the [sensor package](SENSORS-DEPLOY.md) and runs the paired
 [LoRa GPS exchange](LORA.md) inside the sensor stream.
 
+To move pi0805 to the one-process stream step by step, follow
+[PI0805-CHECKLIST.md](PI0805-CHECKLIST.md).
+
 ## Wiring
 
 GPIO numbers are BCM numbers; the final column is the physical 40-pin header.

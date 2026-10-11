@@ -12,9 +12,9 @@ while IFS= read -r file; do
             exit 1 ;;
     esac
 done < "$temporary/actual"
-for file in src/src/uwb_sensor.c src/src/radar_receiver.c src/Makefile \
+for file in src/uwb_sensor.c src/radar_receiver.c src/Makefile \
     cli/Makefile cli/schema.json cli/src/main.c cli/tests/test_argosctl.c \
-    src/src/lora_link.c src/src/sensor_stream.c \
+    src/lora_link.c src/sensor_stream.c \
     config/systemd/argos-jetstream.service \
     src/fixtures/ilsan-100.json docs/TAILSCALE.md docs/OSRM.md; do
     grep -Fxq "$file" "$temporary/actual"

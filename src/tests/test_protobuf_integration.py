@@ -24,16 +24,16 @@ def main():
         proto = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(proto)
 
-        common = ["src/gps_protobuf.c", "src/gps_stream.c", "src/gps_session.c",
-                  "src/generated/gps.pb.c", "third_party/nanopb/pb_common.c",
+        common = ["gps_protobuf.c", "gps_stream.c", "gps_session.c",
+                  "generated/gps.pb.c", "third_party/nanopb/pb_common.c",
                   "third_party/nanopb/pb_encode.c", "third_party/nanopb/pb_decode.c"]
         binary = temp / "streamer"
         codec = temp / "codec-test"
-        for output, sources in [(binary, ["src/main.c", "src/sim.c", "third_party/cjson/cJSON.c",
+        for output, sources in [(binary, ["main.c", "sim.c", "third_party/cjson/cJSON.c",
                                           "tests/gpsd_reader_stub.c"]),
                                 (codec, ["tests/test_gps_protobuf.c"])]:
             subprocess.run([
-                "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Isrc",
+                "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I.",
                 "-Ithird_party/nanopb", "-Ithird_party/cjson", *common, *sources, "-lm", "-o", str(output)
             ], cwd=ROOT, check=True)
 

@@ -17,8 +17,8 @@ endif
 
 discovery: build/find-modules
 
-build/find-modules: src/discovery.c ../src/src/find_module.c ../src/src/find_module.h ../src/third_party/cjson/cJSON.c | build
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARNINGS) -I../src/src $(GPS_FLAGS) src/discovery.c ../src/src/find_module.c ../src/third_party/cjson/cJSON.c $(LDFLAGS) -lgps -lm -o $@
+build/find-modules: src/discovery.c ../src/find_module.c ../src/find_module.h ../src/third_party/cjson/cJSON.c | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARNINGS) -I../src $(GPS_FLAGS) src/discovery.c ../src/find_module.c ../src/third_party/cjson/cJSON.c $(LDFLAGS) -lgps -lm -o $@
 
 build:
 	mkdir -p $@
