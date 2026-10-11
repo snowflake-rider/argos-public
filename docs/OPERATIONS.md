@@ -42,10 +42,9 @@ matcher remains maintained and packaged in argos-pi.
 5. Restart the two matcher services and run `make verify` and `make verify-pis`.
    Preserve all source databases, matcher state and publisher outboxes.
 
-The one-time `activate-remote-matcher.sh` migration helper runs on a Pi via SSH.
-It requires a stage directory containing a native sqlite3 helper, the served
-manifest and the remote matcher unit from argos-pi. It creates per-Pi backups;
-it is not required for ordinary Mac startup or this folder relocation.
+The one-time `activate-remote-matcher.sh` migration helper was removed on
+2026-10-12: it installed the Pi matcher, which no longer exists. Map matching
+now runs on the Mac in `argos-ingest`.
 
 ## Migration and rollback record, 2026-10-11
 
