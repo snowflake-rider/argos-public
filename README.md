@@ -79,6 +79,10 @@ requests receive `401`; an unavailable API or database returns `503`. API errors
 credentials, and rider records never appear in this response. Requests time out
 after eight seconds and do not follow redirects.
 
+Vercel serves this through the fixed `api/data/status.js` route. Keep it static:
+dynamic route parameters are included in Vercel's query object and would be
+rejected by the endpoint's query validation.
+
 After Google sign-in, the welcome page shows the result of this connection check.
 If the data service is unavailable, **Check again** retries without signing out.
 
