@@ -93,6 +93,7 @@ valid data: read `health` and the freshness fields.
 | [argosctl](argosctl/README.md) | Read-only Pi diagnostics over Tailscale SSH |
 | [argos-sensor-sim](argos-sensor-sim/README.md) | Synthetic sensor readings: CLI and the iOS HTTP contract |
 | [db-viewer](db-viewer/README.md) | Read-only database login for Beekeeper Studio |
+| [reverse-geocoding](reverse-geocoding/README.md) | Source of the STM32 display feed service (`com.argos.reverse-geocoding`) and the firmware's protobuf decoder |
 | `ble/` | Host-side installer that pins a Pi's rear-radar receiver address, and its test |
 | [deployments](deployments/README.md) | The current pi2305 preparation record |
 | [records](records/README.md) | Read-only history. Nothing there is run |

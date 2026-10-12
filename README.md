@@ -60,7 +60,7 @@ The Pis only send. Everything that stores or serves data runs on the Mac.
 | [argos-osrm/](argos-osrm/) | Bicycle routing engine for South Korea | Compose, Lua | `README.md` |
 | [argos-ios/](argos-ios/) | The iPhone app | Swift | `Sources/MainTabView.swift` |
 | [argos-stm32/](argos-stm32/) | Room display firmware | C | `Core/Src/main.c` |
-| [argos-reverse-geocoding/](argos-reverse-geocoding/) | Mac service that feeds the STM32 display | Python | `argos_reverse/__main__.py` |
+| [mac-server/reverse-geocoding/](mac-server/reverse-geocoding/) | Mac service that feeds the STM32 display | Python | `argos_reverse/__main__.py` |
 | [mac-server/light/](mac-server/light/) | Switches a bulb on while a rider is riding | Python | `argos_light.py` |
 
 Tools for checking and testing without hardware:

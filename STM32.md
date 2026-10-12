@@ -2,7 +2,7 @@
 
 Use this guide for STM32 tasks. The active firmware is in
 [argos-stm32/](argos-stm32/README.md), and its Mac feed is the
-[reverse-geocoding service](argos-reverse-geocoding/README.md).
+[reverse-geocoding service](mac-server/reverse-geocoding/README.md).
 
 ## Start, stop, and status
 
@@ -123,7 +123,7 @@ NAVER address failures are reported independently from GPS availability.
   2026-10-11. Recovery records for both cleanups are below.
 
 If the service is missing, follow the
-[service installation guide](argos-reverse-geocoding/README.md#install--update-the-mac-service).
+[service installation guide](mac-server/reverse-geocoding/README.md#install--update-the-mac-service).
 Installing/deploying the service and provisioning device configuration are
 separate from the routine CLI commands above.
 

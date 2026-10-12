@@ -64,7 +64,7 @@ Both secrets and the database password live in `~/.config/argos/api/api.env`
 | `/v1/commentary` | POST | rider | iOS `Sources/RideCommentary.swift` |
 | `/v1/team` | GET | rider | iOS `Sources/TeamView.swift` |
 | `/v1/environment/latest` | GET | rider | iOS `Sources/RoomEnvironment.swift` |
-| `/v1/gps/latest?user_id=N` | GET | internal | `mac-server/light/argos_light.py`; STM32 feed `argos-reverse-geocoding/argos_reverse/clients.py` |
+| `/v1/gps/latest?user_id=N` | GET | internal | `mac-server/light/argos_light.py`; STM32 feed `mac-server/reverse-geocoding/argos_reverse/clients.py` |
 
 The caller-less `/v1/users`, `/v1/gps/sessions` and `/v1/gps/points` were removed
 on 2026-10-12. Errors are always `{"error": {"code", "message"}}`; unknown or repeated query

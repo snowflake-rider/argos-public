@@ -5,7 +5,7 @@ with NAVER Maps Reverse Geocoding and rendered by the connected STM32.
 
 Use `stm32ctl status` on the Mac to check the current state, `stm32ctl start`
 to resume updates, and `stm32ctl stop` to pause them, including startup at
-login. See the workspace [STM32 operations guide](../STM32.md).
+login. See the workspace [STM32 operations guide](../../STM32.md).
 
 ```text
 PostgreSQL → existing GPS API (127.0.0.1:8767)
@@ -107,7 +107,7 @@ stm32ctl start
 stm32ctl status
 ```
 
-Without the PATH shortcut, use `../argos-stm32/tools/stm32ctl` from this
+Without the PATH shortcut, use `../../argos-stm32/tools/stm32ctl` from this
 directory. These commands reuse the installed LaunchAgent and do not deploy
 source changes or rebuild firmware.
 
@@ -175,10 +175,11 @@ Content-Length, without chunked transfer or compression.
 
 ## STM32 build
 
-Place this directory next to `argos-stm32`. After running the installer:
+The `argos-stm32` Makefile reads this folder as `../mac-server/reverse-geocoding`
+(`REVERSE_API_DIR`). After running the installer:
 
 ```sh
-cd ../argos-stm32
+cd ../../argos-stm32
 make -j4 REVERSE_API=1 BUILD_DIR="$HOME/.config/argos/stm32/build-reverse" \
   CROSS_COMPILE="$HOME/.local/share/nostos-toolchains/arm-15.3-extracted/Payload/bin/arm-none-eabi-"
 ```
@@ -186,7 +187,7 @@ make -j4 REVERSE_API=1 BUILD_DIR="$HOME/.config/argos/stm32/build-reverse" \
 Wi-Fi credentials remain in `~/.config/argos/stm32/argos_private.h`.
 The portable Makefile is the supported build for this integration; CubeIDE's
 generated build does not automatically include the sibling nanopb sources.
-See [hardware/flash instructions](../argos-stm32/ARGOS.md).
+See [hardware/flash instructions](../../argos-stm32/ARGOS.md).
 
 Two panels alternate the address and GPS coordinates/speed every five seconds.
 The GPS view uses Korean labels: `위도` and `경도` truncated to three decimal
@@ -225,7 +226,7 @@ Manual requests and reconnections can add calls.
   selected the lot address. The underlying point remains old demonstration data.
 - Restarting the Mac API produced `OFFLINE`, automatic reconnection, and
   successful decoding again. The previous bridge on port 8769 was later
-  archived and removed; see [STM32 operations](../STM32.md) for its recovery record.
+  archived and removed; see [STM32 operations](../../STM32.md) for its recovery record.
 - Following the final flash, the ESP initially stopped responding; one additional
   STM32 reset restored Wi-Fi and repeated successful address decoding.
 - A 48-second hardware test deliberately overlapped manual user 2 requests with
