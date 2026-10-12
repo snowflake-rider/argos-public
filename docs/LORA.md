@@ -109,9 +109,9 @@ not printed in service logs. The key is reapplied at each startup because REYAX
 clears it on reset.
 
 The former `argos-lora.service`, `lora/` directory and `argos-lora` binary (including
-`--probe`) are removed. Disable the old unit before deploying; the stream's
-`Conflicts=` also stops it. The Mac-side `mac-server/lora/deploy.py` still
-targets the old unit and must be updated separately.
+`--probe`) are removed from the source and from both Pis, and so is the Mac-side
+`mac-server/lora/deploy.py`. There is no separate LoRa deployment: pull `main`,
+run `make -C src` and restart `argos-jetstream.service`.
 
 LoRa is required and fail-fast. The stream does not start publishing unless the
 module answers, accepts the paired settings and the key. After a radio

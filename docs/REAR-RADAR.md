@@ -13,10 +13,11 @@ receiver is built into `src/build/argos-sensor-stream` by `make -C src`, and
 Set the registered address for the stream, either `RADAR_ADDRESS=` in
 `~/.config/argos/direct-stream.env` or a drop-in such as
 `config/pi0805/argos-jetstream.service.d/90-radar.conf`. The address must match
-`config/device-links.json`. The former `argos-rear-radar.service`, its HTTP API on
-`127.0.0.1:8768` and the `argos-radar` binary are removed; the Mac-side
-`mac-server/ble/install-device-link.py` still writes the old drop-in and must be
-updated separately. The receiver uses BlueZ on the system bus and requires the
+`config/device-links.json`. The Mac-side
+`mac-server/ble/install-device-link.py` writes that drop-in from the registry
+(see [BLE-DEVICE-LINKS.md](BLE-DEVICE-LINKS.md)). The former
+`argos-rear-radar.service`, its HTTP API on `127.0.0.1:8768` and the
+`argos-radar` binary are removed from the source and from both Pis. The receiver uses BlueZ on the system bus and requires the
 user's existing Bluetooth permissions. It never connects by name or to an
 unregistered address. Only one receiver should own each assigned BLE connection.
 

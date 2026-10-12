@@ -60,9 +60,10 @@ status-file polling between components. LoRa sends the stream's latest GPS
 point, so only one GPSD client runs. LoRa reads `LORA_PORT` (and optionally
 `LORA_RIDER`, which must equal `ARGOS_RIDER_ID`) from the existing
 `~/.config/argos-lora/device.env`, and its key from
-`~/.config/argos-lora/pair.key`. The unit's `Conflicts=` stops the former
-`argos-lora` and `argos-rear-radar` services, which would hold the same UART
-and BLE link. Fail-fast restarts lose unpublished RAM messages, as any restart
+`~/.config/argos-lora/pair.key`. The former `argos-lora` and
+`argos-rear-radar` services are removed from both Pis; the unit's `Conflicts=`
+still names them so that a restored copy cannot hold the same UART and BLE
+link. Fail-fast restarts lose unpublished RAM messages, as any restart
 does.
 
 The status snapshot carries `gps`, `uwb`, `lora`, `radar` and `publishing`.

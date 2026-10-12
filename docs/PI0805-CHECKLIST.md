@@ -5,6 +5,13 @@ UWB, LoRa and the rear radar run in one process (`argos-jetstream.service`).
 Written for a session **with the Mac server off**: nothing below needs the
 broker, and "disconnected" publishing is expected.
 
+**Done.** The branch is merged into `main` and both Pis run it. On 2026-10-12
+the old `argos-lora.service` and `argos-rear-radar.service` unit files and the
+leftover `lora/`, `rear-radar-c/` and `jetstream/` build folders were removed
+from both Pis, so the steps below that mention them, and the rollback to the
+old services, are history. For a new deployment use
+[SENSORS-DEPLOY.md](SENSORS-DEPLOY.md).
+
 SSH and sudo details for pi0805 are in `AGENTS.md`; do not copy them elsewhere.
 Run everything on pi0805 as user `pi`.
 

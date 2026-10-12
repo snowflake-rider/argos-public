@@ -25,15 +25,19 @@ python3 mac-server/ble/install-device-link.py --pi pi0805 --apply
 ```
 
 The first command validates the entire registry and previews the systemd drop-in.
-The second copies the registry, enables and restarts the rear-radar service with
-the selected address. `receiver_runtime` selects `legacy-python` or `c`; the C
-receiver is now part of the sensor stream (see [REAR-RADAR.md](REAR-RADAR.md)); this
-installer still writes the former unit's drop-in and must be updated. The installer installs
-the C systemd unit when that runtime is selected. A null address installs `ExecCondition=/usr/bin/false`,
-which holds the receiver inactive until enrollment. It cannot connect to another
-rider's radar while waiting. The installer does not install build dependencies or compile the C binary.
-The registry is deployment input, not a dynamically reloaded runtime file;
-rerun the installer after changing it. An unlisted Pi is rejected.
+The second writes it on the Pi as
+`~/.config/systemd/user/argos-jetstream.service.d/90-radar.conf`
+(`Environment=RADAR_ADDRESS=<address>`), keeps the previous file as
+`90-radar.conf.previous`, copies the registry to
+`~/.config/argos/device-links.json` and reloads systemd. It does not restart the
+stream: the address takes effect at the next restart of
+`argos-jetstream.service`. Add `--restart` to restart it now; GPS, UWB and LoRa
+pause for a few seconds. `receiver_runtime` must be `c`; the Python receiver and
+the separate radar service are retired. A null address writes an empty
+`RADAR_ADDRESS`, which disables the radar until enrollment, so the Pi cannot
+connect to another rider's radar while waiting. The installer does not build
+anything. The registry is deployment input, not a dynamically reloaded runtime
+file; rerun the installer after changing it. An unlisted Pi is rejected.
 
 `device_id` is the registry label; `advertised_name` is the last observed BLE
 name; `desired_advertised_name` takes effect only after firmware flashing.

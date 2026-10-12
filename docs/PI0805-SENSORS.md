@@ -105,8 +105,6 @@ cp config/systemd/argos-gpsd.service "$HOME/.config/systemd/user/"
 cp config/systemd/argos-jetstream.service "$HOME/.config/systemd/user/"
 cp -R config/pi0805/argos-gpsd.service.d "$HOME/.config/systemd/user/"
 cp -R config/pi0805/argos-jetstream.service.d "$HOME/.config/systemd/user/"
-systemctl --user disable --now argos-rear-radar.service argos-lora.service 2>/dev/null || true
-rm -rf "$HOME/.config/systemd/user/argos-rear-radar.service.d"
 systemctl --user daemon-reload
 systemctl --user enable argos-jetstream.service
 systemctl --user restart argos-gpsd.service argos-jetstream.service

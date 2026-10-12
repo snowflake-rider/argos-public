@@ -12,7 +12,7 @@ Paste this into the new session, or tell it to read `~/argos-pi/HANDOFF.md` on p
   - UWB, radar, LoRa: phone feed only since 2026-10-12, not JetStream
 - The broker acknowledged all of these from both Pis. Whether the Mac consumers
   store them in PostgreSQL is NOT verified (Pi credentials cannot query the broker).
-- Radar runs the C receiver (`rear-radar-c`) on both Pis. pi2304's radar device
+- Radar runs the C receiver (`src/radar_receiver.c`, inside the stream) on both Pis. pi2304's radar device
   reports `disconnected` (not investigated; probably powered off).
 - `argos-watchdog.timer` runs every minute on both Pis (`watchdog/README.md`).
   Stop it before manual sensor work. USB power recovery exists only on pi0805 (Pi 5).

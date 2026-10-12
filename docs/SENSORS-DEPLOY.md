@@ -89,11 +89,10 @@ service, libtailscale/Go bindings, camera/video/vision apps, GUI dashboards,
 and alternative sensor implementations. Retained implementations in the full
 checkout remain separate from this sensor deployment profile.
 
-Recordings previously tracked at `src/gps.db` and `lora/received/` are now
-ignored and kept on disk. On an existing installation, back up those files
-before pulling the commit that stops tracking them: Git may remove a clean
-tracked copy when applying its deletion. Repository history is not rewritten,
-so old recordings remain in older commits and clone history is not smaller.
+Recordings were once tracked at `src/gps.db` and `lora/received/`. Neither is
+written any more; the `lora/` folder was removed from both Pis on 2026-10-12.
+Repository history is not rewritten, so old recordings remain in older commits
+and clone history is not smaller.
 
 ## Fresh-device installation
 
@@ -128,7 +127,6 @@ After reviewing the effective units and configuration, start the complete
 sensor profile:
 
 ```sh
-systemctl --user disable --now argos-rear-radar.service argos-lora.service 2>/dev/null || true
 systemctl --user daemon-reload
 systemctl --user enable --now argos-jetstream.service
 ```
