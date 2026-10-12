@@ -11,7 +11,11 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
-/* GPS, UWB, LoRa, radar and publishing all run in the one stream service. */
+/* The two units argosctl inspects. GPS, UWB, LoRa, radar and publishing all run
+ * in the one stream service, so "gps" and "publisher" are two names for the
+ * same unit: both are keys of `data.services` in the status output and both
+ * are accepted by `logs`. The watchdog looks services up by "gps" and "gpsd"
+ * (watchdog/src/policy.c); do not rename or drop those keys. */
 static const struct {
     const char *name, *unit;
     bool required;
@@ -62,10 +66,9 @@ cJSON *ctl_schema(void) {
 }
 
 const char *ctl_unit(const char *component) {
-    /* UWB, LoRa and radar run inside the sensor stream. Matching moved to the
-     * Mac; "osrm" remains an alias for the stream journal. */
-    if (!strcmp(component, "uwb") || !strcmp(component, "lora") || !strcmp(component, "radar") ||
-        !strcmp(component, "osrm"))
+    /* UWB, LoRa and radar run inside the sensor stream and have no unit of
+     * their own. */
+    if (!strcmp(component, "uwb") || !strcmp(component, "lora") || !strcmp(component, "radar"))
         return "argos-jetstream.service";
     for (size_t i = 0; i < sizeof services / sizeof *services; ++i)
         if (!strcmp(component, services[i].name))
@@ -536,7 +539,7 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor) {
                   "measurements.");
         else if (i == 2 && strcmp(s, "ok") && strcmp(s, "unavailable"))
             check(checks, "RADAR_UNAVAILABLE", "warning", path,
-                  "Radar API reports that measurements are unavailable.",
+                  "The stream reports that radar measurements are unavailable.",
                   "Check the ESP32 and radar power, then inspect radar logs.");
     }
     if (strcmp(string(publisher, "state"), "available"))
@@ -550,7 +553,8 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor) {
               "Inspect connectivity and processing delays; counts are cumulative for this run.");
     if (storage_ok && free_bytes < 100 * 1024 * 1024)
         check(checks, "LOW_STORAGE", "warning", "data.storage", "Less than 100 MiB is available.",
-              "Review disk use while preserving recordings.");
+              "Review disk use. The sensor stream stores nothing on disk; look at journals, build "
+              "folders and other applications.");
     check(checks, "DOWNSTREAM_NOT_CHECKED", "info", "data.publishing.downstream_commit",
           "Local publishing state does not verify a PostgreSQL commit.",
           "Use master-side ingestion checks when end-to-end delivery must be verified.");

@@ -21,7 +21,7 @@ for file in src/uwb_sensor.c src/radar_receiver.c src/Makefile \
 done
 # LoRa and radar run inside the one stream service; their old units are gone.
 grep -q '^Environment=LORA_KEY_FILE=' config/systemd/argos-jetstream.service
-grep -q '^Conflicts=.*argos-lora.service argos-rear-radar.service' config/systemd/argos-jetstream.service
+! grep -q '^Conflicts=' config/systemd/argos-jetstream.service
 # Every sensor source lives in src/; the former component directories are gone.
 ! grep -Eq 'argos-lora.service$|argos-rear-radar.service$|^(jetstream|lora|rear-radar-c)/' config/sensors-package.files
 grep -q '^ExecStart=%h/argos-pi/src/build/argos-sensor-stream$' config/systemd/argos-jetstream.service

@@ -211,9 +211,11 @@ int main(void) {
     cJSON_Delete(ctx.errors);
     radar_mode = 0;
     snapshot(status, 1, now, true, now);
-    /* Radar and LoRa logs come from the stream journal. */
+    /* Radar and LoRa logs come from the stream journal. The Pi has no OSRM
+     * component, so the former "osrm" alias is not a log component. */
     assert(!strcmp(ctl_unit("radar"), "argos-jetstream.service") &&
            !strcmp(ctl_unit("lora"), "argos-jetstream.service"));
+    assert(!ctl_unit("osrm"));
     for (services_mode = 1; services_mode <= 2; services_mode++) {
         ctx = context(root);
         value = ctl_services(&ctx);

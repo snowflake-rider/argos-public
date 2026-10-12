@@ -83,8 +83,7 @@
             "uwb",
             "publisher",
             "radar",
-            "lora",
-            "osrm"
+            "lora"
           ]
         }
       ],

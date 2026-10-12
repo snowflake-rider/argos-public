@@ -77,9 +77,9 @@ it does not certify overall hardware safety or end-to-end delivery.
 Found/configured hardware does not verify a measurement or a radio link. The
 profile uses two user units: GPSD and the sensor stream, which also runs LoRa
 and the radar. A radar without a configured address is `disabled`
-(`RADAR_DISABLED`, informational). `logs osrm`
-remains an alias for the stream's journal; matching itself now runs on the Mac
-and is not part of the health checks; video services are outside this v1 snapshot.
+(`RADAR_DISABLED`, informational). Map matching runs on the Mac and is not part
+of the health checks or the log components; video services are outside this v1
+snapshot.
 
 `sensors latest` supports GPS, UWB, radar and LoRa. All values come from the
 stream's volatile `/run/user/<uid>/argos-stream/status.json`; nothing is read
@@ -95,8 +95,9 @@ dropped readings and GPS PubAck counts from the same
 snapshot, never payloads or credentials. A PubAck
 does not prove a master PostgreSQL commit; `downstream_commit` is `not_checked`.
 
-Logs support `gpsd`, `gps`, `uwb`, `publisher`, `radar`, `lora` and `osrm`; all
-but `gpsd` read the stream journal. Defaults are 5 minutes/50 entries; maximums are 7 days/1000
+Logs support `gpsd`, `gps`, `uwb`, `publisher`, `radar` and `lora`. `gpsd` reads
+the journal of `argos-gpsd.service`; the other five all read the journal of
+`argos-jetstream.service` (`gps` and `publisher` are two names for that unit). Defaults are 5 minutes/50 entries; maximums are 7 days/1000
 entries. Results include only selected journal fields. Non-text and common
 credential-like messages are redacted as whole messages, but arbitrary secrets
 cannot be reliably recognized. Treat log contents as untrusted text.

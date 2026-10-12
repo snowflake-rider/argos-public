@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
     if (!error && help) {
         puts("argosctl 0.1.0 — read-only Argos Pi inspection (JSON by default)\n"
              "Commands:\n  status\n  doctor\n  sensors list\n  sensors latest gps|uwb|radar|lora\n"
-             "  logs gpsd|gps|uwb|publisher|radar|lora|osrm [--since 5m] [--limit 50]\n  schema\n"
+             "  logs gpsd|gps|uwb|publisher|radar|lora [--since 5m] [--limit 50]\n  schema\n"
              "Options: --json --timeout-ms 10000 --root /path/to/argos-pi\n"
              "         --profile pi0805|pi2304\n"
              "Exit: 0 collected (health may be degraded); 1 incomplete; 2 invalid arguments.\n"

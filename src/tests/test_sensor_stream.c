@@ -3,6 +3,7 @@
 #undef main
 #include <assert.h>
 #include <fcntl.h>
+#include <pb_encode.h>
 
 /* A fake REYAX module on a PTY: answers AT queries from a settings table and
  * records the last AT+SEND payload. */
@@ -116,10 +117,16 @@ int main(void) {
     snprintf(s.identity, sizeof s.identity, "r2-%s", s.session);
     gps_data_point point = {0};
     size_t a = 0, b = 0;
-    char *first = raw_payload(&s, &point, 1, &a), *next = raw_payload(&s, &point, 2, &b);
-    assert(first && next && a == b && memcmp(first, next, a));
+    /* The payload is the declared GpsBatch and nothing else: the same reading
+     * encodes to the same bytes, and re-encoding the decoded batch gives them back. */
+    char *first = raw_payload(&s, &point, &a), *next = raw_payload(&s, &point, &b);
+    assert(first && next && a == b && !memcmp(first, next, a));
     argos_GpsBatch decoded;
     assert(!decode_gps_protobuf((uint8_t *)first, a, &decoded));
+    uint8_t again[GPS_PROTOBUF_MAX_SIZE];
+    pb_ostream_t out = pb_ostream_from_buffer(again, sizeof again);
+    assert(pb_encode(&out, argos_GpsBatch_fields, &decoded));
+    assert(out.bytes_written == a && !memcmp(again, first, a));
     assert(decoded.user_id == 2 && !strcmp(decoded.session_id, s.identity));
     assert(decoded.points_count == 1 && !decoded.points[0].has_position);
     free(first);
@@ -140,7 +147,7 @@ int main(void) {
                              .minute = 0,
                              .second = 1.25};
     assert(point_time(&point) == 1791712801250LL);
-    first = raw_payload(&s, &point, 3, &a);
+    first = raw_payload(&s, &point, &a);
     assert(first);
     assert(!decode_gps_protobuf((uint8_t *)first, a, &decoded));
     assert(decoded.points[0].has_position && decoded.points[0].position.latitude_deg == 37.65);
@@ -364,7 +371,8 @@ int main(void) {
     cJSON_Delete(s.uwb);
 
     puts(
-        "PASS direct stream: protobuf contracts, distinct no-fix identity, real GPS time, UWB zero "
+        "PASS direct stream: protobuf contracts, payload is only the declared GpsBatch, real GPS "
+        "time, UWB zero "
         "range, phone-only LoRa body, bounded RAM overflow preserves pending bytes, Tailscale-only "
         "phone datagrams, disabled radar, in-process LoRa configure/ACK/reset fail-fast, UWB AT "
         "start check, UWB reopen after read error, restart when the port stays gone");

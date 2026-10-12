@@ -2,9 +2,6 @@
 Description=Argos GPS, UWB, LoRa and rear radar directly to NATS JetStream
 Requires=argos-gpsd.service
 After=argos-gpsd.service
-# Older units that owned the same GPS, UWB, LoRa UART or radar link; never run
-# alongside them. LoRa and radar now run inside this service.
-Conflicts=argos-gps-jetstream.service gps-sensor-gpsd.service argos-gps-live.service argos-gps-matcher.service argos-lora.service argos-rear-radar.service
 
 [Service]
 EnvironmentFile=%h/.config/argos/jetstream.env

@@ -117,6 +117,3 @@ on the devices since.
 - pi2304's radar reported `disconnected` (probably powered off; not
   investigated).
 - pi0805 has no RTC: timestamps right after boot are wrong until time sync.
-- `argosctl logs osrm` is still accepted as an alias for the stream journal
-  although no Pi code uses OSRM; removing it changes the CLI contract and is
-  left for a later change.

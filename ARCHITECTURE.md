@@ -37,7 +37,8 @@ flowchart LR
 ### GPS to the Mac
 
 - Each reading is encoded as an `argos.GpsBatch` protobuf holding one point
-  (`gps_protobuf.c`), with the per-run sequence number appended as field 5.
+  (`gps_protobuf.c`). The per-run sequence number is not in the payload; it
+  travels in the message ID.
 - Subject `argos.rider<N>.gps.batch`, expected stream `ARGOS_RIDER<N>_GPS`. The
   message ID `r<N>:<session>:gps:<seq>` lets the broker discard a resend.
 - The queue holds at most 2048 messages or 4 MiB. The main loop publishes the

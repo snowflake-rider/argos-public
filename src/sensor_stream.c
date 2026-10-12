@@ -19,7 +19,6 @@
 #include "lora_link.h"
 #include "radar_receiver.h"
 #include "cJSON.h"
-#include <pb_encode.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <signal.h>
@@ -180,22 +179,16 @@ static void push(stream_state *s, const char *kind, const cJSON *body) {
         atomic_fetch_add(&s->push_failed, 1);
     free(bytes);
 }
-static char *raw_payload(const stream_state *s, const gps_data_point *p, uint64_t seq,
-                         size_t *length) {
-    uint8_t *bytes = malloc(GPS_PROTOBUF_MAX_SIZE + 16);
+/* One argos.GpsBatch holding one point. The sequence travels only in the
+ * message ID, which is what the broker uses to discard a resend. */
+static char *raw_payload(const stream_state *s, const gps_data_point *p, size_t *length) {
+    uint8_t *bytes = malloc(GPS_PROTOBUF_MAX_SIZE);
     if (!bytes)
         return NULL;
     if (encode_gps_protobuf(s->identity, s->rider, p, 1, bytes, GPS_PROTOBUF_MAX_SIZE, length)) {
         free(bytes);
         return NULL;
     }
-    /* This optional legacy field now carries the session's source sequence. */
-    pb_ostream_t extra = pb_ostream_from_buffer(bytes + *length, 16);
-    if (!pb_encode_tag(&extra, PB_WT_VARINT, 5) || !pb_encode_varint(&extra, seq)) {
-        free(bytes);
-        return NULL;
-    }
-    *length += extra.bytes_written;
     return (char *)bytes;
 }
 static cJSON *gps_payload(const stream_state *s, const gps_data_point *p, uint64_t seq,
@@ -263,7 +256,7 @@ static void *read_gps(void *arg) {
         cJSON *j = gps_payload(s, &p, seq, milliseconds());
         const char *id = cJSON_GetObjectItemCaseSensitive(j, "event_id")->valuestring;
         size_t length = 0;
-        char *bytes = raw_payload(s, &p, seq, &length);
+        char *bytes = raw_payload(s, &p, &length);
         if (!bytes)
             fprintf(stderr, "GPS reading %llu could not be encoded; not sent to the Mac\n",
                     (unsigned long long)seq);

@@ -26,10 +26,12 @@ until PubAck. When full, new readings are dropped and the counter is visible in
 `argosctl doctor`; pending messages are not overwritten. A restart or power loss loses
 unpublished RAM contents.
 
-`GpsBatch.source_row_id` now carries a per-session sequence for the direct path,
-not a SQLite row ID. Each process creates a fresh random session, preventing
-collisions after restart. Raw session names have the usual `r2-` prefix. The
-existing raw consumer contract is retained.
+The payload is exactly the `GpsBatch` declared in `src/proto/gps.proto`. The
+per-session sequence travels only in the JetStream message ID
+(`r<N>:<session>:gps:<seq>`), which the broker uses to discard a resend; the
+former trailing protobuf field 5 (`source_row_id`) is no longer sent, and the
+Mac never read it. Each process creates a fresh random session, preventing
+collisions after restart. Raw session names have the usual `r2-` prefix.
 
 `argosctl` reads a single overwritten status snapshot under
 `/run/user/<uid>/argos-stream/status.json` on tmpfs and maps GPS/UWB diagnostics to
@@ -61,10 +63,10 @@ point, so only one GPSD client runs. LoRa reads `LORA_PORT` (and optionally
 `LORA_RIDER`, which must equal `ARGOS_RIDER_ID`) from the existing
 `~/.config/argos-lora/device.env`, and its key from
 `~/.config/argos-lora/pair.key`. The former `argos-lora` and
-`argos-rear-radar` services are removed from both Pis; the unit's `Conflicts=`
-still names them so that a restored copy cannot hold the same UART and BLE
-link. Fail-fast restarts lose unpublished RAM messages, as any restart
-does.
+`argos-rear-radar` services are removed from both Pis, and the stream unit no
+longer lists them or the older GPS units as conflicts: nothing else on the Pi
+opens the UART or the BLE link. Fail-fast restarts lose unpublished RAM
+messages, as any restart does.
 
 The status snapshot carries `gps`, `uwb`, `lora`, `radar` and `publishing`.
 `lora` and `radar` keep the field names of the former standalone services.
