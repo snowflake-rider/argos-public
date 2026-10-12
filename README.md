@@ -22,7 +22,7 @@ Argos 발표용 슬라이드와 질의응답(Q&A defense) 준비 문서.
 
 ## 기준
 
-Argos 저장소의 커밋 `d756fc2` 와 별도 저장소(`argos-pi`, `argos-ios`, `argos-stm32`, `argos-osrm`)의
+Argos 저장소의 커밋 `83db76c` 와 별도 저장소(`argos-pi`, `argos-ios`, `argos-stm32`, `argos-osrm`)의
 2026-10-12 작업 트리를 읽고 썼다. 소스를 읽기만 한 분석이다. 테스트 실행, Pi·DB 접속, 실행 중인
 컨테이너와의 대조는 하지 않았다.
 

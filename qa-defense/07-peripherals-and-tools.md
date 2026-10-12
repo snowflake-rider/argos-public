@@ -1,6 +1,6 @@
 # 07. 주변 서비스와 시험 도구
 
-> 커밋 `d756fc2` 기준이다. 메인 작업 폴더의 미커밋 변경과 다른 점은 [00-overview.md](00-overview.md#커밋되지-않은-변경과의-차이)에 있다.
+> 커밋 `83db76c` 기준이다. 메인 작업 폴더의 미커밋 변경과 다른 점은 [00-overview.md](00-overview.md#커밋되지-않은-변경과의-차이)에 있다.
 
 ## 한 줄 요약
 
@@ -83,7 +83,7 @@
 1. `simctl start` 가 `~/.config/argos/sim/` 에 전용 자격 증명을 만들고, broker·DB 를 올리고, 실제 DB 에서 `app.users` 만 복사하고, `mac-server/nats/setup.py` 의 `provision` 을 `nats://127.0.0.1:24222` 에 실행한 뒤 나머지를 빌드해 올린다 ([simctl:44-58](../../mac-server/sim-stack/simctl#L44), [simctl:61-79](../../mac-server/sim-stack/simctl#L61), [simctl:87-100](../../mac-server/sim-stack/simctl#L87)).
 2. `pi0805` 컨테이너의 진입점은 `feeder.py` 이다. 사설 `dbus-daemon`, 가짜 GPSD·UWB·LoRa·BlueZ 스레드를 띄운 뒤 `argos-sensor-stream` 을 자식 프로세스로 실행한다 ([Dockerfile:29](../../mac-server/sim-stack/pi/Dockerfile#L29), [feeder.py:303-320](../../mac-server/sim-stack/pi/feeder.py#L303)).
 3. 가짜 GPSD 가 `?WATCH` 를 받은 뒤 1 Hz 로 `TPV`/`SKY` 를 `route.json` 경로 위 좌표로 보낸다 ([feeder.py:100-141](../../mac-server/sim-stack/pi/feeder.py#L100)).
-4. 바이너리는 `NATS_URL=nats://nats:4222`(시뮬레이션 broker)로 발행하고, 시뮬레이션 `ingest` 가 시뮬레이션 PostgreSQL 에 쓰며 맵 매칭만 실제 OSRM(`host.docker.internal:15000`)에 묻는다 ([compose.yaml:103](../../mac-server/sim-stack/compose.yaml#L103), [compose.yaml:47-48](../../mac-server/sim-stack/compose.yaml#L47)).
+4. 바이너리는 `NATS_URL=nats://nats:4222`(시뮬레이션 broker)로 발행하고, 시뮬레이션 `ingest` 가 시뮬레이션 PostgreSQL 에 쓰며 맵 매칭만 실제 OSRM(`host.docker.internal:15000`)에 묻는다 ([compose.yaml:102](../../mac-server/sim-stack/compose.yaml#L102), [compose.yaml:46-47](../../mac-server/sim-stack/compose.yaml#L46)).
 5. `simctl status` 가 `app.gps_points` 행 수와 컨테이너 안 `status.json` 의 UWB·LoRa·레이더·phone feed 상태를 보여준다 ([simctl:103-125](../../mac-server/sim-stack/simctl#L103)).
 
 ### argosctl: 명령 한 번
@@ -255,7 +255,7 @@ def moving(reading):
     GLib.timeout_add(200, notify)
 ```
 
-[feeder.py:274-287](../../mac-server/sim-stack/pi/feeder.py#L274). 컨테이너 안 사설 버스(`unix:path=/run/sim/bus`, [bus.conf:5](../../mac-server/sim-stack/pi/bus.conf#L5))에서 `org.bluez` 이름을 차지하고, Nordic UART notify 특성의 `PropertiesChanged` 를 200 ms 마다 내보낸다. 바이너리는 `DBUS_SYSTEM_BUS_ADDRESS` 로 이 버스를 시스템 버스로 본다([compose.yaml:110-111](../../mac-server/sim-stack/compose.yaml#L110)). 실제 Bluetooth 는 쓰지 않는다.
+[feeder.py:274-287](../../mac-server/sim-stack/pi/feeder.py#L274). 컨테이너 안 사설 버스(`unix:path=/run/sim/bus`, [bus.conf:5](../../mac-server/sim-stack/pi/bus.conf#L5))에서 `org.bluez` 이름을 차지하고, Nordic UART notify 특성의 `PropertiesChanged` 를 200 ms 마다 내보낸다. 바이너리는 `DBUS_SYSTEM_BUS_ADDRESS` 로 이 버스를 시스템 버스로 본다([compose.yaml:109-110](../../mac-server/sim-stack/compose.yaml#L109)). 실제 Bluetooth 는 쓰지 않는다.
 
 ### argosctl: SSH 가 할 수 있는 일을 옵션으로 좁힌다
 
@@ -285,10 +285,10 @@ def moving(reading):
 | 보드는 Mac 피드를 HTTP 로 폴링 | 보드가 NAVER 를 직접 호출, 서버 푸시 | README 에 따르면 ESP-01 펌웨어가 NAVER HTTPS 에 필요한 SNI 를 쓸 수 없다. NAVER 키와 DB 자격 증명이 Mac 에만 남는다 | [README.md:115-117](../../argos-reverse-geocoding/README.md#L115), [clients.py:80-83](../../argos-reverse-geocoding/argos_reverse/clients.py#L80) |
 | 보드 응답을 protobuf(nanopb) 로 | JSON 파싱 | `location.options` 의 `max_size`/`max_count` 로 모든 필드가 정적 배열이 되어 힙 없이 최대 크기가 정해진다 | [location.options:1-23](../../argos-reverse-geocoding/proto/location.options#L1), [reverse_http.h:10](../../argos-reverse-geocoding/firmware/reverse_http.h#L10) |
 | 환경값을 위치 요청의 쿼리에 실어 보낸다 | 별도 POST 엔드포인트 | 보드의 TCP 연결·요청 경로가 하나로 유지되고 API 는 GET/HEAD 만 받는다 | [main.c:565-571](../../argos-stm32/Core/Src/main.c#L565), [app.py:51-52](../../argos-reverse-geocoding/argos_reverse/app.py#L51) |
-| 환경값 INSERT 전용 role | 기존 ingest/API role 재사용 | LAN 에 노출된 서비스가 가진 DB 권한이 `app.environment` INSERT 뿐이다 | [install.py:45-51](../../argos-reverse-geocoding/tools/install.py#L45), [schema.sql:201-203](../../mac-server/postgres/sql/schema.sql#L201) |
+| 환경값 INSERT 전용 role | 기존 ingest/API role 재사용 | LAN 에 노출된 서비스가 가진 DB 권한이 `app.environment` INSERT 뿐이다 | [install.py:45-51](../../argos-reverse-geocoding/tools/install.py#L45), [schema.sql:202-204](../../mac-server/postgres/sql/schema.sql#L202) |
 | 주소를 저장·캐시하지 않는다 | 좌표별 캐시 | README 가 NAVER Maps 약관의 재사용·저장 제한을 이유로 든다. 대신 요청 수를 429 로 제한한다 | [README.md:202-207](../../argos-reverse-geocoding/README.md#L202), [app.py:56](../../argos-reverse-geocoding/argos_reverse/app.py#L56) |
 | sim-stack 은 Pi 바이너리를 고치지 않고 입력만 바꾼다 | 바이너리에 테스트 모드 추가, 합성 메시지를 broker 에 직접 발행 | 시작 점검, 큐, 재전송, protobuf 인코딩까지 실제 코드가 돈다 | [Dockerfile:14-18](../../mac-server/sim-stack/pi/Dockerfile#L14), [feeder.py:1-8](../../mac-server/sim-stack/pi/feeder.py#L1) |
-| 격리는 "별도 broker·DB·포트·자격 증명" 으로 | 판독값에 synthetic 표시 | 수정하지 않은 바이너리는 표시를 붙이지 않으므로 표시가 아니라 분리로 보장한다 | [compose.yaml:10](../../mac-server/sim-stack/compose.yaml#L10), [compose.yaml:21](../../mac-server/sim-stack/compose.yaml#L21), [compose.yaml:79](../../mac-server/sim-stack/compose.yaml#L79) |
+| 격리는 "별도 broker·DB·포트·자격 증명" 으로 | 판독값에 synthetic 표시 | 수정하지 않은 바이너리는 표시를 붙이지 않으므로 표시가 아니라 분리로 보장한다 | [compose.yaml:10](../../mac-server/sim-stack/compose.yaml#L10), [compose.yaml:21](../../mac-server/sim-stack/compose.yaml#L21), [compose.yaml:78](../../mac-server/sim-stack/compose.yaml#L78) |
 | `argosctl` 은 얇은 런처, 점검은 Pi 의 C 헬퍼 | Mac 에서 여러 SSH 명령으로 수집 | 요청당 SSH 한 번, Pi 에 Python 배포 없음 | [argosctl:2](../../mac-server/argosctl/argosctl#L2), [argosctl:248](../../mac-server/argosctl/argosctl#L248) |
 
 ## 실패 시 동작
@@ -322,7 +322,7 @@ def moving(reading):
 - DHT11 미연결: 단계마다 100 µs 타임아웃으로 빠져나와 `DHT11 오류` 를 표시하고 값을 보내지 않는다. 30초 넘은 값은 요청에서 빠진다 ([dht.c:100-109](../../argos-stm32/Core/Src/dht.c#L100), [main.c:533-538](../../argos-stm32/Core/Src/main.c#L533), [main.c:702](../../argos-stm32/Core/Src/main.c#L702)).
 
 **sim-stack / argosctl**
-- UWB·LoRa 가 시작 점검에 응답하지 않으면 바이너리가 종료하고 `feeder.py` 가 같은 코드로 끝나 컨테이너가 재시작된다 ([feeder.py:317-320](../../mac-server/sim-stack/pi/feeder.py#L317), [compose.yaml:98](../../mac-server/sim-stack/compose.yaml#L98)).
+- UWB·LoRa 가 시작 점검에 응답하지 않으면 바이너리가 종료하고 `feeder.py` 가 같은 코드로 끝나 컨테이너가 재시작된다 ([feeder.py:317-320](../../mac-server/sim-stack/pi/feeder.py#L317), [compose.yaml:97](../../mac-server/sim-stack/compose.yaml#L97)).
 - 실제 DB 에 닿지 못하면 `app.users` 를 복사하지 못하고 경고만 낸다. iOS 로그인이 거절된다 ([simctl:74-75](../../mac-server/sim-stack/simctl#L74)).
 - `argosctl`: 시간 초과 `TIMEOUT`, 출력 초과 `OUTPUT_LIMIT`, SSH 실패(255) `SSH_FAILED`, 헬퍼 없음(126/127) `HELPER_UNAVAILABLE`. 모두 종료 코드 3 이고 재시도하지 않는다 ([argosctl:249-252](../../mac-server/argosctl/argosctl#L249)). 프로세스 그룹 전체를 `SIGKILL` 로 정리한다 ([argosctl:75-81](../../mac-server/argosctl/argosctl#L75)).
 
@@ -334,12 +334,12 @@ def moving(reading):
 - 표시등의 주행 규칙은 실제 주행으로 시험되지 않았다(README 진술). 테스트 8개는 `moving`/`Decider` 논리만 본다. `matter()` 와 `run()` 루프에는 자동 테스트가 없다.
 - 표시등은 명령마다 Node 프로세스를 새로 띄우고 출력 문자열로 성공을 판정한다. matter.js shell 의 출력 형식이 바뀌면 확인에 실패한다. 한 주기는 3초 고정이 아니라 3초 + API 조회(최대 5초 × 2) + Matter 명령(최대 30초)이다.
 - Mac 피드는 포트 8768 에서 평문 HTTP 이며 bearer 토큰이 LAN 에 평문으로 흐른다. Mac 의 LAN 주소가 펌웨어 헤더에 고정되어 주소가 바뀌면 재설치·재빌드가 필요하다.
-- 환경값은 보드가 폴링할 때만 저장된다. 같은 판독값이 다음 폴링에 다시 실리면(센서 실패가 30초 이내로 이어질 때) 같은 값이 새 `received_at` 으로 또 들어간다. 저장 시각은 Mac 수신 시각이다([schema.sql:171](../../mac-server/postgres/sql/schema.sql#L171)).
+- 환경값은 보드가 폴링할 때만 저장된다. 같은 판독값이 다음 폴링에 다시 실리면(센서 실패가 30초 이내로 이어질 때) 같은 값이 새 `received_at` 으로 또 들어간다. 저장 시각은 Mac 수신 시각이다([schema.sql:172](../../mac-server/postgres/sql/schema.sql#L172)).
 - 펌웨어는 블로킹 호출이 많다. Wi-Fi 접속 명령은 최대 20초, TCP 접속 5초를 메인 루프에서 기다린다([esp.c:206](../../argos-stm32/Core/Src/esp.c#L206), [esp.c:222](../../argos-stm32/Core/Src/esp.c#L222)). TFT 는 폴링 방식 `HAL_SPI_Transmit` 이고 DMA 를 쓰지 않는다. DHT11 읽기는 인터럽트를 막지 않고 마이크로초 단위로 타이밍을 잰다.
 - `esp.c` 의 링 버퍼 인덱스는 인터럽트와 메인 루프가 임계 구역 없이 공유한다(생산자 하나, 소비자 하나 구조). `+IPD` 길이는 `atoi` 결과를 검증 없이 쓴다([esp.c:122](../../argos-stm32/Core/Src/esp.c#L122)).
 - 펌웨어 README 는 TFT 픽셀을 눈으로 확인하지 않았다고 적는다. 펌웨어 자체의 단위 테스트는 호스트에서 `reverse_http.c` 만 대상으로 한다.
 - sim-stack 은 `app.users` 를 복사하려고 실제 PostgreSQL 컨테이너를 읽고, 실제 OSRM 엔진을 공유한다. 완전한 무접촉 격리는 아니다. 판독값에 합성 표시가 없다.
-- sim-stack 이 검증하지 않는 것: 실제 GPS 수신 품질, 실제 UWB/LoRa 무선, BLE 연결·재연결, SSH 터널, Tailscale, Caddy 와 API 2개 복제(시뮬레이션은 API 1개를 직접 노출), 라이더 2 의 Pi, `gps-api`, STM32 피드. 워크트리에는 `argos-pi` 가 없어 여기서는 빌드할 수 없다([compose.yaml:93](../../mac-server/sim-stack/compose.yaml#L93)).
+- sim-stack 이 검증하지 않는 것: 실제 GPS 수신 품질, 실제 UWB/LoRa 무선, BLE 연결·재연결, SSH 터널, Tailscale, Caddy 와 API 2개 복제(시뮬레이션은 API 1개를 직접 노출), 라이더 2 의 Pi, `gps-api`, STM32 피드. 워크트리에는 `argos-pi` 가 없어 여기서는 빌드할 수 없다([compose.yaml:92](../../mac-server/sim-stack/compose.yaml#L92)).
 - `argos-sensor-sim` 은 반지름 260 m 원 궤적이라([model.py:109-110](../../mac-server/argos-sensor-sim/argos_sensor_sim/model.py#L109)) 맵 매칭 시험에 쓸 수 없고 broker 에 발행하지 않는다. 그 HTTP 어댑터는 `/v1/state` 를 제공하지만 실제 `gps-api` 는 그 라우트를 제거했다.
 - `argosctl` 의 읽기 전용성은 런처가 아니라 Pi 의 C 헬퍼가 최종적으로 보장한다. 런처의 명령 허용 목록은 `schema.json` 에서 오고, `--remote-bin` 은 Pi 의 임의 절대 경로 실행 파일을 지정할 수 있다([argosctl:180](../../mac-server/argosctl/argosctl#L180)).
 
@@ -386,16 +386,16 @@ RTOS 없는 슈퍼루프다([main.c:187-235](../../argos-stm32/Core/Src/main.c#L
 거치지 않는다. 보드가 5초마다 읽은 최신 값을 다음 위치 요청의 쿼리(`t10`, `rh`, `light`)에 붙이고([main.c:57](../../argos-stm32/Core/Src/main.c#L57), [reverse_http.c:146-148](../../argos-reverse-geocoding/firmware/reverse_http.c#L146)), Mac 피드가 범위를 검증한 뒤([app.py:23](../../argos-reverse-geocoding/argos_reverse/app.py#L23)) `psycopg` 로 직접 INSERT 한다([clients.py:105-109](../../argos-reverse-geocoding/argos_reverse/clients.py#L105)). `device` 는 `'stm32'` 고정이고 시각은 DB 의 `clock_timestamp()` 기본값이다. `app.telemetry` 와 무관하다.
 
 **Q11. INSERT 전용 role 은 무엇이 보장하는가?**
-`install.py` 가 `argos_environment_writer` 를 `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS` 로 만들고 `CONNECT`, 스키마 `USAGE`, `app.environment` 의 `INSERT` 만 부여한다([install.py:45-51](../../argos-reverse-geocoding/tools/install.py#L45)). `schema.sql` 도 같은 두 권한만 준다([schema.sql:201-203](../../mac-server/postgres/sql/schema.sql#L201)). 따라서 이 서비스가 탈취되어도 그 자격 증명으로는 GPS 나 사용자 테이블을 읽거나 환경 행을 고치고 지울 수 없다. 테이블의 CHECK 제약이 값 범위를 한 번 더 막는다([schema.sql:173-175](../../mac-server/postgres/sql/schema.sql#L173)). 실제 DB 에 부여된 권한을 조회해 확인하지는 않았다.
+`install.py` 가 `argos_environment_writer` 를 `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS` 로 만들고 `CONNECT`, 스키마 `USAGE`, `app.environment` 의 `INSERT` 만 부여한다([install.py:45-51](../../argos-reverse-geocoding/tools/install.py#L45)). `schema.sql` 도 같은 두 권한만 준다([schema.sql:202-204](../../mac-server/postgres/sql/schema.sql#L202)). 따라서 이 서비스가 탈취되어도 그 자격 증명으로는 GPS 나 사용자 테이블을 읽거나 환경 행을 고치고 지울 수 없다. 테이블의 CHECK 제약이 값 범위를 한 번 더 막는다([schema.sql:174-176](../../mac-server/postgres/sql/schema.sql#L174)). 실제 DB 에 부여된 권한을 조회해 확인하지는 않았다.
 
 **Q12. 역지오코딩은 로컬인가 외부 API 인가?**
 외부 API 다. NAVER Cloud Maps 의 `https://maps.apigw.ntruss.com/map-reversegeocode/v2/gc` 를 유효 fix 마다 호출한다([clients.py:56](../../argos-reverse-geocoding/argos_reverse/clients.py#L56), [clients.py:77-83](../../argos-reverse-geocoding/argos_reverse/clients.py#L77)). 결과는 응답에만 쓰고 DB·디스크·로그에 남기지 않으며 응답은 `no-store` 다. 주소 우선순위는 도로명 → 지번 → 행정구역 → 법정구역이다([model.py:165-171](../../argos-reverse-geocoding/argos_reverse/model.py#L165)). NAVER 가 실패해도 GPS 는 그대로 표시된다.
 
 **Q13. sim-stack 은 실제 Pi 바이너리를 어떻게 합성 입력으로 돌리는가?**
-`argos-pi/src` 를 컨테이너에서 그대로 빌드하고([Dockerfile:14-18](../../mac-server/sim-stack/pi/Dockerfile#L14)), 바이너리가 여는 네 입력을 환경 변수로 가짜에 연결한다. GPSD 는 컨테이너 loopback 의 TCP 2947, UWB 와 LoRa 는 pseudo-terminal 에 건 심볼릭 링크([feeder.py:292-300](../../mac-server/sim-stack/pi/feeder.py#L292)), 레이더는 사설 D-Bus 의 가짜 `org.bluez` 다([compose.yaml:104-111](../../mac-server/sim-stack/compose.yaml#L104)). 가짜 UWB/LoRa 는 시작 점검용 AT 명령에도 응답한다([feeder.py:167-172](../../mac-server/sim-stack/pi/feeder.py#L167), [feeder.py:208-211](../../mac-server/sim-stack/pi/feeder.py#L208)). 바이너리 코드는 한 줄도 바뀌지 않는다.
+`argos-pi/src` 를 컨테이너에서 그대로 빌드하고([Dockerfile:14-18](../../mac-server/sim-stack/pi/Dockerfile#L14)), 바이너리가 여는 네 입력을 환경 변수로 가짜에 연결한다. GPSD 는 컨테이너 loopback 의 TCP 2947, UWB 와 LoRa 는 pseudo-terminal 에 건 심볼릭 링크([feeder.py:292-300](../../mac-server/sim-stack/pi/feeder.py#L292)), 레이더는 사설 D-Bus 의 가짜 `org.bluez` 다([compose.yaml:103-110](../../mac-server/sim-stack/compose.yaml#L103)). 가짜 UWB/LoRa 는 시작 점검용 AT 명령에도 응답한다([feeder.py:167-172](../../mac-server/sim-stack/pi/feeder.py#L167), [feeder.py:208-211](../../mac-server/sim-stack/pi/feeder.py#L208)). 바이너리 코드는 한 줄도 바뀌지 않는다.
 
 **Q14. 시뮬레이션 데이터가 실제 DB 로 들어가지 않는다는 근거는?**
-시뮬레이션 Pi 의 `NATS_URL` 은 compose 내부의 `nats` 서비스이고 자격 증명은 `~/.config/argos/sim/` 에 새로 만든 것이다([compose.yaml:99-103](../../mac-server/sim-stack/compose.yaml#L99), [simctl:54-57](../../mac-server/sim-stack/simctl#L54)). ingest 와 API 의 `PGHOST` 는 compose 내부의 `postgres` 이고 볼륨도 별도다([compose.yaml:42](../../mac-server/sim-stack/compose.yaml#L42), [compose.yaml:126-128](../../mac-server/sim-stack/compose.yaml#L126)). 호스트에 여는 포트는 24222, 25432, 28767 로 실제(4222, 5432, 8767)와 겹치지 않고 기본은 127.0.0.1 바인드다. 실제 쪽과 닿는 지점은 `app.users` 읽기와 OSRM 조회 두 가지다.
+시뮬레이션 Pi 의 `NATS_URL` 은 compose 내부의 `nats` 서비스이고 자격 증명은 `~/.config/argos/sim/` 에 새로 만든 것이다([compose.yaml:98-102](../../mac-server/sim-stack/compose.yaml#L98), [simctl:54-57](../../mac-server/sim-stack/simctl#L54)). ingest 와 API 의 `PGHOST` 는 compose 내부의 `postgres` 이고 볼륨도 별도다([compose.yaml:41](../../mac-server/sim-stack/compose.yaml#L41), [compose.yaml:125-127](../../mac-server/sim-stack/compose.yaml#L125)). 호스트에 여는 포트는 24222, 25432, 28767 로 실제(4222, 5432, 8767)와 겹치지 않고 기본은 127.0.0.1 바인드다. 실제 쪽과 닿는 지점은 `app.users` 읽기와 OSRM 조회 두 가지다.
 
 **Q15. 이 도구들로 검증되는 것과 되지 않는 것은?**
 sim-stack 으로는 Pi 바이너리의 수집·큐·발행, broker 스트림 설정, ingest 저장, 맵 매칭, API 가 한 흐름으로 도는지와 `gps-loss` 등 여섯 시나리오에서의 동작을 볼 수 있다([feeder.py:38](../../mac-server/sim-stack/pi/feeder.py#L38)). `argos-sensor-sim` 으로는 iOS 가 phone feed 와 Pi HTTP 계약을 올바르게 해석하는지 본다. 검증되지 않는 것은 실제 무선·GPS 품질, BLE 재연결, SSH 터널과 Tailscale, Caddy 부하 분산, 라이더 2, `gps-api`, STM32 피드, 표시등이다. 이 문서 작성 중 시뮬레이션을 실행하지는 않았다.

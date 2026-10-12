@@ -1,6 +1,6 @@
 # 05. 중앙 API (Flask · Caddy · Tailscale)
 
-> 커밋 `d756fc2` 기준이다. 메인 작업 폴더의 미커밋 변경과 다른 점은 [00-overview.md](00-overview.md#커밋되지-않은-변경과의-차이)에 있다.
+> 커밋 `83db76c` 기준이다. 메인 작업 폴더의 미커밋 변경과 다른 점은 [00-overview.md](00-overview.md#커밋되지-않은-변경과의-차이)에 있다.
 
 ## 한 줄 요약
 
@@ -86,7 +86,7 @@ Flask 에 등록된 라우트는 아래 9개(경로 8개)가 전부다. `test_ro
 5. `POST /v1/session {"action":"start","request_id":...}`: 본문을 검증하고 ([app.py:143-157](../../mac-server/api/argos_api/app.py#L143)) 쓰기 트랜잭션에서 rider 별 advisory lock 을 잡은 뒤 행을 넣는다 ([sessions.py:97-101](../../mac-server/api/argos_api/sessions.py#L97), [:135-138](../../mac-server/api/argos_api/sessions.py#L135)). `session_id` 는 PostgreSQL 이 만든다 ([schema.sql:28](../../mac-server/postgres/sql/schema.sql#L28)).
 6. 변경 뒤 `_relink` 가 주행 시작 이후 rider 의 `gps_points`, `telemetry` 행을 `app.session_at()` 결과에 맞춰 다시 연결한다 ([sessions.py:51-61](../../mac-server/api/argos_api/sessions.py#L51), [:119](../../mac-server/api/argos_api/sessions.py#L119)).
 7. 주행 중 앱이 `POST /v1/session/points` 로 GPS 배치를 올린다. 검증 뒤 ([app.py:105-140](../../mac-server/api/argos_api/app.py#L105)) 주행 소유를 확인하고 주행의 Pi 로부터 `device` 라벨을 정해 삽입한다 ([sessions.py:176-189](../../mac-server/api/argos_api/sessions.py#L176)).
-8. 삽입 트리거 `gps_session_link` 가 각 점의 측정 시각이 속한 주행을 `session_id` 에 넣는다. 일시정지 구간의 점은 `NULL` 이 된다 ([schema.sql:215-225](../../mac-server/postgres/sql/schema.sql#L215), [:248-249](../../mac-server/postgres/sql/schema.sql#L248)).
+8. 삽입 트리거 `gps_session_link` 가 각 점의 측정 시각이 속한 주행을 `session_id` 에 넣는다. 일시정지 구간의 점은 `NULL` 이 된다 ([schema.sql:209-219](../../mac-server/postgres/sql/schema.sql#L209), [:242-243](../../mac-server/postgres/sql/schema.sql#L242)).
 9. `pause` / `resume` / `finish` 는 `revision` 을 확인한 뒤 DB 시각 `clock_timestamp()` 로 행을 고친다 ([sessions.py:112-118](../../mac-server/api/argos_api/sessions.py#L112), [:143](../../mac-server/api/argos_api/sessions.py#L143)).
 10. `GET /v1/history/<id>/points`: 끝난 주행인지 확인하고, 첫 페이지에서 수신 시각 기준선(`snapshot`)과 `source` 를 정한 뒤 `ROUTE_SQL` 한 번으로 페이지를 만든다 ([history.py:154-175](../../mac-server/api/argos_api/history.py#L154)).
 11. 응답에 `Cache-Control: no-store` 와 `X-Content-Type-Options: nosniff` 가 붙고 ([app.py:259-263](../../mac-server/api/argos_api/app.py#L259)), Caddy 가 응답한 인스턴스를 `X-Argos-Api-Replica` 헤더에 적는다 ([Caddyfile:22](../../mac-server/api/Caddyfile#L22)).
@@ -237,7 +237,7 @@ Flask 에 등록된 라우트는 아래 9개(경로 8개)가 전부다. `test_ro
 | `user_id`, `device` 를 호출자에게서 받지 않음 | 본문 필드로 받기 | 다른 rider 의 주행에 쓰거나 다른 휴대폰 라벨을 고르지 못한다 | [app.py:148](../../mac-server/api/argos_api/app.py#L148), [sessions.py:182](../../mac-server/api/argos_api/sessions.py#L182) |
 | `revision` 낙관적 검사 + rider 별 advisory lock | 행 잠금만, 또는 마지막 쓰기 승리 | 오래된 명령이 새 상태를 뒤집지 못하고, 잃은 응답의 재전송은 같은 결과를 받는다 | [sessions.py:49](../../mac-server/api/argos_api/sessions.py#L49), [:112-117](../../mac-server/api/argos_api/sessions.py#L112) |
 | 전이 시각을 DB `clock_timestamp()` 로 | 휴대폰 시각, API 프로세스 시각 | 두 인스턴스와 DB 트리거가 같은 시계를 쓴다 | [sessions.py:143](../../mac-server/api/argos_api/sessions.py#L143) |
-| 샘플과 주행의 연결을 측정 시각으로 계산 | Pi 가 주행 ID 를 붙여 보냄 | Pi 수집은 주행 상태와 무관하게 계속된다. 늦게 온 점도 제 주행에 들어간다 | [sessions.py:1-6](../../mac-server/api/argos_api/sessions.py#L1), [schema.sql:215-225](../../mac-server/postgres/sql/schema.sql#L215) |
+| 샘플과 주행의 연결을 측정 시각으로 계산 | Pi 가 주행 ID 를 붙여 보냄 | Pi 수집은 주행 상태와 무관하게 계속된다. 늦게 온 점도 제 주행에 들어간다 | [sessions.py:1-6](../../mac-server/api/argos_api/sessions.py#L1), [schema.sql:209-219](../../mac-server/postgres/sql/schema.sql#L209) |
 | GPS 는 추가만, 중복 제거 없음 | 해시/이벤트 ID 로 중복 제거 | Pi GPS 와 같은 규칙. 재전송은 다시 저장된다 | [sessions.py:170](../../mac-server/api/argos_api/sessions.py#L170) |
 | 이력 페이지에 수신 시각 기준선을 커서에 넣음 | OFFSET 페이지 | 페이지를 넘기는 동안 도착한 점이 경로에 끼어들지 않는다 | [history.py:165-171](../../mac-server/api/argos_api/history.py#L165), [:182-183](../../mac-server/api/argos_api/history.py#L182) |
 | 인스턴스 2개 + Caddy 라운드로빈 | 단일 프로세스 | 한 인스턴스가 죽거나 교체되는 동안 다른 쪽이 받는다. 왜 2개인지에 대한 수치 근거는 코드에 없다 | [compose.yaml:35-36](../../mac-server/api/compose.yaml#L35), [Caddyfile:13-17](../../mac-server/api/Caddyfile#L13) |
@@ -257,7 +257,7 @@ Flask 에 등록된 라우트는 아래 9개(경로 8개)가 전부다. `test_ro
 - **오래된 명령**: 409 `session_conflict`. 남의 주행 ID 는 404 ([sessions.py:106-107](../../mac-server/api/argos_api/sessions.py#L106)).
 - **잘못된 입력**: 400 `invalid_request`. 모르는 쿼리 파라미터나 같은 파라미터 반복도 400 ([app.py:292-295](../../mac-server/api/argos_api/app.py#L292)). 본문이 JSON 이 아니면 `get_json(silent=True)` 가 `None` 을 주고 검증에서 400 이 된다.
 - **본문이 너무 큼**: 기본 4096 바이트, 점 업로드만 65536 바이트 ([app.py:47-48](../../mac-server/api/argos_api/app.py#L47), [:324](../../mac-server/api/argos_api/app.py#L324)). waitress 도 65536 에서 자른다 ([\_\_main\_\_.py:25](../../mac-server/api/argos_api/__main__.py#L25)).
-- **끝내지 않은 주행**: 시작 12시간 뒤, 그 rider 의 다음 `/v1/session` 요청 때 `stopped_at = started_at + 12시간` 으로 닫힌다 ([sessions.py:63-77](../../mac-server/api/argos_api/sessions.py#L63)). 요청이 없으면 행은 그대로지만 `session_at()` 이 같은 12시간 상한을 쓴다 ([schema.sql:221](../../mac-server/postgres/sql/schema.sql#L221)).
+- **끝내지 않은 주행**: 시작 12시간 뒤, 그 rider 의 다음 `/v1/session` 요청 때 `stopped_at = started_at + 12시간` 으로 닫힌다 ([sessions.py:63-77](../../mac-server/api/argos_api/sessions.py#L63)). 요청이 없으면 행은 그대로지만 `session_at()` 이 같은 12시간 상한을 쓴다 ([schema.sql:215](../../mac-server/postgres/sql/schema.sql#L215)).
 - **인스턴스 하나 중단**: Caddy 가 연결 실패(다이얼 1초)를 10초 동안 기억하고 최대 5초 동안 250 ms 간격으로 다른 쪽을 시도한다 ([Caddyfile:15-20](../../mac-server/api/Caddyfile#L15)). 능동 헬스체크(`health_uri`)는 Caddyfile 에 없다.
 - **SIGTERM**: 서버를 닫고 작업 스레드를 최대 10초 기다린 뒤 풀을 닫는다. 컨테이너 유예 시간은 20초다 ([\_\_main\_\_.py:28-39](../../mac-server/api/argos_api/__main__.py#L28), [compose.yaml:37](../../mac-server/api/compose.yaml#L37)).
 - **예상 못 한 예외**: 500 `internal_error`, 로그에는 클래스 이름만 ([app.py:287-290](../../mac-server/api/argos_api/app.py#L287)).
@@ -271,7 +271,7 @@ Flask 에 등록된 라우트는 아래 9개(경로 8개)가 전부다. `test_ro
 - **`GET /v1/session` 이 쓴다.** 만료 처리 때문에 쓰기 트랜잭션과 advisory lock 을 잡는다 ([sessions.py:82-84](../../mac-server/api/argos_api/sessions.py#L82)).
 - **DB 권한이 넓다.** `reader.sql` 은 `app` 스키마에 `GRANT ALL` 을 주고 "Prototype setting" 이라고 적었다 ([reader.sql:5](../../mac-server/api/sql/reader.sql#L5), [:19](../../mac-server/api/sql/reader.sql#L19)). 읽기 전용은 역할 기본값과 풀 옵션으로만 지켜지며 `write=True` 가 이를 푼다.
 - **커서에 서명이 없다.** base64 JSON 이라 클라이언트가 내용을 바꿀 수 있다. 다만 rider 와 주행에 묶인 scope 를 확인하고 값의 형식을 다시 검증하며, 조회는 여전히 본인 주행으로 한정된다 ([app.py:169-181](../../mac-server/api/argos_api/app.py#L169), [:396](../../mac-server/api/argos_api/app.py#L396)).
-- **rider 와 Pi 의 짝이 코드에 고정이다.** `devices.py` 의 두 표와 `session_at()` 의 조건, `device` CHECK 제약 세 곳을 함께 고쳐야 rider 를 늘릴 수 있다 ([devices.py:8-12](../../mac-server/api/argos_api/devices.py#L8), [schema.sql:219-220](../../mac-server/postgres/sql/schema.sql#L219)).
+- **rider 와 Pi 의 짝이 코드에 고정이다.** `devices.py` 의 두 표와 `session_at()` 의 조건, `device` CHECK 제약 세 곳을 함께 고쳐야 rider 를 늘릴 수 있다 ([devices.py:8-12](../../mac-server/api/argos_api/devices.py#L8), [schema.sql:213-214](../../mac-server/postgres/sql/schema.sql#L213)).
 - **commentary 는 rider 가 정확히 둘일 때만 답한다** ([app.py:358](../../mac-server/api/argos_api/app.py#L358)). 거리는 평면 근사다 ([commentary.py:14-18](../../mac-server/api/argos_api/commentary.py#L14)).
 - **요청마다 DB 조회가 하나 더 있다.** rider 조회 결과를 캐시하지 않는다 ([app.py:237](../../mac-server/api/argos_api/app.py#L237)).
 - **미검증.** 이 분석에서 테스트를 실행하지 않았다. DB 가 필요한 테스트(19개)는 `ARGOS_TEST_ADMIN_DSN` 이 없으면 건너뛴다. 부하 테스트와 Caddy 장애 전환 테스트는 저장소에 없다. 실제 야외 주행으로 이력의 양쪽 소스 병합을 확인한 기록은 AGENTS.md 가 "미검증"이라고 적고 있다.
@@ -281,7 +281,7 @@ Flask 에 등록된 라우트는 아래 9개(경로 8개)가 전부다. `test_ro
 - `argos_api/__init__.py` 의 설명은 "Argos central read API" 지만 주행과 휴대폰 GPS 를 쓴다 ([\_\_init\_\_.py:1](../../mac-server/api/argos_api/__init__.py#L1)).
 - README 는 "PostgreSQL 만 읽고 쓰고 그 밖에는 아무것도 하지 않는다"고 하지만, 토큰 검증을 위해 Google 로 나가는 HTTPS 호출이 있다 ([google_auth.py:30-35](../../mac-server/api/argos_api/google_auth.py#L30)).
 - AGENTS.md 는 API 가 "Tailscale 로 공개된다"고만 적는다. 코드는 Funnel 을 허용해 tailnet 밖에서도 닿는다. API README 는 이를 적고 있다.
-- `schema.sql` 이 `argos_api_reader` 에 주는 권한은 좁다(`sessions` 에 SELECT/INSERT/UPDATE, `gps_points` 에 INSERT 와 `session_id` UPDATE; [schema.sql:192-200](../../mac-server/postgres/sql/schema.sql#L192)). `reader.sql` 은 같은 역할에 `GRANT ALL` 을 준다. 실제 DB 에 어느 쪽이 적용돼 있는지는 DB 에 접속하지 않아 확인하지 못했다.
+- `schema.sql` 이 `argos_api_reader` 에 주는 권한은 좁다(`sessions` 에 SELECT/INSERT/UPDATE, `gps_points` 에 INSERT 와 `session_id` UPDATE; [schema.sql:193-201](../../mac-server/postgres/sql/schema.sql#L193)). `reader.sql` 은 같은 역할에 `GRANT ALL` 을 준다. 실제 DB 에 어느 쪽이 적용돼 있는지는 DB 에 접속하지 않아 확인하지 못했다.
 - `store.py` 머리말은 "모든 쿼리가 파라미터화되어 있다"고 한다. 값은 모두 바인딩되지만 `_relink` 는 테이블·컬럼 이름을 f-string 으로 넣는다. 그 이름은 코드 안의 고정 목록에서만 온다 ([sessions.py:54-56](../../mac-server/api/argos_api/sessions.py#L54)).
 - 과제 지시는 `mac-server/team/` 을 API 호출자로 봤지만 코드상 호출하지 않는다. `team/README.md` 는 `deploy.py` 가 낡아 실행하지 말라고 적는다.
 
@@ -300,10 +300,10 @@ Flask 에 등록된 라우트는 아래 9개(경로 8개)가 전부다. `test_ro
 둘 다 `pg_advisory_xact_lock(8767, user_id)` 를 먼저 잡으므로 DB 에서 하나씩 실행된다 ([sessions.py:98](../../mac-server/api/argos_api/sessions.py#L98)). 먼저 실행된 쪽이 `revision` 을 올리고, 뒤쪽은 자기가 보낸 `revision` 이 맞지 않아 409 를 받는다 ([sessions.py:114-115](../../mac-server/api/argos_api/sessions.py#L114)). 잠금이 DB 에 있어서 인스턴스 수와 무관하다. 앱은 409 를 받으면 `GET /v1/session` 으로 새 상태를 읽어야 한다.
 
 **Q5. 휴대폰 GPS 업로드는 무엇을 검증하는가?**
-본문 키는 정확히 `session_id` 와 `points` 여야 하고, 점은 1~200개다 ([app.py:134-139](../../mac-server/api/argos_api/app.py#L134)). 각 점은 허용된 키만 가져야 하며 `t_ms` 는 정수, 위도·경도·정확도는 유한한 수로 범위 안이어야 한다 ([app.py:55-62](../../mac-server/api/argos_api/app.py#L55), [:107-117](../../mac-server/api/argos_api/app.py#L107)). 시각은 서버 시각 기준 7일 전부터 120초 뒤까지만 받는다 ([app.py:123](../../mac-server/api/argos_api/app.py#L123)). 속도는 m/s 를 km/h 로 바꿔 저장한다. 그 뒤 DB 의 CHECK 제약이 휴대폰 raw 행에 시각·위치·정확도를 다시 요구한다 ([schema.sql:105-108](../../mac-server/postgres/sql/schema.sql#L105)).
+본문 키는 정확히 `session_id` 와 `points` 여야 하고, 점은 1~200개다 ([app.py:134-139](../../mac-server/api/argos_api/app.py#L134)). 각 점은 허용된 키만 가져야 하며 `t_ms` 는 정수, 위도·경도·정확도는 유한한 수로 범위 안이어야 한다 ([app.py:55-62](../../mac-server/api/argos_api/app.py#L55), [:107-117](../../mac-server/api/argos_api/app.py#L107)). 시각은 서버 시각 기준 7일 전부터 120초 뒤까지만 받는다 ([app.py:123](../../mac-server/api/argos_api/app.py#L123)). 속도는 m/s 를 km/h 로 바꿔 저장한다. 그 뒤 DB 의 CHECK 제약이 휴대폰 raw 행에 시각·위치·정확도를 다시 요구한다 ([schema.sql:106-109](../../mac-server/postgres/sql/schema.sql#L106)).
 
 **Q6. 일시정지 중에 찍힌 점은 어떻게 되는가?**
-저장은 되지만 `session_id` 가 `NULL` 이다. 삽입 트리거가 `session_at()` 을 부르고, 이 함수는 `paused_at` 이후와 `pauses` 범위 안의 시각을 제외한다 ([schema.sql:222-223](../../mac-server/postgres/sql/schema.sql#L222)). 판단 기준은 도착 시각이 아니라 측정 시각이라, 늦게 올라온 점도 제자리를 찾는다 ([schema.sql:240](../../mac-server/postgres/sql/schema.sql#L240)). `test_phone_pause_and_resume_use_measurement_time` 이 5초·15초·25초 점 중 가운데만 `NULL` 이 되는지 본다 ([test_journey_sessions.py:161-175](../../mac-server/api/tests/test_journey_sessions.py#L161)). 주행 밖 점의 삭제 주기는 DB 작업의 몫이다 ([schema.sql:255-261](../../mac-server/postgres/sql/schema.sql#L255)).
+저장은 되지만 `session_id` 가 `NULL` 이다. 삽입 트리거가 `session_at()` 을 부르고, 이 함수는 `paused_at` 이후와 `pauses` 범위 안의 시각을 제외한다 ([schema.sql:216-217](../../mac-server/postgres/sql/schema.sql#L216)). 판단 기준은 도착 시각이 아니라 측정 시각이라, 늦게 올라온 점도 제자리를 찾는다 ([schema.sql:234](../../mac-server/postgres/sql/schema.sql#L234)). `test_phone_pause_and_resume_use_measurement_time` 이 5초·15초·25초 점 중 가운데만 `NULL` 이 되는지 본다 ([test_journey_sessions.py:161-175](../../mac-server/api/tests/test_journey_sessions.py#L161)). 주행 밖 점의 삭제 주기는 DB 작업의 몫이다 ([schema.sql:249-255](../../mac-server/postgres/sql/schema.sql#L249)).
 
 **Q7. 이력에서 휴대폰과 Pi 를 어떻게 합치는가? 왜 5초인가?**
 휴대폰 점은 모두 쓰고, Pi 점은 앞뒤 5초 안에 쓸 만한 휴대폰 점이 없을 때만 쓴다 ([history.py:77-82](../../mac-server/api/argos_api/history.py#L77)). 두 소스를 섞어 그리면 같은 시각에 서로 다른 위치가 번갈아 나와 선이 지그재그가 되므로 한 시각에는 한 소스만 남긴다. 5라는 값은 상수 `PHONE_COVER_SECONDS` 로 정해져 있고, 이 값을 고른 실험 근거는 코드에 없다. `test_pi_fills_times_the_phone_does_not_cover` 가 휴대폰 0·1·2·40초, Pi 1·6·20·21·36·41초에서 Pi 는 20·21초만 남는지 본다 ([test_history.py:127-137](../../mac-server/api/tests/test_history.py#L127)).

@@ -1,6 +1,6 @@
 # 06. iPhone 앱 (argos-ios)
 
-> 커밋 `d756fc2` 기준이다. 메인 작업 폴더의 미커밋 변경과 다른 점은 [00-overview.md](00-overview.md#커밋되지-않은-변경과의-차이)에 있다.
+> 커밋 `83db76c` 기준이다. 메인 작업 폴더의 미커밋 변경과 다른 점은 [00-overview.md](00-overview.md#커밋되지-않은-변경과의-차이)에 있다.
 
 분석 대상: 별도 Git 저장소 `argos-ios/` (브랜치 `feature/merge-navigation-optics`, 커밋 `8c39392`), `Sources/` Swift 38개 파일 4,880줄. 계약 상대는 워크트리의 `mac-server/api/argos_api/app.py`, `gps-api/argos_gps/`, 그리고 `argos-pi/src/sensor_stream.c` 로 확인했다.
 
@@ -276,7 +276,7 @@ Start 는 보내기 전에 재시도 키를 디스크에 남긴다. 응답을 �
 
 ## 문서와 다른 점
 
-- **Mac API 에 `/v1/team` 이 없다(워크트리 기준).** 앱은 3초마다 `GET /v1/team` 을 Google ID 토큰으로 부른다([TeamView.swift:82](../../argos-ios/Sources/TeamView.swift#L82), [:191](../../argos-ios/Sources/TeamView.swift#L191)). 워크트리의 `app.py` 에는 이 경로가 없어 공유 토큰 검사로 떨어지고 401 이 된다([app.py:223](../../mac-server/api/argos_api/app.py#L223)). 앱은 실패를 `nil` 로 처리하므로 Pi 쪽 팀 위치만 남는다. 이 경로는 MAIN 작업 폴더의 커밋되지 않은 변경에만 있다. 배포된 컨테이너에 무엇이 들어 있는지는 확인하지 않았다.
+- **커밋된 Mac API 에 `/v1/team` 이 없다.** 앱은 3초마다 `GET /v1/team` 을 Google ID 토큰으로 부른다([TeamView.swift:82](../../argos-ios/Sources/TeamView.swift#L82), [:191](../../argos-ios/Sources/TeamView.swift#L191)). 커밋 `83db76c` 의 `app.py` 에는 이 경로가 없어 공유 토큰 검사로 떨어지고 401 이 된다([app.py:223](../../mac-server/api/argos_api/app.py#L223)). 앱은 실패를 `nil` 로 처리하므로 Pi 쪽 팀 위치만 남는다. 이 경로는 메인 작업 폴더의 커밋되지 않은 변경에만 있다. 배포된 컨테이너에 무엇이 들어 있는지는 확인하지 않았다.
 - **README 는 `/v1/state` 를 1초마다 폴링한다고 쓴다(README 86행).** 실제 Pi 에서는 UDP 피드를 읽는다. `v1/state` 는 DEBUG 시뮬레이터 경로에서만 부른다([PiRideTracker.swift:67](../../argos-ios/Sources/PiRideTracker.swift#L67)). 워크트리의 `gps-api` 에도 `/v1/state` 가 없다([server.py:39](../../gps-api/argos_gps/server.py#L39)).
 - **README 는 `/v1/rear-radar` 를 초당 두 번 폴링한다고 쓴다(README 166행).** 실제 Pi 에서는 UDP 피드의 `radar` 데이터그램을 쓴다. HTTP 폴링은 시뮬레이터 경로다([RearRadar.swift:59](../../argos-ios/Sources/RearRadar.swift#L59), [:75](../../argos-ios/Sources/RearRadar.swift#L75)). 같은 README 의 "Hiding the panel ... stops polling" 도 같은 이유로 낡았다.
 - **README "PostgreSQL sessions" 절은 "writes session boundaries, not phone points" 라고 쓴다(README 429행).** 같은 README 의 "iPhone GPS upload" 절과 코드는 주행 점을 올린다.

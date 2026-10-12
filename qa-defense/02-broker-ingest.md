@@ -1,6 +1,6 @@
 # 02. 브로커와 수집 (NATS JetStream · argos-ingest)
 
-> 커밋 `d756fc2` 기준이다. 메인 작업 폴더의 미커밋 변경과 다른 점은 [00-overview.md](00-overview.md#커밋되지-않은-변경과의-차이)에 있다.
+> 커밋 `83db76c` 기준이다. 메인 작업 폴더의 미커밋 변경과 다른 점은 [00-overview.md](00-overview.md#커밋되지-않은-변경과의-차이)에 있다.
 
 ## 한 줄 요약
 
@@ -16,7 +16,7 @@ at-least-once 수집 경로이다.
   파일 저장소에 보관하고, 역할별 계정으로 publish/subscribe subject 를 제한한다
   ([setup.py:22-41](../../mac-server/nats/setup.py#L22), [setup.py:55-68](../../mac-server/nats/setup.py#L55)).
 - `argos-ingest`: rider 1·2 GPS consumer, `ARGOS_EVENTS` consumer, 맵 매처를 한 asyncio 프로세스에서 돌린다
-  ([service.py:46-58](../../mac-server/ingest/argos_ingest/service.py#L46)).
+  ([service.py:44-56](../../mac-server/ingest/argos_ingest/service.py#L44)).
 - GPS 메시지를 검증해 `app.gps_points` 에 `is_raw=true` 로 추가하고, 영상 클립 이벤트를 `app.telemetry` 에 추가한다.
 
 하지 않는 일
@@ -26,11 +26,11 @@ at-least-once 수집 경로이다.
 - GPS 중복 제거를 하지 않는다. 재전달된 메시지는 새 `point_id` 로 다시 들어간다
   ([store.py:1-4](../../mac-server/ingest/argos_ingest/store.py#L1)).
 - 라이드(`app.sessions`)를 만들지 않는다. `session_id` 는 DB 트리거가 채운다
-  ([schema.sql:227-249](../../mac-server/postgres/sql/schema.sql#L227)).
+  ([schema.sql:221-243](../../mac-server/postgres/sql/schema.sql#L221)).
 - 스키마를 바꾸지 않는다. 시작할 때 필요한 컬럼이 있는지만 확인한다
-  ([service.py:39-42](../../mac-server/ingest/argos_ingest/service.py#L39)).
+  ([service.py:37-40](../../mac-server/ingest/argos_ingest/service.py#L37)).
 - 맵 매칭 로직(`matcher.py`, `match_store.py`)은 이 문서 범위 밖이다. 호출 지점은
-  [service.py:58](../../mac-server/ingest/argos_ingest/service.py#L58) 한 줄이다.
+  [service.py:56](../../mac-server/ingest/argos_ingest/service.py#L56) 한 줄이다.
 
 앞뒤 컴포넌트
 
@@ -54,7 +54,7 @@ at-least-once 수집 경로이다.
 | [ingest/argos_ingest/decoder.py](../../mac-server/ingest/argos_ingest/decoder.py) | 86 | `GpsBatch` 파싱과 검증, 점 하나를 14개 값으로 변환 |
 | [ingest/argos_ingest/store.py](../../mac-server/ingest/argos_ingest/store.py) | 68 | 배치 하나를 한 트랜잭션으로 `app.gps_points` 에 INSERT |
 | [ingest/argos_ingest/events.py](../../mac-server/ingest/argos_ingest/events.py) | 168 | `ARGOS_EVENTS` consumer: JSON 검사, 재전달 판별, `app.telemetry` INSERT |
-| [ingest/argos_ingest/db.py](../../mac-server/ingest/argos_ingest/db.py) | 63 | DB 로그인 2종과 advisory lock 3종 |
+| [ingest/argos_ingest/db.py](../../mac-server/ingest/argos_ingest/db.py) | 47 | DB 로그인 하나와 advisory lock 3종 |
 | [ingest/argos_ingest/config.py](../../mac-server/ingest/argos_ingest/config.py) | 17 | `RIDERS`, 장치 이름, 세션 ID 길이 한도 |
 | [ingest/proto/gps.proto](../../mac-server/ingest/proto/gps.proto) | 39 | Pi 와 공유하는 proto2 wire 계약 |
 | `ingest/argos_ingest/gps_pb2.py` | 42 | 생성된 바인딩(분석하지 않음) |
@@ -86,7 +86,7 @@ GPS 한 건의 경로이다.
    한 트랜잭션 안에서 advisory lock 2개를 잡고, 사용자 존재와 세션 소유자를 확인하고, 모든 점을 INSERT 한다
    ([store.py:49-67](../../mac-server/ingest/argos_ingest/store.py#L49)).
 8. INSERT 때 `gps_session_link` 트리거가 `point_time`(없으면 `received_at`)이 속한 라이드를 찾아 `session_id` 를 채운다
-   ([schema.sql:239-249](../../mac-server/postgres/sql/schema.sql#L239)).
+   ([schema.sql:233-243](../../mac-server/postgres/sql/schema.sql#L233)).
 9. 커밋이 끝난 뒤 `msg.ack_sync()` 로 ack 한다([consumer.py:57-58](../../mac-server/ingest/argos_ingest/consumer.py#L57)).
 10. 맵 매처가 나중에 새 raw 행을 `point_id` 순으로 읽는다(다른 문서 담당).
 
@@ -135,7 +135,7 @@ GPS 한 건의 경로이다.
 ```
 
 [consumer.py:94-103](../../mac-server/ingest/argos_ingest/consumer.py#L94). durable pull consumer 이고 이름은 `rider1-postgres`, `rider2-postgres` 이다
-([service.py:51](../../mac-server/ingest/argos_ingest/service.py#L51)). 명시적 ack, ack wait 120초, 미확인 메시지 최대 1건이다.
+([service.py:49](../../mac-server/ingest/argos_ingest/service.py#L49)). 명시적 ack, ack wait 120초, 미확인 메시지 최대 1건이다.
 `max_deliver` 는 지정하지 않았다(서버 기본값을 따른다). durable 이 이미 있으면 라이브러리는 설정을 고치지 않고 그대로 쓰므로,
 코드는 ack 정책만 다시 확인한다.
 
@@ -189,7 +189,7 @@ DB 오류와 미등록 사용자는 5초 뒤 재전달을 요청한다. 성공�
 ```
 
 [store.py:49-67](../../mac-server/ingest/argos_ingest/store.py#L49). 메시지마다 새 연결을 열고(`connect_timeout=5`,
-[db.py:36](../../mac-server/ingest/argos_ingest/db.py#L36)) `with` 블록이 곧 트랜잭션이다. 예외가 나면 전부 롤백된다.
+[db.py:20](../../mac-server/ingest/argos_ingest/db.py#L20)) `with` 블록이 곧 트랜잭션이다. 예외가 나면 전부 롤백된다.
 `device` 는 메시지가 아니라 `app.users.userpi` 에서 가져온다. 이전 저장 여부를 확인하는 코드는 없다.
 
 ### 5. 한 프로세스, worker 4개
@@ -207,7 +207,7 @@ DB 오류와 미등록 사용자는 5초 뒤 재전달을 요청한다. 성공�
         tasks.append(asyncio.create_task(events.consume(
             nc.jetstream(), EVENTS_STREAM, EVENTS_DURABLE, stop, dsn)))
         log.info("Ready: stream=%s durable=%s", EVENTS_STREAM, EVENTS_DURABLE)
-        tasks.append(asyncio.create_task(matcher.run(stop, db.MATCHER_DSN)))
+        tasks.append(asyncio.create_task(matcher.run(stop, dsn)))
         waiter = asyncio.create_task(stop.wait())
         tasks.append(waiter)
         done, _ = await asyncio.wait([*tasks, *(worker.task for worker in workers)],
@@ -216,10 +216,10 @@ DB 오류와 미등록 사용자는 5초 뒤 재전달을 요청한다. 성공�
         return waiter in done
 ```
 
-[service.py:46-64](../../mac-server/ingest/argos_ingest/service.py#L46). `RIDERS = (1, 2)`
+[service.py:44-62](../../mac-server/ingest/argos_ingest/service.py#L44). `RIDERS = (1, 2)`
 ([config.py:4](../../mac-server/ingest/argos_ingest/config.py#L4))마다 `subscribe()` 가 브로커 연결과 태스크를 따로 만든다.
 이벤트 consumer 는 세 번째 연결을 쓴다. `FIRST_COMPLETED` 로 기다리다가 worker 하나가 끝나면 `False` 를 돌려주고
-`main()` 이 종료 코드 1 로 끝난다([service.py:82](../../mac-server/ingest/argos_ingest/service.py#L82)).
+`main()` 이 종료 코드 1 로 끝난다([service.py:80](../../mac-server/ingest/argos_ingest/service.py#L80)).
 SIGINT/SIGTERM 은 `stop` 이벤트를 세워 종료 코드 0 으로 끝난다([service.py:32-33](../../mac-server/ingest/argos_ingest/service.py#L32)).
 
 ### 6. 클립 이벤트의 재전달 판별
@@ -270,14 +270,14 @@ Mac loopback 4222 에 잇는다. keepalive 10초 × 3회 무응답이면 ssh 가
 | 결정 | 버린 대안 | 이유 | 근거 코드 |
 | --- | --- | --- | --- |
 | 커밋 뒤 ack (at-least-once) | 받자마자 ack | DB 나 프로세스가 중간에 죽어도 메시지가 브로커에 남는다 | [consumer.py:3-4](../../mac-server/ingest/argos_ingest/consumer.py#L3), [consumer.py:57-58](../../mac-server/ingest/argos_ingest/consumer.py#L57) |
-| GPS 는 append-only, 중복 제거 없음 | 해시·이벤트 ID 로 건너뛰기 | 문서가 의도적 선택이라고 적는다. 재전달은 새 `point_id` 로 남는다 | [store.py:3](../../mac-server/ingest/argos_ingest/store.py#L3), [ingest/README.md:94-96](../../mac-server/ingest/README.md#L94), [schema.sql:117](../../mac-server/postgres/sql/schema.sql#L117) |
-| rider 별 스트림·durable·계정 | 스트림 하나에 subject 와일드카드 | rider 계정이 자기 subject 에만 publish 하고, consumer 가 `user_id` 를 강제한다 | [setup.py:34-35](../../mac-server/nats/setup.py#L34), [service.py:49-52](../../mac-server/ingest/argos_ingest/service.py#L49), [consumer.py:45](../../mac-server/ingest/argos_ingest/consumer.py#L45) |
+| GPS 는 append-only, 중복 제거 없음 | 해시·이벤트 ID 로 건너뛰기 | 문서가 의도적 선택이라고 적는다. 재전달은 새 `point_id` 로 남는다 | [store.py:3](../../mac-server/ingest/argos_ingest/store.py#L3), [ingest/README.md:97-99](../../mac-server/ingest/README.md#L97), [schema.sql:118](../../mac-server/postgres/sql/schema.sql#L118) |
+| rider 별 스트림·durable·계정 | 스트림 하나에 subject 와일드카드 | rider 계정이 자기 subject 에만 publish 하고, consumer 가 `user_id` 를 강제한다 | [setup.py:34-35](../../mac-server/nats/setup.py#L34), [service.py:47-50](../../mac-server/ingest/argos_ingest/service.py#L47), [consumer.py:45](../../mac-server/ingest/argos_ingest/consumer.py#L45) |
 | pull consumer, `max_ack_pending=1`, `fetch(1)` | push consumer, 배치 fetch | rider 안에서 순서대로 한 건씩 처리된다 | [consumer.py:95-98](../../mac-server/ingest/argos_ingest/consumer.py#L95), [consumer.py:112](../../mac-server/ingest/argos_ingest/consumer.py#L112) |
-| GPS INSERT 전체를 advisory lock 하나로 직렬화 | rider 별 병렬 INSERT | raw 와 matched 행이 `point_id` 순서대로 커밋되고 매처가 그 순서에 의존한다 | [db.py:39-45](../../mac-server/ingest/argos_ingest/db.py#L39) |
+| GPS INSERT 전체를 advisory lock 하나로 직렬화 | rider 별 병렬 INSERT | raw 와 matched 행이 `point_id` 순서대로 커밋되고 매처가 그 순서에 의존한다 | [db.py:23-29](../../mac-server/ingest/argos_ingest/db.py#L23) |
 | 저장 불가 메시지는 `term()` | 무한 재전달, 별도 dead-letter 스트림 | 다시 받아도 저장할 수 없다. 원본은 스트림에 보존 기간만큼 남는다 | [consumer.py:48-52](../../mac-server/ingest/argos_ingest/consumer.py#L48) |
 | 스트림은 `setup.py` 만 생성 | consumer 가 시작할 때 생성 | 스트림 누락을 설정 오류로 드러낸다 | [consumer.py:89-93](../../mac-server/ingest/argos_ingest/consumer.py#L89), [setup.py:47-51](../../mac-server/nats/setup.py#L47) |
-| 가득 차면 새 메시지 거절(`DiscardPolicy.NEW`) | 오래된 메시지 삭제(`OLD`) | 아직 소비하지 않은 메시지를 밀어내지 않는다 | [setup.py:67](../../mac-server/nats/setup.py#L67), [ingest/README.md:69-70](../../mac-server/ingest/README.md#L69) |
-| worker 하나가 끝나면 프로세스 종료 | worker 별 재시작 로직 | 복구를 Docker `restart: unless-stopped` 에 맡긴다 | [service.py:63-64](../../mac-server/ingest/argos_ingest/service.py#L63), [compose.yaml:20](../../mac-server/nats/compose.yaml#L20) |
+| 가득 차면 새 메시지 거절(`DiscardPolicy.NEW`) | 오래된 메시지 삭제(`OLD`) | 아직 소비하지 않은 메시지를 밀어내지 않는다 | [setup.py:67](../../mac-server/nats/setup.py#L67), [ingest/README.md:72-73](../../mac-server/ingest/README.md#L72) |
+| worker 하나가 끝나면 프로세스 종료 | worker 별 재시작 로직 | 복구를 Docker `restart: unless-stopped` 에 맡긴다 | [service.py:61-62](../../mac-server/ingest/argos_ingest/service.py#L61), [compose.yaml:20](../../mac-server/nats/compose.yaml#L20) |
 | 브로커는 loopback 에만 바인딩, Pi 는 SSH 터널로 접근 | 브로커를 LAN/Tailscale 에 직접 노출 | 브로커와 영상 어댑터를 loopback 에 두라고 문서가 요구한다 | [compose.yaml:10](../../mac-server/nats/compose.yaml#L10), [network/README.md:13](../../mac-server/network/README.md#L13), [nats/README.md:46](../../mac-server/nats/README.md#L46) |
 | 유효하지 않은 클립 이벤트도 행으로 저장 | 버리기 | 원본 바이트와 이유를 `raw_payload`, `error` 에 남긴다 | [events.py:4-6](../../mac-server/ingest/argos_ingest/events.py#L4), [events.py:59-60](../../mac-server/ingest/argos_ingest/events.py#L59) |
 
@@ -293,7 +293,7 @@ subject 단위 권한과 durable consumer 를 그대로 쓴다. 이전에 있던
   ([consumer.py:53-56](../../mac-server/ingest/argos_ingest/consumer.py#L53)). `max_ack_pending=1` 이라 그 rider 의 다음 메시지는 나가지 않고
   스트림에 쌓인다. 이벤트 consumer 도 같은 방식이다([events.py:151-153](../../mac-server/ingest/argos_ingest/events.py#L151)).
 - **PostgreSQL 이 죽었을 때 (시작 시).** 컬럼 확인용 연결이 실패해 프로세스가 예외로 끝나고 Docker 가 다시 띄운다
-  ([service.py:41-42](../../mac-server/ingest/argos_ingest/service.py#L41)).
+  ([service.py:39-40](../../mac-server/ingest/argos_ingest/service.py#L39)).
 - **스트림이 오래 쌓일 때.** 1 GiB 에 닿으면 브로커가 새 publish 를 거절하고, Pi 는 RAM 큐에 보관하다가 큐가 차면 새 측정값을 버린다
   ([nats/README.md:106-108](../../mac-server/nats/README.md#L106)). `max_age` 가 적용된 스트림이면 1일이 지난 메시지는 소비 여부와 상관없이 만료된다.
 - **브로커가 죽었을 때.** GPS 연결은 2초 간격으로 무한 재접속한다([consumer.py:83](../../mac-server/ingest/argos_ingest/consumer.py#L83)).
@@ -322,24 +322,25 @@ subject 단위 권한과 durable consumer 를 그대로 쓴다. 이전에 있던
 ## 한계와 알려진 문제
 
 - **GPS 중복은 DB 에 그대로 남는다.** 커밋과 ack 사이의 장애, durable 이름 변경에 따른 전체 재생
-  ([ingest/README.md:81-82](../../mac-server/ingest/README.md#L81))이 모두 중복 행을 만든다. `source_row_id`(field 5)는 decode 되지만
+  ([ingest/README.md:84-85](../../mac-server/ingest/README.md#L84))이 모두 중복 행을 만든다. `source_row_id`(field 5)는 decode 되지만
   `store.py` 의 INSERT 컬럼에 없어 저장되지 않으므로, DB 에서 "같은 원본 메시지"를 확정할 키가 없다.
 - **GPS 의 ack 유실 경로는 테스트가 없다.** 이벤트 쪽은 `test_broker_retry_lost_ack_and_offline_resume` 가 있지만
-  ([test_events.py:151](../../mac-server/ingest/tests/test_events.py#L151)) GPS 통합 테스트는 DB 일시 오류, 독 메시지, 오프라인 재개만 다룬다
+  ([test_events.py:150](../../mac-server/ingest/tests/test_events.py#L150)) GPS 통합 테스트는 DB 일시 오류, 독 메시지, 오프라인 재개만 다룬다
   ([test_ingest.py:182-222](../../mac-server/ingest/tests/test_ingest.py#L182)).
 - **Head-of-line blocking.** 한 건씩 순서대로 처리하므로 계속 실패하는 메시지(미등록 사용자, DB 제약 위반으로 인한 `psycopg.Error`) 하나가
   그 rider 의 스트림 전체를 막는다. `test_sql_failure_rolls_back_batch_and_session` 이 보여 주듯 `CheckViolation` 도 `psycopg.Error` 라서
   `term()` 이 아니라 무한 `nak` 대상이다([test_ingest.py:173-177](../../mac-server/ingest/tests/test_ingest.py#L173)).
 - **세션 소유자 확인이 약하다.** `SessionConflict` 는 `app.gps_points` 에 남아 있는 행만 본다([store.py:57-62](../../mac-server/ingest/argos_ingest/store.py#L57)).
-  라이드 밖 점은 1분 뒤 삭제되므로([schema.sql:255-261](../../mac-server/postgres/sql/schema.sql#L255)) 삭제된 뒤에는 충돌을 알 수 없다.
+  라이드 밖 점은 1분 뒤 삭제되므로([schema.sql:249-255](../../mac-server/postgres/sql/schema.sql#L249)) 삭제된 뒤에는 충돌을 알 수 없다.
 - **단일 브로커, 복제본 1개.** 문서도 "single-master pilot" 이라고 적는다([nats/README.md:49](../../mac-server/nats/README.md#L49)).
   Mac 이 잠들거나 사용자 세션이 끝나면 터널과 수집이 멈춘다([nats/README.md:47-48](../../mac-server/nats/README.md#L47)).
 - **TLS 없음.** 브로커는 사용자·비밀번호 인증만 쓰고([setup.py:39-41](../../mac-server/nats/setup.py#L39)) 암호화는 SSH 터널에 의존한다.
   `server.conf` 와 계정 파일은 0700 디렉터리 안의 0644 파일이다([setup.py:20-21](../../mac-server/nats/setup.py#L20), [setup.py:30](../../mac-server/nats/setup.py#L30)).
 - **넓은 권한.** `ingest` 브로커 계정은 모든 subject 에 publish/subscribe 할 수 있고([setup.py:32-33](../../mac-server/nats/setup.py#L32)),
-  GPS·이벤트 consumer 는 DB 소유자 계정으로 로그인한다([db.py:20-31](../../mac-server/ingest/argos_ingest/db.py#L20)).
+  ingest 프로세스 전체(GPS·이벤트 consumer 와 매처)가 `argos_matched_ingest` 한 역할로 로그인한다([db.py:4-8](../../mac-server/ingest/argos_ingest/db.py#L4)).
+  이 역할은 슈퍼유저가 아니고 `app` 밖 권한은 없지만, `app` 스키마의 모든 테이블에 ALL 권한을 가진다([schema.sql:265-272](../../mac-server/postgres/sql/schema.sql#L265)).
 - **rider 수가 코드에 박혀 있다.** `RIDERS`, `PI_DEVICES`, `setup.py` 의 스트림·계정 목록, 스키마의 `device` CHECK 를 모두 고쳐야 rider 를 늘릴 수 있다
-  ([config.py:4-8](../../mac-server/ingest/argos_ingest/config.py#L4), [setup.py:22](../../mac-server/nats/setup.py#L22), [schema.sql:86](../../mac-server/postgres/sql/schema.sql#L86)).
+  ([config.py:4-8](../../mac-server/ingest/argos_ingest/config.py#L4), [setup.py:22](../../mac-server/nats/setup.py#L22), [schema.sql:87](../../mac-server/postgres/sql/schema.sql#L87)).
 - **운영 스트림의 실제 설정은 확인하지 못했다.** `setup.py` 는 기존 스트림을 바꾸지 않으며, 이 분석은 브로커에 접속하지 않았다.
 - **실주행 미검증.** AGENTS.md 의 Open items 대로 두 Pi 모두 실내에서 GPS fix 가 없었다.
 
@@ -348,7 +349,7 @@ subject 단위 권한과 durable consumer 를 그대로 쓴다. 이전에 있던
 - [gps.proto:37](../../mac-server/ingest/proto/gps.proto#L37) 주석은 `source_row_id` 를 "Stable source SQLite row identity" 라고 하지만,
   Pi 의 SQLite recorder 는 제거되었고 지금은 프로세스별 순번이다([nats/README.md:109](../../mac-server/nats/README.md#L109),
   [sensor_stream.c:192](../../argos-pi/src/sensor_stream.c#L192)). Mac 은 이 값을 저장하지도 않는다.
-- [ingest/README.md:70-71](../../mac-server/ingest/README.md#L70) 은 1일 기간 때문에 "acknowledged messages age out" 이라고 쓰지만,
+- [ingest/README.md:73-74](../../mac-server/ingest/README.md#L73) 은 1일 기간 때문에 "acknowledged messages age out" 이라고 쓰지만,
   코드의 보존 정책은 `LIMITS` 이므로([setup.py:56](../../mac-server/nats/setup.py#L56)) ack 여부와 관계없이 만료된다.
   [consumer.py:3-4](../../mac-server/ingest/argos_ingest/consumer.py#L3) 의 "nothing is lost" 는 수집 단계 안에서만 맞는 말이다.
 - [test_ingest.py:108](../../mac-server/ingest/tests/test_ingest.py#L108) 주석은 "original payload 저장"을 말하지만 GPS 원본 바이트를 저장하는 컬럼은 없다
@@ -368,7 +369,7 @@ ingest 는 PostgreSQL 커밋 뒤에만 ack 한다([consumer.py:57-58](../../mac-
 
 **Q2. 중복이 생기면 DB 에 어떻게 남고, 왜 제거하지 않았나?**
 같은 좌표·시간의 행이 다른 `point_id` 와 `received_at` 으로 하나 더 생긴다([store.py:3](../../mac-server/ingest/argos_ingest/store.py#L3)).
-문서는 이를 의도적 선택이라고 적고 예전의 해시·배치 테이블 방식을 다시 넣지 말라고 한다([ingest/README.md:94-96](../../mac-server/ingest/README.md#L94)).
+문서는 이를 의도적 선택이라고 적고 예전의 해시·배치 테이블 방식을 다시 넣지 말라고 한다([ingest/README.md:97-99](../../mac-server/ingest/README.md#L97)).
 제거하려면 `source_session_id` 와 `source_row_id` 조합이 키가 될 수 있지만 지금은 `source_row_id` 를 저장하지 않는다.
 중복이 맵 매칭과 라이드 통계에 주는 영향은 실측하지 않았다.
 
@@ -385,10 +386,10 @@ ingest 는 PostgreSQL 커밋 뒤에만 ack 한다([consumer.py:57-58](../../mac-
 push 를 버린 이유를 적은 문서는 없다. 위는 코드 구조에서 읽은 것이다.
 
 **Q5. rider 1 과 2 를 한 프로세스에서 어떻게 동시에 처리하나? 블로킹 DB 호출은?**
-`subscribe()` 가 rider 마다 브로커 연결과 asyncio 태스크를 하나씩 만든다([service.py:46-52](../../mac-server/ingest/argos_ingest/service.py#L46),
+`subscribe()` 가 rider 마다 브로커 연결과 asyncio 태스크를 하나씩 만든다([service.py:44-50](../../mac-server/ingest/argos_ingest/service.py#L44),
 [consumer.py:118](../../mac-server/ingest/argos_ingest/consumer.py#L118)). psycopg 호출은 동기식이라 `asyncio.to_thread` 로 스레드에 넘겨 이벤트 루프를 막지 않는다
 ([consumer.py:47](../../mac-server/ingest/argos_ingest/consumer.py#L47)). 다만 두 rider 의 INSERT 는 `LOCK_GPS_INSERTS` advisory lock 으로 직렬화되므로
-DB 쓰기 자체는 한 번에 하나만 진행된다([db.py:39-45](../../mac-server/ingest/argos_ingest/db.py#L39)).
+DB 쓰기 자체는 한 번에 하나만 진행된다([db.py:23-29](../../mac-server/ingest/argos_ingest/db.py#L23)).
 
 **Q6. 순서는 보장되는가?**
 rider 안에서는 보장된다. Pi 가 큐의 머리를 ack 받을 때까지 다음을 보내지 않고([sensor_stream.c:587-609](../../argos-pi/src/sensor_stream.c#L587)),
@@ -409,7 +410,7 @@ Pi 는 계속 publish 한다. DB 가 돌아오면 쌓인 순서대로 들어가�
 세 겹이다. 브로커가 계정별로 publish subject 를 제한하고 익명 접속을 거부한다([setup.py:34-38](../../mac-server/nats/setup.py#L34),
 [verify.py:26-44](../../mac-server/nats/verify.py#L26)). consumer 가 payload 의 `user_id` 를 스트림의 rider 와 대조한다
 ([consumer.py:45](../../mac-server/ingest/argos_ingest/consumer.py#L45)). decoder 가 크기·형식·범위를 검사하고, DB 의 CHECK 제약이 마지막으로 좌표 범위를 본다
-([schema.sql:101-103](../../mac-server/postgres/sql/schema.sql#L101)). 거부된 GPS 메시지는 `term()` 되고 로그에만 남는다.
+([schema.sql:102-104](../../mac-server/postgres/sql/schema.sql#L102)). 거부된 GPS 메시지는 `term()` 되고 로그에만 남는다.
 한 rider 의 계정이 탈취되면 그 rider 이름으로 범위 안의 가짜 좌표를 넣는 것은 막지 못한다.
 
 **Q10. 왜 Kafka, MQTT, HTTP POST 가 아니라 NATS JetStream 인가?**
