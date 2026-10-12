@@ -1,4 +1,5 @@
 import AVFoundation
+import MediaPipeTasksDecision
 import Speech
 import SwiftUI
 
@@ -29,46 +30,46 @@ enum VoiceCommandText {
     }
 }
 
-/// EmbeddingGemma 2 nearest-phrase classifier over `VoiceCommands.json`.
-final class VoiceCommandClassifier {
-    // Same task prefix as the earlier EmbeddingGemma 2 classification experiments.
-    private static let prefix = "task: classification | query: "
-    // From 34 typed phrases in temp/voice-command-lab ("고마워" reached 0.035); not calibrated on ride recordings.
-    private static let minimumMargin = 0.05
+/// What the model chose for one utterance; `command` is nil when nothing should happen.
+struct VoiceDecision {
+    let command: VoiceCommand?
+    let label: String
+    let confidence: Float
+}
 
-    private let bridge: EmbeddingBridge
-    private var phrases = [(label: String, vectors: [[Double]])]()
+/// MediaPipe Decision Maker (EmbeddingGemma 2) choosing among the labels of `VoiceCommands.json`.
+final class VoiceCommandClassifier {
+    // From 33 typed phrases in VoiceCommandModelTests: commands scored 0.47 or more, unrelated speech 0.38 or less.
+    // Not calibrated on ride recordings.
+    static let minimumConfidence: Float = 0.42
+
+    private let maker: DecisionMaker
+    private let question: ChoiceQuestion
 
     init(modelPath: String) throws {
-        bridge = EmbeddingBridge(modelPath: modelPath)
         guard let url = Bundle.main.url(forResource: "VoiceCommands", withExtension: "json") else {
-            throw VoiceCommandError(message: "Voice command phrases are missing.")
+            throw VoiceCommandError(message: "Voice command descriptions are missing.")
         }
-        let file = try JSONDecoder().decode([String: [String]].self, from: Data(contentsOf: url))
-        for label in VoiceCommand.allCases.map(\.rawValue) + ["none"] {
-            let vectors = try (file[label] ?? []).map(embed)
-            guard !vectors.isEmpty else { throw VoiceCommandError(message: "No phrases for \(label).") }
-            phrases.append((label, vectors))
+        let file = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: url))
+        // One description per label; "none" collects unrelated speech.
+        let options = try (VoiceCommand.allCases.map(\.rawValue) + ["none"]).map { label in
+            guard let description = file[label], !description.isEmpty else {
+                throw VoiceCommandError(message: "No description for \(label).")
+            }
+            return (key: label, description: description)
         }
+        question = ChoiceQuestion(options: options, instructions: "Classify the cyclist's spoken ride command.",
+                                  normalizePrior: true)
+        maker = try DecisionMaker(options: DecisionMakerOptions(modelPath: modelPath, maxNumTokens: 512))
+        try maker.prewarm(question: question)
     }
 
-    private func embed(_ text: String) throws -> [Double] {
-        guard let vector = bridge.embed(Self.prefix + text), vector.count == 768 else {
-            throw VoiceCommandError(message: bridge.status)
-        }
-        return vector.map(\.doubleValue)
-    }
-
-    /// nil means no action: unrelated, negated, or too close to call.
-    func command(for text: String) throws -> VoiceCommand? {
-        guard !VoiceCommandText.isNegated(text) else { return nil }
-        let vector = try embed(text)
-        // A label scores by its closest phrase; label averages put "정지" and "끝" too close together.
-        let scores = phrases.map { item in
-            (label: item.label, score: item.vectors.map { zip(vector, $0).reduce(0) { $0 + $1.0 * $1.1 } }.max()!)
-        }.sorted { $0.score > $1.score }
-        guard scores[0].score - scores[1].score >= Self.minimumMargin else { return nil }
-        return VoiceCommand(rawValue: scores[0].label)
+    func decision(for text: String) throws -> VoiceDecision {
+        guard !VoiceCommandText.isNegated(text) else { return VoiceDecision(command: nil, label: "negated", confidence: 1) }
+        let result = try maker.evaluate(text: text, question: question)
+        let confident = result.confidence >= Self.minimumConfidence
+        return VoiceDecision(command: confident ? VoiceCommand(rawValue: result.selectedKey) : nil,
+                             label: result.selectedKey, confidence: result.confidence)
     }
 }
 
@@ -80,11 +81,11 @@ private final class VoiceCommandWorker {
     private var classifier: VoiceCommandClassifier?
 
     /// `text: nil` only loads the model so the first command is not delayed.
-    func run(modelPath: String, text: String?, completion: @escaping (Result<VoiceCommand?, Error>) -> Void) {
+    func run(modelPath: String, text: String?, completion: @escaping (Result<VoiceDecision?, Error>) -> Void) {
         queue.async {
-            let result = Result { () -> VoiceCommand? in
+            let result = Result { () -> VoiceDecision? in
                 if self.classifier == nil { self.classifier = try VoiceCommandClassifier(modelPath: modelPath) }
-                return try text.flatMap { try self.classifier?.command(for: $0) }
+                return try text.flatMap { try self.classifier?.decision(for: $0) }
             }
             DispatchQueue.main.async { completion(result) }
         }
@@ -94,7 +95,7 @@ private final class VoiceCommandWorker {
 @MainActor
 final class VoiceCommandListener: ObservableObject {
     /// The model is bundled only when Configuration/Local.xcconfig names it; otherwise the feature is hidden.
-    static let modelPath = Bundle.main.path(forResource: "voice-model", ofType: "gguf")
+    static let modelPath = Bundle.main.path(forResource: "voice-model", ofType: "litertlm")
     static var isAvailable: Bool { modelPath != nil }
 
     @Published private(set) var listening = false
@@ -257,9 +258,11 @@ final class VoiceCommandListener: ObservableObject {
         worker.run(modelPath: modelPath, text: text) { [weak self] result in
             guard let self, self.listening, self.generation == currentGeneration else { return }
             switch result {
-            case .success(let command):
-                self.notice = "“\(text)” → \(command?.rawValue ?? "no action")"
-                if let command { self.onCommand?(command) }
+            case .success(let decision):
+                guard let decision else { return }
+                let confidence = String(format: "%.2f", decision.confidence)
+                self.notice = "“\(text)” → \(decision.command?.rawValue ?? "no action") (\(decision.label) \(confidence))"
+                if let command = decision.command { self.onCommand?(command) }
             case .failure(let error):
                 self.report(error)
             }

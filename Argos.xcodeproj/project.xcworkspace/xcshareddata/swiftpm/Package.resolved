@@ -1,5 +1,5 @@
 {
-  "originHash" : "68aa00e3cba36db2e0a76f54dbc84d1f079d8aa9a19bfa9fce02d6286bd620b7",
+  "originHash" : "6328c7f4eb187b03ea62243ebd8445f9a131b14799804c0285543a9b8654bb0d",
   "pins" : [
     {
       "identity" : "app-check",
@@ -62,6 +62,14 @@
       "state" : {
         "revision" : "040d087ac2267d2ddd4cca36c757d1c6a05fdbfe",
         "version" : "101.0.0"
+      }
+    },
+    {
+      "identity" : "mediapipe",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/google-ai-edge/mediapipe.git",
+      "state" : {
+        "revision" : "88295bb98b7e53007763ba8a66b6f416dbbce99d"
       }
     },
     {

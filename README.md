@@ -234,7 +234,7 @@ in the background.
 
 ## Voice commands (optional)
 
-On a physical iPhone build that bundles the voice model, Navigation shows a
+On a build that bundles the voice model, Navigation shows a
 microphone button. While it is on and Navigation is visible, say **"아르고스"**
 followed by a command:
 
@@ -248,9 +248,9 @@ followed by a command:
 
 Speech without the wake word is ignored. Apple speech recognition (`ko-KR`)
 produces the text, on the iPhone when Korean on-device recognition is installed
-and otherwise through Apple's servers. EmbeddingGemma 2 (llama.cpp, Metal) then
-picks the label whose example phrase in `Sources/VoiceCommands.json` is closest;
-it acts only when the top two labels differ by at least 0.05. Negations such as
+and otherwise through Apple's servers. MediaPipe Decision Maker (EmbeddingGemma 2,
+CPU) then chooses among the label descriptions in `Sources/VoiceCommands.json`;
+it acts only when its confidence is at least 0.42. Negations such as
 "~지 마" never act. Listening stops when Navigation is hidden or the app leaves
 the foreground. Spoken commands call the same code as the buttons, so Start
 still needs a fresh iPhone GPS fix.
@@ -271,13 +271,15 @@ Recognition resumes only with the microphone still enabled on visible,
 foreground Navigation. The narration is a snapshot taken when requested;
 ongoing ride measurement continues normally.
 
-The 176 MB model and the llama.cpp iPhone libraries are not in this repository.
-`Configuration/Local.xcconfig` names them (see `Local.example.xcconfig`); without
-those entries, and on every Simulator build, the app builds normally and the
-microphone button is hidden. The original command threshold and phrases were
-checked with typed text on an iPhone 15 Pro Max, not with ride recordings. The
-new Doraemon examples have contract/lifecycle test coverage; their live
-EmbeddingGemma classification and spoken playback still need an iPhone check.
+The 388 MB model `embeddinggemma-2-text-vision-440m.litertlm` (Hugging Face
+`litert-community`) is not in this repository. `Configuration/Local.xcconfig`
+names it (see `Local.example.xcconfig`); without that entry the app builds
+normally and the microphone button is hidden. The text-only 270M model does not
+run in MediaPipe Tasks 1.1.0 ("Input tensor 10 lacks data"). The descriptions
+and the 0.42 threshold were set with the 33 typed phrases in
+`VoiceCommandModelTests`, which pass on the Simulator and on an iPhone 15 Pro
+Max (about 85 ms per phrase); they are not calibrated on ride recordings, and
+spoken commands and Doraemon playback still need an iPhone check.
 
 ## Ride measurement and background behavior
 
