@@ -126,6 +126,7 @@ class HostCLI(unittest.TestCase):
 
     def test_launcher_usage_errors_are_json(self):
         for args in [["status", "--bad"], ["logs", "gps", "--limit", "-1"],
+                     ["--host", "pi0805", "logs", "osrm"],
                      ["--host", "pi0805", "status", "--root", "relative"]]:
             result = subprocess.run([sys.executable, str(LAUNCHER), *args], capture_output=True)
             self.assertEqual(result.returncode, 2)
@@ -142,7 +143,8 @@ class HostCLI(unittest.TestCase):
     def test_native_argument_errors_and_missing_database(self):
         for args in [["service", "restart", "gps"], ["status", "--since", "5m"],
                      ["logs", "radar", "--limit", "0"], ["logs", "radar", "--since", "1m;id"],
-                     ["sensors", "latest", "vision"], ["--root", "relative", "status"]]:
+                     ["sensors", "latest", "vision"], ["logs", "osrm"],
+                     ["--root", "relative", "status"]]:
             result = subprocess.run([str(NATIVE), *args], capture_output=True)
             self.assertEqual(result.returncode, 2)
             self.assertFalse(result.stderr)
