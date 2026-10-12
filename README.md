@@ -108,8 +108,11 @@ on the devices since.
   `~/.local/share/argos-gps-matcher/`) and the disabled `gps-sensor-gpsd`,
   `argos-gps-live` and `argos-gps-matcher` units with their old binaries are
   still there. Delete them only with the owner's go-ahead.
-- Left on purpose: `gps-logger/data` (old recordings), `video-relay/` and the
-  `mediamtx` service.
+- Left on purpose: `gps-logger/data` (old recordings).
+- `video-relay/` and `vision-telemetry/` were removed from this repository on
+  2026-10-12 as unused; the source is in Git history. The same day
+  `argos-vision-receiver` (pi0805) and `mediamtx` (both Pis) were stopped and
+  uninstalled from the devices; the receiver's counts database was not kept.
 - pi2304 has no USB power recovery (a Pi 4 needs `uhubctl`), so the watchdog
   there only restarts services.
 - The token from the deleted `iphone-stream-ai/private.json` is still in Git
