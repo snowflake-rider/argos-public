@@ -7,11 +7,9 @@ rider's phone ([phone feed](STREAM.md#phone-feed-udp)) and keeps the latest in a
 local RAM snapshot for `argosctl`. Since 2026-10-12 UWB is not sent to the Mac:
 it only lets the two riders see their distance on the phone. No UWB history is recorded on the Pi. pi0805 reads
 peer `AA02`; pi2304 reads peer `AA01`. The reader preserves existing radio
-settings. At start it sends only `+++` and `AT+EXIT` to prove the module
-answers, which pauses ranging for about two seconds; it never changes a
-setting. A module that does not answer stops the stream for a systemd restart.
-After that, a read error reopens the port, and only a port gone for 30 seconds
-restarts the stream (see [STREAM.md](STREAM.md)).
+settings: it sends the module no commands and only reads. UWB is optional: a
+port that does not open, or a read error, is retried every second and never
+stops the stream (see [STREAM.md](STREAM.md)).
 Only matching, valid peer ranges are sent; no range means no event, not
 zero distance.
 

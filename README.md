@@ -72,9 +72,10 @@ One process, `argos-sensor-stream` (`argos-jetstream.service`), runs every
 sensor on its own thread: GPS from GPSD, UWB, the LoRa radio and the optional
 BLE rear radar. They share their latest readings in memory, and the stream
 writes one status snapshot, `/run/user/<uid>/argos-stream/status.json`. It is
-fail-fast: UWB and LoRa must answer at start. Later, a LoRa module reset exits
-the process so systemd restarts it; a UWB read error only reopens the port, and
-the process exits if the UWB port stays gone for 30 seconds. The radar is optional (`RADAR_ADDRESS`) and
+fail-fast for LoRa only: it must answer at start, and a later module reset exits
+the process so systemd restarts it. UWB is optional: a range is sent when one
+arrives, and a port that does not open or stops answering is retried every
+second without stopping the stream. The radar is optional (`RADAR_ADDRESS`) and
 reconnects on its own. The phone's own GPS remains the primary position
 source; the Pi's sensors add to it.
 
@@ -112,8 +113,6 @@ on the devices since.
   2026-10-12 as unused; the source is in Git history. The same day
   `argos-vision-receiver` (pi0805) and `mediamtx` (both Pis) were stopped and
   uninstalled from the devices; the receiver's counts database was not kept.
-- pi2304 has no USB power recovery (a Pi 4 needs `uhubctl`), so the watchdog
-  there only restarts services.
 - The token from the deleted `iphone-stream-ai/private.json` is still in Git
   history.
 - pi2304's radar reported `disconnected` (probably powered off; not

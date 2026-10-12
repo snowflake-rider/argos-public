@@ -55,23 +55,21 @@ static bool safe_unit(const char *unit) {
            length;
 }
 
-static void add(wd_action *out, int max, int *count, wd_kind kind, const char *unit,
-                const char *why, int attempt) {
-    if (kind == WD_RESTART && !safe_unit(unit))
+static void add(wd_action *out, int max, int *count, const char *unit, const char *why,
+                int attempt) {
+    if (!safe_unit(unit))
         return;
     for (int i = 0; i < *count; i++)
-        if (out[i].kind == kind && !strcmp(out[i].unit, unit))
+        if (!strcmp(out[i].unit, unit))
             return;
     if (*count >= max)
         return;
     wd_action *action = &out[(*count)++];
-    action->kind = kind;
-    snprintf(action->unit, sizeof action->unit, "%s", kind == WD_RESTART ? unit : "");
+    snprintf(action->unit, sizeof action->unit, "%s", unit);
     snprintf(action->reason, sizeof action->reason, "%s (attempt %d)", why, attempt);
 }
 
-int wd_decide(const cJSON *status, cJSON *state, int64_t now_ms, bool usb_power, wd_action *out,
-              int max) {
+int wd_decide(const cJSON *status, cJSON *state, int64_t now_ms, wd_action *out, int max) {
     const cJSON *data = cJSON_GetObjectItemCaseSensitive(status, "data");
     const cJSON *services = cJSON_GetObjectItemCaseSensitive(data, "services");
     const cJSON *sensors = cJSON_GetObjectItemCaseSensitive(data, "sensors");
@@ -90,39 +88,22 @@ int wd_decide(const cJSON *status, cJSON *state, int64_t now_ms, bool usb_power,
         snprintf(key, sizeof key, "service:%s", service->string);
         if ((attempt = due(state, key, bad, now_ms))) {
             snprintf(why, sizeof why, "%s service is %s", service->string, active);
-            add(out, max, &count, WD_RESTART, text(service, "unit"), why, attempt);
+            add(out, max, &count, text(service, "unit"), why, attempt);
         }
     }
 
-    /* A running stream whose sensor silently stopped producing data. Hardware
-     * faults the stream detects itself (UWB or LoRa lost, LoRa module reset)
-     * exit it for a systemd restart, and the optional radar reconnects on its
-     * own, so neither needs action here. A sensor is only judged while the
-     * stream is active; no_fix GPS is not a fault. */
+    /* A running stream whose GPS silently stopped producing data. A LoRa
+     * fault exits the stream for a systemd restart, and the optional UWB and
+     * radar retry on their own inside it, so none of them needs action here.
+     * GPS is only judged while the stream is active; no_fix is not a fault. */
 #define OWNER(name)   cJSON_GetObjectItemCaseSensitive(services, name)
 #define ACTIVE(name)  (!strcmp(text(OWNER(name), "active_state"), "active"))
 #define STALE(sensor) (!strcmp(text(sensor, "freshness"), "stale"))
     const cJSON *gps = cJSON_GetObjectItemCaseSensitive(sensors, "gps");
-    const cJSON *uwb = cJSON_GetObjectItemCaseSensitive(sensors, "uwb");
-    const cJSON *lora = cJSON_GetObjectItemCaseSensitive(sensors, "lora");
 
     if ((attempt = due(state, "sensor:gps", ACTIVE("gps") && STALE(gps), now_ms)))
-        add(out, max, &count, WD_RESTART,
-            text(OWNER(attempt > 1 && ACTIVE("gpsd") ? "gpsd" : "gps"), "unit"),
+        add(out, max, &count, text(OWNER(attempt > 1 && ACTIVE("gpsd") ? "gpsd" : "gps"), "unit"),
             "GPS samples are stale", attempt);
-
-    /* A frozen UWB module only recovers from a USB power cycle, which also
-     * drops every other USB device. Require a live LoRa peer so that a peer
-     * that is simply switched off does not trigger it. The owning service is
-     * restarted afterwards in case its reader, not the module, stopped. */
-    bool peer_alive = !strcmp(text(lora, "freshness"), "fresh");
-    if ((attempt = due(state, "sensor:uwb", usb_power && ACTIVE("gps") && STALE(uwb) && peer_alive,
-                       now_ms))) {
-        add(out, max, &count, WD_USB_POWER, "", "UWB ranges are stale while the LoRa peer is alive",
-            attempt);
-        add(out, max, &count, WD_RESTART, text(OWNER("gps"), "unit"),
-            "UWB reader restart after USB power cycle", attempt);
-    }
 
     return count;
 }

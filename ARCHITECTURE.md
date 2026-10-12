@@ -111,8 +111,8 @@ the stream and every test, both are built by `src/Makefile`.
 | --- | --- |
 | `gps-logger/run-gpsd` | Launcher for `argos-gpsd.service`: starts the user-local `gpsd` on the GPS receiver. pi0805 overrides the device in `config/pi0805/argos-gpsd.service.d/`. The stream unit requires this service. |
 | `cli/` | `argosctl`: read-only inspection. Combines the status snapshot, `systemctl`, `journalctl` and device discovery into JSON (`status`, `doctor`, `sensors`, `logs`). Never restarts or reconfigures anything. |
-| `watchdog/` | `argos-watchdog`, run each minute by `argos-watchdog.timer`: reads `argosctl status --json` and restarts a failed service or, where configured, power-cycles USB for a frozen UWB module. |
+| `watchdog/` | `argos-watchdog`, run each minute by `argos-watchdog.timer`: reads `argosctl status --json` and restarts a failed service or a stream whose GPS went stale. It never acts on UWB, which is optional. |
 | `config/systemd/` | The four unit templates: `argos-gpsd.service`, `argos-jetstream.service`, `argos-watchdog.service`, `argos-watchdog.timer`. |
-| `config/*.env.example` | `jetstream.env` (broker URL, credentials, rider), `direct-stream.env` (device paths, radar address, phone target), `watchdog.env`. |
+| `config/*.env.example` | `jetstream.env` (broker URL, credentials, rider), `direct-stream.env` (device paths, radar address, phone target). |
 | `config/pi0805/`, `config/device-links.json` | Per-device overrides and the radar pairing table. |
 | `config/sensors-package.files`, `tests/` | Allowlist for `make package-sensors` and its membership test. |

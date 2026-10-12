@@ -42,7 +42,6 @@ static int run(const char *const *argv, int timeout_ms) {
 
 int main(int argc, char **argv) {
     const char *argosctl = NULL, *state_path = NULL;
-    char *usb = getenv("ARGOS_USB_POWER_CYCLE");
     bool dry_run = false;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--dry-run"))
@@ -55,17 +54,9 @@ int main(int argc, char **argv) {
             argosctl = NULL, i = argc;
     }
     if (!argosctl || !state_path || strlen(state_path) >= CTL_PATH_MAX) {
-        fputs("Usage: argos-watchdog --argosctl PATH --state FILE [--dry-run]\n"
-              "       ARGOS_USB_POWER_CYCLE='sudo -n /usr/local/sbin/argos-usb-power-cycle' "
-              "enables UWB recovery\n",
-              stderr);
+        fputs("Usage: argos-watchdog --argosctl PATH --state FILE [--dry-run]\n", stderr);
         return 2;
     }
-    const char *usb_argv[8] = {0};
-    int usb_argc = 0;
-    for (char *word = usb ? strtok(usb, " ") : NULL; word && usb_argc < 7; word = strtok(NULL, " "))
-        usb_argv[usb_argc++] = word;
-
     const char *status_argv[] = {argosctl, "status", "--json", NULL};
     ctl_process snapshot = ctl_run(status_argv, 30000, CTL_OUTPUT_MAX);
     cJSON *status = snapshot.text ? cJSON_Parse(snapshot.text) : NULL;
@@ -75,7 +66,7 @@ int main(int argc, char **argv) {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     wd_action actions[WD_MAX_ACTIONS];
     int count = status ? wd_decide(status, state, (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000,
-                                   usb_argc > 0, actions, WD_MAX_ACTIONS)
+                                   actions, WD_MAX_ACTIONS)
                        : -1;
     cJSON_Delete(status);
     if (count < 0) {
@@ -86,13 +77,11 @@ int main(int argc, char **argv) {
     int failures = 0;
     for (int i = 0; i < count; i++) {
         const char *restart_argv[] = {"systemctl", "--user", "restart", actions[i].unit, NULL};
-        bool power = actions[i].kind == WD_USB_POWER;
-        fprintf(stderr, "argos-watchdog: %s: %s%s%s\n", actions[i].reason,
-                power ? "USB power cycle" : "restart ", actions[i].unit,
+        fprintf(stderr, "argos-watchdog: %s: restart %s%s\n", actions[i].reason, actions[i].unit,
                 dry_run ? " [dry run]" : "");
         if (dry_run)
             continue;
-        int code = run(power ? usb_argv : restart_argv, power ? 30000 : 90000);
+        int code = run(restart_argv, 90000);
         if (code != 0) {
             failures++;
             fprintf(stderr, "argos-watchdog: action failed (exit %d)\n", code);

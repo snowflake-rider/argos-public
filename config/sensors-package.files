@@ -15,7 +15,6 @@ config/sensors-package.files
 config/device-links.json
 config/jetstream.env.example
 config/direct-stream.env.example
-config/watchdog.env.example
 config/pi0805/boot-config.txt
 config/pi0805/argos-gpsd.service.d/90-sensors.conf
 config/pi0805/argos-jetstream.service.d/90-radar.conf

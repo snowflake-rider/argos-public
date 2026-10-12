@@ -49,15 +49,15 @@ the existing private rider NATS credential and GPSD device ownership.
 | Sensor | Thread | Required | On failure |
 | --- | --- | --- | --- |
 | GPS | GPSD client | GPSD (`Requires=`) | No fix is not a failure; no-fix readings still stream |
-| UWB | `UWB_DEVICE` serial reader | Yes | Exit 1 if the port does not open or the module does not answer AT mode at start; later a read error reopens the port and keeps reading, and exit 1 only if it stays unopenable for 30 s |
+| UWB | `UWB_DEVICE` serial reader | No (the setting is still required) | Never stops the stream: a port that does not open, or a read error, is retried every second |
 | LoRa | `src/lora_link.c` on `LORA_PORT` | Yes | Exit 1 at start, on module reset or 3 failed commands |
 | Rear radar | `src/radar_receiver.c`, GLib/BlueZ | No (`RADAR_ADDRESS`) | Reconnects by itself; status `disabled` when unset |
 
-The UWB start check enters AT mode (`+++` → `AT_MODE`) and returns to ranging
-(`AT+EXIT`), because an open port alone only proves the USB serial adapter.
-This pauses ranging for about two seconds at each start. A module that is
-connected but silent is not detected here; the watchdog's USB power cycle covers
-it.
+UWB is optional: a range is shown on the phone when one arrives. The stream
+sends the module no commands and does not check it at start (the AT-mode start
+check was removed on 2026-10-12). A module that is connected but silent is not
+detected and nothing recovers it automatically: the watchdog no longer acts on
+UWB. Recover a frozen module by hand ([watchdog/README.md](../watchdog/README.md#frozen-uwb-module)).
 
 The threads share the latest readings in memory, so there is no local HTTP or
 status-file polling between components. LoRa sends the stream's latest GPS
@@ -137,11 +137,11 @@ measurements are absent. The fields of retired designs (`schema_version`,
 so a phone or `argosctl` build from before that date reads the new body, and
 current ones read the old.
 
-A UWB body has four fields and a LoRa body at most six (the last three only
+A UWB body has three fields and a LoRa body at most six (the last three only
 while the peer has a GPS fix):
 
 ```json
-{"sequence":2860,"peer_address":"AA02","received_at_ms":1791764698683,"distance_m":0.41}
+{"peer_address":"AA02","received_at_ms":1791764698683,"distance_m":0.41}
 {"connected":true,"received_at_ms":1791765155653,"fix_valid":true,
  "latitude":37.65,"longitude":126.77,"fix_at_ms":1791765155000}
 ```

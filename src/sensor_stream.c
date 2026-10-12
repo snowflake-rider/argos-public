@@ -6,10 +6,10 @@
  * nothing is received on that socket. UWB, radar and LoRa go to the phone
  * only.
  *
- * Fail-fast: UWB and LoRa must answer at start. Later, a LoRa module reset
- * exits with status 1 so systemd restarts the whole stream; a UWB read error
- * is retried by reopening the port, and only a port gone for 30 s exits. The
- * radar is optional and reconnects on its own. No GPS fix is not a failure. */
+ * Fail-fast: LoRa must answer at start, and a later LoRa module reset exits
+ * with status 1 so systemd restarts the whole stream. UWB and the radar are
+ * optional: each keeps retrying on its own and never stops the stream. No GPS
+ * fix is not a failure. */
 #define _GNU_SOURCE
 #include "gps_bus.h"
 #include "gpsd_reader.h"
@@ -269,70 +269,54 @@ static void *read_gps(void *arg) {
     return NULL;
 }
 /* The phone's datagram envelope already names the rider and session. */
-static cJSON *uwb_payload(const uwb_reading *r, uint64_t seq) {
+static cJSON *uwb_payload(const uwb_reading *r) {
     cJSON *j = cJSON_CreateObject();
     char peer[8];
     snprintf(peer, sizeof peer, "%04X", r->peer_address);
-    cJSON_AddNumberToObject(j, "sequence", (double)seq);
     cJSON_AddStringToObject(j, "peer_address", peer);
     cJSON_AddNumberToObject(j, "received_at_ms", (double)milliseconds());
     cJSON_AddNumberToObject(j, "distance_m", r->distance_cm / 100.0);
     return j;
 }
-static int64_t uwb_reopen_limit_ms = 30000;
-/* An open port only proves the USB serial adapter. The module itself must
- * answer AT mode and return to ranging. Commands carry no CR/LF. */
-static int uwb_check(uwb_sensor *u) {
-    char reply[8192];
-    if (uwb_command(u, "+++", reply, sizeof reply, 1000) || !strstr(reply, "AT_MODE"))
-        return -1;
-    return uwb_command(u, "AT+EXIT", reply, sizeof reply, 1000);
-}
-/* Main confirmed the module works. A read error after that is not fatal:
- * reopen and keep reading. Only a port that stays unopenable for
- * uwb_reopen_limit_ms means the sensor is gone, and the stream restarts. */
-static bool uwb_reopen(stream_state *s) {
-    uwb_close(&s->uwb_device);
-    int64_t since = monotonic_ms();
-    while (!atomic_load(&stopping)) {
-        if (!uwb_open(&s->uwb_device, s->uwb_port)) {
-            fprintf(stderr, "UWB reopened\n");
-            return true;
-        }
-        if (monotonic_ms() - since >= uwb_reopen_limit_ms)
-            return false;
-        pause_ms(1000);
-    }
-    return false;
-}
+/* UWB is optional: a range is shown when one arrives. A port that does not
+ * open, or stops answering, is retried every second and never stops the
+ * stream. The module's settings are left as they are. */
 static void *read_uwb(void *arg) {
     stream_state *s = arg;
-    uint64_t seq = 0;
+    bool open = false, reported = false;
     while (!atomic_load(&stopping)) {
+        if (!open) {
+            open = !uwb_open(&s->uwb_device, s->uwb_port);
+            if (!open) {
+                if (!reported)
+                    fprintf(stderr, "UWB unavailable: %s; retrying\n", strerror(errno));
+                reported = true;
+                pause_ms(1000);
+                continue;
+            }
+            fprintf(stderr, "UWB opened\n");
+            reported = false;
+        }
         char line[1024];
         int rc = uwb_read_line(&s->uwb_device, line, sizeof line, 200);
         if (rc < 0) {
             fprintf(stderr, "UWB read error: %s; reopening\n", strerror(errno));
-            if (uwb_reopen(s))
-                continue;
-            char why[64];
-            snprintf(why, sizeof why, "port not available for %.1f s",
-                     uwb_reopen_limit_ms / 1000.0);
-            if (!atomic_load(&stopping))
-                fail_fast("UWB", why);
-            break;
+            uwb_close(&s->uwb_device);
+            open = false;
+            continue;
         }
         uwb_reading r;
         if (rc != 1 || !uwb_parse(line, &r) || r.peer_address != s->peer)
             continue;
-        cJSON *j = uwb_payload(&r, ++seq);
+        cJSON *j = uwb_payload(&r);
         push(s, "uwb", j);
         pthread_mutex_lock(&s->mutex);
         cJSON_Delete(s->uwb);
         s->uwb = j;
         pthread_mutex_unlock(&s->mutex);
     }
-    uwb_close(&s->uwb_device);
+    if (open)
+        uwb_close(&s->uwb_device);
     return NULL;
 }
 /* The radio was configured by main. Each step hands it the latest GPS point. */
@@ -520,18 +504,8 @@ int main(void) {
     signal(SIGPIPE, SIG_IGN);
     /* Required hardware is opened before anything is published. */
     char reason[128];
-    if (uwb_open(&s.uwb_device, s.uwb_port)) {
-        fail_fast("UWB", strerror(errno));
-        return 1;
-    }
-    if (uwb_check(&s.uwb_device)) {
-        uwb_close(&s.uwb_device);
-        fail_fast("UWB", "module did not answer AT mode");
-        return 1;
-    }
     if (lora_link_open(&s.radio, lora_port, (unsigned)s.rider, lora_key, &stopping, reason,
                        sizeof reason)) {
-        uwb_close(&s.uwb_device);
         if (atomic_load(&stopping))
             return 0; /* stopped by a signal during setup */
         fail_fast("LoRa", reason);
@@ -546,8 +520,6 @@ int main(void) {
         fail_fast("stream", "thread creation failed");
         for (size_t i = 0; i < started; i++)
             pthread_join(threads[i], NULL);
-        if (started < 2)
-            uwb_close(&s.uwb_device);
         if (started < 3)
             lora_link_close(&s.radio);
         return 1;

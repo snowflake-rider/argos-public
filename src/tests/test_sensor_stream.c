@@ -64,37 +64,6 @@ static void *fake_module(void *unused) {
     }
     return NULL;
 }
-/* A fake EBYTE UWB module: AT commands arrive without CR/LF. */
-static struct {
-    int fd;
-    atomic_bool done, silent;
-} uwb_fake;
-static void *fake_uwb(void *unused) {
-    (void)unused;
-    char seen[64];
-    size_t used = 0;
-    while (!atomic_load(&uwb_fake.done)) {
-        char c;
-        if (read(uwb_fake.fd, &c, 1) != 1) {
-            pause_ms(5);
-            continue;
-        }
-        if (used == sizeof seen - 1)
-            used = 0;
-        seen[used++] = c;
-        seen[used] = 0;
-        if (atomic_load(&uwb_fake.silent))
-            continue;
-        if (strstr(seen, "+++")) {
-            dprintf(uwb_fake.fd, "AT_MODE\r\n");
-            used = 0;
-        } else if (strstr(seen, "AT+EXIT")) {
-            dprintf(uwb_fake.fd, "OK\r\n");
-            used = 0;
-        }
-    }
-    return NULL;
-}
 static int pty(char *slave, size_t size) {
     int fd = posix_openpt(O_RDWR | O_NOCTTY);
     assert(fd >= 0 && !grantpt(fd) && !unlockpt(fd));
@@ -163,8 +132,8 @@ int main(void) {
     assert(decoded.points[0].has_datetime_utc && decoded.points[0].datetime_utc.second == 1.25);
     free(first);
     uwb_reading reading = {.peer_address = 0xAA01, .wire_address = 0x01AA, .distance_cm = 0};
-    json = uwb_payload(&reading, 1);
-    assert(cJSON_GetArraySize(json) == 4 && cJSON_GetObjectItem(json, "sequence")->valueint == 1);
+    json = uwb_payload(&reading);
+    assert(cJSON_GetArraySize(json) == 3 && !cJSON_GetObjectItem(json, "sequence"));
     assert(cJSON_GetObjectItem(json, "distance_m")->valuedouble == 0);
     assert(!strcmp(cJSON_GetObjectItem(json, "peer_address")->valuestring, "AA01"));
     cJSON_Delete(json);
@@ -352,61 +321,50 @@ int main(void) {
     close(module.fd);
     unlink(keyfile);
 
-    /* UWB start check: the module must answer AT mode, not only open. */
-    uwb_fake.fd = pty(slave, sizeof slave);
-    fcntl(uwb_fake.fd, F_SETFL, O_NONBLOCK);
-    pthread_t fake;
-    assert(!pthread_create(&fake, NULL, fake_uwb, NULL));
-    assert(!uwb_open(&s.uwb_device, slave) && !uwb_check(&s.uwb_device));
-    atomic_store(&uwb_fake.silent, true);
-    assert(uwb_check(&s.uwb_device) == -1);
-    uwb_close(&s.uwb_device);
-    atomic_store(&uwb_fake.done, true);
-    pthread_join(fake, NULL);
-
-    /* After the check, a read error reopens the port and reading continues.
-     * Two PTYs stand in for the adapter before and after it re-enumerates. */
+    /* UWB is optional. The reader opens the port itself; a read error reopens
+     * it and reading continues. Two PTYs stand in for the adapter before and
+     * after it re-enumerates. Opening flushes the port, so each line is
+     * written until the reader has taken it. */
     char second[64];
     int before = pty(slave, sizeof slave), after = pty(second, sizeof second);
-    assert(!uwb_open(&s.uwb_device, slave));
-    s.uwb_port = second;
+    s.uwb_port = slave;
     s.peer = 0xAA01;
-    uwb_reopen_limit_ms = 300;
     pthread_t uwb;
     assert(!pthread_create(&uwb, NULL, read_uwb, &s));
-    assert(write(before, "P0,01AA,250cm\n", 14) == 14);
-    for (int i = 0; i < 100; i++) {
-        pthread_mutex_lock(&s.mutex);
-        bool seen = s.uwb != NULL;
-        pthread_mutex_unlock(&s.mutex);
-        if (seen)
-            break;
-        pause_ms(10);
-    }
-    assert(s.uwb && cJSON_GetObjectItem(s.uwb, "distance_m")->valuedouble == 2.5);
-    close(before);
-    pause_ms(300);
-    assert(write(after, "P0,01AA,310cm\n", 14) == 14);
     double distance = 0;
-    for (int i = 0; i < 200 && distance != 3.1; i++) {
+    for (int i = 0; i < 300 && distance != 2.5; i++) {
+        assert(write(before, "P0,01AA,250cm\n", 14) == 14);
+        pause_ms(10);
+        pthread_mutex_lock(&s.mutex);
+        if (s.uwb)
+            distance = cJSON_GetObjectItem(s.uwb, "distance_m")->valuedouble;
+        pthread_mutex_unlock(&s.mutex);
+    }
+    assert(distance == 2.5 && !cJSON_GetObjectItem(s.uwb, "sequence"));
+    s.uwb_port = second;
+    close(before);
+    for (int i = 0; i < 300 && distance != 3.1; i++) {
+        (void)!write(after, "P0,01AA,310cm\n", 14);
+        pause_ms(10);
         pthread_mutex_lock(&s.mutex);
         distance = cJSON_GetObjectItem(s.uwb, "distance_m")->valuedouble;
         pthread_mutex_unlock(&s.mutex);
-        pause_ms(10);
     }
-    assert(distance == 3.1 && !atomic_load(&exit_status) && !atomic_load(&stopping));
-    /* A port that stays gone longer than the limit means the sensor stopped:
-     * the stream exits for a systemd restart. */
+    assert(distance == 3.1);
+    /* A port that stays gone is retried for as long as the stream runs; it
+     * never stops the stream. */
     close(after);
+    pause_ms(1500);
+    assert(!atomic_load(&exit_status) && !atomic_load(&stopping));
+    atomic_store(&stopping, true);
     pthread_join(uwb, NULL);
-    assert(atomic_load(&exit_status) == 1 && atomic_load(&stopping));
     cJSON_Delete(s.uwb);
 
     puts(
         "PASS direct stream: protobuf contracts, payload is only the declared GpsBatch, real GPS "
         "time, UWB zero "
         "range, phone-only LoRa body, bounded RAM overflow preserves pending bytes, Tailscale-only "
-        "phone datagrams, disabled radar, in-process LoRa configure/ACK/reset fail-fast, UWB AT "
-        "start check, UWB reopen after read error, restart when the port stays gone");
+        "phone datagrams, disabled radar, in-process LoRa configure/ACK/reset fail-fast, UWB "
+        "without sequence, UWB reopen after read error, a missing UWB port never stops the stream");
     return 0;
 }

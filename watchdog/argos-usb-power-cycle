@@ -1,5 +1,5 @@
 #!/bin/sh
-# Root helper for argos-watchdog on Raspberry Pi 5. The four USB ports share
+# Manual root helper for a frozen UWB module on Raspberry Pi 5. The four USB ports share
 # one power switch (USB_VBUS_EN, GPIO42), so every USB device loses power for
 # four seconds, then waits for the devices to enumerate again. Install as
 # /usr/local/sbin/argos-usb-power-cycle (root:root 755).

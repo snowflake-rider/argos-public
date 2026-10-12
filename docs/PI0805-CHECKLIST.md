@@ -111,8 +111,8 @@ the two Pis still talk to each other.
 
 ## 6. Verify (Mac off)
 
-- [ ] The start line names rider 1 and the radar, with no `failed … exiting for restart`
-  (a `UWB failed: module did not answer AT mode` here means the UWB module itself is not responding):
+- [ ] The start line names rider 1 and the radar, with no `failed … exiting for restart`,
+  and `UWB opened` follows it (`UWB unavailable: …; retrying` means the adapter is missing; the stream still runs):
   ```sh
   journalctl --user-unit argos-jetstream.service -n 30 --no-pager
   ```
@@ -149,12 +149,9 @@ Only with someone at the bicycle. Watch `journalctl --user-unit argos-jetstream.
 - [ ] Radar off (power down the ESP32): radar becomes `disconnected`; the
   stream keeps running and `NRestarts` does not change. Power it back on:
   `ok` again within a few seconds.
-- [ ] UWB unplugged briefly (under 30 s): journal shows `UWB read error: …;
-  reopening`, then `UWB reopened` after you plug it back in. `NRestarts` does
-  not change.
-- [ ] UWB unplugged longer than 30 s: journal shows `UWB failed: port not
-  available for 30.0 s; exiting for restart`, and the stream restarts every 5 s
-  until the adapter is back.
+- [ ] UWB unplugged, for any length of time: journal shows `UWB read error: …;
+  reopening` and `UWB unavailable: …; retrying`, then `UWB opened` after you plug
+  it back in. GPS and the radar keep running and `NRestarts` does not change.
 
 ## 8. Finish
 

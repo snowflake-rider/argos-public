@@ -114,10 +114,10 @@ pi` if user services must run from boot without an interactive login.
 
 The stream runs GPS, UWB, LoRa and the radar (address in the pi0805 drop-in)
 in one process, publishes to JetStream and writes nothing to disk. A missing UWB
-peer produces no range events and does not stop GPS. A UWB adapter or LoRa module
-that does not answer at start stops the whole stream until it does (fail-fast). A
-UWB read error later only reopens the port; the stream exits if the port stays
-gone for 30 seconds.
+peer produces no range events and does not stop GPS. A LoRa module
+that does not answer at start stops the whole stream until it does (fail-fast).
+UWB is optional: a missing adapter or a read error is retried every second and
+never stops the stream.
 
 ## Verification and limits
 
