@@ -46,4 +46,6 @@ typedef struct
     bool speed_valid;
     bool course_valid;
     bool datetime_valid;
+    // GPSD가 이 장치의 보고서를 최근 3초 안에 전달했다. 위치를 못 잡아도 true일 수 있다.
+    bool receiver_reporting;
 } gps_data_point;

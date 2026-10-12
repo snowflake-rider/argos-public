@@ -182,6 +182,8 @@ static cJSON *gps_payload(const stream_state *s,const gps_data_point *p,uint64_t
     cJSON_AddNumberToObject(j,"satellites_used",p->satellites_used);
     cJSON_AddNumberToObject(j,"fix_quality",p->fix_quality);
     if (p->hdop>0) cJSON_AddNumberToObject(j,"hdop",p->hdop);
+    /* Fresh reports from this device prove the receiver without needing a fix. */
+    cJSON_AddBoolToObject(j,"receiver_reporting",p->receiver_reporting);
     return j;
 }
 static void *read_gps(void *arg) {

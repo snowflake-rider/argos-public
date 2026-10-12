@@ -99,7 +99,9 @@ any other address stops the service at start. Unset, the feed is disabled.
 ```
 
 `body` is the same JSON the stream publishes for that sensor (the radar frame
-without receiver diagnostics). A UWB body has four fields and a LoRa body
+without receiver diagnostics). A GPS body carries `receiver_reporting`: true
+while GPSD has delivered a report from the receiver in the last three seconds,
+with or without a fix, so the phone can tell an indoor receiver from a missing one. A UWB body has four fields and a LoRa body
 at most six (the last three only while the peer has a GPS fix):
 
 ```json

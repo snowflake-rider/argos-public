@@ -126,6 +126,12 @@ int main(void) {
     json=cJSON_Parse(datagram);
     assert(cJSON_GetObjectItem(json,"seq")->valueint==2 && cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetObjectItem(json,"body"),"fix_valid")));
     cJSON_Delete(json);
+    /* A receiver that reports without a fix is still shown to the phone as present. */
+    gps_data_point indoors={.receiver_reporting=true};
+    json=gps_payload(&s,&indoors,5,12345);
+    assert(cJSON_IsFalse(cJSON_GetObjectItem(json,"fix_valid")) && cJSON_IsTrue(cJSON_GetObjectItem(json,"receiver_reporting")));
+    cJSON_Delete(json); indoors.receiver_reporting=false; json=gps_payload(&s,&indoors,6,12345);
+    assert(cJSON_IsFalse(cJSON_GetObjectItem(json,"receiver_reporting"))); cJSON_Delete(json);
     /* The phone's LoRa body keeps the peer's reachability and position only. */
     s.lora=cJSON_Parse("{\"schema_version\":1,\"rider_id\":2,\"transport\":\"lora\",\"connected\":true,\"sent_count\":9,"
         "\"received_at_ms\":5,\"sent_at_ms\":4,\"rssi_dbm\":-40,\"snr_reported\":10,\"fix_valid\":true,"

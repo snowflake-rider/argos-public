@@ -287,6 +287,7 @@ int read_gpsd(gps_data_point *point)
         return 0;
     // 위치가 신선해도 SKY 정보는 별도로 오래됐을 수 있어 각각 나이를 검사한다.
     *point = latest;
+    point->receiver_reporting = true;
     if (sky_received >= 0 && now - sky_received < FRESH_SECONDS)
         point->satellites_used = sky_used >= 0 ? sky_used : 0;
     if (dop_received >= 0 && now - dop_received < FRESH_SECONDS)
