@@ -6,7 +6,11 @@ On both Pis `argos-sensor-stream` reads UWB ranges, publishes each one to
 JetStream on `argos.riderN.telemetry.uwb` and keeps the latest in a local RAM
 snapshot for `argosctl`. No UWB history is recorded on the Pi. pi0805 reads
 peer `AA02`; pi2304 reads peer `AA01`. The reader preserves existing radio
-settings and sends no AT commands, and unavailable UWB does not stop GPS.
+settings. At start it sends only `+++` and `AT+EXIT` to prove the module
+answers, which pauses ranging for about two seconds; it never changes a
+setting. A module that does not answer stops the stream for a systemd restart.
+After that, a read error reopens the port, and only a port gone for 30 seconds
+restarts the stream (see [STREAM.md](STREAM.md)).
 Only matching, valid peer ranges are published; no range means no event, not
 zero distance.
 
@@ -54,7 +58,7 @@ power-cycle test was performed. Captures are saved on each Pi under
 
 ## Operation
 
-`src/src/uwb_sensor.c` and `uwb_main.c` support the EWM550-7G9T10SP one-to-many firmware
+`src/uwb_sensor.c` and `uwb_main.c` support the EWM550-7G9T10SP one-to-many firmware
 over an EWT550 USB test board (921600 baud, 8N1). The Linux C executable uses
 termios, poll, and flock; it needs no Python, GPSD, or third-party libraries.
 The earlier Python tool remains available as a reference.

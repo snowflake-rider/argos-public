@@ -41,8 +41,8 @@ No Python runtime or test dependency is required on the Pi.
 
 | File | What it does | Needs Bluetooth to test? |
 | --- | --- | --- |
-| `src/src/radar_protocol.c` | Parses `N`/`T` lines, reassembles BLE fragments, warning level and TTC per target | No |
-| `src/src/radar_receiver.c` | BlueZ connection steps, notifications, the snapshot JSON | Yes, except the disabled/disconnected snapshot |
+| `src/radar_protocol.c` | Parses `N`/`T` lines, reassembles BLE fragments, warning level and TTC per target | No |
+| `src/radar_receiver.c` | BlueZ connection steps, notifications, the snapshot JSON | Yes, except the disabled/disconnected snapshot |
 
 `radar_receiver.c` reads top to bottom: shared state, BlueZ helpers, the
 2-second `tick()` state machine (discover, connect, subscribe), BlueZ signal

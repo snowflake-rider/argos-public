@@ -68,7 +68,7 @@ omit `--gpsd_root` below, and change the GPSD override's executable to
 `/usr/sbin/gpsd`. Do not run a system GPSD and the user GPSD simultaneously.
 The user needs serial-device access, normally through the `dialout` group.
 
-The radar receiver (`src/src/radar_receiver.c`) is part of the sensor stream,
+The radar receiver (`src/radar_receiver.c`) is part of the sensor stream,
 built by `make sensors`.
 
 ## Clean build and tests
