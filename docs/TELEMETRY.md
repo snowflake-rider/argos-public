@@ -63,8 +63,8 @@ is shown as unavailable and every device as unknown. A stale radar frame has no
 The screen reads the feed twice a second while visible and foregrounded. It is
 independent of team-sharing availability and Navigation radar visibility.
 
-The local simulator (`tools/argos-sim serve`) sends the same datagrams as
-pi0805 to `127.0.0.1:8770`, so simulated and real telemetry run through the
+The local simulator (`argos-sensor-sim serve --phone-udp 127.0.0.1:8770`) sends
+the same datagrams as pi0805, so simulated and real telemetry run through the
 same code. See [SIMULATION.md](SIMULATION.md).
 
 The Pi API's `GET /v1/telemetry` and `GET /v1/lora` routes, which this screen
@@ -79,9 +79,9 @@ used until 2026-10-12, were removed from `gps-api` and from both Pis.
   and LoRa peer silence. The layout test renders the scrolling screen on
   iPhone SE alongside the other app layouts.
 - `SimulationIntegrationTests.testTelemetryFollowsTheUDPFeedAndRetainsDatedReadingsWhileStopped`
-  runs the real listener against `tools/argos-sim serve` on the iOS Simulator:
+  runs the real listener against `argos-sensor-sim serve` on the iOS Simulator:
   healthy, GPS loss, LoRa loss, stale radar, outage, recovery and stop.
-- `python3 -m unittest discover -s tools/tests` covers the simulated datagrams.
+- `make test` in `../mac-server/argos-sensor-sim` covers the simulated datagrams.
 - Physical UI interaction assertions remain unverified.
 
 ![Scrollable device and latest-data rows on iPhone SE, using explicitly synthetic data](screenshots/telemetry-four-sensors-se.png)

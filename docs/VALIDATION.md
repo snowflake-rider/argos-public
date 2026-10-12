@@ -1,5 +1,27 @@
 # Validation
 
+## One simulator — 2026-10-12
+
+The Python simulator that lived in `tools/` was removed. The app's simulation
+mode and its tests now run against the workspace's `argos-sensor-sim`
+(`../mac-server/argos-sensor-sim`), which gained the recorded Ilsan route, the
+fake iPhone fix (`/sim/phone`), `restart`, and the `radar-danger`, `offscreen`
+and `phone-gps-loss` scenarios. Tests say `scenario` where they said `phase`.
+The route file the older entries below call `tools/simulator/ilsan.geojson` is
+now `Tests/ilsan.geojson`; `xcodebuild`'s `TEST_RUNNER_` variables replace
+`tools/configure-simulation-tests.py`. See [SIMULATION.md](SIMULATION.md).
+
+- `argos-sensor-sim`: `make test`, 29 tests passed (24 before).
+- iOS 27.0 Simulator (iPhone 15 Pro Max), server on `127.0.0.1:28766` with
+  `--phone-udp 127.0.0.1:8770`: `ArgosTests` 123 executed, 1 skipped (the Google
+  configuration case), 0 failures, the same counts as before the change against
+  the old simulator. The three `SimulationIntegrationTests` ran against the
+  server.
+- `SimulationUITests` on a fresh simulator without a Google session, before and
+  after alike: the opt-in full-route test and the ride test skipped, the banner
+  test failed at its sign-in precondition. They remain unverified against the
+  new simulator on a signed-in device.
+
 ## OSRM bike route geometry — 2026-10-11
 
 Replaced the simulator's sparse straight-line Notion polygon with the full

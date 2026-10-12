@@ -17,7 +17,7 @@ struct PiPoint: Decodable {
 }
 
 /// The Pi's position and how old it is. On hardware `PiFeedState.position` builds it from the
-/// UDP feed; the local simulators send it as `GET /v1/state`, whose other fields are ignored.
+/// UDP feed; the local simulator sends it as `GET /v1/state`, whose other fields are ignored.
 struct PiState: Decodable {
     let sampleAgeS: Double?
     let stale: Bool

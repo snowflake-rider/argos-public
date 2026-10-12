@@ -38,7 +38,8 @@ firmware are separate dependencies and are not included here.
    when prompted. A fresh **iPhone** fix is required to **Start** a ride.
    Use **Pause → Resume** or **Finish** for the PostgreSQL ride session.
 
-To test without sensor hardware, see [the local Pi simulator](docs/SIMULATION.md).
+To test without sensor hardware, run the workspace's `argos-sensor-sim`
+(`../mac-server/argos-sensor-sim`) and see [the simulation guide](docs/SIMULATION.md).
 
 ## Raspberry Pi connection
 
