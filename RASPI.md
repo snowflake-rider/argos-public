@@ -89,7 +89,7 @@ have no usable coordinates.
   [mac-server/ingest/MATCHED.md](mac-server/ingest/MATCHED.md). Nothing on a Pi
   contacts OSRM: the two OSRM SSH tunnels were removed, and the Pi iPhone API
   (`gps-api`) no longer calculates routes, matches rides or stores GPS. It only
-  serves team sharing and the rear-radar snapshot route to the rider's phone.
+  serves team position sharing to the rider's phone.
 - The SQLite recorder, forwarder and matcher code was removed from `argos-pi`
   on 2026-10-12. Their old database files and disabled units remain on the Pis
   until the owner approves deleting them.

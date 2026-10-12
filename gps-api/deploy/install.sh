@@ -17,7 +17,7 @@ ENV
 fi
 cat > "$HOME/.config/systemd/user/argos-gps-api.service" <<'UNIT'
 [Unit]
-Description=Argos Pi API for the rider phone (team sharing and sensor status)
+Description=Argos Pi API for the rider phone (team position sharing)
 After=network.target
 
 [Service]

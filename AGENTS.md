@@ -57,7 +57,7 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
   gaps with the Pi. See [MATCHED.md](mac-server/ingest/MATCHED.md).
 - Each Pi runs `argos-jetstream.service` (binary `argos-sensor-stream`,
   built from `argos-pi` `main` on the Pi) and the small phone API from
-  `gps-api/` (team sharing and the rear-radar route only; no telemetry,
+  `gps-api/` (team position sharing only; no telemetry,
   storage, routing or matching). The Pi also pushes readings straight to the rider's phone over UDP;
   keep that path on the Pi, since rear-radar warnings depend on it. Since
   2026-10-12 the Pi sends only GPS to the Mac: UWB, radar and LoRa go to the
