@@ -1,8 +1,7 @@
 """Container entry point: `python -m argos_ingest.service`.
 
-One process runs four workers:
+One process runs three workers:
 - a GPS consumer for each rider (consumer.py), writing app.gps_points;
-- the clip-event consumer (events.py), writing app.telemetry;
 - the map matcher (matcher.py), reading raw GPS and writing matched points.
 
 Settings come from the environment (see mac-server/nats/compose.yaml).
@@ -14,14 +13,10 @@ import os
 from pathlib import Path
 import signal
 
-import nats
-
-from . import db, events, matcher
+from . import db, matcher
 from .config import RIDERS
 from .consumer import subscribe
 
-EVENTS_STREAM = "ARGOS_EVENTS"
-EVENTS_DURABLE = "events-postgres"
 log = logging.getLogger(__name__)
 
 
@@ -34,11 +29,7 @@ async def run():
     servers = os.environ["NATS_URL"].split(",")
     credentials = json.loads(Path(os.environ["NATS_AUTH_FILE"]).read_text())
     dsn = db.DSN
-    # Schema changes belong to explicit migrations, never consumer startup:
-    # fail here if app.telemetry lacks a column the events consumer writes.
-    with db.connect(dsn) as conn:
-        conn.execute("SELECT " + ",".join(events.COLUMNS) + " FROM app.telemetry LIMIT 0")
-    workers, nc, tasks = [], None, []
+    workers, tasks = [], []
     try:
         # Each rider keeps its own stream, durable consumer and enforced user ID.
         for rider in RIDERS:
@@ -48,11 +39,6 @@ async def run():
                 stream=f"ARGOS_RIDER{rider}_GPS",
                 durable=f"rider{rider}-postgres",
                 expected_user_id=rider))
-        nc = await nats.connect(servers, **credentials,
-                                name="argos-mac-ingest", max_reconnect_attempts=-1)
-        tasks.append(asyncio.create_task(events.consume(
-            nc.jetstream(), EVENTS_STREAM, EVENTS_DURABLE, stop, dsn)))
-        log.info("Ready: stream=%s durable=%s", EVENTS_STREAM, EVENTS_DURABLE)
         tasks.append(asyncio.create_task(matcher.run(stop, dsn)))
         waiter = asyncio.create_task(stop.wait())
         tasks.append(waiter)
@@ -69,10 +55,8 @@ async def run():
                 log.exception("GPS consumer ended with an error")
         for result in await asyncio.gather(*tasks, return_exceptions=True):
             if isinstance(result, Exception):
-                log.error("Telemetry consumer or map matcher ended with an error: %s",
+                log.error("Map matcher ended with an error: %s",
                           type(result).__name__)
-        if nc:
-            await nc.drain()
 
 
 def main():

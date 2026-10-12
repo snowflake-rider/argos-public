@@ -12,33 +12,25 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
     async def start(self, gps_tasks):
         workers = [MagicMock(task=task, close=AsyncMock()) for task in gps_tasks]
         subscribe = AsyncMock(side_effect=workers)
-        connection = MagicMock(drain=AsyncMock())
-        connection.jetstream = MagicMock()
-
-        async def consume(js, stream, durable, stop, dsn):
-            self.events_dsn = dsn
-            await stop.wait()
 
         async def match(stop, dsn, base_url=None):
             self.matcher_dsn = dsn
             await stop.wait()
 
         patches = [patch.dict(os.environ, ENV), patch.object(service, "subscribe", subscribe),
-                   patch.object(service.nats, "connect", AsyncMock(return_value=connection)),
                    patch.object(service.db, "connect", MagicMock()),
-                   patch.object(service.events, "consume", consume),
                    patch.object(service.matcher, "run", match),
                    patch.object(service.json, "loads", return_value={})]
         for item in patches:
             item.start()
             self.addCleanup(item.stop)
-        return subscribe, workers, connection
+        return subscribe, workers
 
     async def test_each_rider_keeps_its_own_stream_consumer_and_user(self):
         loop = asyncio.get_running_loop()
         ended = loop.create_future()
         ended.set_result(None)
-        subscribe, workers, connection = await self.start([ended, loop.create_future()])
+        subscribe, workers = await self.start([ended, loop.create_future()])
         self.assertFalse(await service.run())
         self.assertEqual([call.kwargs for call in subscribe.await_args_list], [
             dict(subject="argos.rider1.gps.batch", stream="ARGOS_RIDER1_GPS",
@@ -48,15 +40,13 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         # Every worker uses the one login that libpq reads from the PG* variables.
         for call in subscribe.await_args_list:
             self.assertEqual(call.args[0], service.db.DSN)
-        self.assertEqual(self.events_dsn, service.db.DSN)
         self.assertEqual(self.matcher_dsn, service.db.DSN)
         for worker in workers:
             worker.close.assert_awaited_once()
-        connection.drain.assert_awaited_once()
 
     async def test_requested_stop_closes_every_consumer(self):
         loop = asyncio.get_running_loop()
-        subscribe, workers, connection = await self.start([loop.create_future(), loop.create_future()])
+        subscribe, workers = await self.start([loop.create_future(), loop.create_future()])
         running = asyncio.create_task(service.run())
         await asyncio.sleep(0.05)
         os.kill(os.getpid(), 15)

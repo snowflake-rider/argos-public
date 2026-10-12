@@ -43,8 +43,6 @@ async def main():
         await anonymous.close()
         raise AssertionError('anonymous connection accepted')
 
-    events=await js.stream_info('ARGOS_EVENTS')
-    report['events_subjects']=events.config.subjects
     info=await js.stream_info('ARGOS_RIDER1_GPS')
     consumer=await js.consumer_info('ARGOS_RIDER1_GPS','rider1-postgres')
     report['live_gps']={'messages':info.state.messages,'pending':consumer.num_pending,'unacknowledged':consumer.num_ack_pending}

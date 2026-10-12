@@ -1,8 +1,7 @@
 # Argos Mac ingestion
 
 The `argos-ingest` container: it takes each Pi's GPS messages from NATS
-JetStream, stores them in PostgreSQL, stores video clip events, and map-matches
-the stored GPS with OSRM.
+JetStream, stores them in PostgreSQL, and map-matches the stored GPS with OSRM.
 
 Pipeline: nanopb / `nats.c` source on the Pi → NATS JetStream → Python protobuf
 decoder → PostgreSQL `app.gps_points`.
@@ -11,9 +10,8 @@ decoder → PostgreSQL `app.gps_points`.
 
 | Path | Purpose |
 |---|---|
-| `argos_ingest/service.py` | The only entry point (`python -m argos_ingest.service`): rider 1 and 2 GPS consumers, the `ARGOS_EVENTS` consumer and the map matcher in one process. Start reading here |
+| `argos_ingest/service.py` | The only entry point (`python -m argos_ingest.service`): rider 1 and 2 GPS consumers and the map matcher in one process. Start reading here |
 | `argos_ingest/consumer.py`, `decoder.py`, `store.py` | One GPS consumer: receive, decode `GpsBatch`, insert |
-| `argos_ingest/events.py` | `ARGOS_EVENTS` consumer, writes `app.telemetry` |
 | `argos_ingest/matcher.py` | Map matching of ride GPS: policy, OSRM, worker loop and the insert of its result; see [MATCHED.md](MATCHED.md) |
 | `argos_ingest/config.py` | Names and limits shared by the modules: riders, device names, session ID length |
 | `argos_ingest/db.py` | The one database login and the advisory locks, each with what it serialises |
@@ -170,29 +168,18 @@ References: [Nanopb](https://github.com/nanopb/nanopb),
 
 ## One container: `argos-ingest`
 
-`argos_ingest.service` runs the rider 1 GPS, rider 2 GPS and `ARGOS_EVENTS` consumers
+`argos_ingest.service` runs the rider 1 and rider 2 GPS consumers
 plus the Mac map matcher in one process, as the `ingest` service in
 `nats/compose.yaml`. Each consumer keeps its own stream, durable consumer name
-and, for GPS, enforced user ID, so JetStream positions carried over from the
+and enforced user ID, so JetStream positions carried over from the
 earlier separate containers. All of them share the one database login described
 above; map matching is described in [MATCHED.md](MATCHED.md). If one
 worker ends, the process exits and Docker restarts all of them; unprocessed
 messages wait in JetStream.
 
-## `ARGOS_EVENTS` consumer
+## `app.telemetry`
 
-The events consumer (`argos_ingest.events`) writes only `app.telemetry`. Video metadata and malformed-message
-records share this table and its `kind` column. Since 2026-10-12 the Pis no
-longer publish UWB, radar or LoRa (`argos.riderN.telemetry.*`), so those kinds
-are earlier history, and the broker no longer accepts those subjects. An
-unrecognised message is stored as `other` with its full payload but no device or ride. Original JSON and wire bytes are
-retained; commits precede ACKs. GPS ingestion is independent. See the
-[database guide](../postgres/README.md) for fields.
-
-`tests/test_events.py` covers retired sensor subjects, device/session association,
-malformed JSON, complete video payloads, concurrent event retries, identity
-conflicts, transaction rollback, read-only access, lost ACKs and offline resume.
-Use a fresh database named `argos_telemetry_test_*` via
-`ARGOS_EVENTS_TEST_DATABASE`, a login in `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD` that may create tables there, and
-an isolated `ARGOS_TEST_NATS_URL` whose host contains `test-nats`. The suite never
-publishes its `sim.*` messages on the production broker.
+Nothing writes `app.telemetry` any more. Its `ARGOS_EVENTS` consumer
+(`argos_ingest/events.py`) was removed on 2026-10-12 together with the webcam
+recorder, the stream's only publisher. The table is kept for its earlier rows;
+see the [database guide](../postgres/README.md).

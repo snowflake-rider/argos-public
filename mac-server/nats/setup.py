@@ -9,7 +9,7 @@ import subprocess
 import time
 
 import nats
-from nats.js.api import ConsumerConfig, AckPolicy, RetentionPolicy, StorageType, DiscardPolicy
+from nats.js.api import RetentionPolicy, StorageType, DiscardPolicy
 from nats.js.errors import NotFoundError
 
 ROOT = Path(__file__).resolve().parent
@@ -19,7 +19,7 @@ SECRETS = Path.home() / '.config/argos/jetstream'
 def credentials():
     SECRETS.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(SECRETS, 0o700)
-    roles = ('admin', 'ingest', 'recorder', 'rider1', 'rider2')
+    roles = ('admin', 'ingest', 'rider1', 'rider2')
     users = []
     for role in roles:
         path = SECRETS / (role + '.json')
@@ -33,8 +33,6 @@ def credentials():
             pub, sub = ['>'], ['>']
         elif role in ('rider1', 'rider2'):
             pub, sub = [f'argos.{role}.gps.batch'], [f'_INBOX.{role}.>']
-        elif role == 'recorder':
-            pub, sub = ['argos.video.segment.available'], ['_INBOX.recorder.>']
         users.append(dict(value, permissions={'publish': {'allow': pub}, 'subscribe': {'allow': sub}}))
     config = {'server_name': 'argos-mac', 'port': 4222, 'max_payload': 1048576,
               'jetstream': {'store_dir': '/data', 'max_file_store': 4 * 1024**3},
@@ -44,7 +42,7 @@ def credentials():
 
 
 async def provision(url='nats://127.0.0.1:4222'):
-    """Create the three streams and the events consumer when missing.
+    """Create the two rider GPS streams when missing.
 
     argos-ingest does not create streams: it exits until they exist. It does
     create its own GPS consumers (rider1-postgres, rider2-postgres).
@@ -55,7 +53,6 @@ async def provision(url='nats://127.0.0.1:4222'):
         specifications = [
             ('ARGOS_RIDER1_GPS', ['argos.rider1.gps.batch'], 1024**3, 86400, RetentionPolicy.LIMITS),
             ('ARGOS_RIDER2_GPS', ['argos.rider2.gps.batch'], 1024**3, 86400, RetentionPolicy.LIMITS),
-            ('ARGOS_EVENTS', ['argos.video.segment.available'], 256*1024**2, 7*86400, RetentionPolicy.LIMITS),
         ]
         for name, subjects, size, age, retention in specifications:
             try:
@@ -66,14 +63,7 @@ async def provision(url='nats://127.0.0.1:4222'):
                 await js.add_stream(name=name, subjects=subjects, storage=StorageType.FILE,
                     max_bytes=size, max_age=age, retention=retention, discard=DiscardPolicy.NEW,
                     max_msg_size=1048576, duplicate_window=1200, num_replicas=1)
-        for stream, durable, subject in [('ARGOS_EVENTS','events-postgres','>')]:
-            try:
-                await js.consumer_info(stream, durable)
-            except NotFoundError:
-                await js.add_consumer(stream, ConsumerConfig(durable_name=durable,
-                    filter_subject=subject, ack_policy=AckPolicy.EXPLICIT, ack_wait=120,
-                    max_ack_pending=32, max_deliver=-1))
-        print('JetStream provisioned: rider GPS, recording events.')
+        print('JetStream provisioned: rider GPS.')
     finally:
         await nc.close()
 

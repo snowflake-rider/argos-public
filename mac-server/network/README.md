@@ -8,9 +8,8 @@ name and disables SSH proxies. A Tailscale outage must not fall back to another
 network. Review the hostname and alias before using this on another tailnet.
 
 The Pi publisher still connects to `nats://127.0.0.1:14222`. SSH forwards it to
-Mac loopback 4222. Port 18091 also forwards to the existing Mac video adapter
-on loopback 8091; this does not start a camera or change sensor behavior.
-Keep the broker and adapter bound to loopback. Keep NATS credentials private.
+Mac loopback 4222.
+Keep the broker bound to loopback. Keep NATS credentials private.
 
 From this directory on the Mac, first verify the SSH key and host key:
 
@@ -46,13 +45,13 @@ fresh `received_at`. See `../../argos-pi/docs/TAILSCALE.md`.
 
 pi2304 has its own agent, `com.argos.pi2304-ingest-tunnel`, installed at
 `~/Library/LaunchAgents/com.argos.pi2304-ingest-tunnel.plist`. There is no
-separate template: it is this one with three differences.
+separate template: it is this one with these differences.
 
 | | pi0805 | pi2304 |
 | --- | --- | --- |
 | Label | `com.argos.tailscale-ingest-tunnel` | `com.argos.pi2304-ingest-tunnel` |
 | SSH destination | alias `pi0805`, pinned with `HostName=pi0805.example-tailnet.ts.net`, `StrictHostKeyChecking=yes`, no proxy | alias `pi2304` as configured in `~/.ssh/config` (no pinning options) |
-| Forwards | `14222` → Mac `4222` (broker) and `18091` → Mac `8091` (video recorder) | `14222` → Mac `4222` only |
+| Forwards | `14222` → Mac `4222` (broker) | the same |
 | Log | `~/.config/argos/jetstream/rider1-tunnel.log` | `~/.config/argos/jetstream/rider2-tunnel.log` |
 
 Each Pi's `argos-sensor-stream` connects to its own `127.0.0.1:14222`.

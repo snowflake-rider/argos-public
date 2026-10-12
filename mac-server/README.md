@@ -20,7 +20,7 @@ missing, in this order. Run commands from the workspace root.
 | # | Service | Containers | Start | Stop | Status | Docs |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PostgreSQL, database `argos` | `argos-postgres-postgres-1` | `docker compose -f mac-server/postgres/compose.yaml -f mac-server/postgres/environment.yaml up -d` | same with `stop` | same with `ps` | [postgres](postgres/README.md) |
-| 2 | Broker and ingest (GPS, video clip events, map matching) | `argos-jetstream-broker`, `argos-ingest` | `docker compose -f mac-server/nats/compose.yaml up -d` | same with `stop` | same with `ps` | [nats](nats/README.md), [ingest](ingest/README.md) |
+| 2 | Broker and ingest (GPS, map matching) | `argos-jetstream-broker`, `argos-ingest` | `docker compose -f mac-server/nats/compose.yaml up -d` | same with `stop` | same with `ps` | [nats](nats/README.md), [ingest](ingest/README.md) |
 | 3 | OSRM bicycle routing, Mac port 15000 | `argos-osrm-osrm-1` | `make -C argos-osrm up` | `make -C argos-osrm stop` | `make -C argos-osrm status` | [argos-osrm](../argos-osrm/README.md) |
 | 4 | API behind Caddy, published over Tailscale | `argos-api-caddy-1`, `argos-api-api-1`, `argos-api-api-2`, `argos-api-tailscale-1` | `docker compose -f mac-server/api/compose.yaml -f mac-server/api/compose.tailscale.yaml --profile tailscale up -d` | same with `stop` | same with `ps` | [api](api/README.md), [TAILSCALE](api/README.md) |
 
@@ -43,7 +43,6 @@ Notes:
 
 | Service | What runs | Start | Stop | Status | Docs |
 | --- | --- | --- | --- | --- | --- |
-| Webcam recorder | container `argos-recording-video-recorder-1` (needs the broker) | `docker compose -f mac-server/video-ingest/compose.yaml up -d` | same with `stop` | same with `ps` | [video-ingest](video-ingest/README.md) |
 | Grafana Cloud private tunnel | container `argos-grafana-cloud-pdc-1` (needs PostgreSQL) | `docker compose -f mac-server/grafana-cloud/compose.yaml up -d` | same with `down` | same with `ps` | [grafana-cloud](grafana-cloud/README.md) |
 | Simulated stack (ports 24222, 25432, 28767) | containers `argos-sim-*` | `mac-server/sim-stack/simctl start` | `mac-server/sim-stack/simctl stop` | `mac-server/sim-stack/simctl status` | [sim-stack](sim-stack/README.md) |
 | Riding light (Matter bulb) | LaunchAgent `com.argos.light` | `mac-server/light/lightctl start` | `mac-server/light/lightctl stop` | `mac-server/light/lightctl status` | [light](light/README.md) |
@@ -72,11 +71,10 @@ mac-server/argosctl/argosctl --host pi0805 status --json
 mac-server/argosctl/argosctl --host pi2304 status --json
 ```
 
-Expected: ten live containers (`argos-postgres-postgres-1`,
+Expected: nine live containers (`argos-postgres-postgres-1`,
 `argos-jetstream-broker`, `argos-ingest`, `argos-osrm-osrm-1`,
 `argos-api-caddy-1`, `argos-api-api-1`, `argos-api-api-2`,
-`argos-api-tailscale-1`, `argos-recording-video-recorder-1`,
-`argos-grafana-cloud-pdc-1`) plus five `argos-sim-*` while the simulation is up,
+`argos-api-tailscale-1`, `argos-grafana-cloud-pdc-1`) plus five `argos-sim-*` while the simulation is up,
 and five LaunchAgents: `com.argos.tailscale-ingest-tunnel`,
 `com.argos.pi2304-ingest-tunnel`, `com.argos.light`,
 `com.argos.reverse-geocoding`, `com.argos.beszel`. In `launchctl list` the first

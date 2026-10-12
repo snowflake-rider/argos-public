@@ -1,12 +1,9 @@
 {
-  "run": "validation-d44ff721ed0c",
+  "run": "validation-7aa483f41678",
   "rider_cross_publish_telemetry_and_inbox_snooping_denied": true,
   "anonymous_login_denied": true,
-  "events_subjects": [
-    "argos.video.segment.available"
-  ],
   "live_gps": {
-    "messages": 131327,
+    "messages": 71633,
     "pending": 0,
     "unacknowledged": 0
   }

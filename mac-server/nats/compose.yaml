@@ -13,7 +13,7 @@ services:
       - nats-data:/data
       - ${HOME}/.config/argos/jetstream/server.conf:/etc/nats/argos.conf:ro
   ingest:
-    # Rider 1 and 2 GPS and clip-event consumers plus Mac map matching, one process.
+    # Rider 1 and 2 GPS consumers plus Mac map matching, one process.
     container_name: argos-ingest
     build: ../ingest
     command: ["python", "-m", "argos_ingest.service"]

@@ -12,7 +12,6 @@ DSN = ""
 # numbers must not change.
 LOCK_NAMESPACE = 8767
 LOCK_GPS_INSERTS = 71
-LOCK_TELEMETRY_INSERTS = 72
 
 
 def connect(dsn):
@@ -27,15 +26,6 @@ def lock_gps_inserts(conn):
     matcher relies on when it reads new raw rows by ascending point_id.
     """
     conn.execute("SELECT pg_advisory_xact_lock(%s, %s)", (LOCK_NAMESPACE, LOCK_GPS_INSERTS))
-
-
-def lock_telemetry_inserts(conn):
-    """Let one transaction insert a clip event at a time.
-
-    The check for an already stored delivery and the insert then cannot
-    interleave with another delivery of the same message.
-    """
-    conn.execute("SELECT pg_advisory_xact_lock(%s, %s)", (LOCK_NAMESPACE, LOCK_TELEMETRY_INSERTS))
 
 
 def lock_user(conn, user_id):

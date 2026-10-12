@@ -44,11 +44,10 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
 | Container | Role | Source |
 | --- | --- | --- |
 | `argos-jetstream-broker` | NATS JetStream broker; other containers reach it as `nats:4222` | `mac-server/nats/compose.yaml` |
-| `argos-ingest` | One process: rider 1 and 2 GPS, `ARGOS_EVENTS` (video clip references), and map matching | `mac-server/ingest/` |
+| `argos-ingest` | One process: rider 1 and 2 GPS and map matching | `mac-server/ingest/` |
 | `argos-postgres-postgres-1` | Database `argos` | `mac-server/postgres/` |
 | `argos-api-caddy-1`, `argos-api-api-1/2`, `argos-api-tailscale-1` | Central API behind a Caddy load balancer, published over Tailscale | `mac-server/api/` |
 | `argos-osrm-osrm-1` | Bicycle routing engine on Mac port 15000; used only by `argos-ingest` | `argos-osrm/` |
-| `argos-recording-video-recorder-1` | Webcam recorder | `mac-server/video-ingest/` |
 | `argos-grafana-cloud-pdc-1` | Private tunnel for the Grafana Cloud dashboard | `mac-server/grafana-cloud/` |
 
 - Map matching runs on the Mac in `argos_ingest/matcher.py`: it reads new raw
@@ -61,8 +60,7 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
   storage, routing or matching). The Pi also pushes readings straight to the rider's phone over UDP;
   keep that path on the Pi, since rear-radar warnings depend on it. Since
   2026-10-12 the Pi sends only GPS to the Mac: UWB, radar and LoRa go to the
-  phone feed alone; the broker no longer accepts `argos.riderN.telemetry.*`
-  and `ARGOS_EVENTS` carries only video clip events.
+  phone feed alone; the broker no longer accepts `argos.riderN.telemetry.*`.
 - Mac LaunchAgents: `com.argos.tailscale-ingest-tunnel` and
   `com.argos.pi2304-ingest-tunnel` (one data tunnel per Pi), `com.argos.light`,
   `com.argos.reverse-geocoding` (STM32 feed), `com.argos.beszel`. There are no
@@ -70,18 +68,25 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
 - Removed and not to be reintroduced: LocalCloud/Pub/Sub, HAProxy, Adminer,
   local Grafana, Pi-side matching, the Pi SQLite recorder/forwarder, the separate `argos-lora.service` and
   `argos-rear-radar.service` (LoRa and radar run inside `argos-sensor-stream`), the
-  `ARGOS_GPS`, `ARGOS_GPS_MATCHED` and `ARGOS_GPS_LIVE` streams, and
+  `ARGOS_GPS`, `ARGOS_GPS_MATCHED`, `ARGOS_GPS_LIVE` and `ARGOS_EVENTS` streams, and
   `sensor-bridge`.
-- The broker has three streams: `ARGOS_RIDER1_GPS`, `ARGOS_RIDER2_GPS` and
-  `ARGOS_EVENTS`, all on disk. The `gps.live` channel was removed; current
+- The broker has two streams: `ARGOS_RIDER1_GPS` and `ARGOS_RIDER2_GPS`, both
+  on disk. The `gps.live` channel was removed; current
   position is read from the database.
 - Check that deployed code matches the source before rebuilding a container:
   other sessions may have undeployed edits in the same folder.
 - The iOS app is the standalone Git repository `argos-ios/` (branch
   `feature/merge-navigation-optics`). The old `iphone/` folder was removed; its
   uncommitted work is on branch `backup/iphone-main-wip-2026-10-12` there.
-- Kept on purpose: the STM32 display feed and Beszel monitoring are in use. The
-  webcam recorder is undecided; leave it as it is.
+- Kept on purpose: the STM32 display feed and Beszel monitoring are in use.
+- The webcam recording path was removed on 2026-10-12 as unused: the Pi camera
+  publisher (`argos-pi/camera-stream/`), its Mac launcher (`camera-stream/`), the
+  Mac recorder (`mac-server/video-ingest/`, container
+  `argos-recording-video-recorder-1`), the tunnel's port 18091 forward, the
+  `ARGOS_EVENTS` stream with its ingest consumer (`argos_ingest/events.py`) and
+  `recorder` broker credential, and the two Docker volumes. The 17 test clips
+  and the spool are archived in `mac-server/backups/webcam-recording-20261012/`.
+  Nothing writes `app.telemetry` now; the table is kept.
 - The Jetson vision path was removed on 2026-10-12 as unused: the Pi count
   receiver (`argos-pi/vision-telemetry/`, `argos-vision-receiver` on pi0805), the
   Mac replay sender (`mac-server/vision-replay/`) and the Pi video relay source
@@ -192,7 +197,7 @@ The user requested retaining these credentials here:
 - Detection counts and video references live in `app.telemetry`; use `kind`
   to filter. Its UWB, radar and LoRa rows and columns were removed on 2026-10-12, when the
   Pis stopped sending them to the Mac (backup in `mac-server/postgres/backups/`). Keep original JSON/bytes and unknown values.
-  `events` is retired; its stream/durable names remain transport identifiers.
+  Since the webcam recorder and `ARGOS_EVENTS` were removed, nothing writes this table.
 - iPhone GPS recorded during a ride is stored in `app.gps_points` with
   `device='iphone08'` for pi0805 or `device='iphone23'` for pi2304, `is_raw=true`
   and `horizontal_accuracy_m` (no satellites,

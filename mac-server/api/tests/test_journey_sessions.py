@@ -17,7 +17,6 @@ from argos_api.google_auth import InvalidIdentity
 from argos_ingest.gps_pb2 import GpsBatch
 from argos_ingest.decoder import decode
 from argos_ingest.store import ingest
-from argos_ingest import events
 
 class FakeIdentity:
     def verify(self, token):
@@ -89,9 +88,9 @@ class JourneyTests(unittest.TestCase):
         self.gps('during-pause',pause_time)
         self.assertIsNone(self.rows()[-1][1])
         self.assertIsNone(self.rows()[-2][1])
-        raw=json.dumps(dict(event_id=str(uuid.uuid4()),source='pi0805-webcam',
-            started_at=within.isoformat(),object='clip.mp4')).encode()
-        events.store('TEST',1,'sim.argos.video.segment.available',raw,self.dsn)
+        with psycopg.connect(self.dsn) as db:
+            db.execute("INSERT INTO app.telemetry (kind,device,user_id,sample_time) "
+                       "VALUES ('detections','pi0805',1,%s)",(within,))
         resumed=self.action('resume',paused)
         self.assertEqual(self.action('resume',paused),resumed)
         self.gps('late-paused',pause_time)
