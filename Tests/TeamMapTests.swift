@@ -48,6 +48,16 @@ final class TeamMapTests: XCTestCase {
         XCTAssertNil(expired.range)
     }
 
+    func testDistanceUsesUWBThenGPSFromPiThenPhone() throws {
+        XCTAssertEqual(TeamMapRider(member: member(), localPi: origin, receivedAt: now, now: now).distanceText, "40 m")
+        let gpsOnly = TeamMapRider(member: member(range: nil), localPi: origin, receivedAt: now, now: now)
+        XCTAssertEqual(try XCTUnwrap(gpsOnly.distance), 111, accuracy: 1)
+        let phone = TeamMapRider(member: member(range: nil), localPi: nil,
+                                 localPhone: .init(latitude: 37.6, longitude: 127), receivedAt: now, now: now)
+        XCTAssertEqual(phone.distanceText, "11.0 km")
+        XCTAssertNil(TeamMapRider(member: member(range: nil), localPi: nil, receivedAt: now, now: now).distanceText)
+    }
+
     func testMeasuredZeroIsRetainedAndNearCoincidentGPSDoesNotSupplyBearing() throws {
         let zero = TeamMapRider(member: member(range: 0), localPi: origin, receivedAt: now, now: now)
         XCTAssertTrue(zero.usesUWBPosition)

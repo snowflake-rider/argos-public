@@ -31,13 +31,15 @@ struct RidingView: View {
     var body: some View {
         VStack(spacing: 0) {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                RideStatistics(metrics: tracker.metrics,
+                // Finish returns the row to zero; the finished route stays on the map.
+                RideStatistics(metrics: tracker.state == .finished ? RideMetrics() : tracker.metrics,
                                currentSpeed: tracker.currentSpeed(at: context.date))
             }
             TimelineView(.periodic(from: .now, by: 1)) { mapContext in
             MapReader { proxy in
             let riders = team.members.map {
                 TeamMapRider(member: $0, localPi: tracker.currentPoint(at: mapContext.date)?.coordinate,
+                             localPhone: tracker.currentPhoneLocation(at: mapContext.date)?.coordinate,
                              receivedAt: team.receivedAt, now: mapContext.date)
             }
             Map(position: $camera) {

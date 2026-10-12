@@ -260,8 +260,8 @@ text on an iPhone 15 Pro Max, not with ride recordings.
   Distance and time count while moving at least 0.8 m/s. Core Location speed is
   preferred; unknown speed is inferred only beyond the accuracy uncertainty.
 - Start/Resume exclude fixes from before the button tap. Pause preserves totals
-  and breaks route continuity, so paused travel is excluded. Finish keeps final
-  metrics visible until a new Start clears them.
+  and breaks route continuity, so paused travel is excluded. Finish resets the
+  speed, distance and moving time row to zero; the route stays on the map.
 - Navigation gives the map most of the screen, with speed, distance and moving
   time in a compact row. A cyan trail with a dark outline marks the path already
   ridden. Green/checkered flags mark its start/end; **Route** frames every

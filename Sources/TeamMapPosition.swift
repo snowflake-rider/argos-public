@@ -5,9 +5,12 @@ struct TeamMapRider: Identifiable {
     let name: String
     let coordinate: CLLocationCoordinate2D?
     let range: Double?
+    /// Distance from this rider: the UWB range, or the GPS separation without one.
+    let distance: Double?
     let usesUWBPosition: Bool
 
-    init(member: TeamMember, localPi: CLLocationCoordinate2D?, receivedAt: Date, now: Date) {
+    init(member: TeamMember, localPi: CLLocationCoordinate2D?, localPhone: CLLocationCoordinate2D? = nil,
+         receivedAt: Date, now: Date) {
         id = member.id
         name = member.name
         range = member.uwb?.distance(receivedAt: receivedAt, now: now)
@@ -20,12 +23,27 @@ struct TeamMapRider: Identifiable {
             coordinate = gps
             usesUWBPosition = false
         }
+        let local = [localPi, localPhone].compactMap { $0 }.first(where: CLLocationCoordinate2DIsValid)
+        if let range {
+            distance = range
+        } else if let gps, let local {
+            distance = CLLocation(latitude: local.latitude, longitude: local.longitude)
+                .distance(from: CLLocation(latitude: gps.latitude, longitude: gps.longitude))
+        } else {
+            distance = nil
+        }
+    }
+
+    var distanceText: String? {
+        guard let distance else { return nil }
+        return distance < 1000 ? String(format: "%.0f m", distance) : String(format: "%.1f km", distance / 1000)
     }
 
     var accessibilityStatus: String {
         let position = coordinate == nil ? "Position unavailable" : usesUWBPosition ? "Approximate GPS and UWB position" : "GPS position"
-        guard let range else { return position }
-        return position + String(format: ", UWB distance %.1f meters", range)
+        if let range { return position + String(format: ", UWB distance %.1f meters", range) }
+        guard let distance else { return position }
+        return position + String(format: ", GPS distance %.0f meters", distance)
     }
 }
 

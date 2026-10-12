@@ -11,7 +11,8 @@ struct TeamMapMarker: View {
                     .overlay(Circle().stroke(.white, lineWidth: 2))
             }
             .overlay(alignment: .top) {
-                Text(rider.name).font(.caption2.bold()).foregroundStyle(.orange)
+                Text([rider.name, rider.distanceText].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption2.bold().monospacedDigit()).foregroundStyle(.orange)
                     .padding(.horizontal, 7).padding(.vertical, 3)
                     .background(ArgosStyle.background.opacity(0.9), in: Capsule())
                     .fixedSize().offset(y: -22)
