@@ -3,8 +3,7 @@
 # Rider user IDs. Each rider has its own GPS stream, consumer and matcher loop.
 RIDERS = (1, 2)
 
-# Values of app.gps_points.device: each rider's Pi and the phone paired with it.
-PI_DEVICES = ("pi0805", "pi2304")
+# Values of app.gps_points.device for the phone paired with each rider's Pi.
 PHONE_DEVICES = ("iphone08", "iphone23")
 
 # Longest source session ID, in UTF-8 bytes. A Pi sends one per process start.
