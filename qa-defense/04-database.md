@@ -5,7 +5,7 @@
 ## 한 줄 요약
 
 Mac 의 컨테이너 하나(`timescale/timescaledb-ha:pg18`)에 있는 데이터베이스 `argos` 의 `app` 스키마가
-테이블 5개(`users`, `sessions`, `gps_points`, `telemetry`, `environment`)와 뷰 1개(`rides`)로 모든 영속
+테이블 5개(`users`, `sessions`, `gps_points`, `telemetry`, `environment`)와 뷰 2개(`rides`, `ride_paths`)로 모든 영속
 데이터를 보관하고, 점을 주행에 연결하는 일은 INSERT 트리거가, 주행 밖 점을 지우는 일은 TimescaleDB job 이 한다.
 
 ## 역할과 경계
@@ -24,7 +24,7 @@ Mac 의 컨테이너 하나(`timescale/timescaledb-ha:pg18`)에 있는 데이터
 - 맵매칭 계산, 메시지 디코딩, 인증은 하지 않는다. 각각 ingest 와 API 가 한다.
 - GPS 중복 제거를 하지 않는다. 같은 메시지가 다시 오면 행이 다시 추가된다.
 - 압축 정책, 보존(retention) 정책, continuous aggregate 는 `schema.sql` 에 없다.
-- PostGIS 함수나 geometry 컬럼을 쓰지 않는다(확장만 설치되어 있다).
+- geometry 컬럼이나 공간 인덱스를 저장하지 않는다. PostGIS 는 `ride_paths` 뷰 한 곳에서만 쓴다.
 - 자동 백업 스크립트는 이 폴더에 없다. `backups/` 는 2026-10-12 에 지운 행의 복구 사본 두 개뿐이다.
 
 **앞뒤 연결**
@@ -420,8 +420,11 @@ job 스케줄러(`add_job`). 압축 정책, `add_retention_policy`, continuous a
 Pi 를 추가하려면 CHECK, 함수, API 의 `devices.py` 를 함께 고쳐야 한다. 폰을 바꿔도 라벨은 같다.
 
 **Q11. PostGIS 를 쓰는가?**
-확장은 만들지만([schema.sql:5](../../mac-server/postgres/sql/schema.sql#L5)) 쓰지 않는다. 좌표는 `lat`/`lon`
-double precision 두 컬럼이고, 읽은 ingest·API·reverse-geocoding 코드에 `ST_` 함수 호출이 없다. 생성 geometry
+한 곳에서 쓴다. 뷰 `app.ride_paths` 가 주행 한 건당 한 행으로 거리(`distance_m`), 이동 시간(`moving_s`),
+경로 선(`path`)을 `ST_Distance`(geography)와 `ST_MakeLine` 으로 계산하고, Grafana rider-stats 대시보드의
+합계·일별 거리·평균 속도·주행 표가 이 뷰를 읽는다(2026-10-12 추가, Argos 커밋 `8fff6dc`). 10초 넘는 간격과
+72 km/h 넘는 점프는 거리에서 뺀다. 좌표 저장은 여전히 `lat`/`lon` double precision 두 컬럼이고, ingest·API·
+reverse-geocoding 코드에는 `ST_` 함수 호출이 없다. 생성 geometry
 컬럼과 공간 인덱스는 쓰이지 않아 migration 030 에서 제거됐고 `verify_gps_points.sql:4-7` 이 그 부재를 점검한다.
 공간 연산(맵매칭)은 OSRM 이 한다.
 
@@ -446,9 +449,9 @@ boolean 1, text 3(`session_id` 는 UUID 문자열 36자, `source_session_id` 는
 
 ## 30초 답변
 
-데이터베이스는 Mac 의 TimescaleDB 컨테이너 하나이고 `app` 스키마에 테이블 다섯 개와 뷰 하나가 있다.
+데이터베이스는 Mac 의 TimescaleDB 컨테이너 하나이고 `app` 스키마에 테이블 다섯 개와 뷰 두 개가 있다.
 GPS 는 Pi 측정값, iPhone 측정값, 맵매칭 결과를 모두 `gps_points` 한 테이블에 append-only 로 쌓고 `is_raw` 와
 `device` 로 구분하며, 중복 제거는 하지 않는다. 점이 들어올 때 트리거가 측정 시각으로 주행을 찾아 `session_id` 를
 채우는데, 일시정지 구간은 multirange 컬럼으로 제외하고 세션이 바뀌면 API 가 다시 계산한다. 주행에 속하지 않는 점은
-현재 위치용이라 1분 뒤 TimescaleDB job 이 지우고, 주행 점은 지우지 않는다. 압축·보존 정책과 자동 백업은 없고
-PostGIS 는 설치만 되어 있다는 점이 현재의 한계다.
+현재 위치용이라 1분 뒤 TimescaleDB job 이 지우고, 주행 점은 지우지 않는다. PostGIS 는 주행 거리를 계산하는 `ride_paths` 뷰에 쓰고, 그 값을 Grafana 가 읽는다. 압축·보존 정책과 자동 백업이
+없다는 점이 현재의 한계다.

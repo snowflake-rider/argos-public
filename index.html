@@ -222,7 +222,7 @@ else pause_ms(1000);      // retained in RAM</pre>
     <div class="cols c2">
       <div class="card">
         <h3>구조</h3>
-        <ul><li>테이블 5개: <code>users</code>, <code>sessions</code>, <code>gps_points</code>, <code>telemetry</code>, <code>environment</code></li><li>뷰 1개: <code>app.rides</code></li><li>raw 점과 매칭 점을 <code>is_raw</code> 로 구분</li><li>하이퍼테이블 청크 1일 (<code>environment</code> 는 7일)</li><li>압축·보존 정책 없음. PostGIS 는 설치만 됨</li></ul>
+        <ul><li>테이블 5개: <code>users</code>, <code>sessions</code>, <code>gps_points</code>, <code>telemetry</code>, <code>environment</code></li><li>뷰 2개: <code>app.rides</code>, <code>app.ride_paths</code></li><li>raw 점과 매칭 점을 <code>is_raw</code> 로 구분</li><li>하이퍼테이블 청크 1일 (<code>environment</code> 는 7일)</li><li>압축·보존 정책 없음. PostGIS 는 <code>ride_paths</code> 뷰의 주행 거리 계산에 사용</li></ul>
       </div>
       <div class="card">
         <h3>동작</h3>
