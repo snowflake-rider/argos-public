@@ -261,7 +261,7 @@ LIMIT 1
 | iPhone 점은 `device` 라벨로 구분, 라벨은 서버가 정함 | 클라이언트가 보낸 기기명 | 라벨은 Pi 와의 짝을 뜻하며 인증된 주행의 Pi 에서 유도한다 | [sessions.py:181-182](../../mac-server/api/argos_api/sessions.py#L181), [schema.sql:121](../../mac-server/postgres/sql/schema.sql#L121) |
 | `hdop` 와 `horizontal_accuracy_m` 을 별도 컬럼 | 하나의 "정확도" 컬럼 | 단위와 의미가 달라 서로 바꿔 쓸 수 없다 | [schema.sql:122](../../mac-server/postgres/sql/schema.sql#L122) |
 | 순서와 경합은 advisory lock 으로 | 직렬화 격리 수준 | GPS insert 를 한 번에 한 트랜잭션으로 줄여 커밋 순서를 `point_id` 순서와 맞추고, 사용자 잠금으로 세션 변경과 insert 를 직렬화한다 | [db.py:23-29](../../mac-server/ingest/argos_ingest/db.py#L23), [sessions.py:49](../../mac-server/api/argos_api/sessions.py#L49) |
-| 역할을 용도별로 분리 | 모든 서비스가 소유자 로그인 | 뷰어와 환경 기록자가 다른 테이블을 건드릴 수 없게 한다 | [schema.sql:184-206](../../mac-server/postgres/sql/schema.sql#L184) |
+| 역할을 용도별로 분리 | 모든 서비스가 소유자 로그인 | 뷰어와 환경 기록자가 다른 테이블을 건드릴 수 없게 한다 | [postgres/sql/roles/](../../mac-server/postgres/sql/roles/) |
 
 **왜 PostgreSQL + TimescaleDB 인가.** 코드에서 확인되는 근거는 세 가지다. (1) 세션·사용자는 관계형
 제약(FK, 부분 유일 인덱스, CHECK, multirange)이 필요하고, 점과 세션을 한 트랜잭션·한 트리거로 묶는다.
@@ -427,7 +427,7 @@ double precision 두 컬럼이고, 읽은 ingest·API·reverse-geocoding 코드�
 
 **Q12. 보안: 뷰어 계정이 유출되면 무엇이 가능한가?**
 `argos_viewer` 는 `app` 의 SELECT 만 있어 읽기는 전부 가능하고 쓰기는 불가능하다
-([schema.sql:186-187](../../mac-server/postgres/sql/schema.sql#L186), [verify_gps_points.sql:34-37](../../mac-server/postgres/verify_gps_points.sql#L34)).
+([argos_viewer.sql:11-12](../../mac-server/postgres/sql/roles/argos_viewer.sql#L11), [verify_gps_points.sql:34-37](../../mac-server/postgres/verify_gps_points.sql#L34)).
 포트는 `127.0.0.1` 에만 바인딩되어 Mac 밖에서는 직접 접속할 수 없다([compose.yaml:9](../../mac-server/postgres/compose.yaml#L9)).
 읽을 수 있는 내용에는 라이더의 위치 이력과 이메일(`users.userid`)이 포함된다. 더 약한 부분은 ingest 와 API 의 역할이
 `app` 스키마 전체에 쓰기 권한을 가진 것이다.
