@@ -3,7 +3,7 @@
 This is the project running on the connected NUCLEO-F411RE. It connects through
 ESP-01 Wi-Fi to the Mac API at `172.30.1.50:8768`, requesting
 `/v1/locations/latest?format=protobuf` every ten seconds. The sibling
-[argos-reverse-geocoding](../argos-reverse-geocoding/README.md) service reads the
+[reverse-geocoding](../mac-server/reverse-geocoding/README.md) service reads the
 existing GPS API, queries NAVER Reverse Geocoding, and returns both users in
 one message. The board decodes nanopb and alternates Korean address and GPS
 coordinates/speed views, with `LIVE`, `STALE`, `NO DATA`, `NO FIX`, or `OFFLINE`.
@@ -36,7 +36,7 @@ With another installation, provide that toolchain prefix or put
 overridden. Defaults place the credential-bearing ELF/BIN files in
 `~/.config/argos/stm32/build`, outside Dropbox. Generated IDE build directories are excluded from Git; use the top-level
 Makefile for the new nanopb integration. First run
-`python3 ../argos-reverse-geocoding/tools/install.py --bind 172.30.1.50`.
+`python3 ../mac-server/reverse-geocoding/tools/install.py --bind 172.30.1.50`.
 
 ## Flash the identified board
 

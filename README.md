@@ -12,7 +12,7 @@ PostgreSQL → Argos read API → Mac reverse-geocoding API ↔ NAVER Maps
 ```
 
 The active server is the separate sibling directory
-[argos-reverse-geocoding](../argos-reverse-geocoding/README.md). The board polls
+[reverse-geocoding](../mac-server/reverse-geocoding/README.md). The board polls
 both users every ten seconds and alternates address and GPS/speed views every
 five seconds. LIVE, STALE, NO DATA, NO FIX and OFFLINE states remain explicit.
 Address lookup failures are displayed independently from GPS availability.
@@ -31,7 +31,7 @@ no firmware reflash.
 - `Makefile`: portable ARM GCC build.
 - `tools/`: Korean font generator and font license.
 - [ARGOS.md](ARGOS.md): hardware, build and flash instructions.
-- [Reverse API README](../argos-reverse-geocoding/README.md): NAVER registration, API and service setup.
+- [Reverse API README](../mac-server/reverse-geocoding/README.md): NAVER registration, API and service setup.
 
 ## Build and test
 
@@ -42,9 +42,9 @@ your own Wi-Fi credentials. Run the sibling API's installer to provision
 device read token. NAVER and database API credentials stay on the Mac.
 
 ```sh
-python3 ../argos-reverse-geocoding/tools/install.py --bind 172.30.1.50
+python3 ../mac-server/reverse-geocoding/tools/install.py --bind 172.30.1.50
 make -j4 CROSS_COMPILE=arm-none-eabi- BUILD_DIR="$HOME/.config/argos/stm32/build-reverse"
-cd ../argos-reverse-geocoding
+cd ../mac-server/reverse-geocoding
 uv run --with-requirements requirements.txt python -m unittest discover -s tests -v
 ```
 
