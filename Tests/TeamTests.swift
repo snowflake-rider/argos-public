@@ -21,6 +21,31 @@ final class TeamTests: XCTestCase {
     }
 
     @MainActor
+    func testMacPositionFillsInOnlyWherePiHasNone() {
+        let now = Date()
+        let uwb = TeamUWBRange(status: "live", distanceM: 4, sampleAgeS: 0)
+        let waiting = TeamMember(id: "rider2", name: "Rider 2", status: "waiting_for_gps",
+                                 position: nil, sampleAgeS: nil, uwb: uwb)
+        let mac = TeamMember(id: "rider2", name: "KHS", status: "live",
+                             position: .init(lat: 37.6, lon: 127), sampleAgeS: 6, positionLimit: 15)
+        func merged(_ pi: [TeamMember], centralAgo: Double = 2) -> [TeamMember] {
+            TeamModel.merge(pi: pi, piAt: now, central: [mac], centralAt: now.addingTimeInterval(-centralAgo), now: now)
+        }
+        let filled = merged([waiting])[0]
+        XCTAssertEqual(filled.name, "Rider 2")
+        XCTAssertEqual(filled.coordinate(receivedAt: now, now: now)?.latitude, 37.6)
+        XCTAssertEqual(filled.sampleAgeS, 8)
+        XCTAssertEqual(filled.uwb?.distanceM, 4)
+        XCTAssertNil(filled.coordinate(receivedAt: now, now: now.addingTimeInterval(8)))
+        let live = TeamMember(id: "rider2", name: "Rider 2", status: "live",
+                              position: .init(lat: 37.5, lon: 127), sampleAgeS: 1)
+        XCTAssertEqual(merged([live])[0].position?.lat, 37.5)
+        XCTAssertEqual(merged([])[0].name, "KHS")
+        XCTAssertNil(merged([waiting], centralAgo: 10)[0].position)
+        XCTAssertTrue(merged([], centralAgo: 10).isEmpty)
+    }
+
+    @MainActor
     func testSharingDefaultsOnAndSurvivesSuspension() throws {
         let suite = "TeamTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

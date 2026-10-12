@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreLocation
+import GoogleSignIn
 
 struct TeamUWBRange: Decodable {
     let status: String
@@ -31,14 +32,18 @@ struct TeamMember: Decodable, Identifiable {
     struct Position: Decodable { let lat: Double; let lon: Double }
     let id: String
     let name: String
-    let status: String
-    let position: Position?
-    let sampleAgeS: Double?
+    var status: String
+    var position: Position?
+    var sampleAgeS: Double?
     var uwb: TeamUWBRange? = nil
+    /// Oldest position shown: 3 s from the paired Pi, 15 s from the Mac API.
+    var positionLimit = 3.0
+
+    enum CodingKeys: String, CodingKey { case id, name, status, position, sampleAgeS, uwb }
 
     func coordinate(receivedAt: Date, now: Date) -> CLLocationCoordinate2D? {
         guard status == "live", let p = position, let age = sampleAgeS,
-              age.isFinite, age >= 0, age + max(0, now.timeIntervalSince(receivedAt)) <= 3,
+              age.isFinite, age >= 0, age + max(0, now.timeIntervalSince(receivedAt)) <= positionLimit,
               p.lat.isFinite, p.lon.isFinite, (-90...90).contains(p.lat), (-180...180).contains(p.lon)
         else { return nil }
         return .init(latitude: p.lat, longitude: p.lon)
@@ -65,6 +70,40 @@ struct TeamSnapshot: Decodable {
     let members: [TeamMember]
 }
 
+/// The other riders' newest fix from the Mac API (`GET /v1/team`): the Pi or the
+/// paired iPhone, whichever is newer. It fills in when the Pi-to-Pi position is missing.
+@MainActor
+struct CentralTeamClient {
+    var endpoint: URL?
+    var transport: URLSession = .shared
+    var token: () async throws -> String
+
+    init(session: RideSessionClient) {
+        endpoint = session.endpoint?.deletingLastPathComponent().appendingPathComponent("team")
+        token = session.token
+    }
+
+    private struct Reply: Decodable {
+        struct Member: Decodable { let id: String, name: String, position: TeamMember.Position?, sampleAgeS: Double? }
+        let members: [Member]
+    }
+
+    /// nil on any failure: the last answer simply ages out.
+    func members() async -> [TeamMember]? {
+        guard let endpoint, let bearer = try? await token() else { return nil }
+        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+        guard let (data, response) = try? await transport.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return (try? decoder.decode(Reply.self, from: data))?.members.map {
+            TeamMember(id: $0.id, name: $0.name, status: $0.position == nil ? "waiting_for_gps" : "live",
+                       position: $0.position, sampleAgeS: $0.sampleAgeS, positionLimit: 15)
+        }
+    }
+}
+
 @MainActor
 final class TeamModel: ObservableObject {
     let sharing = true
@@ -75,6 +114,11 @@ final class TeamModel: ObservableObject {
     @Published private(set) var message = "Connect your Pi."
     private var configuration: PiConfiguration?
     private var polling: Task<Void, Never>?
+    private var centralPolling: Task<Void, Never>?
+    private var piMembers: [TeamMember] = []
+    private var piAt = Date.distantPast
+    private var centralMembers: [TeamMember] = []
+    private var centralAt = Date.distantPast
     private var generation = UUID()
     private let session = UUID().uuidString
     private var sequence = 0
@@ -84,9 +128,69 @@ final class TeamModel: ObservableObject {
     }
 
     func activate() {
+        pollCentral()
         guard polling == nil else { return }
         configuration = PiConfiguration.load()
         poll()
+    }
+
+    /// Pi members keep their name and UWB; a Mac API position fills in only where the Pi has none.
+    static func merge(pi: [TeamMember], piAt: Date, central: [TeamMember], centralAt: Date,
+                      now: Date) -> [TeamMember] {
+        func rebased(_ member: TeamMember, _ receivedAt: Date) -> TeamMember {
+            var member = member
+            let waited = max(0, now.timeIntervalSince(receivedAt))
+            member.sampleAgeS = member.sampleAgeS.map { $0 + waited }
+            if let uwb = member.uwb {
+                member.uwb = TeamUWBRange(status: uwb.status, distanceM: uwb.distanceM,
+                                          sampleAgeS: uwb.sampleAgeS.map { $0 + waited })
+            }
+            return member
+        }
+        var members = pi.map { rebased($0, piAt) }
+        for other in central.map({ rebased($0, centralAt) }) where other.coordinate(receivedAt: now, now: now) != nil {
+            guard let index = members.firstIndex(where: { $0.id == other.id }) else {
+                members.append(other)
+                continue
+            }
+            if members[index].coordinate(receivedAt: now, now: now) == nil {
+                members[index].status = other.status
+                members[index].position = other.position
+                members[index].sampleAgeS = other.sampleAgeS
+                members[index].positionLimit = other.positionLimit
+            }
+        }
+        return members
+    }
+
+    private func publish() {
+        let now = Date()
+        let feed = PiFeed.shared.state(device: PiFeed.device(for: configuration?.address ?? ""))?.teamUWB(at: now)
+        members = Self.merge(pi: piMembers, piAt: piAt, central: centralMembers, centralAt: centralAt, now: now)
+            .map { member in
+                var member = member
+                if member.uwb?.distance(receivedAt: now, now: now) == nil, let feed { member.uwb = feed }
+                return member
+            }
+        receivedAt = now
+    }
+
+    private func pollCentral() {
+        guard centralPolling == nil else { return }
+        let client = CentralTeamClient(session: RideSessionClient(userID: GIDSignIn.sharedInstance.currentUser?.userID))
+        centralPolling = Task { [weak self] in
+            while !Task.isCancelled {
+                let started = Date()
+                let found = await client.members()
+                guard let self, !Task.isCancelled else { return }
+                if let found {
+                    self.centralMembers = found
+                    self.centralAt = started
+                    self.publish()
+                }
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            }
+        }
     }
 
     func suspend() {
@@ -95,6 +199,10 @@ final class TeamModel: ObservableObject {
         generation = UUID()
         polling?.cancel()
         polling = nil
+        centralPolling?.cancel()
+        centralPolling = nil
+        piMembers = []
+        centralMembers = []
         connected = false
         members = []
         if let config {
@@ -139,22 +247,16 @@ final class TeamModel: ObservableObject {
                     guard self.generation == current else { return }
                     self.configured = snapshot.configured
                     self.connected = true
-                    self.receivedAt = requestStarted
-                    let feed = PiFeed.shared.state(device: PiFeed.device(for: configuration.address))?
-                        .teamUWB(at: requestStarted)
-                    self.members = !snapshot.enabled ? [] : snapshot.members.map { member in
-                        var member = member
-                        if member.uwb?.distance(receivedAt: requestStarted, now: requestStarted) == nil, let feed {
-                            member.uwb = feed
-                        }
-                        return member
-                    }
+                    self.piMembers = snapshot.enabled ? snapshot.members : []
+                    self.piAt = requestStarted
+                    self.publish()
                     self.message = !snapshot.configured ? "GPS sharing unavailable on this Pi." :
                         snapshot.enabled ? "Sharing on" : "Starting GPS sharing…"
                 } catch {
                     guard !Task.isCancelled, self.generation == current else { return }
                     self.connected = false
-                    self.members = []
+                    self.piMembers = []
+                    self.publish()
                     self.message = "Pi disconnected"
                 }
                 first = false

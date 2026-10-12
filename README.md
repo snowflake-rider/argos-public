@@ -353,6 +353,9 @@ lease. If the phone cannot contact its Pi, the lease expires within 15 seconds.
 Returning to the foreground, relaunching, or selecting another Pi automatically
 starts sharing again. Peer positions older than three seconds are omitted.
 The teammate's Pi GPS receiver needs a current fix.
+Where the Pi has none, the app uses the Mac API (`GET /v1/team`, every 3
+seconds): the teammate's newest fix from their Pi or their iPhone, shown for up
+to 15 seconds. The iPhone uploads its GPS only while a ride is recording.
 
 Pairing for the two prototype riders lives in private Pi configuration; see
 `mac-server/team/README.md` in the separate Argos workspace. Settings shows
