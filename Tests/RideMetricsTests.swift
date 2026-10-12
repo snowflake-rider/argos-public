@@ -155,7 +155,7 @@ final class PhoneRideTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.metrics.distanceMeters, 50, accuracy: 0.1)
         XCTAssertEqual(tracker.metrics.movingSeconds, 10)
         XCTAssertEqual(tracker.currentSpeed(at: now), 18)
-        XCTAssertEqual(tracker.status(at: now), "iPhone GPS · recording ride")
+        XCTAssertNil(tracker.status(at: now))
     }
 
     func testPermissionAndFreshFixRequiredButPiCannotSubstitute() {

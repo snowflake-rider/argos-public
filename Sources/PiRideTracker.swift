@@ -382,10 +382,7 @@ final class PiRideTracker: ObservableObject {
         if authorization == .denied || authorization == .restricted {
             return "iPhone location access is off · enable it in Settings"
         }
-        if state == .paused { return "iPhone GPS · ride paused" }
-        if state == .finished { return nil }
-        if let phoneNotice { return phoneNotice }
-        guard currentPhoneLocation(at: date) != nil else { return "iPhone GPS · waiting for a fresh location" }
-        return state == .recording ? "iPhone GPS · recording ride" : "iPhone GPS · ready to start"
+        if state == .paused || state == .finished { return nil }
+        return phoneNotice
     }
 }
