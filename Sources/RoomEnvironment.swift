@@ -53,7 +53,8 @@ enum RoomEnvironmentClient {
         catch MacAPIError.noReply { throw RoomEnvironmentError.unavailable }
         catch MacAPIError.status(let status, _) { throw status == 401 ? RoomEnvironmentError.signIn : .unavailable }
         catch { throw RoomEnvironmentError.signIn } // No Google token.
-        guard let reading = try? decode(data) else { throw RoomEnvironmentError.unavailable }
-        return reading
+        // A null reading is a valid answer (nothing in the last day), not a failure.
+        do { return try decode(data) }
+        catch { throw RoomEnvironmentError.unavailable }
     }
 }

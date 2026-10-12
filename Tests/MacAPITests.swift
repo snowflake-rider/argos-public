@@ -240,6 +240,10 @@ final class MacAPIClientErrorTests: XCTestCase {
         XCTAssertEqual(request.url?.absoluteString, "https://example.invalid/v1/environment/latest")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer identity")
         XCTAssertEqual(request.timeoutInterval, 12)
+        // No reading in the last day is an answer, not an error.
+        reply(200, #"{"environment":null}"#)
+        let none = try await RoomEnvironmentClient.latest(api: api)
+        XCTAssertNil(none)
         reply(401)
         do { _ = try await RoomEnvironmentClient.latest(api: api); XCTFail("401 is sign-in") }
         catch RoomEnvironmentError.signIn {} catch { XCTFail("\(error)") }
