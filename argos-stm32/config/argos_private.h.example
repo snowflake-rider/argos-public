@@ -1,0 +1,13 @@
+#ifndef ARGOS_PRIVATE_H
+#define ARGOS_PRIVATE_H
+
+#define WIFI_SSID "REPLACE_WITH_WIFI_SSID"
+#define WIFI_PASS "REPLACE_WITH_WIFI_PASSWORD"
+/* Historical TCP settings. The active HTTP build overrides the host/port with
+ * argos_reverse_private.h from the reverse-geocoding installer and does not
+ * use SERVER_LOGIN. The old TCP bridge service has been retired. */
+#define SERVER_IP "192.168.1.10"
+#define SERVER_PORT 8769
+#define SERVER_LOGIN "[ARGOS_STM32:REPLACE_WITH_RANDOM_DEVICE_KEY]"
+
+#endif
