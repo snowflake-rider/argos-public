@@ -87,7 +87,10 @@ from disk. GPS samples older than 5 seconds and UWB samples older than 15 second
 are stale. Radar uses the receiver's monotonic age plus the snapshot's age and a
 2-second threshold. A wall-clock timestamp over 5 seconds in the future is `clock_skew`.
 Missing timestamps are `unknown`. A new no-fix GPS reading is fresh but has no valid
-position. A sensor absent from the snapshot is `no_data`; a missing snapshot is
+position. The GPS `state` is `fix` when the sample's `fix_valid` is `true` (or the
+number 1 written by streams built before 2026-10-12) and `no_fix` otherwise. The
+GPS and UWB `sample` is the stream's own reading, passed through unchanged; its
+fields are listed in [docs/STREAM.md](../docs/STREAM.md#phone-feed-udp). A sensor absent from the snapshot is `no_data`; a missing snapshot is
 `unavailable`.
 
 Publishing (`publishing.mode=direct-jetstream`) exposes memory queue depth,

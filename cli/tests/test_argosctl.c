@@ -83,15 +83,65 @@ static ctl_context context(const char *root) {
 /* The stream's volatile status file is the only source of every reading:
  * GPS, UWB, LoRa and radar. radar_mode 1-3 write broken radar sections and
  * 4 an unconfigured (disabled) radar. */
+/* GPS members of real status snapshots, printed by the stream's own encoder
+ * for one fix and one no-fix reading at a fixed time (CAPTURED_MS). OLD is the
+ * stream at 0f27bd6: fix_valid is a number and the retired fields are present.
+ * NEW is the current stream. argosctl must read both the same way. */
+#define CAPTURED_MS "1791800000000"
+static const char OLD_GPS_FIX[] =
+    "{\"schema_version\":1,\"type\":\"gps.live\",\"event_id\":\"r1:0123456789abcdef"
+    "0123456789abcdef:gps:4821\",\"rider_id\":1,\"device\":\"/dev/argos-gps\",\"sou"
+    "rce\":\"gpsd-direct\",\"session\":\"0123456789abcdef0123456789abcdef\",\"row_i"
+    "d\":\"4821\",\"sequence\":4821,\"synthetic\":false,\"inferred\":false,\"fix_va"
+    "lid\":1,\"received_at_ms\":1791800000000,\"recorded_at_ms\":1791800000000,\"ts"
+    "_ms\":1791799999000,\"latitude\":37.6555,\"longitude\":126.765,\"speed_kmh\":1"
+    "8.4,\"course_deg\":271.5,\"altitude_m\":18.2,\"satellites_used\":11,\"fix_qual"
+    "ity\":1,\"hdop\":0.8,\"receiver_reporting\":true}";
+static const char OLD_GPS_NO_FIX[] =
+    "{\"schema_version\":1,\"type\":\"gps.live\",\"event_id\":\"r1:0123456789abcdef"
+    "0123456789abcdef:gps:4822\",\"rider_id\":1,\"device\":\"/dev/argos-gps\",\"sou"
+    "rce\":\"gpsd-direct\",\"session\":\"0123456789abcdef0123456789abcdef\",\"row_i"
+    "d\":\"4822\",\"sequence\":4822,\"synthetic\":false,\"inferred\":false,\"fix_va"
+    "lid\":0,\"received_at_ms\":1791800000000,\"recorded_at_ms\":1791800000000,\"ts"
+    "_ms\":null,\"latitude\":null,\"longitude\":null,\"satellites_used\":0,\"fix_qu"
+    "ality\":0,\"receiver_reporting\":true}";
+static const char NEW_GPS_FIX[] =
+    "{\"event_id\":\"r1:0123456789abcdef0123456789abcdef:gps:4821\",\"rider_id\":1,"
+    "\"device\":\"/dev/argos-gps\",\"session\":\"0123456789abcdef0123456789abcdef\""
+    ",\"sequence\":4821,\"synthetic\":false,\"fix_valid\":true,\"received_at_ms\":1"
+    "791800000000,\"ts_ms\":1791799999000,\"latitude\":37.6555,\"longitude\":126.76"
+    "5,\"speed_kmh\":18.4,\"course_deg\":271.5,\"altitude_m\":18.2,\"satellites_use"
+    "d\":11,\"fix_quality\":1,\"hdop\":0.8,\"receiver_reporting\":true}";
+static const char NEW_GPS_NO_FIX[] =
+    "{\"event_id\":\"r1:0123456789abcdef0123456789abcdef:gps:4822\",\"rider_id\":1,"
+    "\"device\":\"/dev/argos-gps\",\"session\":\"0123456789abcdef0123456789abcdef\""
+    ",\"sequence\":4822,\"synthetic\":false,\"fix_valid\":false,\"received_at_ms\":"
+    "1791800000000,\"ts_ms\":null,\"latitude\":null,\"longitude\":null,\"satellites"
+    "_used\":0,\"fix_quality\":0,\"receiver_reporting\":true}";
+/* When set, snapshot() writes this captured reading, received now, as "gps". */
+static const char *captured_gps;
+
 static void snapshot(const char *path, int fix_valid, long long gps_ms, bool uwb,
                      long long observed_ms) {
     FILE *f = fopen(path, "w");
     assert(f);
     long long now = ctl_wall_ms();
-    fprintf(f,
-            "{\"mode\":\"direct-jetstream\",\"observed_at_ms\":%lld,"
-            "\"gps\":{\"fix_valid\":%d,\"received_at_ms\":%lld},",
-            observed_ms, fix_valid, gps_ms);
+    fprintf(f, "{\"mode\":\"direct-jetstream\",\"observed_at_ms\":%lld,\"gps\":", observed_ms);
+    if (captured_gps) {
+        for (const char *at = captured_gps, *stamp; *at; at = stamp) {
+            stamp = strstr(at, CAPTURED_MS);
+            if (!stamp)
+                stamp = at + strlen(at);
+            fwrite(at, 1, (size_t)(stamp - at), f);
+            if (*stamp) {
+                fprintf(f, "%lld", gps_ms);
+                stamp += strlen(CAPTURED_MS);
+            }
+        }
+        fputc(',', f);
+    } else
+        fprintf(f, "{\"fix_valid\":%s,\"received_at_ms\":%lld},", fix_valid ? "true" : "false",
+                gps_ms);
     if (uwb)
         fprintf(f, "\"uwb\":{\"distance_m\":0,\"received_at_ms\":%lld},", now);
     fprintf(
@@ -186,6 +236,52 @@ int main(void) {
     eq(value, "freshness", "clock_skew");
     cJSON_Delete(value);
     cJSON_Delete(ctx.errors);
+    snapshot(status, 1, now, true, now);
+    /* Mixed versions: a snapshot from a stream built before the retired GPS
+     * fields were dropped (number fix_valid) reads the same as a current one. */
+    const struct {
+        const char *gps, *state;
+    } versions[] = {{OLD_GPS_FIX, "fix"},
+                    {OLD_GPS_NO_FIX, "no_fix"},
+                    {NEW_GPS_FIX, "fix"},
+                    {NEW_GPS_NO_FIX, "no_fix"}};
+    for (size_t i = 0; i < sizeof versions / sizeof *versions; i++) {
+        captured_gps = versions[i].gps;
+        snapshot(status, 0, now, true, now);
+        ctx = context(root);
+        value = ctl_status(&ctx, true);
+        assert(!cJSON_GetArraySize(ctx.errors));
+        gps = get(get(value, "sensors"), "gps");
+        eq(gps, "state", versions[i].state);
+        eq(gps, "freshness", "fresh");
+        eq(value, "health", i % 2 ? "degraded" : "healthy");
+        assert(has_check(value, "GPS_NO_FIX") == (i % 2 == 1));
+        const cJSON *sample = get(gps, "sample");
+        assert(get(sample, "received_at_ms")->valuedouble == (double)now &&
+               get(sample, "sequence")->valueint == (i % 2 ? 4822 : 4821));
+        /* The old snapshot's extra fields pass through untouched; the new one has none. */
+        assert((get(sample, "row_id") != NULL) == (i < 2) &&
+               (get(sample, "recorded_at_ms") != NULL) == (i < 2));
+        assert(i < 2 ? cJSON_IsNumber(get(sample, "fix_valid"))
+                     : cJSON_IsBool(get(sample, "fix_valid")));
+        cJSON_Delete(value);
+        cJSON_Delete(ctx.errors);
+    }
+    captured_gps = NULL;
+    /* Anything other than true or the number 1 is not a fix. */
+    const char *not_fixed[] = {"{\"fix_valid\":\"true\",\"received_at_ms\":" CAPTURED_MS "}",
+                               "{\"fix_valid\":2,\"received_at_ms\":" CAPTURED_MS "}",
+                               "{\"received_at_ms\":" CAPTURED_MS "}"};
+    for (size_t i = 0; i < sizeof not_fixed / sizeof *not_fixed; i++) {
+        captured_gps = not_fixed[i];
+        snapshot(status, 0, now, true, now);
+        ctx = context(root);
+        value = ctl_latest(&ctx, "gps");
+        eq(value, "state", "no_fix");
+        cJSON_Delete(value);
+        cJSON_Delete(ctx.errors);
+    }
+    captured_gps = NULL;
     snapshot(status, 1, now, true, now);
 
     for (radar_mode = 1; radar_mode <= 3; radar_mode++) {

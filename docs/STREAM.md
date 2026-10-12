@@ -35,7 +35,9 @@ collisions after restart. Raw session names have the usual `r2-` prefix.
 
 `argosctl` reads a single overwritten status snapshot under
 `/run/user/<uid>/argos-stream/status.json` on tmpfs and maps GPS/UWB diagnostics to
-the stream service. A missing snapshot reports unavailable, never an older reading.
+the stream service. Its `gps` member is the GPS body of the phone feed below,
+unchanged (`fix_valid` is a boolean in both; `argosctl` still accepts the number
+that streams built before 2026-10-12 wrote). A missing snapshot reports unavailable, never an older reading.
 The untracked `config/direct-jetstream` marker of earlier deployments is no longer read.
 
 Deploy the canonical `config/systemd/argos-jetstream.service` together with
@@ -101,11 +103,42 @@ any other address stops the service at start. Unset, the feed is disabled.
  "seq":42,"sent_at_ms":1791733853332,"body":{}}
 ```
 
-`body` is the same JSON the stream publishes for that sensor (the radar frame
-without receiver diagnostics). A GPS body carries `receiver_reporting`: true
-while GPSD has delivered a report from the receiver in the last three seconds,
-with or without a fix, so the phone can tell an indoor receiver from a missing one. A UWB body has four fields and a LoRa body
-at most six (the last three only while the peer has a GPS fix):
+`body` is the sensor's reading: the same object the status snapshot holds for
+GPS and UWB, the radar frame without receiver diagnostics, and a short LoRa
+summary. A GPS body with a fix:
+
+```json
+{"event_id":"r1:0123456789abcdef0123456789abcdef:gps:4821","rider_id":1,
+ "device":"/dev/argos-gps","session":"0123456789abcdef0123456789abcdef",
+ "sequence":4821,"synthetic":false,"fix_valid":true,
+ "received_at_ms":1791800000000,"ts_ms":1791799999000,
+ "latitude":37.6555,"longitude":126.765,"speed_kmh":18.4,"course_deg":271.5,
+ "altitude_m":18.2,"satellites_used":11,"fix_quality":1,"hdop":0.8,
+ "receiver_reporting":true}
+```
+
+| GPS field | Meaning |
+| --- | --- |
+| `event_id` | `r<N>:<session>:gps:<sequence>`, also the JetStream message ID of the same reading |
+| `rider_id`, `device`, `session`, `sequence` | Rider, GPSD device path, this run's session and the reading's number in it |
+| `synthetic` | `false` on a Pi; `true` only from the test build (`test-direct-runtime`) |
+| `fix_valid` | Boolean: the reading has a position |
+| `received_at_ms` | Pi clock when the reading was taken from GPSD |
+| `ts_ms` | The receiver's own UTC time, or `null` when it reported none |
+| `latitude`, `longitude` | Degrees, or `null` without a fix |
+| `speed_kmh`, `course_deg`, `altitude_m`, `hdop` | Present only when the receiver reported them |
+| `satellites_used`, `fix_quality` | From GPSD; 0 when unknown |
+| `receiver_reporting` | True while GPSD has delivered a report from the receiver in the last three seconds, with or without a fix, so the phone can tell an indoor receiver from a missing one |
+
+Without a fix `latitude` and `longitude` are `null` and the optional
+measurements are absent. The fields of retired designs (`schema_version`,
+`type`, `source`, `row_id`, `inferred`, `recorded_at_ms`) were removed on
+2026-10-12; no reader used them. Readers must ignore fields they do not know,
+so a phone or `argosctl` build from before that date reads the new body, and
+current ones read the old.
+
+A UWB body has four fields and a LoRa body at most six (the last three only
+while the peer has a GPS fix):
 
 ```json
 {"sequence":2860,"peer_address":"AA02","received_at_ms":1791764698683,"distance_m":0.41}

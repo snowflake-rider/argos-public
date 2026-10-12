@@ -191,26 +191,22 @@ static char *raw_payload(const stream_state *s, const gps_data_point *p, size_t 
     }
     return (char *)bytes;
 }
+/* One GPS reading as JSON: the body of the phone's "gps" datagram and the
+ * "gps" member of the status snapshot, identical in both. event_id is also the
+ * JetStream message ID. */
 static cJSON *gps_payload(const stream_state *s, const gps_data_point *p, uint64_t seq,
                           int64_t received) {
     cJSON *j = cJSON_CreateObject();
-    char id[128], row[32];
+    char id[128];
     snprintf(id, sizeof id, "r%d:%s:gps:%llu", s->rider, s->session, (unsigned long long)seq);
-    snprintf(row, sizeof row, "%llu", (unsigned long long)seq);
-    cJSON_AddNumberToObject(j, "schema_version", 1);
-    cJSON_AddStringToObject(j, "type", "gps.live");
     cJSON_AddStringToObject(j, "event_id", id);
     cJSON_AddNumberToObject(j, "rider_id", s->rider);
     cJSON_AddStringToObject(j, "device", s->device);
-    cJSON_AddStringToObject(j, "source", "gpsd-direct");
     cJSON_AddStringToObject(j, "session", s->session);
-    cJSON_AddStringToObject(j, "row_id", row);
     cJSON_AddNumberToObject(j, "sequence", (double)seq);
     cJSON_AddBoolToObject(j, "synthetic", SYNTHETIC);
-    cJSON_AddBoolToObject(j, "inferred", false);
     cJSON_AddBoolToObject(j, "fix_valid", p->position_valid);
     cJSON_AddNumberToObject(j, "received_at_ms", (double)received);
-    cJSON_AddNumberToObject(j, "recorded_at_ms", (double)received);
     int64_t ts = point_time(p);
     if (ts > 0)
         cJSON_AddNumberToObject(j, "ts_ms", (double)ts);
@@ -262,8 +258,6 @@ static void *read_gps(void *arg) {
                     (unsigned long long)seq);
         enqueue(s, id, bytes, length);
         push(s, "gps", j);
-        cJSON_ReplaceItemInObjectCaseSensitive(j, "fix_valid",
-                                               cJSON_CreateNumber(p.position_valid));
         pthread_mutex_lock(&s->mutex);
         cJSON_Delete(s->gps);
         s->gps = j;

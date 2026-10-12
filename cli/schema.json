@@ -248,6 +248,7 @@
       "unknown",
       "clock_skew"
     ],
+    "gps": "sensors.gps.sample is the stream's GPS reading, unchanged: event_id, rider_id, device, session, sequence, synthetic, fix_valid (boolean), received_at_ms, ts_ms, latitude, longitude, satellites_used, fix_quality, receiver_reporting, and speed_kmh, course_deg, altitude_m, hdop when measured. state is fix when fix_valid is true (or the number 1 from streams built before 2026-10-12), otherwise no_fix. Ignore unknown fields.",
     "gps_stale_after_ms": 5000,
     "uwb_stale_after_ms": 15000,
     "radar_stale_after_ms": 2000,

@@ -53,6 +53,9 @@ flowchart LR
 
 When `ARGOS_PHONE_UDP` is set, every reading is also sent as one JSON datagram
 (`v`, `kind`, `device`, `rider_id`, `session`, `seq`, `sent_at_ms`, `body`).
+The GPS `body` is built once per reading by `gps_payload()` and is the same
+object the status snapshot stores; its fields are listed in
+[docs/STREAM.md](docs/STREAM.md#phone-feed-udp).
 Nothing is received on that socket and nothing is retried: the next datagram
 supersedes a lost one. The target must be a Tailscale address (100.64.0.0/10)
 or loopback, because the feed is plaintext. UWB, radar and LoRa leave the Pi

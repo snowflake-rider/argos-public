@@ -257,6 +257,13 @@ int main(void) {
     assert(!strcmp(cJSON_GetObjectItem(publishing, "uwb_forwarding")->valuestring, "phone_only"));
     assert(!strcmp(cJSON_GetObjectItem(publishing, "lora_forwarding")->valuestring, "phone_only"));
     assert(!strcmp(cJSON_GetObjectItem(publishing, "radar_forwarding")->valuestring, "phone_only"));
+    /* The GPS reading in the snapshot: a boolean fix flag, the test build's
+     * synthetic label, and none of the retired fields. */
+    cJSON *gps = cJSON_GetObjectItem(event, "gps");
+    assert(cJSON_IsBool(cJSON_GetObjectItem(gps, "fix_valid")) &&
+           cJSON_IsTrue(cJSON_GetObjectItem(gps, "synthetic")));
+    assert(!cJSON_GetObjectItem(gps, "row_id") && !cJSON_GetObjectItem(gps, "type") &&
+           !cJSON_GetObjectItem(gps, "recorded_at_ms"));
     cJSON *uwb = cJSON_GetObjectItem(event, "uwb");
     assert(cJSON_GetObjectItem(uwb, "sequence")->valueint == ranges);
     assert(!strcmp(cJSON_GetObjectItem(uwb, "peer_address")->valuestring, "AA01"));

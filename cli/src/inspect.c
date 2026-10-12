@@ -388,6 +388,12 @@ static cJSON *lora_snapshot(ctl_context *ctx, const cJSON *snapshot) {
     return out;
 }
 
+/* The stream writes fix_valid as a boolean. Streams built before 2026-10-12
+ * wrote the number 1 or 0, which is still accepted. */
+static bool gps_fixed(const cJSON *value) {
+    return cJSON_IsTrue(value) || (cJSON_IsNumber(value) && value->valuedouble == 1);
+}
+
 /* Every sensor is read from one stream snapshot, loaded once per command. */
 static cJSON *latest(ctl_context *ctx, const char *sensor, const cJSON *snapshot) {
     if (!strcmp(sensor, "lora"))
@@ -419,10 +425,7 @@ static cJSON *latest(ctl_context *ctx, const char *sensor, const cJSON *snapshot
                                 !snapshot ? "unavailable"
                                 : !sample ? "no_data"
                                 : !strcmp(sensor, "gps")
-                                    ? (cJSON_IsNumber(item(sample, "fix_valid")) &&
-                                               item(sample, "fix_valid")->valueint == 1
-                                           ? "fix"
-                                           : "no_fix")
+                                    ? (gps_fixed(item(sample, "fix_valid")) ? "fix" : "no_fix")
                                     : "available");
         add_freshness(out, item(sample, "received_at_ms"), !strcmp(sensor, "gps") ? 5000 : 15000);
     }

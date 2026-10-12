@@ -135,6 +135,15 @@ int main(void) {
     assert(cJSON_IsNull(cJSON_GetObjectItem(json, "latitude")));
     assert(cJSON_IsNull(cJSON_GetObjectItem(json, "ts_ms")));
     assert(cJSON_IsFalse(cJSON_GetObjectItem(json, "synthetic")));
+    assert(!strcmp(cJSON_GetObjectItem(json, "event_id")->valuestring,
+                   "r2:0123456789abcdef0123456789abcdef:gps:1") &&
+           cJSON_GetObjectItem(json, "sequence")->valueint == 1 &&
+           cJSON_GetObjectItem(json, "received_at_ms")->valuedouble == 12345);
+    /* Fields of retired designs are no longer sent. */
+    const char *retired[] = {"schema_version", "type",     "source",
+                             "row_id",         "inferred", "recorded_at_ms"};
+    for (size_t i = 0; i < sizeof retired / sizeof *retired; i++)
+        assert(!cJSON_GetObjectItem(json, retired[i]));
     cJSON_Delete(json);
     point = (gps_data_point){.position_valid = true,
                              .latitude_deg = 37.65,
@@ -240,6 +249,29 @@ int main(void) {
     json = cJSON_Parse(datagram);
     assert(cJSON_GetObjectItem(json, "seq")->valueint == 2 &&
            cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetObjectItem(json, "body"), "fix_valid")));
+    /* The status snapshot holds the same reading as the datagram body, with
+     * fix_valid as a boolean in both. */
+    char status_file[] = "/tmp/argos-stream-status.XXXXXX", status_text[8192];
+    int status_fd = mkstemp(status_file);
+    assert(status_fd >= 0);
+    close(status_fd);
+    s.status_path = status_file;
+    s.gps = gps_payload(&s, &point, 4, 12345);
+    write_status(&s);
+    status_fd = open(status_file, O_RDONLY);
+    assert(status_fd >= 0);
+    ssize_t status_bytes = read(status_fd, status_text, sizeof status_text - 1);
+    close(status_fd);
+    unlink(status_file);
+    assert(status_bytes > 0);
+    status_text[status_bytes] = 0;
+    cJSON *written = cJSON_Parse(status_text);
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetObjectItem(written, "gps"), "fix_valid")) &&
+           cJSON_Compare(cJSON_GetObjectItem(written, "gps"), cJSON_GetObjectItem(json, "body"),
+                         true));
+    cJSON_Delete(written);
+    cJSON_Delete(s.gps);
+    s.gps = NULL;
     cJSON_Delete(json);
     /* A receiver that reports without a fix is still shown to the phone as present. */
     gps_data_point indoors = {.receiver_reporting = true};
