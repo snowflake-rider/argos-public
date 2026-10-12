@@ -1,0 +1,36 @@
+name: argos-api
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 20s
+    env_file:
+      - ${ARGOS_API_SECRET_DIR:-${HOME}/.config/argos/api}/api.env
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: argos
+      PGUSER: argos_api_reader
+      ARGOS_API_HOST: 0.0.0.0
+      ARGOS_API_PORT: "8767"
+    ports:
+      - "${ARGOS_API_BIND_IP:-127.0.0.1}:${ARGOS_API_PORT:-8767}:8767"
+    networks:
+      - postgres
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8767/health', timeout=8).read()"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+networks:
+  postgres:
+    external: true
+    name: argos-postgres_default
