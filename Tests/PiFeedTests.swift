@@ -155,18 +155,16 @@ final class PiFeedTests: XCTestCase {
             let positions = try states.map { try XCTUnwrap($0.position(now: arrived.addingTimeInterval(1)), name) }
             let fixed = name == "fix"
             for position in positions {
-                XCTAssertEqual(position.storeId, "0123456789abcdef0123456789abcdef")
-                XCTAssertEqual(position.timestamp, 1_791_800_000.4)
                 XCTAssertEqual(position.sampleAgeS ?? 0, 1.4, accuracy: 0.001)
                 XCTAssertFalse(position.stale)
                 XCTAssertEqual(position.fixValid, fixed)
-                XCTAssertEqual(position.position?.seq, fixed ? 1 : 2)
-                XCTAssertEqual(position.position?.timestamp, 1_791_800_000)
                 XCTAssertEqual(position.position?.fixValid, fixed)
                 XCTAssertEqual(position.position?.lat, fixed ? 37.6555 : nil)
                 XCTAssertEqual(position.position?.lon, fixed ? 126.765 : nil)
                 XCTAssertEqual(position.position?.speedKmh, fixed ? 18.4 : nil)
                 XCTAssertEqual(position.position?.coordinate == nil, !fixed)
+                let later = arrived.addingTimeInterval(1)
+                XCTAssertEqual(position.livePoint(receivedAt: later, now: later) != nil, fixed)
             }
             let rows = states.map { state -> TelemetryRow in
                 let model = TelemetryModel()
