@@ -67,24 +67,19 @@ final class MacAPIClientErrorTests: XCTestCase {
     }
 
     private func sessionClient(configured: Bool = true) -> RideSessionClient {
-        var client = RideSessionClient(userID: nil, info: [:])
-        if configured { client.endpoint = URL(string: "https://example.invalid/v1/session") }
-        client.transport = transport
-        client.token = { "identity" }
+        var client = RideSessionClient(userID: nil, info: configured ? ["ArgosSessionAPIURL": "https://example.invalid"] : [:])
+        client.api.transport = transport
+        client.api.token = { "identity" }
         return client
     }
 
     private func gpsClient(configured: Bool = true) -> PhoneGPSClient {
-        var client = PhoneGPSClient(session: sessionClient(configured: configured))
-        client.transport = transport
-        return client
+        PhoneGPSClient(session: sessionClient(configured: configured))
     }
 
     private func historyClient(configured: Bool = true) -> RideHistoryClient {
         var client = RideHistoryClient(userID: nil)
-        client.endpoint = configured ? URL(string: "https://example.invalid/v1/history") : nil
-        client.transport = transport
-        client.token = { "identity" }
+        client.api = sessionClient(configured: configured).api
         return client
     }
 
@@ -155,7 +150,7 @@ final class MacAPIClientErrorTests: XCTestCase {
         XCTAssertNil(RideSessionClient(userID: nil, info: ["ArgosSessionAPIURL": "ftp://mac.example"]).endpoint)
         XCTAssertNil(RideSessionClient(userID: nil, info: ["ArgosSessionAPIURL": "https://user:secret@mac.example"]).endpoint)
         XCTAssertNil(RideSessionClient(userID: nil, info: [:]).endpoint)
-        XCTAssertTrue(RideSessionClient.accepts(URL(string: "https://mac.example")!))
+        XCTAssertTrue(MacAPI.accepts(URL(string: "https://mac.example")!))
     }
 
     // MARK: Phone GPS
@@ -197,7 +192,7 @@ final class MacAPIClientErrorTests: XCTestCase {
         let unconfigured = await gpsError(gpsClient(configured: false))
         XCTAssertEqual(unconfigured, .rejected)
         var client = gpsClient()
-        client.token = { throw RideSessionError.signIn }
+        client.api.token = { throw MacAPIError.signIn }
         let signedOut = await gpsError(client)
         XCTAssertEqual(signedOut, .unavailable)
         XCTAssertTrue(StubURLProtocol.requests.isEmpty)
@@ -234,5 +229,44 @@ final class MacAPIClientErrorTests: XCTestCase {
         // Unit tests run signed out.
         do { _ = try await RoomEnvironmentClient.latest(info: ["ArgosSessionAPIURL": "https://example.invalid"]); XCTFail("expected sign-in") }
         catch RoomEnvironmentError.signIn {} catch { XCTFail("\(error)") }
+    }
+
+    func testRoomEnvironmentMapsStatuses() async throws {
+        let api = sessionClient().api
+        reply(200, #"{"environment":{"temperature_c":23.5,"humidity_pct":40,"light_pct":null,"age_seconds":3}}"#)
+        let reading = try await RoomEnvironmentClient.latest(api: api)
+        XCTAssertEqual(reading?.humidityPct, 40)
+        let request = try XCTUnwrap(StubURLProtocol.requests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://example.invalid/v1/environment/latest")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer identity")
+        XCTAssertEqual(request.timeoutInterval, 12)
+        reply(401)
+        do { _ = try await RoomEnvironmentClient.latest(api: api); XCTFail("401 is sign-in") }
+        catch RoomEnvironmentError.signIn {} catch { XCTFail("\(error)") }
+        for (status, body) in [(500, ""), (404, ""), (200, "not json")] {
+            reply(status, body)
+            do { _ = try await RoomEnvironmentClient.latest(api: api); XCTFail("expected unavailable") }
+            catch RoomEnvironmentError.unavailable {} catch { XCTFail("\(error)") }
+        }
+        noReply()
+        do { _ = try await RoomEnvironmentClient.latest(api: api); XCTFail("expected unavailable") }
+        catch RoomEnvironmentError.unavailable {} catch { XCTFail("\(error)") }
+    }
+
+    // MARK: Team
+
+    func testTeamReadsMembersAndFailsQuietly() async throws {
+        let client = CentralTeamClient(session: sessionClient())
+        reply(200, #"{"members":[{"id":"2","name":"Rider 2","position":null,"sample_age_s":null}]}"#)
+        let members = await client.members()
+        XCTAssertEqual(members?.map(\.name), ["Rider 2"])
+        XCTAssertEqual(members?.first?.status, "waiting_for_gps")
+        let request = try XCTUnwrap(StubURLProtocol.requests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://example.invalid/v1/team")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer identity")
+        XCTAssertEqual(request.timeoutInterval, 8)
+        reply(500)
+        let failed = await client.members()
+        XCTAssertNil(failed)
     }
 }

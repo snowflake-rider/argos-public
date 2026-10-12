@@ -1,5 +1,4 @@
 import Foundation
-import GoogleSignIn
 
 struct ServerRideSession: Codable, Equatable {
     let id: String
@@ -48,32 +47,14 @@ protocol RideSessionService {
 
 @MainActor
 struct RideSessionClient: RideSessionService {
-    var endpoint: URL?
-    var transport: URLSession = .shared
-    var token: () async throws -> String
+    var api: MacAPI
 
-    /// HTTPS only, except that Debug builds also accept the plain-HTTP simulated API.
-    nonisolated static func accepts(_ url: URL) -> Bool {
-        #if DEBUG
-        let schemes = ["https", "http"]
-        #else
-        let schemes = ["https"]
-        #endif
-        return schemes.contains(url.scheme ?? "") && url.host != nil && url.user == nil && url.password == nil
-    }
+    /// For clients that still build their own requests next to `v1/session`.
+    var endpoint: URL? { api.url("v1/session") }
+    var token: () async throws -> String { api.token }
 
     init(userID: String?, info: [String: Any] = Bundle.main.infoDictionary ?? [:]) {
-        if let raw = info["ArgosSessionAPIURL"] as? String, let url = URL(string: raw), Self.accepts(url) {
-            endpoint = url.appendingPathComponent("v1/session")
-        }
-        token = {
-            guard let user = GIDSignIn.sharedInstance.currentUser, user.userID == userID else {
-                throw RideSessionError.signIn
-            }
-            let refreshed = try await user.refreshTokensIfNeeded()
-            guard let value = refreshed.idToken?.tokenString, !value.isEmpty else { throw RideSessionError.signIn }
-            return value
-        }
+        api = MacAPI(userID: userID, info: info)
     }
 
     private struct Envelope: Decodable { let session: ServerRideSession? }
@@ -83,28 +64,26 @@ struct RideSessionClient: RideSessionService {
     }
 
     private func request(_ command: RideSessionCommand?) async throws -> ServerRideSession? {
-        guard let endpoint else { throw RideSessionError.configuration }
-        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
-        request.httpMethod = command == nil ? "GET" : "POST"
-        request.setValue("Bearer " + (try await token()), forHTTPHeaderField: "Authorization")
-        if let command {
-            request.httpBody = try JSONEncoder().encode(command)
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        }
-        let data: Data
-        let response: URLResponse
-        do { (data, response) = try await transport.data(for: request) }
-        catch { throw RideSessionError.unavailable }
-        guard let http = response as? HTTPURLResponse else { throw RideSessionError.unavailable }
-        if http.statusCode == 401 { throw RideSessionError.signIn }
-        if http.statusCode == 409 { throw RideSessionError.conflict }
-        guard http.statusCode == 200 else {
-            if let failure = try? JSONDecoder().decode(Failure.self, from: data) {
-                throw RideSessionError.rejected(failure.error.message)
+        do {
+            let data: Data
+            if let command { data = try await api.post("v1/session", command) }
+            else { data = try await api.get("v1/session") }
+            return try MacAPI.decode(Envelope.self, from: data).session
+        } catch let error as MacAPIError {
+            switch error {
+            case .configuration: throw RideSessionError.configuration
+            case .signIn, .status(401, _): throw RideSessionError.signIn
+            case .status(409, _): throw RideSessionError.conflict
+            case .status(_, let body):
+                // Any other refusal shows the server's own message when it sent one.
+                if let failure = try? JSONDecoder().decode(Failure.self, from: body) {
+                    throw RideSessionError.rejected(failure.error.message)
+                }
+                throw RideSessionError.unavailable
+            case .noReply: throw RideSessionError.unavailable
+            case .json(let underlying): throw underlying
             }
-            throw RideSessionError.unavailable
         }
-        return try JSONDecoder().decode(Envelope.self, from: data).session
     }
 
     func current() async throws -> ServerRideSession? { try await request(nil) }

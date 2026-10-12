@@ -43,21 +43,17 @@ enum RoomEnvironmentClient {
 
     /// nil when the board has not reported within the last day.
     static func latest(info: [String: Any] = Bundle.main.infoDictionary ?? [:]) async throws -> RoomEnvironment? {
-        guard let raw = info["ArgosSessionAPIURL"] as? String, let base = URL(string: raw),
-              RideSessionClient.accepts(base) else {
-            throw RoomEnvironmentError.configuration
-        }
-        guard let user = GIDSignIn.sharedInstance.currentUser,
-              let token = try? await user.refreshTokensIfNeeded().idToken?.tokenString, !token.isEmpty else {
-            throw RoomEnvironmentError.signIn
-        }
-        var request = URLRequest(url: base.appendingPathComponent("v1/environment/latest"),
-                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
-        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              let http = response as? HTTPURLResponse else { throw RoomEnvironmentError.unavailable }
-        if http.statusCode == 401 { throw RoomEnvironmentError.signIn }
-        guard http.statusCode == 200, let reading = try? decode(data) else { throw RoomEnvironmentError.unavailable }
+        try await latest(api: MacAPI(userID: GIDSignIn.sharedInstance.currentUser?.userID, info: info))
+    }
+
+    static func latest(api: MacAPI) async throws -> RoomEnvironment? {
+        let data: Data
+        do { data = try await api.get("v1/environment/latest") }
+        catch MacAPIError.configuration { throw RoomEnvironmentError.configuration }
+        catch MacAPIError.noReply { throw RoomEnvironmentError.unavailable }
+        catch MacAPIError.status(let status, _) { throw status == 401 ? RoomEnvironmentError.signIn : .unavailable }
+        catch { throw RoomEnvironmentError.signIn } // No Google token.
+        guard let reading = try? decode(data) else { throw RoomEnvironmentError.unavailable }
         return reading
     }
 }

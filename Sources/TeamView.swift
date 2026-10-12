@@ -74,14 +74,9 @@ struct TeamSnapshot: Decodable {
 /// paired iPhone, whichever is newer. It fills in when the Pi-to-Pi position is missing.
 @MainActor
 struct CentralTeamClient {
-    var endpoint: URL?
-    var transport: URLSession = .shared
-    var token: () async throws -> String
+    var api: MacAPI
 
-    init(session: RideSessionClient) {
-        endpoint = session.endpoint?.deletingLastPathComponent().appendingPathComponent("team")
-        token = session.token
-    }
+    init(session: RideSessionClient) { api = session.api }
 
     private struct Reply: Decodable {
         struct Member: Decodable { let id: String, name: String, position: TeamMember.Position?, sampleAgeS: Double? }
@@ -90,11 +85,7 @@ struct CentralTeamClient {
 
     /// nil on any failure: the last answer simply ages out.
     func members() async -> [TeamMember]? {
-        guard let endpoint, let bearer = try? await token() else { return nil }
-        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
-        request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
-        guard let (data, response) = try? await transport.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        guard let data = try? await api.get("v1/team", timeout: 8) else { return nil }
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return (try? decoder.decode(Reply.self, from: data))?.members.map {

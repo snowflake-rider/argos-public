@@ -80,44 +80,30 @@ protocol RideHistoryService {
 
 @MainActor
 struct RideHistoryClient: RideHistoryService {
-    var endpoint: URL?
-    var transport: URLSession = .shared
-    var token: () async throws -> String
+    var api: MacAPI
 
-    init(userID: String?) {
-        let session = RideSessionClient(userID: userID)
-        endpoint = session.endpoint?.deletingLastPathComponent().appendingPathComponent("history")
-        token = session.token
-    }
+    init(userID: String?) { api = MacAPI(userID: userID) }
 
-    private func get<T: Decodable>(_ type: T.Type, path: String? = nil, cursor: String?) async throws -> T {
-        guard let endpoint else { throw RideSessionError.configuration }
-        let url = path.map { endpoint.appendingPathComponent($0) } ?? endpoint
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            throw RideSessionError.configuration
-        }
-        if let cursor { components.queryItems = [URLQueryItem(name: "cursor", value: cursor)] }
-        guard let url = components.url else { throw RideSessionError.configuration }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        request.setValue("Bearer " + (try await token()), forHTTPHeaderField: "Authorization")
-        let data: Data
-        let response: URLResponse
-        do { (data, response) = try await transport.data(for: request) }
-        catch {
+    private func get<T: Decodable>(_ type: T.Type, path: String, cursor: String?) async throws -> T {
+        do {
+            let query = cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? []
+            let data = try await api.get(path, query: query, timeout: 20)
             try Task.checkCancellation()
-            throw RideSessionError.unavailable
+            return try MacAPI.decode(type, from: data)
+        } catch let error as MacAPIError {
+            try Task.checkCancellation()
+            switch error {
+            case .configuration: throw RideSessionError.configuration
+            case .signIn, .status(401, _): throw RideSessionError.signIn
+            case .status(404, _): throw HistoryError.missingRide
+            case .status, .noReply: throw RideSessionError.unavailable
+            case .json: throw HistoryError.invalidResponse
+            }
         }
-        try Task.checkCancellation()
-        guard let http = response as? HTTPURLResponse else { throw HistoryError.invalidResponse }
-        if http.statusCode == 401 { throw RideSessionError.signIn }
-        if http.statusCode == 404 { throw HistoryError.missingRide }
-        guard http.statusCode == 200 else { throw RideSessionError.unavailable }
-        do { return try JSONDecoder().decode(type, from: data) }
-        catch { throw HistoryError.invalidResponse }
     }
 
     func sessions(after cursor: String?) async throws -> HistoryPage {
-        let page = try await get(HistoryPage.self, cursor: cursor)
+        let page = try await get(HistoryPage.self, path: "v1/history", cursor: cursor)
         guard page.sessions.allSatisfy(\.isValid), !page.more || page.nextCursor != nil else {
             throw HistoryError.invalidResponse
         }
@@ -130,7 +116,7 @@ struct RideHistoryClient: RideHistoryService {
         var first: HistoryRoutePage?
         for _ in 0..<250 {
             try Task.checkCancellation()
-            let page = try await get(HistoryRoutePage.self, path: sessionID + "/points", cursor: cursor)
+            let page = try await get(HistoryRoutePage.self, path: "v1/history/" + sessionID + "/points", cursor: cursor)
             guard page.session.id == sessionID, page.session.isValid, page.snapshotAtMs.isFinite,
                   page.snapshotAtMs >= page.session.startedAtMs,
                   page.pauses.allSatisfy({ $0.count == 2 && $0.allSatisfy(\.isFinite) && $0[0] <= $0[1] }) else {

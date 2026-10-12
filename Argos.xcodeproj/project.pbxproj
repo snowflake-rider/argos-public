@@ -29,6 +29,7 @@
 		3B21F4CC423F7544EA3A17C6 /* HistoryPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E93E2DCB27E2D36D64B0D08 /* HistoryPreview.swift */; };
 		475739B70881BBADC8DB3C6E /* PiFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA2AC8F11E64B5FC4CAA6C4 /* PiFeed.swift */; };
 		4843892F74D9EB20195B10F5 /* RideTotalsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BC8D07A21E1791D0A3BEFD /* RideTotalsTests.swift */; };
+		495E497B6E36204D979AE81F /* MacAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFEC73B8E95A5F169DDAB55A /* MacAPI.swift */; };
 		4B09CF640163AA522410F1B3 /* PhoneGPSUpload.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8A5FA51BBF53D8EC37F1525 /* PhoneGPSUpload.swift */; };
 		50262D24381D99AB728C774F /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = B3CE8465205418794C6640DA /* GoogleSignIn */; };
 		528EE89077CDDC283916773C /* ArgosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7732E0B96CD07B21D4D992BB /* ArgosApp.swift */; };
@@ -176,6 +177,7 @@
 		D5E0B4D8A569B4DD2FCC445D /* UserKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserKeyTests.swift; sourceTree = "<group>"; };
 		DB9255AFD73B62FA60AC23BC /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
 		DFD3ECA02043B7EDDC8256BD /* HistoryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryUITests.swift; sourceTree = "<group>"; };
+		DFEC73B8E95A5F169DDAB55A /* MacAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacAPI.swift; sourceTree = "<group>"; };
 		E3C187F83222CB02AE7F2440 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		E8A5FA51BBF53D8EC37F1525 /* PhoneGPSUpload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneGPSUpload.swift; sourceTree = "<group>"; };
 		F2892CDED7178628EB635576 /* MacAPITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacAPITests.swift; sourceTree = "<group>"; };
@@ -262,6 +264,7 @@
 				4E93E2DCB27E2D36D64B0D08 /* HistoryPreview.swift */,
 				F59063DC10CF2420A95B8D61 /* HistoryView.swift */,
 				C88D379ADB1FFB25856F8A11 /* Info.plist */,
+				DFEC73B8E95A5F169DDAB55A /* MacAPI.swift */,
 				28B8DEC5F8A2347A0819CFF6 /* MainTabView.swift */,
 				2EA6B0F67F04C2F3870331DF /* MetricsView.swift */,
 				E8A5FA51BBF53D8EC37F1525 /* PhoneGPSUpload.swift */,
@@ -514,6 +517,7 @@
 				AF2155412AABF054D2A58ABA /* GoogleSession.swift in Sources */,
 				3B21F4CC423F7544EA3A17C6 /* HistoryPreview.swift in Sources */,
 				1912EF98AED53F2E7E6DBF44 /* HistoryView.swift in Sources */,
+				495E497B6E36204D979AE81F /* MacAPI.swift in Sources */,
 				C3E7D108569545C1BD15AE3A /* MainTabView.swift in Sources */,
 				565FCF285B1F272EF5A7A19A /* MetricsView.swift in Sources */,
 				4B09CF640163AA522410F1B3 /* PhoneGPSUpload.swift in Sources */,

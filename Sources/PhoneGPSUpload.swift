@@ -36,14 +36,9 @@ enum PhoneGPSUploadError: Error {
 
 @MainActor
 struct PhoneGPSClient {
-    var endpoint: URL?
-    var transport: URLSession = .shared
-    var token: () async throws -> String
+    var api: MacAPI
 
-    init(session: RideSessionClient) {
-        endpoint = session.endpoint?.appendingPathComponent("points")
-        token = session.token
-    }
+    init(session: RideSessionClient) { api = session.api }
 
     private struct Body: Encodable {
         let sessionID: String
@@ -52,20 +47,10 @@ struct PhoneGPSClient {
     }
 
     func send(sessionID: String, points: [PhoneGPSPoint]) async throws {
-        guard let endpoint else { throw PhoneGPSUploadError.rejected }
-        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        guard let bearer = try? await token(),
-              let body = try? JSONEncoder().encode(Body(sessionID: sessionID, points: points)) else {
-            throw PhoneGPSUploadError.unavailable
-        }
-        request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
-        request.httpBody = body
-        guard let (_, response) = try? await transport.data(for: request),
-              let status = (response as? HTTPURLResponse)?.statusCode else { throw PhoneGPSUploadError.unavailable }
-        if status == 200 { return }
-        throw [400, 404, 413].contains(status) ? PhoneGPSUploadError.rejected : PhoneGPSUploadError.unavailable
+        do { try await api.post("v1/session/points", Body(sessionID: sessionID, points: points)) }
+        catch MacAPIError.configuration { throw PhoneGPSUploadError.rejected }
+        catch MacAPIError.status(let status, _) where [400, 404, 413].contains(status) { throw PhoneGPSUploadError.rejected }
+        catch { throw PhoneGPSUploadError.unavailable }
     }
 }
 

@@ -84,8 +84,8 @@ final class HistoryClientTests: XCTestCase {
         let transport = URLSession(configuration:configuration)
         defer { transport.invalidateAndCancel(); HistoryURLProtocol.respond = nil }
         var client = RideHistoryClient(userID:nil)
-        client.endpoint = URL(string:"https://example.invalid/v1/history")
-        client.transport = transport; client.token = { "test-identity" }
+        client.api.baseURL = URL(string:"https://example.invalid")
+        client.api.transport = transport; client.api.token = { "test-identity" }
         let id = "00000000-0000-4000-8000-000000000001"
         var requests = 0
         HistoryURLProtocol.respond = { request in
@@ -115,8 +115,8 @@ final class HistoryClientTests: XCTestCase {
         let transport = URLSession(configuration:configuration)
         defer { transport.invalidateAndCancel(); HistoryURLProtocol.respond = nil }
         var client = RideHistoryClient(userID:nil)
-        client.endpoint = URL(string:"https://example.invalid/v1/history")
-        client.transport = transport; client.token = { "expired" }
+        client.api.baseURL = URL(string:"https://example.invalid")
+        client.api.transport = transport; client.api.token = { "expired" }
         HistoryURLProtocol.respond = { _ in (401,Data()) }
         do { _ = try await client.sessions(after:nil); XCTFail("Expected sign-in error") }
         catch RideSessionError.signIn { }
