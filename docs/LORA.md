@@ -2,7 +2,7 @@
 
 `src/main.c` runs the Pi-to-Pi REYAX link. Each Pi reads its existing local
 GPSD service, sends its latest GPS fix or an explicit no-fix message every
-five seconds. Nothing is acknowledged: a lost message is replaced by the next one.
+five seconds, and acknowledges accepted messages from the other rider.
 This service does not change GPS recording, UWB ranging, or database ingestion.
 
 Read the workspace [GPIO.md](../../GPIO.md) (parent workspace) before changing wiring. Both LoRa
@@ -25,6 +25,7 @@ The ASCII payload is versioned as `AG1` and limited to 240 bytes:
 ```text
 AG1,G,<rider>,<session>,<sequence>,<sent_ms>,<fix_ms>,<latitude>,<longitude>
 AG1,G,<rider>,<session>,<sequence>,<sent_ms>,0,-,-
+AG1,A,<acknowledging_rider>,<original_session>,<original_sequence>,<sent_ms>
 ```
 
 Each process starts with a random nonzero 64-bit session, encoded as 16
@@ -41,18 +42,17 @@ A received fix must also be less than five seconds older than its packet.
 Duplicate and reordered GPS packets are rejected by session/sequence and
 strictly increasing send time. Keep both Pi clocks synchronized.
 
-REYAX `+OK` proves only that the local module sent the message. There are no
-acknowledgments (removed on 2026-10-12, when nothing used them any more): a
-rider knows the link works because it hears the peer, and a lost update is
-superseded by the next five-second message. Counters reset when the service
-restarts.
+An acknowledgment must identify the current local session and pending
+sequence, come from the configured peer, and arrive within 15 seconds.
+REYAX `+OK` proves local command completion; only the peer acknowledgment
+confirms delivery. Lost updates are superseded by the next five-second
+message. Counters reset when the service restarts.
 
 Send timing: rider 1 sends on every fifth wall-clock second and rider 2 2.5 s
-later, re-aligned on every send, so the two half-duplex radios never transmit
-together. The earlier acknowledgments could put a position straight behind an
-acknowledgment every cycle, and the peer's module misses a frame that starts
-right after another (measured on 2026-10-12: one direction lost for 26 minutes
-while the other kept working).
+later, re-aligned on every send. A position that falls due while an
+acknowledgment is going out waits one more second. Sending it straight behind
+the acknowledgment made the peer's module miss it every cycle (measured on
+2026-10-12: one direction lost for 26 minutes while the other kept working).
 
 ## Status and read-only verification
 
@@ -68,6 +68,8 @@ freshness; a saved file is not proof that the process is still running.
 | `connected` | A valid peer GPS/no-fix packet is less than 15 seconds old |
 | `sent_count` | Local GPS sends completed with module `+OK` |
 | `received_count` | Newly accepted peer GPS/no-fix packets |
+| `ack_count` | Distinct current GPS sends acknowledged by the peer |
+| `delivery_confirmed` | A matching peer acknowledgment is less than 15 seconds old |
 | `received_at_ms`, `age_ms`, `sent_at_ms` | Peer receipt time, monotonic receipt age, and send time |
 | `fix_valid` | Peer has a fresh, valid coordinate fix |
 | `latitude`, `longitude`, `fix_at_ms` | Present only while the peer fix is valid |
@@ -82,9 +84,10 @@ mac-server/argosctl/argosctl --host pi0805 logs lora --since 3m --limit 25 --jso
 ssh pi0805 'systemctl --user is-active argos-jetstream.service; cat /run/user/1000/argos-stream/status.json'
 ```
 
-Compare two status snapshots on each Pi to verify that `received_count`
-increases on both. `connected=true` can accompany `fix_valid=false`: that
-proves exchange of no-fix GPS status, not delivery of valid coordinates. Coordinate delivery requires actual satellite fixes.
+Compare two status snapshots on each Pi to verify that received and ACK
+counters increase. `connected=true` and `delivery_confirmed=true` can accompany
+`fix_valid=false`: that proves exchange of no-fix GPS status, not delivery of
+valid coordinates. Coordinate delivery requires actual satellite fixes.
 
 ## Build and deployment
 
@@ -97,7 +100,7 @@ running its own GPSD client. Protocol tests run on the Mac or the Pi:
 make -C argos-pi/src test
 ```
 
-The in-process radio (configuration, receiving a peer report and reset handling) is tested
+The in-process radio (configuration, peer ACK and reset handling) is tested
 against a fake REYAX module in the same `make -C src test`.
 
 Per-device UART and rider stay in `~/.config/argos-lora/device.env` (`LORA_PORT`,
