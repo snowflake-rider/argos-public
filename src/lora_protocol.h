@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #define LORA_PAYLOAD_MAX 240
-#define LORA_FRESH_MS 15000
+#define LORA_FRESH_MS    15000
 struct lora_packet {
     char kind; /* G = measured GPS/no-fix heartbeat, A = application acknowledgement */
     unsigned rider;

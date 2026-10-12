@@ -12,32 +12,31 @@
 #include <unistd.h>
 
 /* GPS, UWB, LoRa, radar and publishing all run in the one stream service. */
-static const struct { const char *name, *unit; bool required; } services[] = {
+static const struct {
+    const char *name, *unit;
+    bool required;
+} services[] = {
     {"gpsd", "argos-gpsd.service", true},
     {"gps", "argos-jetstream.service", true},
     {"publisher", "argos-jetstream.service", true},
 };
 
-static const cJSON *item(const cJSON *object, const char *key)
-{
+static const cJSON *item(const cJSON *object, const char *key) {
     return cJSON_GetObjectItemCaseSensitive(object, key);
 }
 
-static const char *string(const cJSON *object, const char *key)
-{
+static const char *string(const cJSON *object, const char *key) {
     const cJSON *value = item(object, key);
     return cJSON_IsString(value) ? value->valuestring : "";
 }
 
-static cJSON *state(const char *value)
-{
+static cJSON *state(const char *value) {
     cJSON *result = cJSON_CreateObject();
     cJSON_AddStringToObject(result, "state", value);
     return result;
 }
 
-void ctl_error(ctl_context *ctx, const char *component, const char *code, const char *message)
-{
+void ctl_error(ctl_context *ctx, const char *component, const char *code, const char *message) {
     cJSON *error = cJSON_CreateObject();
     cJSON_AddStringToObject(error, "component", component);
     cJSON_AddStringToObject(error, "code", code);
@@ -45,8 +44,7 @@ void ctl_error(ctl_context *ctx, const char *component, const char *code, const 
     cJSON_AddItemToArray(ctx->errors, error);
 }
 
-cJSON *ctl_envelope(const char *command, const char *device, cJSON *data, cJSON *errors)
-{
+cJSON *ctl_envelope(const char *command, const char *device, cJSON *data, cJSON *errors) {
     cJSON *out = cJSON_CreateObject();
     cJSON_AddNumberToObject(out, "schema_version", 1);
     cJSON_AddStringToObject(out, "version", ARGOSCTL_VERSION);
@@ -59,71 +57,80 @@ cJSON *ctl_envelope(const char *command, const char *device, cJSON *data, cJSON 
     return out;
 }
 
-cJSON *ctl_schema(void)
-{
+cJSON *ctl_schema(void) {
     return cJSON_Parse((const char *)contract_json);
 }
 
-const char *ctl_unit(const char *component)
-{
+const char *ctl_unit(const char *component) {
     /* UWB, LoRa and radar run inside the sensor stream. Matching moved to the
      * Mac; "osrm" remains an alias for the stream journal. */
     if (!strcmp(component, "uwb") || !strcmp(component, "lora") || !strcmp(component, "radar") ||
-        !strcmp(component, "osrm")) return "argos-jetstream.service";
+        !strcmp(component, "osrm"))
+        return "argos-jetstream.service";
     for (size_t i = 0; i < sizeof services / sizeof *services; ++i)
-        if (!strcmp(component, services[i].name)) return services[i].unit;
+        if (!strcmp(component, services[i].name))
+            return services[i].unit;
     return NULL;
 }
 
-static ctl_process capture(ctl_context *ctx, const char *component,
-                           const char *const *argv, int budget, size_t cap,
-                           bool allow_nonzero)
-{
+static ctl_process capture(ctl_context *ctx, const char *component, const char *const *argv,
+                           int budget, size_t cap, bool allow_nonzero) {
     int64_t remaining = ctx->deadline_ms - ctl_monotonic_ms();
-    if (remaining < budget) budget = remaining > 0 ? (int)remaining : 0;
+    if (remaining < budget)
+        budget = remaining > 0 ? (int)remaining : 0;
     ctl_process result = ctx->run(argv, budget, cap);
     if (result.timed_out)
-        ctl_error(ctx, component, "TIMEOUT", "Check exceeded its time budget; other results are retained.");
+        ctl_error(ctx, component, "TIMEOUT",
+                  "Check exceeded its time budget; other results are retained.");
     else if (result.overflow)
         ctl_error(ctx, component, "OUTPUT_LIMIT", "Check exceeded its output limit.");
     else if (result.exit_code < 0 || result.exit_code >= 126)
-        ctl_error(ctx, component, "COMMAND_UNAVAILABLE", "Required local executable could not run; check installation.");
+        ctl_error(ctx, component, "COMMAND_UNAVAILABLE",
+                  "Required local executable could not run; check installation.");
     else if (!allow_nonzero && result.exit_code != 0)
-        ctl_error(ctx, component, "CHECK_FAILED", "Local check failed; inspect the named component's installation or service.");
-    else return result;
-    free(result.text); result.text = NULL;
+        ctl_error(ctx, component, "CHECK_FAILED",
+                  "Local check failed; inspect the named component's installation or service.");
+    else
+        return result;
+    free(result.text);
+    result.text = NULL;
     return result;
 }
 
-static cJSON *parse(ctl_context *ctx, const char *component, const char *text)
-{
+static cJSON *parse(ctl_context *ctx, const char *component, const char *text) {
     cJSON *value = text ? cJSON_ParseWithOpts(text, NULL, true) : NULL;
     if (text && !cJSON_IsObject(value)) {
-        cJSON_Delete(value); value = NULL;
-        ctl_error(ctx, component, "INVALID_RESPONSE", "Expected a JSON object from the local check.");
+        cJSON_Delete(value);
+        value = NULL;
+        ctl_error(ctx, component, "INVALID_RESPONSE",
+                  "Expected a JSON object from the local check.");
     }
     return value;
 }
 
 /* Only the latest diagnostic snapshot exists, in volatile /run; a stopped
  * stream is unavailable, never an older reading. */
-static cJSON *direct_snapshot(ctl_context *ctx)
-{
+static cJSON *direct_snapshot(ctl_context *ctx) {
     char path[CTL_PATH_MAX + 64], fallback[64];
     snprintf(fallback, sizeof fallback, "/run/user/%lu", (unsigned long)getuid());
     const char *runtime = getenv("XDG_RUNTIME_DIR");
     snprintf(path, sizeof path, "%s/argos-stream/status.json", runtime ? runtime : fallback);
     FILE *file = fopen(path, "rb");
     if (!file) {
-        ctl_error(ctx, "stream", "STREAM_UNAVAILABLE", "Direct JetStream runtime snapshot is unavailable.");
+        ctl_error(ctx, "stream", "STREAM_UNAVAILABLE",
+                  "Direct JetStream runtime snapshot is unavailable.");
         return NULL;
     }
-    char bytes[65537]; size_t count = fread(bytes, 1, sizeof bytes - 1, file);
-    bool failed = ferror(file) || count == sizeof bytes - 1; fclose(file); bytes[count] = 0;
+    char bytes[65537];
+    size_t count = fread(bytes, 1, sizeof bytes - 1, file);
+    bool failed = ferror(file) || count == sizeof bytes - 1;
+    fclose(file);
+    bytes[count] = 0;
     cJSON *value = failed ? NULL : parse(ctx, "stream", bytes);
     if (value && (strcmp(string(value, "mode"), "direct-jetstream") ||
                   !cJSON_IsNumber(item(value, "observed_at_ms")))) {
-        cJSON_Delete(value); value = NULL;
+        cJSON_Delete(value);
+        value = NULL;
         ctl_error(ctx, "stream", "INVALID_RESPONSE", "Invalid direct stream snapshot.");
     }
     return value;
@@ -131,11 +138,15 @@ static cJSON *direct_snapshot(ctl_context *ctx)
 
 /* systemctl show exposes machine-readable properties; never parse status's
  * decorative, localized output or read service Environment properties. */
-cJSON *ctl_services(ctl_context *ctx)
-{
-    const char *const argv[] = {"systemctl", "--user", "show", "--no-pager",
-        "--property=Id,LoadState,ActiveState,SubState,UnitFileState",
-        "argos-gpsd.service", "argos-jetstream.service", NULL};
+cJSON *ctl_services(ctl_context *ctx) {
+    const char *const argv[] = {"systemctl",
+                                "--user",
+                                "show",
+                                "--no-pager",
+                                "--property=Id,LoadState,ActiveState,SubState,UnitFileState",
+                                "argos-gpsd.service",
+                                "argos-jetstream.service",
+                                NULL};
     ctl_process process = capture(ctx, "services", argv, 2000, 32768, true);
     cJSON *result = cJSON_CreateObject(), *blocks = cJSON_CreateArray();
     if (process.text) {
@@ -143,18 +154,25 @@ cJSON *ctl_services(ctl_context *ctx)
         char *cursor = process.text;
         while (*cursor) {
             char *line = cursor, *newline = strchr(cursor, '\n');
-            if (newline) { *newline = '\0'; cursor = newline + 1; }
-            else cursor += strlen(cursor);
+            if (newline) {
+                *newline = '\0';
+                cursor = newline + 1;
+            } else
+                cursor += strlen(cursor);
             if (!*line) {
-                if (cJSON_GetArraySize(block)) cJSON_AddItemToArray(blocks, block);
-                else cJSON_Delete(block);
+                if (cJSON_GetArraySize(block))
+                    cJSON_AddItemToArray(blocks, block);
+                else
+                    cJSON_Delete(block);
                 block = cJSON_CreateObject();
                 continue;
             }
             char *equals = strchr(line, '=');
-            if (!equals) continue;
+            if (!equals)
+                continue;
             *equals++ = '\0';
-            if (strlen(equals) > 128) continue;
+            if (strlen(equals) > 128)
+                continue;
             if (!strcmp(line, "Id") || !strcmp(line, "LoadState") || !strcmp(line, "ActiveState") ||
                 !strcmp(line, "SubState") || !strcmp(line, "UnitFileState"))
                 cJSON_AddStringToObject(block, line, equals);
@@ -168,7 +186,10 @@ cJSON *ctl_services(ctl_context *ctx)
         cJSON_AddBoolToObject(entry, "required", services[i].required);
         const cJSON *found = NULL, *block;
         cJSON_ArrayForEach(block, blocks) {
-            if (!strcmp(string(block, "Id"), unit)) { found = block; break; }
+            if (!strcmp(string(block, "Id"), unit)) {
+                found = block;
+                break;
+            }
         }
         bool known = found && *string(found, "LoadState") && *string(found, "ActiveState");
         const char *keys[] = {"LoadState", "ActiveState", "SubState", "UnitFileState"};
@@ -176,41 +197,49 @@ cJSON *ctl_services(ctl_context *ctx)
         for (size_t k = 0; k < 4; ++k)
             cJSON_AddStringToObject(entry, names[k], known ? string(found, keys[k]) : "unknown");
         if (process.text && !known)
-            ctl_error(ctx, services[i].name, "SERVICE_STATE_UNAVAILABLE", "User service manager returned no complete properties for this unit.");
+            ctl_error(ctx, services[i].name, "SERVICE_STATE_UNAVAILABLE",
+                      "User service manager returned no complete properties for this unit.");
         cJSON_AddItemToObject(result, services[i].name, entry);
     }
-    free(process.text); cJSON_Delete(blocks);
+    free(process.text);
+    cJSON_Delete(blocks);
     return result;
 }
 
 /* The radar frame as the stream last wrote it into its snapshot. */
-static cJSON *radar(ctl_context *ctx, const cJSON *snapshot)
-{
-    if (!snapshot) return state("unavailable");
+static cJSON *radar(ctl_context *ctx, const cJSON *snapshot) {
+    if (!snapshot)
+        return state("unavailable");
     const cJSON *raw = item(snapshot, "radar");
     if (!cJSON_IsObject(raw)) {
         ctl_error(ctx, "radar", "INVALID_RESPONSE", "Stream snapshot has no radar section.");
         return state("unavailable");
     }
     const char *status = string(raw, "status");
-    if (!strcmp(status, "disabled")) return state("disabled");
+    if (!strcmp(status, "disabled"))
+        return state("disabled");
     bool valid_status = !strcmp(status, "ok") || !strcmp(status, "stale") ||
-        !strcmp(status, "waiting") || !strcmp(status, "disconnected") || !strcmp(status, "radar_missing");
+                        !strcmp(status, "waiting") || !strcmp(status, "disconnected") ||
+                        !strcmp(status, "radar_missing");
     const cJSON *age = item(raw, "age_seconds"), *received = item(raw, "received_at_ms");
     bool valid_age = cJSON_IsNull(age) || (cJSON_IsNumber(age) && isfinite(age->valuedouble) &&
-        age->valuedouble >= 0 && age->valuedouble < 1e12);
-    bool valid_time = cJSON_IsNull(received) || (cJSON_IsNumber(received) &&
-        received->valuedouble > 0 && received->valuedouble < 1e15);
+                                           age->valuedouble >= 0 && age->valuedouble < 1e12);
+    bool valid_time =
+        cJSON_IsNull(received) ||
+        (cJSON_IsNumber(received) && received->valuedouble > 0 && received->valuedouble < 1e15);
     if (!valid_status || !valid_age || !valid_time || !cJSON_IsBool(item(raw, "connected")) ||
         !cJSON_IsBool(item(raw, "stale")) ||
-        (!strcmp(status, "ok") && (!cJSON_IsTrue(item(raw, "connected")) ||
-         !cJSON_IsFalse(item(raw, "stale")) || !cJSON_IsTrue(item(raw, "radar_present")) ||
-         !cJSON_IsNumber(age) || !cJSON_IsNumber(received)))) {
-        ctl_error(ctx, "radar", "INVALID_RESPONSE", "Radar response is missing or contradicts its availability fields.");
+        (!strcmp(status, "ok") &&
+         (!cJSON_IsTrue(item(raw, "connected")) || !cJSON_IsFalse(item(raw, "stale")) ||
+          !cJSON_IsTrue(item(raw, "radar_present")) || !cJSON_IsNumber(age) ||
+          !cJSON_IsNumber(received)))) {
+        ctl_error(ctx, "radar", "INVALID_RESPONSE",
+                  "Radar response is missing or contradicts its availability fields.");
         return state("unavailable");
     }
     cJSON *result = state(status);
-    const char *keys[] = {"connected", "stale", "radar_present", "received_at_ms", "age_seconds", "target_count"};
+    const char *keys[] = {"connected",      "stale",       "radar_present",
+                          "received_at_ms", "age_seconds", "target_count"};
     for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
         const cJSON *value = item(raw, keys[i]);
         if (cJSON_IsNumber(value) || cJSON_IsBool(value) || cJSON_IsNull(value))
@@ -222,9 +251,11 @@ static cJSON *radar(ctl_context *ctx, const cJSON *snapshot)
     const cJSON *target;
     int count = 0;
     cJSON_ArrayForEach(target, item(raw, "targets")) {
-        if (++count > 64) break;
+        if (++count > 64)
+            break;
         cJSON *out = cJSON_CreateObject();
-        const char *fields[] = {"distance_m", "speed_kmh", "angle_deg", "direction", "snr", "ttc_seconds"};
+        const char *fields[] = {"distance_m", "speed_kmh", "angle_deg",
+                                "direction",  "snr",       "ttc_seconds"};
         for (size_t i = 0; i < sizeof fields / sizeof *fields; i++) {
             const cJSON *value = item(target, fields[i]);
             if (cJSON_IsNumber(value) || cJSON_IsNull(value))
@@ -235,8 +266,7 @@ static cJSON *radar(ctl_context *ctx, const cJSON *snapshot)
     return result;
 }
 
-cJSON *ctl_inventory(ctl_context *ctx)
-{
+cJSON *ctl_inventory(ctl_context *ctx) {
     char executable[CTL_PATH_MAX];
     int n = snprintf(executable, sizeof executable, "%s/cli/build/find-modules", ctx->root);
     cJSON *result = cJSON_CreateObject();
@@ -245,24 +275,32 @@ cJSON *ctl_inventory(ctl_context *ctx)
     if (n < 0 || n >= (int)sizeof executable) {
         ctl_error(ctx, "inventory", "INVALID_PATH", "Project root is too long.");
     } else {
-        const char *const argv[] = {executable, "--json", ctx->profile ? "--profile" : NULL, ctx->profile, NULL};
+        const char *const argv[] = {executable, "--json", ctx->profile ? "--profile" : NULL,
+                                    ctx->profile, NULL};
         ctl_process process = capture(ctx, "inventory", argv, 2200, 16384, false);
         raw = parse(ctx, "inventory", process.text);
         free(process.text);
     }
-    if (raw && (!cJSON_IsNumber(item(raw, "schema_version")) ||
-        item(raw, "schema_version")->valuedouble != 1 || !cJSON_IsObject(item(raw, "sensors")))) {
-        ctl_error(ctx, "inventory", "INVALID_RESPONSE", "Rebuild find-modules with JSON support from the same release.");
-        cJSON_Delete(raw); raw = NULL;
+    if (raw &&
+        (!cJSON_IsNumber(item(raw, "schema_version")) ||
+         item(raw, "schema_version")->valuedouble != 1 || !cJSON_IsObject(item(raw, "sensors")))) {
+        ctl_error(ctx, "inventory", "INVALID_RESPONSE",
+                  "Rebuild find-modules with JSON support from the same release.");
+        cJSON_Delete(raw);
+        raw = NULL;
     }
-    if (raw) cJSON_ReplaceItemInObjectCaseSensitive(result, "profile", cJSON_CreateString(string(raw, "profile")));
+    if (raw)
+        cJSON_ReplaceItemInObjectCaseSensitive(result, "profile",
+                                               cJSON_CreateString(string(raw, "profile")));
     const char *names[] = {"gps", "uwb", "lora"};
     for (size_t i = 0; i < 3; i++) {
         const cJSON *entry = item(item(raw, "sensors"), names[i]);
         const char *s = string(entry, "state");
         bool valid = !strcmp(s, "found") || !strcmp(s, "configured") || !strcmp(s, "missing") ||
-            !strcmp(s, "not-expected") || !strcmp(s, "ambiguous") || !strcmp(s, "error");
-        if (raw && !valid) ctl_error(ctx, names[i], "INVALID_RESPONSE", "Discovery returned an invalid module state.");
+                     !strcmp(s, "not-expected") || !strcmp(s, "ambiguous") || !strcmp(s, "error");
+        if (raw && !valid)
+            ctl_error(ctx, names[i], "INVALID_RESPONSE",
+                      "Discovery returned an invalid module state.");
         cJSON *out = state(valid ? s : "unknown");
         if (valid) {
             const char *keys[] = {"path", "detail"};
@@ -281,20 +319,20 @@ cJSON *ctl_inventory(ctl_context *ctx)
     return result;
 }
 
-static void add_freshness(cJSON *out, const cJSON *timestamp, double threshold)
-{
+static void add_freshness(cJSON *out, const cJSON *timestamp, double threshold) {
     cJSON_AddNumberToObject(out, "stale_after_ms", threshold);
     const char *freshness = "unknown";
-    if (cJSON_IsNumber(timestamp) && isfinite(timestamp->valuedouble) && timestamp->valuedouble > 0) {
+    if (cJSON_IsNumber(timestamp) && isfinite(timestamp->valuedouble) &&
+        timestamp->valuedouble > 0) {
         double age = (double)ctl_wall_ms() - timestamp->valuedouble;
         cJSON_AddNumberToObject(out, "age_ms", age);
         freshness = age < -5000 ? "clock_skew" : age > threshold ? "stale" : "fresh";
-    } else cJSON_AddNullToObject(out, "age_ms");
+    } else
+        cJSON_AddNullToObject(out, "age_ms");
     cJSON_AddStringToObject(out, "freshness", freshness);
 }
 
-static cJSON *lora_snapshot(ctl_context *ctx, const cJSON *snapshot)
-{
+static cJSON *lora_snapshot(ctl_context *ctx, const cJSON *snapshot) {
     cJSON *out = cJSON_CreateObject();
     cJSON_AddStringToObject(out, "sensor", "lora");
     cJSON_AddStringToObject(out, "source", "direct-jetstream:runtime-memory");
@@ -304,45 +342,53 @@ static cJSON *lora_snapshot(ctl_context *ctx, const cJSON *snapshot)
     cJSON_AddNullToObject(out, "age_ms");
     cJSON_AddNullToObject(out, "sample");
     const cJSON *raw = item(snapshot, "lora");
-    if (!raw) return out;
+    if (!raw)
+        return out;
     const cJSON *observed = item(raw, "observed_at_ms"), *id = item(raw, "rider_id");
     double now = (double)ctl_wall_ms();
     char host[256] = "";
     (void)gethostname(host, sizeof host - 1);
-    char *dot = strchr(host, '.'); if (dot) *dot = 0;
+    char *dot = strchr(host, '.');
+    if (dot)
+        *dot = 0;
     const char *profile = ctx->profile ? ctx->profile : host;
     int expected = !strcmp(profile, "pi2304") ? 2 : !strcmp(profile, "pi0805") ? 1 : 0;
     if (!cJSON_IsObject(raw) || !cJSON_IsNumber(observed) || !isfinite(observed->valuedouble) ||
-        now < observed->valuedouble || now - observed->valuedouble >= 2000 ||
-        !cJSON_IsNumber(id) || id->valuedouble != expected || strcmp(string(raw, "transport"), "lora"))
+        now < observed->valuedouble || now - observed->valuedouble >= 2000 || !cJSON_IsNumber(id) ||
+        id->valuedouble != expected || strcmp(string(raw, "transport"), "lora"))
         return out;
     cJSON *safe = cJSON_CreateObject();
-    const char *keys[] = {"rider_id", "peer_rider_id", "connected", "delivery_confirmed", "last_ack_ms",
-        "sent_count", "received_count", "ack_count", "received_at_ms", "sent_at_ms", "fix_valid",
-        "fix_at_ms", "latitude", "longitude", "rssi_dbm", "snr_reported"};
+    const char *keys[] = {"rider_id",       "peer_rider_id", "connected",      "delivery_confirmed",
+                          "last_ack_ms",    "sent_count",    "received_count", "ack_count",
+                          "received_at_ms", "sent_at_ms",    "fix_valid",      "fix_at_ms",
+                          "latitude",       "longitude",     "rssi_dbm",       "snr_reported"};
     for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
         const cJSON *value = item(raw, keys[i]);
         if ((cJSON_IsNumber(value) && isfinite(value->valuedouble)) || cJSON_IsBool(value))
             cJSON_AddItemToObject(safe, keys[i], cJSON_Duplicate(value, true));
     }
-    const cJSON *received = item(raw, "received_at_ms"), *age = item(raw, "age_ms"), *sent = item(raw, "sent_at_ms");
+    const cJSON *received = item(raw, "received_at_ms"), *age = item(raw, "age_ms"),
+                *sent = item(raw, "sent_at_ms");
     bool fresh = false;
     if (cJSON_IsNumber(received) && cJSON_IsNumber(age) && cJSON_IsNumber(sent)) {
-        double elapsed = fmax(now - received->valuedouble, fmax(now - sent->valuedouble,
-            age->valuedouble + now - observed->valuedouble));
+        double elapsed =
+            fmax(now - received->valuedouble,
+                 fmax(now - sent->valuedouble, age->valuedouble + now - observed->valuedouble));
         fresh = cJSON_IsTrue(item(raw, "connected")) && elapsed >= 0 && elapsed < 15000;
         cJSON_ReplaceItemInObjectCaseSensitive(out, "age_ms", cJSON_CreateNumber(elapsed));
-        cJSON_ReplaceItemInObjectCaseSensitive(out, "freshness", cJSON_CreateString(fresh ? "fresh" : "stale"));
+        cJSON_ReplaceItemInObjectCaseSensitive(out, "freshness",
+                                               cJSON_CreateString(fresh ? "fresh" : "stale"));
     }
-    cJSON_ReplaceItemInObjectCaseSensitive(out, "state", cJSON_CreateString(fresh ? "available" : "waiting"));
+    cJSON_ReplaceItemInObjectCaseSensitive(out, "state",
+                                           cJSON_CreateString(fresh ? "available" : "waiting"));
     cJSON_ReplaceItemInObjectCaseSensitive(out, "sample", safe);
     return out;
 }
 
 /* Every sensor is read from one stream snapshot, loaded once per command. */
-static cJSON *latest(ctl_context *ctx, const char *sensor, const cJSON *snapshot)
-{
-    if (!strcmp(sensor, "lora")) return lora_snapshot(ctx, snapshot);
+static cJSON *latest(ctl_context *ctx, const char *sensor, const cJSON *snapshot) {
+    if (!strcmp(sensor, "lora"))
+        return lora_snapshot(ctx, snapshot);
     cJSON *out = cJSON_CreateObject(), *sample;
     cJSON_AddStringToObject(out, "sensor", sensor);
     cJSON_AddStringToObject(out, "source", "direct-jetstream:runtime-memory");
@@ -354,36 +400,44 @@ static cJSON *latest(ctl_context *ctx, const char *sensor, const cJSON *snapshot
          * guards against wall-clock jumps. */
         const cJSON *age = item(sample, "age_seconds");
         if (cJSON_IsNumber(age) && strcmp(string(out, "freshness"), "clock_skew")) {
-            double written = fmax(0, (double)ctl_wall_ms() - item(snapshot, "observed_at_ms")->valuedouble);
+            double written =
+                fmax(0, (double)ctl_wall_ms() - item(snapshot, "observed_at_ms")->valuedouble);
             double ms = age->valuedouble * 1000 + written;
             cJSON_ReplaceItemInObjectCaseSensitive(out, "age_ms", cJSON_CreateNumber(ms));
-            cJSON_ReplaceItemInObjectCaseSensitive(out, "freshness", cJSON_CreateString(
-                ms >= 2000 || cJSON_IsTrue(item(sample, "stale")) ? "stale" : "fresh"));
+            cJSON_ReplaceItemInObjectCaseSensitive(
+                out, "freshness",
+                cJSON_CreateString(ms >= 2000 || cJSON_IsTrue(item(sample, "stale")) ? "stale"
+                                                                                     : "fresh"));
         }
     } else {
         const cJSON *value = item(snapshot, sensor);
         sample = cJSON_IsObject(value) ? cJSON_Duplicate(value, true) : NULL;
-        cJSON_AddStringToObject(out, "state", !snapshot ? "unavailable" : !sample ? "no_data" :
-            !strcmp(sensor, "gps") ? (cJSON_IsNumber(item(sample, "fix_valid")) &&
-            item(sample, "fix_valid")->valueint == 1 ? "fix" : "no_fix") : "available");
+        cJSON_AddStringToObject(out, "state",
+                                !snapshot ? "unavailable"
+                                : !sample ? "no_data"
+                                : !strcmp(sensor, "gps")
+                                    ? (cJSON_IsNumber(item(sample, "fix_valid")) &&
+                                               item(sample, "fix_valid")->valueint == 1
+                                           ? "fix"
+                                           : "no_fix")
+                                    : "available");
         add_freshness(out, item(sample, "received_at_ms"), !strcmp(sensor, "gps") ? 5000 : 15000);
     }
     cJSON_AddItemToObject(out, "sample", sample ? sample : cJSON_CreateNull());
     return out;
 }
 
-cJSON *ctl_latest(ctl_context *ctx, const char *sensor)
-{
+cJSON *ctl_latest(ctl_context *ctx, const char *sensor) {
     cJSON *snapshot = direct_snapshot(ctx);
     cJSON *out = latest(ctx, sensor, snapshot);
     cJSON_Delete(snapshot);
     return out;
 }
 
-static cJSON *publishing(const cJSON *snapshot)
-{
-    cJSON *out = cJSON_IsObject(item(snapshot, "publishing")) ?
-        cJSON_Duplicate(item(snapshot, "publishing"), true) : state("unavailable");
+static cJSON *publishing(const cJSON *snapshot) {
+    cJSON *out = cJSON_IsObject(item(snapshot, "publishing"))
+                     ? cJSON_Duplicate(item(snapshot, "publishing"), true)
+                     : state("unavailable");
     cJSON_AddStringToObject(out, "source", "direct-jetstream:runtime-memory");
     if (snapshot && ctl_wall_ms() - item(snapshot, "observed_at_ms")->valuedouble > 5000)
         cJSON_ReplaceItemInObjectCaseSensitive(out, "state", cJSON_CreateString("stale"));
@@ -391,8 +445,7 @@ static cJSON *publishing(const cJSON *snapshot)
 }
 
 static void check(cJSON *checks, const char *code, const char *severity, const char *evidence,
-                  const char *message, const char *action)
-{
+                  const char *message, const char *action) {
     cJSON *out = cJSON_CreateObject();
     cJSON_AddStringToObject(out, "code", code);
     cJSON_AddStringToObject(out, "severity", severity);
@@ -402,8 +455,7 @@ static void check(cJSON *checks, const char *code, const char *severity, const c
     cJSON_AddItemToArray(checks, out);
 }
 
-cJSON *ctl_status(ctl_context *ctx, bool doctor)
-{
+cJSON *ctl_status(ctl_context *ctx, bool doctor) {
     cJSON *out = cJSON_CreateObject();
     cJSON *units = ctl_services(ctx);
     cJSON_AddItemToObject(out, "services", units);
@@ -421,8 +473,11 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor)
     bool storage_ok = statvfs(ctx->root, &fs) == 0;
     cJSON *storage = state(storage_ok ? "available" : "unavailable");
     double free_bytes = storage_ok ? (double)fs.f_bavail * fs.f_frsize : 0;
-    if (storage_ok) cJSON_AddNumberToObject(storage, "available_bytes", free_bytes);
-    else ctl_error(ctx, "storage", "STORAGE_UNAVAILABLE", "Could not inspect free space at the project root.");
+    if (storage_ok)
+        cJSON_AddNumberToObject(storage, "available_bytes", free_bytes);
+    else
+        ctl_error(ctx, "storage", "STORAGE_UNAVAILABLE",
+                  "Could not inspect free space at the project root.");
     cJSON_AddItemToObject(out, "storage", storage);
 
     cJSON *checks = cJSON_CreateArray();
@@ -430,7 +485,8 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor)
         const cJSON *unit = item(units, services[i].name);
         const char *active = string(unit, "active_state");
         if (strcmp(active, "active") && strcmp(active, "unknown")) {
-            char path[80]; snprintf(path, sizeof path, "data.services.%s", services[i].name);
+            char path[80];
+            snprintf(path, sizeof path, "data.services.%s", services[i].name);
             check(checks, "SERVICE_INACTIVE", "warning", path, "Expected service is not active.",
                   "Inspect this component's logs and effective unit configuration.");
         }
@@ -439,88 +495,122 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor)
     for (size_t i = 0; i < 3; i++) {
         const char *s = string(item(inventory, names[i]), "state");
         if (!strcmp(s, "missing") || !strcmp(s, "ambiguous") || !strcmp(s, "error")) {
-            char path[80]; snprintf(path, sizeof path, "data.inventory.%s", names[i]);
+            char path[80];
+            snprintf(path, sizeof path, "data.inventory.%s", names[i]);
             check(checks, "HARDWARE_UNAVAILABLE", i == 2 ? "info" : "warning", path,
-                "Discovery did not identify the expected hardware unambiguously.",
-                "Check the registered device and wiring; do not open a serial port owned by a running service.");
+                  "Discovery did not identify the expected hardware unambiguously.",
+                  "Check the registered device and wiring; do not open a serial port owned by a "
+                  "running service.");
         }
     }
     for (size_t i = 0; i < 3; i++) {
         const char *name = i == 0 ? "gps" : i == 1 ? "uwb" : "radar";
         const cJSON *sample = item(sensors, name);
         const char *fresh = string(sample, "freshness"), *s = string(sample, "state");
-        char path[80]; snprintf(path, sizeof path, "data.sensors.%s", name);
+        char path[80];
+        snprintf(path, sizeof path, "data.sensors.%s", name);
         if (!strcmp(s, "disabled")) {
-            check(checks, "RADAR_DISABLED", "info", path, "No radar address is configured; the radar is optional.",
-                  "Set RADAR_ADDRESS for the stream only if this bicycle carries a registered radar.");
+            check(checks, "RADAR_DISABLED", "info", path,
+                  "No radar address is configured; the radar is optional.",
+                  "Set RADAR_ADDRESS for the stream only if this bicycle carries a registered "
+                  "radar.");
             continue;
         }
         if (!strcmp(fresh, "stale") || !strcmp(fresh, "clock_skew"))
             check(checks, !strcmp(fresh, "stale") ? "DATA_STALE" : "CLOCK_SKEW", "warning", path,
-                  "Latest measurement cannot be treated as current.", "Inspect timestamps, sensor power and component logs.");
+                  "Latest measurement cannot be treated as current.",
+                  "Inspect timestamps, sensor power and component logs.");
         else if (!strcmp(fresh, "unknown") && strcmp(s, "unavailable"))
-            check(checks, "FRESHNESS_UNKNOWN", "warning", path, "No usable measurement timestamp is available.",
-                  "Inspect this sensor's data source and power; do not infer that old measurements are current.");
+            check(checks, "FRESHNESS_UNKNOWN", "warning", path,
+                  "No usable measurement timestamp is available.",
+                  "Inspect this sensor's data source and power; do not infer that old measurements "
+                  "are current.");
         if (!strcmp(s, "no_fix"))
-            check(checks, "GPS_NO_FIX", "warning", path, "GPS observations exist, but the latest has no position fix.",
-                  "Check antenna and sky visibility. An active stream does not imply a valid GPS fix.");
+            check(checks, "GPS_NO_FIX", "warning", path,
+                  "GPS observations exist, but the latest has no position fix.",
+                  "Check antenna and sky visibility. An active stream does not imply a valid GPS "
+                  "fix.");
         else if (!strcmp(s, "no_data"))
             check(checks, "NO_MEASUREMENT", "warning", path, "No measurement has been recorded.",
-                  "Check the sensor and peer power. Hardware discovery alone does not verify measurements.");
+                  "Check the sensor and peer power. Hardware discovery alone does not verify "
+                  "measurements.");
         else if (i == 2 && strcmp(s, "ok") && strcmp(s, "unavailable"))
-            check(checks, "RADAR_UNAVAILABLE", "warning", path, "Radar API reports that measurements are unavailable.",
+            check(checks, "RADAR_UNAVAILABLE", "warning", path,
+                  "Radar API reports that measurements are unavailable.",
                   "Check the ESP32 and radar power, then inspect radar logs.");
     }
     if (strcmp(string(publisher, "state"), "available"))
-        check(checks, "STREAM_DISCONNECTED", "warning", "data.publishing", "Direct stream is disconnected or stale.", "Inspect publisher and Mac tunnel logs; queued data is memory-only.");
-    if (cJSON_IsNumber(item(publisher, "dropped_messages")) && item(publisher, "dropped_messages")->valuedouble > 0)
-        check(checks, "STREAM_DROPPED", "warning", "data.publishing", "A bounded RAM queue overflowed during this run.", "Inspect connectivity and processing delays; counts are cumulative for this run.");
+        check(checks, "STREAM_DISCONNECTED", "warning", "data.publishing",
+              "Direct stream is disconnected or stale.",
+              "Inspect publisher and Mac tunnel logs; queued data is memory-only.");
+    if (cJSON_IsNumber(item(publisher, "dropped_messages")) &&
+        item(publisher, "dropped_messages")->valuedouble > 0)
+        check(checks, "STREAM_DROPPED", "warning", "data.publishing",
+              "A bounded RAM queue overflowed during this run.",
+              "Inspect connectivity and processing delays; counts are cumulative for this run.");
     if (storage_ok && free_bytes < 100 * 1024 * 1024)
-        check(checks, "LOW_STORAGE", "warning", "data.storage", "Less than 100 MiB is available.", "Review disk use while preserving recordings.");
+        check(checks, "LOW_STORAGE", "warning", "data.storage", "Less than 100 MiB is available.",
+              "Review disk use while preserving recordings.");
     check(checks, "DOWNSTREAM_NOT_CHECKED", "info", "data.publishing.downstream_commit",
-          "Local publishing state does not verify a PostgreSQL commit.", "Use master-side ingestion checks when end-to-end delivery must be verified.");
+          "Local publishing state does not verify a PostgreSQL commit.",
+          "Use master-side ingestion checks when end-to-end delivery must be verified.");
     bool degraded = false;
     const cJSON *entry;
-    cJSON_ArrayForEach(entry, checks) if (!strcmp(string(entry, "severity"), "warning")) degraded = true;
+    cJSON_ArrayForEach(entry, checks) if (!strcmp(string(entry, "severity"), "warning")) degraded =
+        true;
     bool partial = cJSON_GetArraySize(ctx->errors) > 0;
     cJSON_AddBoolToObject(out, "partial", partial);
     cJSON_AddStringToObject(out, "health", degraded ? "degraded" : partial ? "unknown" : "healthy");
-    if (doctor) cJSON_AddItemToObject(out, "checks", checks);
-    else cJSON_Delete(checks);
+    if (doctor)
+        cJSON_AddItemToObject(out, "checks", checks);
+    else
+        cJSON_Delete(checks);
     return out;
 }
 
-static bool contains_insensitive(const char *text, const char *needle)
-{
+static bool contains_insensitive(const char *text, const char *needle) {
     for (; *text; text++) {
         size_t i = 0;
-        while (text[i] && needle[i] && tolower((unsigned char)text[i]) == (unsigned char)needle[i]) i++;
-        if (!needle[i]) return true;
+        while (text[i] && needle[i] && tolower((unsigned char)text[i]) == (unsigned char)needle[i])
+            i++;
+        if (!needle[i])
+            return true;
     }
     return false;
 }
 
-static bool sensitive(const char *text)
-{
-    const char *patterns[] = {"password", "passwd", "token", "secret", "credential", "authorization", "bearer ", "nats_url", "api_key", "api-key", "private key"};
+static bool sensitive(const char *text) {
+    const char *patterns[] = {"password",   "passwd",        "token",      "secret",
+                              "credential", "authorization", "bearer ",    "nats_url",
+                              "api_key",    "api-key",       "private key"};
     for (size_t i = 0; i < sizeof patterns / sizeof *patterns; i++)
-        if (contains_insensitive(text, patterns[i])) return true;
+        if (contains_insensitive(text, patterns[i]))
+            return true;
     return strstr(text, "://") && strchr(text, '@');
 }
 
-cJSON *ctl_logs(ctl_context *ctx, const char *component, int seconds, int limit)
-{
+cJSON *ctl_logs(ctl_context *ctx, const char *component, int seconds, int limit) {
     const char *unit = ctl_unit(component);
-    if (!unit) { ctl_error(ctx, "arguments", "INVALID_ARGUMENT", "Unknown log component."); return NULL; }
+    if (!unit) {
+        ctl_error(ctx, "arguments", "INVALID_ARGUMENT", "Unknown log component.");
+        return NULL;
+    }
     char since[40], lines[32];
     snprintf(since, sizeof since, "--since=-%ds", seconds);
     snprintf(lines, sizeof lines, "--lines=%d", limit);
     /* --user restricts journal files to persistent per-user journals. A Pi
      * using volatile/shared journals can then silently return no records.
      * --user-unit matches this user's unit across accessible journal files. */
-    const char *const argv[] = {"journalctl", "--no-pager", "--output=json",
+    const char *const argv[] = {
+        "journalctl",
+        "--no-pager",
+        "--output=json",
         "--output-fields=__REALTIME_TIMESTAMP,_SYSTEMD_USER_UNIT,PRIORITY,MESSAGE",
-        "--user-unit", unit, since, lines, NULL};
+        "--user-unit",
+        unit,
+        since,
+        lines,
+        NULL};
     ctl_process process = capture(ctx, "logs", argv, 3000, CTL_OUTPUT_MAX, false);
     cJSON *out = cJSON_CreateObject(), *entries = cJSON_AddArrayToObject(out, "entries");
     cJSON_AddStringToObject(out, "component", component);
@@ -530,19 +620,24 @@ cJSON *ctl_logs(ctl_context *ctx, const char *component, int seconds, int limit)
     cJSON_AddBoolToObject(out, "truncated", process.overflow);
     if (process.text) {
         char *save = NULL;
-        for (char *line = strtok_r(process.text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        for (char *line = strtok_r(process.text, "\n", &save); line;
+             line = strtok_r(NULL, "\n", &save)) {
             if (cJSON_GetArraySize(entries) >= limit) {
-                cJSON_ReplaceItemInObjectCaseSensitive(out, "truncated", cJSON_CreateTrue()); break;
+                cJSON_ReplaceItemInObjectCaseSensitive(out, "truncated", cJSON_CreateTrue());
+                break;
             }
             cJSON *raw = parse(ctx, "logs", line);
-            if (!raw) break;
+            if (!raw)
+                break;
             cJSON *entry = cJSON_CreateObject();
             cJSON_AddStringToObject(entry, "timestamp_us", string(raw, "__REALTIME_TIMESTAMP"));
             cJSON_AddStringToObject(entry, "unit", unit);
             cJSON_AddStringToObject(entry, "priority", string(raw, "PRIORITY"));
             const cJSON *message = item(raw, "MESSAGE");
             bool redacted = !cJSON_IsString(message) || sensitive(message->valuestring);
-            cJSON_AddStringToObject(entry, "message", redacted ? "[redacted or non-text message]" : message->valuestring);
+            cJSON_AddStringToObject(entry, "message",
+                                    redacted ? "[redacted or non-text message]"
+                                             : message->valuestring);
             cJSON_AddBoolToObject(entry, "redacted", redacted);
             cJSON_AddItemToArray(entries, entry);
             cJSON_Delete(raw);

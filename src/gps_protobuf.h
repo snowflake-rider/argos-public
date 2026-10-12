@@ -19,9 +19,8 @@
 // 스키마는 송신자와 수신자가 공유하는 필드 구성 약속이다. 버전으로 호환 여부를 검사한다.
 #define GPS_PROTOBUF_SCHEMA_VERSION 1
 // sizeof 안의 포인터 식은 실행되지 않는다. 생성된 배열 크기로 최대 점 수를 계산한다.
-#define GPS_PROTOBUF_MAX_POINTS \
-    (sizeof(((argos_GpsBatch *)0)->points) / sizeof(argos_GpsPoint))
-#define GPS_PROTOBUF_MAX_SIZE argos_GpsBatch_size
+#define GPS_PROTOBUF_MAX_POINTS (sizeof(((argos_GpsBatch *)0)->points) / sizeof(argos_GpsPoint))
+#define GPS_PROTOBUF_MAX_SIZE   argos_GpsBatch_size
 
 /**
  * @brief 한 묶음을 호출자가 준비한 바이트 배열에 인코딩한다. 힙 메모리는 할당하지 않는다.
@@ -37,9 +36,8 @@
  * @note 유효 표시가 false인 항목은 생략하지만, true인데 값이 잘못되면 거부한다.
  * GPS 시각이 없다고 시스템 시각을 대신 넣지는 않는다. 실패 시 buffer 내용은 버린다.
  */
-int encode_gps_protobuf(const char *session_id, int user_id,
-                        const gps_data_point *points, size_t count,
-                        uint8_t *buffer, size_t capacity, size_t *written);
+int encode_gps_protobuf(const char *session_id, int user_id, const gps_data_point *points,
+                        size_t count, uint8_t *buffer, size_t capacity, size_t *written);
 
 /**
  * @brief 바이트를 한 묶음으로 복원하고 버전과 값의 범위를 검사한다.

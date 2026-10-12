@@ -7,13 +7,13 @@
 #include <termios.h>
 
 typedef struct {
-    uint16_t peer_address;     /* Configured address, corrected from wire order. */
+    uint16_t peer_address; /* Configured address, corrected from wire order. */
     uint16_t wire_address;
     double distance_cm;
     double snr_db;
     bool has_snr;
     bool sleep_mode;
-    int slot;                 /* -1 for a responder packet. */
+    int slot; /* -1 for a responder packet. */
 } uwb_reading;
 
 typedef struct {
@@ -31,8 +31,8 @@ void uwb_close(uwb_sensor *sensor);
 /* 1 = complete line, 0 = timeout, -1 = I/O error. Drops oversized frames. */
 int uwb_read_line(uwb_sensor *sensor, char *line, size_t size, int timeout_ms);
 /* AT commands have no CR/LF terminator. Returns -1 on I/O/overflow/error reply. */
-int uwb_command(uwb_sensor *sensor, const char *command, char *response,
-                size_t size, int timeout_ms);
+int uwb_command(uwb_sensor *sensor, const char *command, char *response, size_t size,
+                int timeout_ms);
 int64_t uwb_monotonic_ms(void);
 
 #endif

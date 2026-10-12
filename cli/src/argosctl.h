@@ -7,8 +7,8 @@
 #include <stdint.h>
 
 #define ARGOSCTL_VERSION "0.1.0"
-#define CTL_PATH_MAX 4096
-#define CTL_OUTPUT_MAX (1024 * 1024)
+#define CTL_PATH_MAX     4096
+#define CTL_OUTPUT_MAX   (1024 * 1024)
 
 typedef struct {
     char *text;

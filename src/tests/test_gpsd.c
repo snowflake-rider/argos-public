@@ -8,8 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static struct gps_data_t decode(const char *json)
-{
+static struct gps_data_t decode(const char *json) {
     struct gps_data_t report;
     memset(&report, 0, sizeof report);
     gps_clear_fix(&report.fix);
@@ -17,10 +16,10 @@ static struct gps_data_t decode(const char *json)
     return report;
 }
 
-int main(void)
-{
+int main(void) {
     gps_data_point point;
-    struct gps_data_t report = decode("{\"class\":\"TPV\",\"device\":\"/dev/test\",\"mode\":3,"
+    struct gps_data_t report = decode(
+        "{\"class\":\"TPV\",\"device\":\"/dev/test\",\"mode\":3,"
         "\"status\":3,\"time\":\"2026-10-08T12:35:19.250Z\",\"lat\":48.1173,\"lon\":11.51666667,"
         "\"altMSL\":545.4,\"altHAE\":592.3,\"speed\":2.5,\"track\":84.4}");
     gpsd_point_from_report(&report, &point);
@@ -30,8 +29,8 @@ int main(void)
     assert(point.year == 2026 && point.month == 10 && point.day == 8);
     assert(point.hour == 12 && point.minute == 35 && point.second == 19.25);
 
-    const int status[] = {STATUS_GPS, STATUS_DGPS, STATUS_PPS_FIX, STATUS_RTK_FIX,
-                         STATUS_RTK_FLT, STATUS_DR, STATUS_SIM, STATUS_UNK};
+    const int status[] = {STATUS_GPS,     STATUS_DGPS, STATUS_PPS_FIX, STATUS_RTK_FIX,
+                          STATUS_RTK_FLT, STATUS_DR,   STATUS_SIM,     STATUS_UNK};
     const int quality[] = {1, 2, 3, 4, 5, 6, 8, 0};
     for (size_t i = 0; i < sizeof status / sizeof *status; ++i) {
         report.fix.status = status[i];
@@ -44,7 +43,8 @@ int main(void)
     report.fix.longitude = 0;
     report.fix.speed = 0;
     gpsd_point_from_report(&report, &point);
-    assert(point.position_valid && !point.altitude_valid && point.speed_valid && point.speed_kmh == 0);
+    assert(point.position_valid && !point.altitude_valid && point.speed_valid &&
+           point.speed_kmh == 0);
     report.fix.mode = MODE_NO_FIX;
     gpsd_point_from_report(&report, &point);
     assert(!point.position_valid && !point.speed_valid && !point.datetime_valid);
@@ -58,7 +58,8 @@ int main(void)
     }
     report = decode("{\"class\":\"TPV\",\"mode\":3,\"lat\":1,\"lon\":2,\"altHAE\":123}");
     gpsd_point_from_report(&report, &point);
-    assert(point.position_valid && !point.altitude_valid && !point.speed_valid && !point.datetime_valid);
+    assert(point.position_valid && !point.altitude_valid && !point.speed_valid &&
+           !point.datetime_valid);
     report = decode("{\"class\":\"TPV\",\"mode\":3}");
     gpsd_point_from_report(&report, &point);
     assert(!point.position_valid); /* omitted coordinates never inherited */

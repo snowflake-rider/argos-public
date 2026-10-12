@@ -19,11 +19,27 @@ int main(void) {
     assert(r.peer_address == 0xAA01 && r.slot == -1 && !r.has_snr);
     assert(uwb_parse("LP4,2222,20.5cm,-2.5dB", &r));
     assert(r.sleep_mode && r.slot == 4 && r.distance_cm == 20.5 && r.snr_db == -2.5);
-    const char *bad[] = {"", "P", "P0", "P0,", "P0,0", "P0,02AA", "P0,02AA,",
-        "P0,02AA,-1cm,20dB", "P0,02AA,nancm", "P0,02AA,infcm", "P0,02AA,1e3cm",
-        "P0,02AA,12cm,20dBjunk", "P0,02AA,12cm,", "P5,02AA,12cm,20dB",
-        "P0,GGGG,12cm", "P0,02AA,12", "+OK", "RSSI:-40", "P0,02AA,1.cm"};
-    for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); ++i) assert(!uwb_parse(bad[i], &r));
+    const char *bad[] = {"",
+                         "P",
+                         "P0",
+                         "P0,",
+                         "P0,0",
+                         "P0,02AA",
+                         "P0,02AA,",
+                         "P0,02AA,-1cm,20dB",
+                         "P0,02AA,nancm",
+                         "P0,02AA,infcm",
+                         "P0,02AA,1e3cm",
+                         "P0,02AA,12cm,20dBjunk",
+                         "P0,02AA,12cm,",
+                         "P5,02AA,12cm,20dB",
+                         "P0,GGGG,12cm",
+                         "P0,02AA,12",
+                         "+OK",
+                         "RSSI:-40",
+                         "P0,02AA,1.cm"};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); ++i)
+        assert(!uwb_parse(bad[i], &r));
     assert(!uwb_parse(NULL, &r));
     assert(!uwb_parse("P,01AA,1cm", NULL));
 

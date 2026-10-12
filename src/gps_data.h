@@ -20,8 +20,7 @@
  * hdop가 0이면 아직 모르는 값이라는 관례를 쓴다.
  */
 
-typedef struct
-{
+typedef struct {
 
     // 위치: 소수점으로 표현한 도 단위
     double latitude_deg;  // 북위 +, 남위 -

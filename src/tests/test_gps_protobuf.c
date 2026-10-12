@@ -6,27 +6,39 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CHECK(expr) do { if (!(expr)) { \
-    fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr); \
-    exit(EXIT_FAILURE); \
-} } while (0)
+#define CHECK(expr)                                                                                \
+    do {                                                                                           \
+        if (!(expr)) {                                                                             \
+            fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);                        \
+            exit(EXIT_FAILURE);                                                                    \
+        }                                                                                          \
+    } while (0)
 
 static const char session[] = "01234567-89ab-4cde-8fab-0123456789ab";
 
-static gps_data_point sample(void)
-{
-    return (gps_data_point){
-        .latitude_deg=37.5, .longitude_deg=127, .altitude_m=15.5,
-        .speed_kmh=12.25, .course_deg=90, .year=2024, .month=2, .day=29,
-        .hour=12, .minute=34, .second=56.125,
-        .satellites_used=8, .fix_quality=1, .hdop=0.9,
-        .position_valid=true, .altitude_valid=true, .speed_valid=true,
-        .course_valid=true, .datetime_valid=true
-    };
+static gps_data_point sample(void) {
+    return (gps_data_point){.latitude_deg = 37.5,
+                            .longitude_deg = 127,
+                            .altitude_m = 15.5,
+                            .speed_kmh = 12.25,
+                            .course_deg = 90,
+                            .year = 2024,
+                            .month = 2,
+                            .day = 29,
+                            .hour = 12,
+                            .minute = 34,
+                            .second = 56.125,
+                            .satellites_used = 8,
+                            .fix_quality = 1,
+                            .hdop = 0.9,
+                            .position_valid = true,
+                            .altitude_valid = true,
+                            .speed_valid = true,
+                            .course_valid = true,
+                            .datetime_valid = true};
 }
 
-int main(void)
-{
+int main(void) {
     uint8_t buffer[GPS_PROTOBUF_MAX_SIZE + 3];
     size_t length = 99;
     gps_data_point point = sample();
@@ -41,9 +53,8 @@ int main(void)
     CHECK(p->has_altitude_m && p->altitude_m == 15.5);
     CHECK(p->has_speed_kmh && p->speed_kmh == 12.25);
     CHECK(p->has_course_deg && p->course_deg == 90);
-    CHECK(p->has_datetime_utc && p->datetime_utc.year == 2024 &&
-          p->datetime_utc.month == 2 && p->datetime_utc.day == 29 &&
-          p->datetime_utc.hour == 12 && p->datetime_utc.minute == 34 &&
+    CHECK(p->has_datetime_utc && p->datetime_utc.year == 2024 && p->datetime_utc.month == 2 &&
+          p->datetime_utc.day == 29 && p->datetime_utc.hour == 12 && p->datetime_utc.minute == 34 &&
           p->datetime_utc.second == 56.125);
     CHECK(p->satellites_used == 8 && p->fix_quality == 1 && p->has_hdop && p->hdop == 0.9);
 
@@ -73,20 +84,21 @@ int main(void)
     gps_data_point batch[GPS_PROTOBUF_MAX_POINTS];
     for (size_t i = 0; i < GPS_PROTOBUF_MAX_POINTS; ++i)
         batch[i] = sample();
-    CHECK(encode_gps_protobuf(session, 7, batch, GPS_PROTOBUF_MAX_POINTS,
-                              buffer, sizeof buffer, &length) == 0);
+    CHECK(encode_gps_protobuf(session, 7, batch, GPS_PROTOBUF_MAX_POINTS, buffer, sizeof buffer,
+                              &length) == 0);
     CHECK(decode_gps_protobuf(buffer, length, &decoded) == 0);
     CHECK(decoded.points_count == GPS_PROTOBUF_MAX_POINTS);
-    CHECK(encode_gps_protobuf(session, 7, batch, GPS_PROTOBUF_MAX_POINTS + 1,
-                              buffer, sizeof buffer, &length) == -1 && length == 0);
+    CHECK(encode_gps_protobuf(session, 7, batch, GPS_PROTOBUF_MAX_POINTS + 1, buffer, sizeof buffer,
+                              &length) == -1 &&
+          length == 0);
 
     CHECK(encode_gps_protobuf(session, 7, NULL, 0, buffer, sizeof buffer, &length) == 0);
     CHECK(decode_gps_protobuf(buffer, length, &decoded) == 0 && decoded.points_count == 0);
     CHECK(encode_gps_protobuf(NULL, 7, &point, 1, buffer, sizeof buffer, &length) == -1);
     CHECK(encode_gps_protobuf("", 7, &point, 1, buffer, sizeof buffer, &length) == -1);
     CHECK(encode_gps_protobuf("bad/session", 7, &point, 1, buffer, sizeof buffer, &length) == -1);
-    CHECK(encode_gps_protobuf("01234567-89ab-4cde-8fab-0123456789abX", 7, &point, 1,
-                              buffer, sizeof buffer, &length) == -1);
+    CHECK(encode_gps_protobuf("01234567-89ab-4cde-8fab-0123456789abX", 7, &point, 1, buffer,
+                              sizeof buffer, &length) == -1);
     CHECK(encode_gps_protobuf(session, -1, &point, 1, buffer, sizeof buffer, &length) == -1);
     CHECK(encode_gps_protobuf(session, 7, NULL, 1, buffer, sizeof buffer, &length) == -1);
     CHECK(encode_gps_protobuf(session, 7, &point, 1, NULL, sizeof buffer, &length) == -1);
@@ -102,12 +114,12 @@ int main(void)
     point.course_deg = 360;
     CHECK(encode_gps_protobuf(session, 7, &point, 1, buffer, sizeof buffer, &length) == -1);
 
-    point = (gps_data_point){.latitude_deg=NAN, .altitude_m=INFINITY};
+    point = (gps_data_point){.latitude_deg = NAN, .altitude_m = INFINITY};
     CHECK(encode_gps_protobuf(session, 7, &point, 1, buffer, sizeof buffer, &length) == 0);
     CHECK(decode_gps_protobuf(buffer, length, &decoded) == 0);
     p = &decoded.points[0];
-    CHECK(!p->has_position && !p->has_altitude_m && !p->has_speed_kmh &&
-          !p->has_course_deg && !p->has_datetime_utc && !p->has_hdop);
+    CHECK(!p->has_position && !p->has_altitude_m && !p->has_speed_kmh && !p->has_course_deg &&
+          !p->has_datetime_utc && !p->has_hdop);
     CHECK(p->satellites_used == 0 && p->fix_quality == 0);
 
     puts("Protobuf encode/decode tests passed.");

@@ -6,201 +6,367 @@
 
 /* A fake REYAX module on a PTY: answers AT queries from a settings table and
  * records the last AT+SEND payload. */
-static struct { int fd; char address[16], last_send[300]; int sends; atomic_bool done; } module;
-static void reply(const char *text) { dprintf(module.fd,"%s\r\n",text); }
+static struct {
+    int fd;
+    char address[16], last_send[300];
+    int sends;
+    atomic_bool done;
+} module;
+static void reply(const char *text) {
+    dprintf(module.fd, "%s\r\n", text);
+}
 static void *fake_module(void *unused) {
-    (void)unused; char line[512]; size_t used=0;
+    (void)unused;
+    char line[512];
+    size_t used = 0;
     while (!atomic_load(&module.done)) {
-        char c; ssize_t n=read(module.fd,&c,1);
-        if (n!=1) { if (n<0 && errno!=EAGAIN && errno!=EIO) break; pause_ms(5); continue; }
-        if (c=='\r') continue;
-        if (c!='\n') { if (used<sizeof line-1) line[used++]=c; continue; }
-        line[used]=0; used=0;
-        if (!strcmp(line,"AT") || !strncmp(line,"AT+CPIN=",8)) reply("+OK");
-        else if (!strncmp(line,"AT+SEND=",8)) { snprintf(module.last_send,sizeof module.last_send,"%.299s",line+8); module.sends++; reply("+OK"); }
-        else if (!strcmp(line,"AT+ADDRESS?")) { char r[48]; snprintf(r,sizeof r,"+ADDRESS=%s",module.address); reply(r); }
-        else if (!strncmp(line,"AT+ADDRESS=",11)) { snprintf(module.address,sizeof module.address,"%.15s",line+11); reply("+OK"); }
-        else if (!strcmp(line,"AT+NETWORKID?")) reply("+NETWORKID=6");
-        else if (!strcmp(line,"AT+BAND?")) reply("+BAND=920900000");
-        else if (!strcmp(line,"AT+PARAMETER?")) reply("+PARAMETER=9,7,1,4");
-        else if (!strcmp(line,"AT+MODE?")) reply("+MODE=0");
-        else reply("+ERR=4");
+        char c;
+        ssize_t n = read(module.fd, &c, 1);
+        if (n != 1) {
+            if (n < 0 && errno != EAGAIN && errno != EIO)
+                break;
+            pause_ms(5);
+            continue;
+        }
+        if (c == '\r')
+            continue;
+        if (c != '\n') {
+            if (used < sizeof line - 1)
+                line[used++] = c;
+            continue;
+        }
+        line[used] = 0;
+        used = 0;
+        if (!strcmp(line, "AT") || !strncmp(line, "AT+CPIN=", 8))
+            reply("+OK");
+        else if (!strncmp(line, "AT+SEND=", 8)) {
+            snprintf(module.last_send, sizeof module.last_send, "%.299s", line + 8);
+            module.sends++;
+            reply("+OK");
+        } else if (!strcmp(line, "AT+ADDRESS?")) {
+            char r[48];
+            snprintf(r, sizeof r, "+ADDRESS=%s", module.address);
+            reply(r);
+        } else if (!strncmp(line, "AT+ADDRESS=", 11)) {
+            snprintf(module.address, sizeof module.address, "%.15s", line + 11);
+            reply("+OK");
+        } else if (!strcmp(line, "AT+NETWORKID?"))
+            reply("+NETWORKID=6");
+        else if (!strcmp(line, "AT+BAND?"))
+            reply("+BAND=920900000");
+        else if (!strcmp(line, "AT+PARAMETER?"))
+            reply("+PARAMETER=9,7,1,4");
+        else if (!strcmp(line, "AT+MODE?"))
+            reply("+MODE=0");
+        else
+            reply("+ERR=4");
     }
     return NULL;
 }
 /* A fake EBYTE UWB module: AT commands arrive without CR/LF. */
-static struct { int fd; atomic_bool done, silent; } uwb_fake;
+static struct {
+    int fd;
+    atomic_bool done, silent;
+} uwb_fake;
 static void *fake_uwb(void *unused) {
-    (void)unused; char seen[64]; size_t used=0;
+    (void)unused;
+    char seen[64];
+    size_t used = 0;
     while (!atomic_load(&uwb_fake.done)) {
-        char c; if (read(uwb_fake.fd,&c,1)!=1) { pause_ms(5); continue; }
-        if (used==sizeof seen-1) used=0;
-        seen[used++]=c; seen[used]=0;
-        if (atomic_load(&uwb_fake.silent)) continue;
-        if (strstr(seen,"+++")) { dprintf(uwb_fake.fd,"AT_MODE\r\n"); used=0; }
-        else if (strstr(seen,"AT+EXIT")) { dprintf(uwb_fake.fd,"OK\r\n"); used=0; }
+        char c;
+        if (read(uwb_fake.fd, &c, 1) != 1) {
+            pause_ms(5);
+            continue;
+        }
+        if (used == sizeof seen - 1)
+            used = 0;
+        seen[used++] = c;
+        seen[used] = 0;
+        if (atomic_load(&uwb_fake.silent))
+            continue;
+        if (strstr(seen, "+++")) {
+            dprintf(uwb_fake.fd, "AT_MODE\r\n");
+            used = 0;
+        } else if (strstr(seen, "AT+EXIT")) {
+            dprintf(uwb_fake.fd, "OK\r\n");
+            used = 0;
+        }
     }
     return NULL;
 }
 static int pty(char *slave, size_t size) {
-    int fd=posix_openpt(O_RDWR|O_NOCTTY); assert(fd>=0 && !grantpt(fd) && !unlockpt(fd));
-    snprintf(slave,size,"%s",ptsname(fd));
-    struct termios t; assert(!tcgetattr(fd,&t)); cfmakeraw(&t); assert(!tcsetattr(fd,TCSANOW,&t));
+    int fd = posix_openpt(O_RDWR | O_NOCTTY);
+    assert(fd >= 0 && !grantpt(fd) && !unlockpt(fd));
+    snprintf(slave, size, "%s", ptsname(fd));
+    struct termios t;
+    assert(!tcgetattr(fd, &t));
+    cfmakeraw(&t);
+    assert(!tcsetattr(fd, TCSANOW, &t));
     return fd;
 }
 
 int main(void) {
-    static stream_state s={.mutex=PTHREAD_MUTEX_INITIALIZER,.rider=2,.push_fd=-1,
-        .device="/dev/test",.uwb_port="/dev/uwb-test",.host="pi2304"};
-    strcpy(s.session,"0123456789abcdef0123456789abcdef");
-    snprintf(s.identity,sizeof s.identity,"r2-%s",s.session);
-    gps_data_point point={0}; size_t a=0,b=0;
-    char *first=raw_payload(&s,&point,1,&a),*next=raw_payload(&s,&point,2,&b);
-    assert(first && next && a==b && memcmp(first,next,a));
+    static stream_state s = {.mutex = PTHREAD_MUTEX_INITIALIZER,
+                             .rider = 2,
+                             .push_fd = -1,
+                             .device = "/dev/test",
+                             .uwb_port = "/dev/uwb-test",
+                             .host = "pi2304"};
+    strcpy(s.session, "0123456789abcdef0123456789abcdef");
+    snprintf(s.identity, sizeof s.identity, "r2-%s", s.session);
+    gps_data_point point = {0};
+    size_t a = 0, b = 0;
+    char *first = raw_payload(&s, &point, 1, &a), *next = raw_payload(&s, &point, 2, &b);
+    assert(first && next && a == b && memcmp(first, next, a));
     argos_GpsBatch decoded;
-    assert(!decode_gps_protobuf((uint8_t *)first,a,&decoded));
-    assert(decoded.user_id==2 && !strcmp(decoded.session_id,s.identity));
-    assert(decoded.points_count==1 && !decoded.points[0].has_position);
-    free(first); free(next);
-    cJSON *json=gps_payload(&s,&point,1,12345);
-    assert(cJSON_IsNull(cJSON_GetObjectItem(json,"latitude")));
-    assert(cJSON_IsNull(cJSON_GetObjectItem(json,"ts_ms")));
-    assert(cJSON_IsFalse(cJSON_GetObjectItem(json,"synthetic"))); cJSON_Delete(json);
-    point=(gps_data_point){.position_valid=true,.latitude_deg=37.65,.longitude_deg=126.77,
-        .datetime_valid=true,.year=2026,.month=10,.day=11,.hour=10,.minute=0,.second=1.25};
-    assert(point_time(&point)==1791712801250LL);
-    first=raw_payload(&s,&point,3,&a); assert(first);
-    assert(!decode_gps_protobuf((uint8_t *)first,a,&decoded));
-    assert(decoded.points[0].has_position && decoded.points[0].position.latitude_deg==37.65);
-    assert(decoded.points[0].has_datetime_utc && decoded.points[0].datetime_utc.second==1.25); free(first);
-    uwb_reading reading={.peer_address=0xAA01,.wire_address=0x01AA,.distance_cm=0};
-    json=uwb_payload(&reading,1);
-    assert(cJSON_GetArraySize(json)==4 && cJSON_GetObjectItem(json,"sequence")->valueint==1);
-    assert(cJSON_GetObjectItem(json,"distance_m")->valuedouble==0);
-    assert(!strcmp(cJSON_GetObjectItem(json,"peer_address")->valuestring,"AA01")); cJSON_Delete(json);
+    assert(!decode_gps_protobuf((uint8_t *)first, a, &decoded));
+    assert(decoded.user_id == 2 && !strcmp(decoded.session_id, s.identity));
+    assert(decoded.points_count == 1 && !decoded.points[0].has_position);
+    free(first);
+    free(next);
+    cJSON *json = gps_payload(&s, &point, 1, 12345);
+    assert(cJSON_IsNull(cJSON_GetObjectItem(json, "latitude")));
+    assert(cJSON_IsNull(cJSON_GetObjectItem(json, "ts_ms")));
+    assert(cJSON_IsFalse(cJSON_GetObjectItem(json, "synthetic")));
+    cJSON_Delete(json);
+    point = (gps_data_point){.position_valid = true,
+                             .latitude_deg = 37.65,
+                             .longitude_deg = 126.77,
+                             .datetime_valid = true,
+                             .year = 2026,
+                             .month = 10,
+                             .day = 11,
+                             .hour = 10,
+                             .minute = 0,
+                             .second = 1.25};
+    assert(point_time(&point) == 1791712801250LL);
+    first = raw_payload(&s, &point, 3, &a);
+    assert(first);
+    assert(!decode_gps_protobuf((uint8_t *)first, a, &decoded));
+    assert(decoded.points[0].has_position && decoded.points[0].position.latitude_deg == 37.65);
+    assert(decoded.points[0].has_datetime_utc && decoded.points[0].datetime_utc.second == 1.25);
+    free(first);
+    uwb_reading reading = {.peer_address = 0xAA01, .wire_address = 0x01AA, .distance_cm = 0};
+    json = uwb_payload(&reading, 1);
+    assert(cJSON_GetArraySize(json) == 4 && cJSON_GetObjectItem(json, "sequence")->valueint == 1);
+    assert(cJSON_GetObjectItem(json, "distance_m")->valuedouble == 0);
+    assert(!strcmp(cJSON_GetObjectItem(json, "peer_address")->valuestring, "AA01"));
+    cJSON_Delete(json);
     /* An unconfigured radar is reported as disabled, not as a lost link. */
-    cJSON *rear=radar_receiver_snapshot();
-    assert(!strcmp(cJSON_GetObjectItem(rear,"status")->valuestring,"disabled") && cJSON_IsFalse(cJSON_GetObjectItem(rear,"connected")));
+    cJSON *rear = radar_receiver_snapshot();
+    assert(!strcmp(cJSON_GetObjectItem(rear, "status")->valuestring, "disabled") &&
+           cJSON_IsFalse(cJSON_GetObjectItem(rear, "connected")));
     cJSON_Delete(rear);
-    assert(radar_address_valid("7C:E8:B1:D3:8B:4E") && !radar_address_valid("7C:E8:B1:D3:8B") && !radar_address_valid("7C-E8-B1-D3-8B-4E"));
+    assert(radar_address_valid("7C:E8:B1:D3:8B:4E") && !radar_address_valid("7C:E8:B1:D3:8B") &&
+           !radar_address_valid("7C-E8-B1-D3-8B-4E"));
     /* A full queue keeps what is pending and counts what it refuses. */
-    assert(!enqueue(&s,"first",strdup("original"),8));
-    for (int i=1;i<QUEUE_CAP;i++) assert(!enqueue(&s,"gps",strdup("point"),5));
-    assert(enqueue(&s,"overflow",strdup("later"),5)==-1);
-    assert(s.dropped==1 && s.count==QUEUE_CAP && !strcmp(s.queue[s.head].bytes,"original"));
-    for (size_t i=0;i<s.count;i++) free(s.queue[i].bytes);
-    s.count=s.head=s.bytes=0;
-    assert(!enqueue(&s,"large",calloc(1,QUEUE_BYTES),QUEUE_BYTES));
-    assert(enqueue(&s,"bytes-overflow",strdup("x"),1)==-1);
-    assert(s.count==1 && s.bytes==QUEUE_BYTES); free(s.queue[0].bytes);
+    assert(!enqueue(&s, "first", strdup("original"), 8));
+    for (int i = 1; i < QUEUE_CAP; i++)
+        assert(!enqueue(&s, "gps", strdup("point"), 5));
+    assert(enqueue(&s, "overflow", strdup("later"), 5) == -1);
+    assert(s.dropped == 1 && s.count == QUEUE_CAP && !strcmp(s.queue[s.head].bytes, "original"));
+    for (size_t i = 0; i < s.count; i++)
+        free(s.queue[i].bytes);
+    s.count = s.head = s.bytes = 0;
+    assert(!enqueue(&s, "large", calloc(1, QUEUE_BYTES), QUEUE_BYTES));
+    assert(enqueue(&s, "bytes-overflow", strdup("x"), 1) == -1);
+    assert(s.count == 1 && s.bytes == QUEUE_BYTES);
+    free(s.queue[0].bytes);
     /* Phone feed: only Tailscale or loopback targets, one self-describing datagram per reading. */
-    static stream_state none={.push_fd=-1};
-    assert(!push_configure(&none,NULL) && none.push_fd<0);
-    push(&none,"gps",NULL); push_radar(&none,NULL); push_lora(&none);
-    assert(push_configure(&none,"192.168.1.20:8770")==-1 && push_configure(&none,"8.8.8.8:8770")==-1);
-    assert(push_configure(&none,"100.64.10.5")==-1 && push_configure(&none,"100.64.10.5:0")==-1);
-    assert(push_configure(&none,"100.128.0.1:8770")==-1 && push_configure(&none,"phone.ts.net:8770")==-1);
-    assert(!push_configure(&none,"100.64.10.5:8770") && none.push_fd>=0); close(none.push_fd);
-    int receiver=socket(AF_INET,SOCK_DGRAM,0); assert(receiver>=0);
-    struct sockaddr_in local={.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_LOOPBACK)}; socklen_t size=sizeof local;
-    assert(!bind(receiver,(struct sockaddr *)&local,sizeof local) && !getsockname(receiver,(struct sockaddr *)&local,&size));
-    struct timeval wait={.tv_sec=2}; setsockopt(receiver,SOL_SOCKET,SO_RCVTIMEO,&wait,sizeof wait);
-    char target[32],datagram[2048]; snprintf(target,sizeof target,"127.0.0.1:%u",ntohs(local.sin_port));
-    assert(!push_configure(&s,target));
-    cJSON *frame=cJSON_Parse("{\"schema_version\":1,\"source\":\"rear-radar\",\"status\":\"ok\",\"connected\":true,"
-        "\"stale\":false,\"radar_present\":true,\"age_seconds\":0.1,\"sequence\":9,\"warning\":\"SAFE\",\"target_count\":0,"
-        "\"targets\":[],\"device_address\":\"AA:BB\",\"last_error\":\"private\",\"frames_received\":3}");
-    cJSON *targets=cJSON_GetObjectItem(frame,"targets");
-    for (int i=0;i<10;i++) cJSON_AddItemToArray(targets,cJSON_Parse(
-        "{\"distance_m\":42,\"speed_kmh\":35,\"angle_deg\":-12,\"direction\":1,\"snr\":120,\"ttc_seconds\":4.32}"));
-    push_radar(&s,frame); cJSON_Delete(frame);
-    ssize_t got=recv(receiver,datagram,sizeof datagram-1,0); assert(got>0 && got<=1252); datagram[got]=0;
-    assert(!strstr(datagram,"private") && !strstr(datagram,"AA:BB"));
-    json=cJSON_Parse(datagram);
-    assert(cJSON_GetObjectItem(json,"v")->valueint==1 && !strcmp(cJSON_GetObjectItem(json,"kind")->valuestring,"radar"));
-    assert(!strcmp(cJSON_GetObjectItem(json,"device")->valuestring,"pi2304") && cJSON_GetObjectItem(json,"rider_id")->valueint==2);
-    assert(cJSON_GetObjectItem(json,"seq")->valueint==1 && cJSON_GetObjectItem(json,"sent_at_ms")->valuedouble>0);
-    assert(cJSON_GetArraySize(cJSON_GetObjectItem(cJSON_GetObjectItem(json,"body"),"targets"))==10); cJSON_Delete(json);
-    json=gps_payload(&s,&point,4,12345); push(&s,"gps",json); cJSON_Delete(json);
-    got=recv(receiver,datagram,sizeof datagram-1,0); assert(got>0 && got<=1200); datagram[got]=0;
-    json=cJSON_Parse(datagram);
-    assert(cJSON_GetObjectItem(json,"seq")->valueint==2 && cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetObjectItem(json,"body"),"fix_valid")));
+    static stream_state none = {.push_fd = -1};
+    assert(!push_configure(&none, NULL) && none.push_fd < 0);
+    push(&none, "gps", NULL);
+    push_radar(&none, NULL);
+    push_lora(&none);
+    assert(push_configure(&none, "192.168.1.20:8770") == -1 &&
+           push_configure(&none, "8.8.8.8:8770") == -1);
+    assert(push_configure(&none, "100.64.10.5") == -1 &&
+           push_configure(&none, "100.64.10.5:0") == -1);
+    assert(push_configure(&none, "100.128.0.1:8770") == -1 &&
+           push_configure(&none, "phone.ts.net:8770") == -1);
+    assert(!push_configure(&none, "100.64.10.5:8770") && none.push_fd >= 0);
+    close(none.push_fd);
+    int receiver = socket(AF_INET, SOCK_DGRAM, 0);
+    assert(receiver >= 0);
+    struct sockaddr_in local = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    socklen_t size = sizeof local;
+    assert(!bind(receiver, (struct sockaddr *)&local, sizeof local) &&
+           !getsockname(receiver, (struct sockaddr *)&local, &size));
+    struct timeval wait = {.tv_sec = 2};
+    setsockopt(receiver, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
+    char target[32], datagram[2048];
+    snprintf(target, sizeof target, "127.0.0.1:%u", ntohs(local.sin_port));
+    assert(!push_configure(&s, target));
+    cJSON *frame = cJSON_Parse(
+        "{\"schema_version\":1,\"source\":\"rear-radar\",\"status\":\"ok\",\"connected\":true,"
+        "\"stale\":false,\"radar_present\":true,\"age_seconds\":0.1,\"sequence\":9,\"warning\":"
+        "\"SAFE\",\"target_count\":0,"
+        "\"targets\":[],\"device_address\":\"AA:BB\",\"last_error\":\"private\",\"frames_"
+        "received\":3}");
+    cJSON *targets = cJSON_GetObjectItem(frame, "targets");
+    for (int i = 0; i < 10; i++)
+        cJSON_AddItemToArray(targets,
+                             cJSON_Parse("{\"distance_m\":42,\"speed_kmh\":35,\"angle_deg\":-12,"
+                                         "\"direction\":1,\"snr\":120,\"ttc_seconds\":4.32}"));
+    push_radar(&s, frame);
+    cJSON_Delete(frame);
+    ssize_t got = recv(receiver, datagram, sizeof datagram - 1, 0);
+    assert(got > 0 && got <= 1252);
+    datagram[got] = 0;
+    assert(!strstr(datagram, "private") && !strstr(datagram, "AA:BB"));
+    json = cJSON_Parse(datagram);
+    assert(cJSON_GetObjectItem(json, "v")->valueint == 1 &&
+           !strcmp(cJSON_GetObjectItem(json, "kind")->valuestring, "radar"));
+    assert(!strcmp(cJSON_GetObjectItem(json, "device")->valuestring, "pi2304") &&
+           cJSON_GetObjectItem(json, "rider_id")->valueint == 2);
+    assert(cJSON_GetObjectItem(json, "seq")->valueint == 1 &&
+           cJSON_GetObjectItem(json, "sent_at_ms")->valuedouble > 0);
+    assert(cJSON_GetArraySize(cJSON_GetObjectItem(cJSON_GetObjectItem(json, "body"), "targets")) ==
+           10);
+    cJSON_Delete(json);
+    json = gps_payload(&s, &point, 4, 12345);
+    push(&s, "gps", json);
+    cJSON_Delete(json);
+    got = recv(receiver, datagram, sizeof datagram - 1, 0);
+    assert(got > 0 && got <= 1200);
+    datagram[got] = 0;
+    json = cJSON_Parse(datagram);
+    assert(cJSON_GetObjectItem(json, "seq")->valueint == 2 &&
+           cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetObjectItem(json, "body"), "fix_valid")));
     cJSON_Delete(json);
     /* A receiver that reports without a fix is still shown to the phone as present. */
-    gps_data_point indoors={.receiver_reporting=true};
-    json=gps_payload(&s,&indoors,5,12345);
-    assert(cJSON_IsFalse(cJSON_GetObjectItem(json,"fix_valid")) && cJSON_IsTrue(cJSON_GetObjectItem(json,"receiver_reporting")));
-    cJSON_Delete(json); indoors.receiver_reporting=false; json=gps_payload(&s,&indoors,6,12345);
-    assert(cJSON_IsFalse(cJSON_GetObjectItem(json,"receiver_reporting"))); cJSON_Delete(json);
+    gps_data_point indoors = {.receiver_reporting = true};
+    json = gps_payload(&s, &indoors, 5, 12345);
+    assert(cJSON_IsFalse(cJSON_GetObjectItem(json, "fix_valid")) &&
+           cJSON_IsTrue(cJSON_GetObjectItem(json, "receiver_reporting")));
+    cJSON_Delete(json);
+    indoors.receiver_reporting = false;
+    json = gps_payload(&s, &indoors, 6, 12345);
+    assert(cJSON_IsFalse(cJSON_GetObjectItem(json, "receiver_reporting")));
+    cJSON_Delete(json);
     /* The phone's LoRa body keeps the peer's reachability and position only. */
-    s.lora=cJSON_Parse("{\"schema_version\":1,\"rider_id\":2,\"transport\":\"lora\",\"connected\":true,\"sent_count\":9,"
-        "\"received_at_ms\":5,\"sent_at_ms\":4,\"rssi_dbm\":-40,\"snr_reported\":10,\"fix_valid\":true,"
-        "\"latitude\":37.65,\"longitude\":126.77,\"fix_at_ms\":3}");
-    push_lora(&s); cJSON_Delete(s.lora); s.lora=NULL; push_lora(&s);
-    got=recv(receiver,datagram,sizeof datagram-1,0); assert(got>0); datagram[got]=0;
-    json=cJSON_Parse(datagram); cJSON *link=cJSON_GetObjectItem(json,"body");
-    assert(!strcmp(cJSON_GetObjectItem(json,"kind")->valuestring,"lora") && cJSON_GetArraySize(link)==6);
-    assert(cJSON_IsTrue(cJSON_GetObjectItem(link,"connected")) && cJSON_GetObjectItem(link,"latitude")->valuedouble==37.65);
-    assert(!cJSON_GetObjectItem(link,"sent_count") && !cJSON_GetObjectItem(link,"rssi_dbm"));
-    cJSON_Delete(json); close(receiver); close(s.push_fd);
-    assert(atomic_load(&s.push_sent)==3 && !atomic_load(&s.push_failed));
+    s.lora = cJSON_Parse("{\"schema_version\":1,\"rider_id\":2,\"transport\":\"lora\","
+                         "\"connected\":true,\"sent_count\":9,"
+                         "\"received_at_ms\":5,\"sent_at_ms\":4,\"rssi_dbm\":-40,\"snr_reported\":"
+                         "10,\"fix_valid\":true,"
+                         "\"latitude\":37.65,\"longitude\":126.77,\"fix_at_ms\":3}");
+    push_lora(&s);
+    cJSON_Delete(s.lora);
+    s.lora = NULL;
+    push_lora(&s);
+    got = recv(receiver, datagram, sizeof datagram - 1, 0);
+    assert(got > 0);
+    datagram[got] = 0;
+    json = cJSON_Parse(datagram);
+    cJSON *link = cJSON_GetObjectItem(json, "body");
+    assert(!strcmp(cJSON_GetObjectItem(json, "kind")->valuestring, "lora") &&
+           cJSON_GetArraySize(link) == 6);
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(link, "connected")) &&
+           cJSON_GetObjectItem(link, "latitude")->valuedouble == 37.65);
+    assert(!cJSON_GetObjectItem(link, "sent_count") && !cJSON_GetObjectItem(link, "rssi_dbm"));
+    cJSON_Delete(json);
+    close(receiver);
+    close(s.push_fd);
+    assert(atomic_load(&s.push_sent) == 3 && !atomic_load(&s.push_failed));
     /* LoRa in-process: configure a fake module, accept and acknowledge a peer
      * report, and fail fast when the module resets. */
-    char slave[64],keyfile[]="/tmp/argos-lora-key.XXXXXX";
-    module.fd=pty(slave,sizeof slave); strcpy(module.address,"999");
-    int key=mkstemp(keyfile); assert(key>=0 && write(key,"0123456789ABCDEF0123456789ABCDEF",32)==32); close(key);
-    pthread_t radio; assert(!pthread_create(&radio,NULL,fake_module,NULL));
-    lora_link radio_link; char reason[128];
-    assert(lora_link_open(&radio_link,"/nonexistent-lora",1,keyfile,&stopping,reason,sizeof reason)==-1 && strstr(reason,"busy"));
-    assert(!lora_link_open(&radio_link,slave,1,keyfile,&stopping,reason,sizeof reason));
-    assert(!strcmp(module.address,"201") && radio_link.peer_address==202);
-    struct lora_packet report={.kind='G',.rider=2,.session=0x1234,.sequence=1,.sent_ms=milliseconds()};
-    char payload[LORA_PAYLOAD_MAX+1],frame_line[400]; int length=lora_encode(payload,sizeof payload,&report); assert(length>0);
-    snprintf(frame_line,sizeof frame_line,"+RCV=202,%d,%s,-40,10",length,payload); reply(frame_line);
-    for (int i=0;i<40 && !module.sends;i++) assert(!lora_link_step(&radio_link,NULL,0));
-    assert(module.sends==1 && strstr(module.last_send,"202,") && strstr(module.last_send,"AG1,A,1,0000000000001234,1,"));
-    cJSON *radio_status=lora_link_status(&radio_link);
-    assert(cJSON_IsTrue(cJSON_GetObjectItem(radio_status,"connected")) && cJSON_GetObjectItem(radio_status,"received_count")->valueint==1);
-    assert(cJSON_GetObjectItem(radio_status,"rssi_dbm")->valueint==-40 && cJSON_IsFalse(cJSON_GetObjectItem(radio_status,"fix_valid")));
+    char slave[64], keyfile[] = "/tmp/argos-lora-key.XXXXXX";
+    module.fd = pty(slave, sizeof slave);
+    strcpy(module.address, "999");
+    int key = mkstemp(keyfile);
+    assert(key >= 0 && write(key, "0123456789ABCDEF0123456789ABCDEF", 32) == 32);
+    close(key);
+    pthread_t radio;
+    assert(!pthread_create(&radio, NULL, fake_module, NULL));
+    lora_link radio_link;
+    char reason[128];
+    assert(lora_link_open(&radio_link, "/nonexistent-lora", 1, keyfile, &stopping, reason,
+                          sizeof reason) == -1 &&
+           strstr(reason, "busy"));
+    assert(!lora_link_open(&radio_link, slave, 1, keyfile, &stopping, reason, sizeof reason));
+    assert(!strcmp(module.address, "201") && radio_link.peer_address == 202);
+    struct lora_packet report = {
+        .kind = 'G', .rider = 2, .session = 0x1234, .sequence = 1, .sent_ms = milliseconds()};
+    char payload[LORA_PAYLOAD_MAX + 1], frame_line[400];
+    int length = lora_encode(payload, sizeof payload, &report);
+    assert(length > 0);
+    snprintf(frame_line, sizeof frame_line, "+RCV=202,%d,%s,-40,10", length, payload);
+    reply(frame_line);
+    for (int i = 0; i < 40 && !module.sends; i++)
+        assert(!lora_link_step(&radio_link, NULL, 0));
+    assert(module.sends == 1 && strstr(module.last_send, "202,") &&
+           strstr(module.last_send, "AG1,A,1,0000000000001234,1,"));
+    cJSON *radio_status = lora_link_status(&radio_link);
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(radio_status, "connected")) &&
+           cJSON_GetObjectItem(radio_status, "received_count")->valueint == 1);
+    assert(cJSON_GetObjectItem(radio_status, "rssi_dbm")->valueint == -40 &&
+           cJSON_IsFalse(cJSON_GetObjectItem(radio_status, "fix_valid")));
     cJSON_Delete(radio_status);
     reply("+RESET");
-    int step=0; for (int i=0;i<40 && !step;i++) step=lora_link_step(&radio_link,NULL,0);
-    assert(step==-1);
-    lora_link_close(&radio_link); atomic_store(&module.done,true); pthread_join(radio,NULL); close(module.fd); unlink(keyfile);
+    int step = 0;
+    for (int i = 0; i < 40 && !step; i++)
+        step = lora_link_step(&radio_link, NULL, 0);
+    assert(step == -1);
+    lora_link_close(&radio_link);
+    atomic_store(&module.done, true);
+    pthread_join(radio, NULL);
+    close(module.fd);
+    unlink(keyfile);
 
     /* UWB start check: the module must answer AT mode, not only open. */
-    uwb_fake.fd=pty(slave,sizeof slave); fcntl(uwb_fake.fd,F_SETFL,O_NONBLOCK);
-    pthread_t fake; assert(!pthread_create(&fake,NULL,fake_uwb,NULL));
-    assert(!uwb_open(&s.uwb_device,slave) && !uwb_check(&s.uwb_device));
-    atomic_store(&uwb_fake.silent,true);
-    assert(uwb_check(&s.uwb_device)==-1); uwb_close(&s.uwb_device);
-    atomic_store(&uwb_fake.done,true); pthread_join(fake,NULL);
+    uwb_fake.fd = pty(slave, sizeof slave);
+    fcntl(uwb_fake.fd, F_SETFL, O_NONBLOCK);
+    pthread_t fake;
+    assert(!pthread_create(&fake, NULL, fake_uwb, NULL));
+    assert(!uwb_open(&s.uwb_device, slave) && !uwb_check(&s.uwb_device));
+    atomic_store(&uwb_fake.silent, true);
+    assert(uwb_check(&s.uwb_device) == -1);
+    uwb_close(&s.uwb_device);
+    atomic_store(&uwb_fake.done, true);
+    pthread_join(fake, NULL);
 
     /* After the check, a read error reopens the port and reading continues.
      * Two PTYs stand in for the adapter before and after it re-enumerates. */
     char second[64];
-    int before=pty(slave,sizeof slave), after=pty(second,sizeof second);
-    assert(!uwb_open(&s.uwb_device,slave)); s.uwb_port=second; s.peer=0xAA01;
-    uwb_reopen_limit_ms=300;
-    pthread_t uwb; assert(!pthread_create(&uwb,NULL,read_uwb,&s));
-    assert(write(before,"P0,01AA,250cm\n",14)==14);
-    for (int i=0;i<100;i++) { pthread_mutex_lock(&s.mutex); bool seen=s.uwb!=NULL; pthread_mutex_unlock(&s.mutex); if (seen) break; pause_ms(10); }
-    assert(s.uwb && cJSON_GetObjectItem(s.uwb,"distance_m")->valuedouble==2.5);
-    close(before);
-    pause_ms(300);
-    assert(write(after,"P0,01AA,310cm\n",14)==14);
-    double distance=0;
-    for (int i=0;i<200 && distance!=3.1;i++) {
-        pthread_mutex_lock(&s.mutex); distance=cJSON_GetObjectItem(s.uwb,"distance_m")->valuedouble; pthread_mutex_unlock(&s.mutex);
+    int before = pty(slave, sizeof slave), after = pty(second, sizeof second);
+    assert(!uwb_open(&s.uwb_device, slave));
+    s.uwb_port = second;
+    s.peer = 0xAA01;
+    uwb_reopen_limit_ms = 300;
+    pthread_t uwb;
+    assert(!pthread_create(&uwb, NULL, read_uwb, &s));
+    assert(write(before, "P0,01AA,250cm\n", 14) == 14);
+    for (int i = 0; i < 100; i++) {
+        pthread_mutex_lock(&s.mutex);
+        bool seen = s.uwb != NULL;
+        pthread_mutex_unlock(&s.mutex);
+        if (seen)
+            break;
         pause_ms(10);
     }
-    assert(distance==3.1 && !atomic_load(&exit_status) && !atomic_load(&stopping));
+    assert(s.uwb && cJSON_GetObjectItem(s.uwb, "distance_m")->valuedouble == 2.5);
+    close(before);
+    pause_ms(300);
+    assert(write(after, "P0,01AA,310cm\n", 14) == 14);
+    double distance = 0;
+    for (int i = 0; i < 200 && distance != 3.1; i++) {
+        pthread_mutex_lock(&s.mutex);
+        distance = cJSON_GetObjectItem(s.uwb, "distance_m")->valuedouble;
+        pthread_mutex_unlock(&s.mutex);
+        pause_ms(10);
+    }
+    assert(distance == 3.1 && !atomic_load(&exit_status) && !atomic_load(&stopping));
     /* A port that stays gone longer than the limit means the sensor stopped:
      * the stream exits for a systemd restart. */
-    close(after); pthread_join(uwb,NULL);
-    assert(atomic_load(&exit_status)==1 && atomic_load(&stopping));
+    close(after);
+    pthread_join(uwb, NULL);
+    assert(atomic_load(&exit_status) == 1 && atomic_load(&stopping));
     cJSON_Delete(s.uwb);
 
-    puts("PASS direct stream: protobuf contracts, distinct no-fix identity, real GPS time, UWB zero range, phone-only LoRa body, bounded RAM overflow preserves pending bytes, Tailscale-only phone datagrams, disabled radar, in-process LoRa configure/ACK/reset fail-fast, UWB AT start check, UWB reopen after read error, restart when the port stays gone");
+    puts(
+        "PASS direct stream: protobuf contracts, distinct no-fix identity, real GPS time, UWB zero "
+        "range, phone-only LoRa body, bounded RAM overflow preserves pending bytes, Tailscale-only "
+        "phone datagrams, disabled radar, in-process LoRa configure/ACK/reset fail-fast, UWB AT "
+        "start check, UWB reopen after read error, restart when the port stays gone");
     return 0;
 }
