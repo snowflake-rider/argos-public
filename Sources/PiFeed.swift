@@ -94,8 +94,10 @@ struct PiFeedState {
             let fixed = gps.body["fix_valid"] as? Bool == true
             sensors["gps"] = reading("gps", source: "direct-jetstream:runtime-memory", state: fixed ? "fix" : "no_fix",
                 age: (gps.body["received_at_ms"] as? Double).map { observed - $0 }, limit: 5000, sample: gps.body)
-            // A no-fix report alone does not show a receiver; satellites in use do.
-            if fixed || (gps.body["satellites_used"] as? Int ?? 0) > 0 { inventory["gps"] = ["state": "found"] }
+            // A no-fix report alone does not show a receiver; satellites in use
+            // or the Pi's own fresh reports from the receiver do.
+            if fixed || (gps.body["satellites_used"] as? Int ?? 0) > 0
+                || gps.body["receiver_reporting"] as? Bool == true { inventory["gps"] = ["state": "found"] }
         }
         if let uwb = latest["uwb"] {
             let age = (uwb.body["received_at_ms"] as? Double).map { observed - $0 }

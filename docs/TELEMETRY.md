@@ -6,7 +6,7 @@ substitutes synthetic measurements.
 
 | Sensor | Device evidence | Latest data |
 | --- | --- | --- |
-| GPS | GPSD's active, identified GNSS inventory (`Receiver detected`) | Valid fix or waiting for satellites; satellite count when available |
+| GPS | GPSD's active, identified GNSS inventory, or on the Pi feed `receiver_reporting`, a fix or satellites in use (`Receiver detected`) | Valid fix or waiting for satellites; satellite count when available |
 | UWB | Registered USB adapter detected | Last measured peer distance |
 | LoRa | Fresh incoming packet; from the simulator also a recent ACK or an increasing module-accepted send counter | Peer connected (Pi feed) or peer confirmation, and incoming packet receipt |
 | Rear Radar | BLE connected and radar present | Valid target count, including zero |

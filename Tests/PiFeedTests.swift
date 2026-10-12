@@ -122,5 +122,12 @@ final class PiFeedTests: XCTestCase {
         model.receive(latest.snapshot, requestStartedAt: latest.receivedAt)
         XCTAssertEqual(model.row(for: .gps, at: now).device, "Unknown")
         XCTAssertEqual(model.row(for: .gps, at: now).dataState, "Waiting")
+        // Indoors the receiver still reports to GPSD, and the Pi says so.
+        state.accept(try XCTUnwrap(PiDatagram.decode(try datagram("gps", seq: 2, body: ["fix_valid": false,
+            "received_at_ms": sent - 400, "satellites_used": 0, "receiver_reporting": true]), receivedAt: now)))
+        let indoors = try XCTUnwrap(state.telemetry())
+        model.receive(indoors.snapshot, requestStartedAt: indoors.receivedAt)
+        XCTAssertEqual(model.row(for: .gps, at: now).device, "Receiver detected")
+        XCTAssertEqual(model.row(for: .gps, at: now).dataState, "Waiting")
     }
 }
