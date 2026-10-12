@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#087bd8">
+    <meta name="description" content="우리 동네 식당을 웹에서 찾고, 최대 다섯 곳을 익숙한 목소리로 들어보세요.">
+    <title>한 끼 찾아줘</title>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="site-header">
+        <a class="wordmark" href="/" aria-label="한 끼 찾아줘 처음으로">
+          <span class="brand-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+          한 끼 찾아줘
+        </a>
+        <button id="settings-open" class="icon-button" type="button" aria-label="연결 설정 열기">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
+        </button>
+      </header>
+
+      <main>
+        <section class="voice-section" aria-labelledby="main-heading">
+          <button id="connection-status" class="connection-status" type="button" aria-label="서버 연결 확인">
+            <span class="connection-dot" aria-hidden="true"></span>
+            <span id="connection-label">연결 설정이 필요해요</span>
+          </button>
+          <h1 id="main-heading">지금, 어디서<br>먹을까요?</h1>
+          <p class="intro">이 동네 식당을 웹에서 찾아<br>최대 다섯 곳을 목소리로 알려드려요.</p>
+
+          <div id="voice-control" class="voice-control">
+            <button id="record-button" class="record-button" type="button" aria-label="말하기 시작">
+              <svg id="mic-icon" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="17" y="6" width="14" height="25" rx="7"/><path d="M11 23v2a13 13 0 0 0 26 0v-2M24 38v6M17 44h14"/></svg>
+              <svg id="send-icon" viewBox="0 0 48 48" fill="none" aria-hidden="true" hidden><path d="M24 37V10M13 21l11-11 11 11"/></svg>
+              <span id="busy-spinner" class="spinner" aria-hidden="true" hidden></span>
+            </button>
+            <span id="record-timer" class="record-timer" aria-hidden="true" hidden>0:00 / 0:30</span>
+          </div>
+          <p id="action-label" class="action-label">눌러서 말하기</p>
+          <p id="status-message" class="status-message" role="status" aria-live="polite">“근처 식당 다섯 개 찾아줘”</p>
+          <button id="cancel-recording" class="text-button cancel-button" type="button" hidden>녹음 취소</button>
+
+          <div id="error-banner" class="error-banner" role="alert" hidden>
+            <p id="error-message"></p>
+            <button id="retry-query" class="text-button" type="button" hidden>진행 상황 다시 확인</button>
+          </div>
+
+          <details id="text-entry" class="text-entry">
+            <summary>대신 글로 요청하기</summary>
+            <form id="text-form">
+              <label for="query-text">찾고 싶은 식당</label>
+              <textarea id="query-text" name="text" rows="2" maxlength="300" placeholder="근처 식당 다섯 개 찾아줘" required></textarea>
+              <button id="text-submit" class="secondary-button" type="submit">현재 위치에서 찾기</button>
+            </form>
+          </details>
+          <p class="location-note"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13 6.7C13 10.2 8 14 8 14S3 10.2 3 6.7a5 5 0 1 1 10 0Z"/><circle cx="8" cy="6.5" r="1.5"/></svg>주변 검색에 iPhone의 현재 위치를 사용해요.</p>
+        </section>
+
+        <section id="result-section" class="result-section" aria-labelledby="result-heading" hidden>
+          <div id="transcript-block" class="transcript-block" hidden>
+            <span>이렇게 들었어요</span>
+            <p id="transcript-text"></p>
+          </div>
+          <div class="answer-heading">
+            <h2 id="result-heading">여기 어때요?</h2>
+            <span id="result-count" class="result-count"></span>
+          </div>
+          <div class="voice-answer">
+            <p id="answer-text"></p>
+            <div id="audio-area" class="audio-area" hidden>
+              <button id="play-answer" class="play-button" type="button">
+                <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6 3.5a.7.7 0 0 1 1.05-.61l10 5.8a1.5 1.5 0 0 1 0 2.6l-10 5.8A.7.7 0 0 1 6 16.5Z"/></svg>
+                답변 듣기
+              </button>
+              <audio id="answer-audio" controls preload="metadata" aria-label="복제 목소리로 듣는 식당 안내"></audio>
+            </div>
+            <p id="audio-status" class="audio-status" role="status" hidden></p>
+            <button id="retry-audio" class="text-button" type="button" hidden>음성 다시 받기</button>
+          </div>
+          <ol id="restaurant-list" class="restaurant-list"></ol>
+          <p class="results-note">웹 검색 결과예요. 정확한 거리와 영업 여부는 별도 확인이 필요해요. 방문 전 출처에서 위치와 영업 정보를 확인해주세요.</p>
+        </section>
+      </main>
+      <footer>
+        <p>말하고, 고르고, 맛있게.</p>
+        <p class="attribution">지역 이름 확인: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></p>
+      </footer>
+    </div>
+
+    <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
+      <div class="dialog-header">
+        <h2 id="settings-title">연결 설정</h2>
+        <button id="settings-close" class="icon-button" type="button" aria-label="설정 닫기"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </div>
+      <p class="settings-intro">Windows 서버에 설정한 접속 토큰을 넣어주세요. 이 탭을 사용하는 동안만 보관해요.</p>
+      <form id="settings-form">
+        <label for="access-token">접속 토큰</label>
+        <input id="access-token" name="token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="1024" placeholder="서버의 접속 토큰" required>
+        <button class="primary-button" type="submit">저장하고 연결 확인</button>
+      </form>
+      <p id="settings-status" class="settings-status" role="status"></p>
+      <p class="settings-note">iPhone에서는 HTTPS 주소로 열어주세요. Safari의 마이크와 위치 접근을 허용해야 음성 검색을 시작할 수 있어요.</p>
+      <button id="forget-token" class="text-button forget-token" type="button">저장한 토큰 지우기</button>
+    </dialog>
+  </body>
+</html>

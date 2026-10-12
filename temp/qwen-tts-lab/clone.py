@@ -118,7 +118,7 @@ def main():
     if not args.text.strip():
         parser.error("--text must not be empty")
     reference = args.ref_audio.expanduser().resolve(strict=True)
-    reference_text = args.ref_text_file.read_text().strip()
+    reference_text = None if args.mode == "audio-only" else args.ref_text_file.read_text().strip()
     if args.mode != "audio-only" and not reference_text:
         parser.error("The with-transcript mode requires a nonempty reference text file")
     output = args.output or LAB / "outputs" / datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d-%H%M%S")
@@ -126,7 +126,8 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
 
     from huggingface_hub import snapshot_download
-    from mlx_audio.tts.utils import load_audio, load_model
+    from mlx_audio.tts.utils import load_model
+    from mlx_audio.utils import load_audio
 
     report = {
         "model": MODEL, "revision": REVISION,
@@ -134,7 +135,8 @@ def main():
         "reference": str(reference),
         "reference_sha256": hashlib.sha256(reference.read_bytes()).hexdigest(),
         "reference_text": reference_text,
-        "reference_text_status": "Provisional ASR transcription; first interjection uncertain",
+        "reference_text_file": str(args.ref_text_file.resolve()) if reference_text else None,
+        "reference_text_status": "Provided transcript; not manually verified" if reference_text else "Not used (audio-only)",
         "text": args.text, "language": "korean", "seed": args.seed,
         "temperature": args.temperature, "max_tokens": args.max_tokens,
         "similarity_note": "Speaker-encoder cosine is a relative diagnostic, not an identity percentage or proof of an audible match.",

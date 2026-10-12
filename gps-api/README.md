@@ -1,8 +1,7 @@
 # Argos Pi API for the rider's phone
 
 A small Python 3.10+ service on each Pi for the native iPhone app: team
-position sharing and the rear-radar snapshot. Uses only the Python standard
-library. It stores nothing: since 2026-10-12 it has no database, file import,
+position sharing. Uses only the Python standard library. It stores nothing: since 2026-10-12 it has no database, file import,
 ride history, routing or matching. GPS history lives in Mac PostgreSQL and the
 iPhone reads ride history from the central API.
 
@@ -65,7 +64,6 @@ JSON with `Cache-Control: no-store`. No CORS is enabled. Mutations return 405.
 | `GET /v1/team` | Team sharing state and the peer's position while this phone holds a lease (no UWB: the phone reads it from the UDP feed) |
 | `POST /v1/team` | This phone's viewing lease `{session, sequence, enabled}` |
 | `GET /v1/team/position` | This rider's position for the paired Pi, always shared (no phone needed); needs the team credential |
-| `GET /v1/rear-radar` | The local radar receiver snapshot (see below) |
 
 ## Tests
 
@@ -73,16 +71,7 @@ JSON with `Cache-Control: no-store`. No CORS is enabled. Mutations return 405.
 python3 -m unittest discover -s tests -v
 ```
 
-These cover team sharing rules, the radar forward and actual HTTP requests
-with authorization.
+These cover team sharing rules and actual HTTP requests with authorization.
 
-## Rear radar for the iPhone
-
-`GET /v1/rear-radar` uses the same bearer authentication as the GPS endpoints.
-It forwards the existing local radar receiver snapshot from
-`http://127.0.0.1:8768/v1/rear-radar` with a one-second timeout and a 16 KiB
-response limit. No caller credentials are sent to the loopback service.
-Receiver failure returns HTTP 503 with UNKNOWN status and no targets. The
-receiver's disconnected, waiting, missing-sensor and stale snapshots are
-preserved; consumers must still check freshness before displaying targets.
-The radar service's listener remains loopback-only and acquisition is unchanged.
+Rear-radar, UWB and LoRa readings do not pass through this API: the sensor
+stream pushes them to the phone over UDP (see `argos-pi/ARCHITECTURE.md`).

@@ -70,6 +70,7 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual(routes, {
             ("/health", "GET"), ("/v1/session", "GET"), ("/v1/session", "POST"),
             ("/v1/session/points", "POST"), ("/v1/environment/latest", "GET"),
+            ("/v1/session/narration", "POST"),
             ("/v1/commentary", "POST"), ("/v1/team", "GET"), ("/v1/history", "GET"),
             ("/v1/history/<session_id>/points", "GET"), ("/v1/gps/latest", "GET")})
         # Every rider path of the access table is a real route, and the rest need the token.
@@ -86,7 +87,7 @@ class BoundaryTests(unittest.TestCase):
         self.store.latest.return_value = {"user_id": 1, "batch_id": None}
         client = create_app(self.store, TOKEN, identity).test_client()
         google = {"Authorization": "Bearer google-token"}
-        rider_paths = ("/v1/session", "/v1/session/points", "/v1/commentary", "/v1/team", "/v1/environment/latest",
+        rider_paths = ("/v1/session", "/v1/session/points", "/v1/session/narration", "/v1/commentary", "/v1/team", "/v1/environment/latest",
                        "/v1/history", "/v1/history/x/points", "/v1/history/unknown/deeper/path")
         for path in rider_paths:
             for headers in ({}, AUTH, {"Authorization": "google-token"}):

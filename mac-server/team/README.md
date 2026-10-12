@@ -4,16 +4,14 @@ pi0805 (Rider 1) and pi2304 (Rider 2) are paired so each phone can show the
 other rider. The code is the Team API in `gps-api/argos_gps/team.py`, installed
 on each Pi with `sh gps-api/deploy/install.sh` (see [gps-api](../../gps-api/README.md)).
 
-**`deploy.py` in this folder is out of date; do not run it.** It did the first
-pairing on 2026-10-10 and still copies `gps-api/argos_gps/uwb.py`, which was
-removed on 2026-10-12, so it stops before contacting a Pi. The pairing it
-created is still in place. Re-pairing (rotating the peer credential) needs this
-script updated first.
+`deploy.py` in this folder installs the current `gps-api/argos_gps` on both Pis
+from the Mac: it copies the modules, removes ones no longer in the source,
+rotates the credential the two Pis use with each other, and restarts
+`argos-gps-api`. Each phone's own API token is not changed.
 
 Private configuration on each Pi is `~/.config/argos-gps/team.json` (mode 0600):
 `peer_id`, `peer_name`, fixed Tailscale `peer_url`, `peer_token`. Never commit
-this file. The `gps_source`, `peer_uwb_address` and `uwb_db` keys in existing
-files are unused. The prototype pairs exactly these two riders; it does not
+this file. The prototype pairs exactly these two riders; it does not
 discover or enroll others.
 
 - Owner token: GET `/v1/team`; POST `/v1/team` with JSON `enabled` boolean,

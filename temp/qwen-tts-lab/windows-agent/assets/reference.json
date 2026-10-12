@@ -1,0 +1,12 @@
+{
+  "source_excerpt_s": [
+    19,
+    35
+  ],
+  "duration_s": 16,
+  "sample_rate": 24000,
+  "channels": 1,
+  "sample_width": 2,
+  "sha256": "b6b0e2763779d94bd73a56097baa1ffb34a39f8cb3a0ce1118ec994ecfcac217",
+  "transcript_status": "Compared using Whisper and Qwen ASR; not manually verified by listening"
+}

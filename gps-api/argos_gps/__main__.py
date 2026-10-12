@@ -8,7 +8,7 @@ from .server import create_server
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Argos Pi API for the rider phone: team sharing and the rear radar snapshot')
+    parser = argparse.ArgumentParser(description='Argos Pi API for the rider phone: team position sharing')
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8766)
     parser.add_argument('--token-file', type=Path)

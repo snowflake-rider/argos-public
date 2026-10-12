@@ -1,0 +1,8 @@
+# Install the CUDA 13.0 builds first with scripts/setup.sh.
+# == also accepts the installed +cu130 local version; these prevent upgrades
+# to a different Torch/Torchaudio pair during Qwen dependency resolution.
+torch==2.11.0
+torchaudio==2.11.0
+qwen-asr==0.0.6
+numpy==2.2.6
+soundfile==0.14.0

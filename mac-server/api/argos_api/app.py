@@ -1,7 +1,7 @@
 """The HTTP layer: who may call each path, request validation and JSON replies.
 
 Reads go through store.py, rides through sessions.py, ride history through
-history.py and the spoken line through commentary.py.
+history.py and spoken lines through commentary.py and narration.py.
 """
 import base64
 import binascii
@@ -17,7 +17,7 @@ import psycopg
 from psycopg_pool import PoolTimeout, TooManyRequests
 from werkzeug.exceptions import HTTPException
 
-from . import commentary
+from . import commentary, narration
 from .devices import PI_BY_RIDER
 from .google_auth import InvalidIdentity, IdentityUnavailable
 from .history import History, instant
@@ -38,6 +38,7 @@ from .sessions import Sessions, SessionConflict
 RIDER_PATHS = {
     '/v1/session': True,
     '/v1/session/points': True,
+    '/v1/session/narration': True,
     '/v1/commentary': True,
     '/v1/team': False,
     '/v1/environment/latest': False,
@@ -334,6 +335,32 @@ def create_app(store, token, google_auth=None):
         """The fixed STM32 room sensor; shared by signed-in riders, not tied to a ride."""
         args(set())
         return jsonify(environment=store.environment())
+
+    @app.post('/v1/session/narration')
+    def session_narration():
+        """Speak the phone's current ride totals using the Mac's reference voice."""
+        args(set())
+        try:
+            data = narration.validate_payload(request.get_json(silent=True))
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from None
+        session_id = data['session_id']
+        snapshot = journeys.active(g.rider, session_id)
+        if snapshot is None:
+            return error('session_conflict', 'An active session of this rider is required.', 409)
+        line = narration.line(data, snapshot['status'])
+        try:
+            audio = narration.synthesize(line)
+        except narration.SynthesisError as exc:
+            response, status = error('narration_unavailable', str(exc), exc.status_code)
+            if status == 503:
+                response.headers['Retry-After'] = '5'
+            return response, status
+        current = journeys.active(g.rider, session_id)
+        if current is None or current['revision'] != snapshot['revision']:
+            return error('session_conflict', 'Session changed. Ask for a new summary.', 409)
+        return jsonify(session_id=session_id, line=line,
+                       audio_wav_base64=base64.b64encode(audio).decode('ascii'))
 
     @app.post('/v1/commentary')
     def live_commentary():

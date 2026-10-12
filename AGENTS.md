@@ -56,15 +56,22 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
   gaps with the Pi. See [MATCHED.md](mac-server/ingest/MATCHED.md).
 - Each Pi runs `argos-jetstream.service` (binary `argos-sensor-stream`,
   built from `argos-pi` `main` on the Pi) and the small phone API from
-  `gps-api/` (team sharing and the rear-radar route only; no telemetry,
+  `gps-api/` (team position sharing only; no telemetry,
   storage, routing or matching). The Pi also pushes readings straight to the rider's phone over UDP;
   keep that path on the Pi, since rear-radar warnings depend on it. Since
   2026-10-12 the Pi sends only GPS to the Mac: UWB, radar and LoRa go to the
   phone feed alone; the broker no longer accepts `argos.riderN.telemetry.*`.
 - Mac LaunchAgents: `com.argos.tailscale-ingest-tunnel` and
   `com.argos.pi2304-ingest-tunnel` (one data tunnel per Pi), `com.argos.light`,
-  `com.argos.reverse-geocoding` (STM32 feed), `com.argos.beszel`. There are no
+  `com.argos.reverse-geocoding` (STM32 feed), `com.argos.beszel`, and
+  `com.argos.qwen-tts` (on-demand current-ride narration). There are no
   OSRM tunnels.
+- “아르고스 도라에몽” is an iPhone EmbeddingGemma 2 command. The phone sends
+  its current ride metrics to `POST /v1/session/narration`; the Mac API verifies
+  the owned active session, composes Korean facts and calls native Qwen3-TTS
+  at `127.0.0.1:18769` (`host.docker.internal` from Docker). The 16-second
+  reference and shared internal token are private under `~/.config/argos/qwen-tts/`.
+  Use `mac-server/qwen-tts/qwenttsctl start`, `stop`, and `status`; see its README.
 - Removed and not to be reintroduced: LocalCloud/Pub/Sub, HAProxy, Adminer,
   local Grafana, Pi-side matching, the Pi SQLite recorder/forwarder, the separate `argos-lora.service` and
   `argos-rear-radar.service` (LoRa and radar run inside `argos-sensor-stream`), the

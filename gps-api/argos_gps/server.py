@@ -1,11 +1,10 @@
-"""Small HTTP server for the rider's phone: team sharing and the rear radar snapshot. No storage."""
+"""Small HTTP server for the rider's phone and the paired Pi: team position sharing. No storage."""
 import hmac
 import json
 import logging
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 from .team import Team
-from .radar import rear_radar_snapshot, RadarUnavailable
 
 
 def create_server(host='127.0.0.1', port=8766, token=None, team=None):
@@ -36,16 +35,9 @@ def create_server(host='127.0.0.1', port=8766, token=None, team=None):
                 return self.reply(401, dict(error='API token required'))
             try:
                 path = [unquote(p) for p in urlsplit(self.path).path.strip('/').split('/')]
-                if path == ['v1','team']:
-                    result = team.snapshot()
-                elif path == ['v1','rear-radar']:
-                    result = rear_radar_snapshot()
-                else:
+                if path != ['v1','team']:
                     return self.reply(404, dict(error='endpoint not found'))
-                self.reply(200, result)
-            except RadarUnavailable:
-                self.reply(503, dict(error='rear radar service unavailable', status='unavailable',
-                                     warning='UNKNOWN', targets=[]))
+                self.reply(200, team.snapshot())
             except Exception:
                 logging.exception('API request failed')
                 self.reply(500, dict(error='service unavailable'))
