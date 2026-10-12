@@ -21,3 +21,7 @@ __pycache__/
 *.py[cod]
 node_modules/
 build/
+
+# Tool caches and generated audio
+/.cloudflare/
+/temp/qwen-tts-lab/outputs/
