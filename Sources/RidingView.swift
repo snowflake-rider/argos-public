@@ -137,6 +137,24 @@ struct RidingView: View {
                 .padding(.trailing, 16)
                 .padding(.bottom, 28)
             }
+            .overlay(alignment: .bottomTrailing) {
+                // The radio range needs no GPS, so it shows without a map marker too.
+                VStack(alignment: .trailing, spacing: 6) {
+                    ForEach(riders) { rider in
+                        if let range = rider.range {
+                            Label(String(format: "%@ · UWB %.1f m", rider.name, range),
+                                  systemImage: "dot.radiowaves.left.and.right")
+                                .font(.footnote.bold().monospacedDigit()).foregroundStyle(.orange)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(ArgosStyle.background.opacity(0.95), in: Capsule())
+                                .accessibilityIdentifier("teamUWBRange-\(rider.id)")
+                        }
+                    }
+                }
+                .padding(.trailing, 16)
+                .padding(.bottom, 80)
+                .allowsHitTesting(false)
+            }
             .overlay(alignment: .topLeading) {
                 navigationOverlays
             }

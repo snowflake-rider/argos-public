@@ -58,6 +58,23 @@ final class TeamMapTests: XCTestCase {
         XCTAssertNil(TeamMapRider(member: member(range: nil), localPi: nil, receivedAt: now, now: now).distanceText)
     }
 
+    func testPhoneFeedSuppliesTheTeamUWBRange() throws {
+        func feed(peer: String, receivedAgo: Double) throws -> PiFeedState {
+            let json: [String: Any] = ["v": 1, "kind": "uwb", "device": "pi0805", "rider_id": 1, "session": "s",
+                "seq": 1, "sent_at_ms": 2_000_000.0,
+                "body": ["peer_address": peer, "distance_m": 12.5, "received_at_ms": 2_000_000.0 - receivedAgo]]
+            var state = PiFeedState()
+            state.accept(try XCTUnwrap(PiDatagram.decode(JSONSerialization.data(withJSONObject: json), receivedAt: now)))
+            return state
+        }
+        let later = now.addingTimeInterval(2)
+        let range = try XCTUnwrap(feed(peer: "AA02", receivedAgo: 1000).teamUWB(at: later))
+        XCTAssertEqual(range.distance(receivedAt: later, now: later), 12.5)
+        XCTAssertEqual(try XCTUnwrap(range.sampleAgeS), 3, accuracy: 0.001)
+        XCTAssertNil(range.distance(receivedAt: later, now: later.addingTimeInterval(6)))
+        XCTAssertNil(try feed(peer: "AA09", receivedAgo: 0).teamUWB(at: now))
+    }
+
     func testMeasuredZeroIsRetainedAndNearCoincidentGPSDoesNotSupplyBearing() throws {
         let zero = TeamMapRider(member: member(range: 0), localPi: origin, receivedAt: now, now: now)
         XCTAssertTrue(zero.usesUWBPosition)

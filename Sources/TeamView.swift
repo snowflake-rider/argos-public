@@ -14,6 +14,19 @@ struct TeamUWBRange: Decodable {
     }
 }
 
+extension PiFeedState {
+    /// The range to the paired Pi from this Pi's phone feed, the only place UWB is sent.
+    func teamUWB(at date: Date) -> TeamUWBRange? {
+        guard let newest, let datagram = latest["uwb"],
+              datagram.body["peer_address"] as? String == (datagram.device == "pi0805" ? "AA02" : "AA01"),
+              let distance = datagram.body["distance_m"] as? Double,
+              let received = datagram.body["received_at_ms"] as? Double, received.isFinite,
+              received > 0, received <= newest.sentAtMs else { return nil }
+        let age = (newest.sentAtMs - received) / 1000 + max(0, date.timeIntervalSince(newest.receivedAt))
+        return TeamUWBRange(status: "live", distanceM: distance, sampleAgeS: age)
+    }
+}
+
 struct TeamMember: Decodable, Identifiable {
     struct Position: Decodable { let lat: Double; let lon: Double }
     let id: String
@@ -127,7 +140,15 @@ final class TeamModel: ObservableObject {
                     self.configured = snapshot.configured
                     self.connected = true
                     self.receivedAt = requestStarted
-                    self.members = snapshot.enabled ? snapshot.members : []
+                    let feed = PiFeed.shared.state(device: PiFeed.device(for: configuration.address))?
+                        .teamUWB(at: requestStarted)
+                    self.members = !snapshot.enabled ? [] : snapshot.members.map { member in
+                        var member = member
+                        if member.uwb?.distance(receivedAt: requestStarted, now: requestStarted) == nil, let feed {
+                            member.uwb = feed
+                        }
+                        return member
+                    }
                     self.message = !snapshot.configured ? "GPS sharing unavailable on this Pi." :
                         snapshot.enabled ? "Sharing on" : "Starting GPS sharing…"
                 } catch {
