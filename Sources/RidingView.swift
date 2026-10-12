@@ -7,6 +7,7 @@ struct RidingView: View {
     @StateObject private var radar = RearRadarModel()
     @AppStorage("showRearRadar") private var showRearRadar = false
     @StateObject private var voice = VoiceCommandListener()
+    @StateObject private var narration = RideNarrator()
     @AppStorage("voiceCommands") private var voiceCommands = false
     @State private var camera: MapCameraPosition = .region(MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 37.5397, longitude: 126.8473),
@@ -67,6 +68,8 @@ struct RidingView: View {
         }
         .onChange(of: showRearRadar) { _, _ in updateRadar() }
         .onChange(of: voiceCommands) { _, _ in updateVoice() }
+        .onChange(of: narration.busy) { _, _ in updateVoice() }
+        .onChange(of: tracker.serverSession?.id) { _, _ in narration.cancel() }
         .onChange(of: tracker.address) { _, _ in
             radar.stop()
             updateRadar()
@@ -83,6 +86,7 @@ struct RidingView: View {
             if following { recenter() }
         }
         .onChange(of: tracker.state) { _, state in
+            narration.cancel()
             if state == .finished { showRoute() }
             if state == .recording {
                 following = true
@@ -169,7 +173,7 @@ struct RidingView: View {
                         .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(voiceCommands ? "Turn off voice commands" : "Turn on voice commands")
-                .accessibilityValue(voice.listening ? "Listening" : "Off")
+                .accessibilityValue(narration.busy ? "도라에몽 음성 준비 또는 재생 중" : voice.listening ? "Listening" : "Off")
                 .accessibilityIdentifier("toggleVoiceCommands")
             }
 
@@ -233,7 +237,7 @@ struct RidingView: View {
                         .padding(.trailing, shortMap ? 0 : 48)
                 }
                 .frame(width: shortMap ? min(280, geometry.size.width * 0.4) : nil, alignment: .leading)
-                if let notice = voice.notice {
+                if let notice = narration.notice ?? voice.notice {
                     Text(notice)
                         .font(.footnote)
                         .padding(8)
@@ -249,12 +253,15 @@ struct RidingView: View {
     }
 
     private func updateVoice() {
-        if voiceCommands && isVisible && scenePhase == .active { voice.start() }
-        else { voice.stop() }
+        let enabled = voiceCommands && isVisible && scenePhase == .active
+        voice.setEnabled(enabled)
+        if !enabled { narration.cancel() }
     }
 
     /// Spoken commands follow the same paths as the buttons; Finish still asks for confirmation.
     private func perform(_ command: VoiceCommand) {
+        if command == .doraemon { narrateRide(); return }
+        narration.clearNotice()
         if command == .weather {
             Task {
                 do {
@@ -272,7 +279,27 @@ struct RidingView: View {
         case .pause: tracker.pause()
         case .finish:
             if tracker.state == .recording || tracker.state == .paused { showFinish = true }
-        case .weather: break
+        case .weather, .doraemon: break
+        }
+    }
+
+    private func narrateRide() {
+        guard voiceCommands, isVisible, scenePhase == .active, !narration.busy else { return }
+        guard !tracker.sessionBusy else {
+            narration.announce("주행 상태를 저장하고 있어요. 잠시 후 다시 불러주세요.")
+            return
+        }
+        do {
+            let snapshot = try tracker.narrationSnapshot()
+            let state = tracker.state
+            narration.start(snapshot, ask: tracker.narrate) {
+                tracker.serverSession?.id.lowercased() == snapshot.sessionID.uuidString.lowercased()
+                    && tracker.state == state && (state == .recording || state == .paused)
+                    && isVisible && scenePhase == .active && voiceCommands
+            }
+        } catch {
+            narration.announce((error as? RideNarrationError)?.localizedDescription
+                ?? RideNarrationError.unavailable.localizedDescription)
         }
     }
 
@@ -351,6 +378,10 @@ struct RidingView: View {
         #endif
         updateRadar()
         voice.onCommand = { perform($0) }
+        narration.onActivityChanged = { [weak voice, weak tracker] active in
+            tracker?.setNarrationActive(active)
+            voice?.setNarrationActive(active)
+        }
         updateVoice()
         tracker.requestPhoneAccess()
         if !framedSavedRoute && !tracker.metrics.segments.isEmpty && tracker.state != .recording {
@@ -362,8 +393,11 @@ struct RidingView: View {
 
     private func disappeared() {
         isVisible = false
+        voice.setEnabled(false)
+        narration.cancel()
         radar.stop()
-        voice.stop()
+        voice.onCommand = nil
+        narration.onActivityChanged = nil
         if let visibleCamera { camera = .camera(visibleCamera) }
     }
 }

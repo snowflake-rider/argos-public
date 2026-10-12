@@ -35,7 +35,8 @@ struct MainTabView: View {
             sessionService: session,
             sessionStore: userID.map { RideSessionStore(userID: $0) },
             phoneGPS: userID.map { PhoneGPSUploader(userID: $0, client: PhoneGPSClient(session: session)) },
-            commentary: RideCommentator(ask: RideCommentaryClient(session: session).ask))
+            commentary: RideCommentator(ask: RideCommentaryClient(session: session).ask),
+            narrationService: RideNarrationClient(session: session))
     }
 
     private var preferences: UserDefaults {

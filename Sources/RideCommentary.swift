@@ -49,19 +49,25 @@ final class RideCommentator {
 
     private let ask: (Double?) async -> RideCommentaryReply?
     private let speak: (String, RideCommentaryVoice) -> Void
+    private let stopSpeaking: () -> Void
     private let defaults: UserDefaults
     private var loop: Task<Void, Never>?
+    private var narrationActive = false
+    private var generation = 0
 
     init(defaults: UserDefaults = .standard, speak: ((String, RideCommentaryVoice) -> Void)? = nil,
+         stopSpeaking: (() -> Void)? = nil,
          ask: @escaping (Double?) async -> RideCommentaryReply?) {
         self.ask = ask
         self.defaults = defaults
         if let speak {
             self.speak = speak
+            self.stopSpeaking = stopSpeaking ?? {}
         } else {
             let synthesizer = AVSpeechSynthesizer()
             // The system's own session ducks music and leaves the voice-command microphone session alone.
             synthesizer.usesApplicationAudioSession = false
+            self.stopSpeaking = { synthesizer.stopSpeaking(at: .immediate) }
             self.speak = { line, voice in
                 let utterance = AVSpeechUtterance(string: line)
                 utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
@@ -96,11 +102,22 @@ final class RideCommentator {
     func stop() {
         loop?.cancel()
         loop = nil
+        generation += 1
+    }
+
+    /// A requested narration takes priority over both queued and in-flight periodic commentary.
+    func setNarrationActive(_ active: Bool) {
+        guard narrationActive != active else { return }
+        narrationActive = active
+        generation += 1
+        if active { stopSpeaking() }
     }
 
     func tick(recording: Bool, uwb: Double?) async {
-        guard recording, defaults.bool(forKey: Self.enabledKey),
-              let line = await ask(uwb)?.line, !line.isEmpty else { return }
+        let currentGeneration = generation
+        guard !narrationActive, recording, defaults.bool(forKey: Self.enabledKey),
+              let line = await ask(uwb)?.line, !line.isEmpty,
+              !narrationActive, generation == currentGeneration, defaults.bool(forKey: Self.enabledKey) else { return }
         speak(line, defaults.string(forKey: Self.voiceKey).flatMap(RideCommentaryVoice.init) ?? .normal)
     }
 }

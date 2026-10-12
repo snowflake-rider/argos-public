@@ -47,6 +47,31 @@ final class RideCommentaryTests: XCTestCase {
         XCTAssertTrue(spoken.isEmpty)
     }
 
+    func testNarrationStopsSpeechAndDropsCommentaryAlreadyInFlight() async {
+        let defaults = preferences()
+        defaults.set(true, forKey: RideCommentator.enabledKey)
+        var pending: CheckedContinuation<RideCommentaryReply?, Never>?
+        var stops = 0
+        let voice = RideCommentator(defaults: defaults,
+            speak: { self.spoken.append(($0, $1)) }, stopSpeaking: { stops += 1 }) { _ in
+                await withCheckedContinuation { pending = $0 }
+            }
+        let task = Task { await voice.tick(recording: true, uwb: nil) }
+        for _ in 0..<100 where pending == nil { await Task.yield() }
+        XCTAssertNotNil(pending)
+        voice.setNarrationActive(true)
+        XCTAssertEqual(stops, 1)
+        // A periodic API reply that predates the narration stays discarded even after playback ends.
+        voice.setNarrationActive(false)
+        pending?.resume(returning: reply)
+        await task.value
+        XCTAssertTrue(spoken.isEmpty)
+        voice.setNarrationActive(true)
+        await voice.tick(recording: true, uwb: nil)
+        XCTAssertTrue(spoken.isEmpty)
+        XCTAssertEqual(stops, 2)
+    }
+
     func testRequestAndReplyMatchTheServerContract() throws {
         let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(RideCommentaryClient.Body(uwbM: 12.5)))
         XCTAssertEqual(body as? [String: Double], ["uwb_m": 12.5])

@@ -23,6 +23,7 @@ final class PiRideTracker: ObservableObject {
     private let sessionStore: RideSessionStore?
     private let phoneGPS: PhoneGPSUploader?
     private let commentary: RideCommentator?
+    private let narrationService: (any RideNarrationService)?
     private var sessionTask: Task<Void, Never>?
     private var startRequestID: String?
     private var recordedSessionID: String?
@@ -42,10 +43,12 @@ final class PiRideTracker: ObservableObject {
          totalsStore: RideTotalsStore? = nil, routeStore: RideRouteStore? = nil,
          fetchPiState: ((PiConfiguration) async throws -> PiState)? = nil,
          sessionService: (any RideSessionService)? = nil, sessionStore: RideSessionStore? = nil,
-         phoneGPS: PhoneGPSUploader? = nil, commentary: RideCommentator? = nil) {
+         phoneGPS: PhoneGPSUploader? = nil, commentary: RideCommentator? = nil,
+         narrationService: (any RideNarrationService)? = nil) {
         self.sessionService = sessionService
         self.phoneGPS = phoneGPS
         self.commentary = commentary
+        self.narrationService = narrationService
         self.sessionStore = sessionStore
         startRequestID = sessionStore?.pendingStartID
         let locationSource = phone ?? PhoneMapLocation()
@@ -165,6 +168,22 @@ final class PiRideTracker: ObservableObject {
         guard state == .recording, currentPhoneLocation(at: date) != nil else { return nil }
         return metrics.currentKilometersPerHour(at: date)
     }
+
+    func narrationSnapshot(at date: Date = .now) throws -> RideNarrationBody {
+        guard state == .recording || state == .paused, let session = serverSession,
+              session.status == "recording" || session.status == "paused",
+              let id = UUID(uuidString: session.id) else { throw RideNarrationError.noRide }
+        return try RideNarrationBody(sessionID: id, distanceMeters: metrics.distanceMeters,
+            movingSeconds: metrics.movingSeconds, currentSpeedKmh: currentSpeed(at: date),
+            maximumSpeedKmh: metrics.maximumKilometersPerHour ?? 0)
+    }
+
+    func narrate(_ body: RideNarrationBody) async throws -> RideNarrationReply {
+        guard let narrationService else { throw RideNarrationError.configuration }
+        return try await narrationService.narrate(body)
+    }
+
+    func setNarrationActive(_ active: Bool) { commentary?.setNarrationActive(active) }
 
     // MARK: Pi position (see PiPositionPoller)
 

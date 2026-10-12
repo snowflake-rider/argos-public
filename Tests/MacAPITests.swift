@@ -226,8 +226,10 @@ final class MacAPIClientErrorTests: XCTestCase {
     func testRoomEnvironmentNeedsAnAddressAndASignedInUser() async {
         do { _ = try await RoomEnvironmentClient.latest(info: [:]); XCTFail("expected a configuration error") }
         catch RoomEnvironmentError.configuration {} catch { XCTFail("\(error)") }
-        // Unit tests run signed out.
-        do { _ = try await RoomEnvironmentClient.latest(info: ["ArgosSessionAPIURL": "https://example.invalid"]); XCTFail("expected sign-in") }
+        // A developer's simulator may retain a Google user in its keychain.
+        var signedOut = sessionClient().api
+        signedOut.token = { throw MacAPIError.signIn }
+        do { _ = try await RoomEnvironmentClient.latest(api: signedOut); XCTFail("expected sign-in") }
         catch RoomEnvironmentError.signIn {} catch { XCTFail("\(error)") }
     }
 

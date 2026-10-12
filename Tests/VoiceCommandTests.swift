@@ -10,10 +10,13 @@ final class VoiceCommandTests: XCTestCase {
         XCTAssertEqual(VoiceCommandText.command(in: "Argos 출발"), "출발")
         XCTAssertEqual(VoiceCommandText.command(in: "아르고스 정지 아르고스 출발"), "출발")
         XCTAssertEqual(VoiceCommandText.command(in: "아르고스"), "")
+        XCTAssertEqual(VoiceCommandText.command(in: "아르고스 도라에몽"), "도라에몽")
+        XCTAssertEqual(VoiceCommandText.command(in: "알고스, 도라에몽!"), "도라에몽")
     }
 
     func testSpeechWithoutWakeWordIsIgnored() {
         XCTAssertNil(VoiceCommandText.command(in: "출발"))
+        XCTAssertNil(VoiceCommandText.command(in: "도라에몽"))
         XCTAssertNil(VoiceCommandText.command(in: "나도 알고 있어 출발"))
     }
 
@@ -31,5 +34,17 @@ final class VoiceCommandTests: XCTestCase {
         XCTAssertTrue(VoiceCommandText.isNegated("주행 끝내지 마"))
         XCTAssertTrue(VoiceCommandText.isNegated("Don't stop"))
         XCTAssertFalse(VoiceCommandText.isNegated("끝"))
+        XCTAssertTrue(VoiceCommandText.isNegated("도라에몽 말하지 마"))
+    }
+
+    func testDoraemonPhrasesAndHintsKeepEveryPreviousCommand() throws {
+        XCTAssertTrue(VoiceCommandText.hints.contains("아르고스 도라에몽"))
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "VoiceCommands", withExtension: "json"))
+        let phrases = try JSONDecoder().decode([String: [String]].self, from: Data(contentsOf: url))
+        XCTAssertEqual(Set(phrases.keys), Set(VoiceCommand.allCases.map(\.rawValue) + ["none"]))
+        XCTAssertTrue(phrases["doraemon"]?.contains("현재 라이딩 설명해 줘") == true)
+        for (label, phrase) in [("start", "출발"), ("pause", "정지"), ("finish", "끝"), ("weather", "오늘 날씨"), ("doraemon", "도라에몽")] {
+            XCTAssertTrue(phrases[label]?.contains(phrase) == true)
+        }
     }
 }

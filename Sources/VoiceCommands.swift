@@ -3,17 +3,17 @@ import Speech
 import SwiftUI
 
 enum VoiceCommand: String, CaseIterable {
-    case start, pause, finish, weather
+    case start, pause, finish, weather, doraemon
 }
 
-/// "아르고스 출발 / 정지 / 끝 / 오늘 날씨": speech without the wake word is ignored.
+/// "아르고스 출발 / 정지 / 끝 / 오늘 날씨 / 도라에몽": speech without the wake word is ignored.
 enum VoiceCommandText {
     // Speech recognition spells the name several ways. "알고" alone is an ordinary word, so it needs 스.
     private static let wakeWord = try! NSRegularExpression(
         pattern: "아\\s*르\\s*고(\\s*[스쓰])?|알\\s*고\\s*[스쓰]|아\\s*고\\s*[스쓰]|argos", options: .caseInsensitive)
     // The embedding model handles negation poorly, so it is a plain rule.
     private static let negations = ["지 마", "지마", "지 말", "지말", "하지 않", "안 돼", "안돼", "don't", "do not", "dont"]
-    static let hints = ["아르고스", "아르고스 출발", "아르고스 정지", "아르고스 끝", "아르고스 오늘 날씨"]
+    static let hints = ["아르고스", "아르고스 출발", "아르고스 정지", "아르고스 끝", "아르고스 오늘 날씨", "아르고스 도라에몽"]
 
     /// Text after the last wake word, or nil when the wake word was not said.
     static func command(in text: String) -> String? {
@@ -108,20 +108,46 @@ final class VoiceCommandListener: ObservableObject {
     private var silence: Task<Void, Never>?
     private var heard = ""
     private var command: String?
+    private var generation = 0
+    private var tapInstalled = false
+    private var wantsListening = false
+    private var narrationActive = false
+
+    /// The view keeps this intent current before cancelling narration on a visibility/mic change.
+    func setEnabled(_ enabled: Bool) {
+        wantsListening = enabled
+        updateListening()
+    }
+
+    func setNarrationActive(_ active: Bool) {
+        narrationActive = active
+        updateListening()
+    }
+
+    private func updateListening() {
+        if wantsListening && !narrationActive { start() }
+        else { stop() }
+    }
 
     func start() {
         guard !listening, Self.isAvailable else { return }
+        generation += 1
+        let currentGeneration = generation
         listening = true
         Task {
             let speech = await withCheckedContinuation { continuation in
                 SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
             }
-            guard speech, await AVAudioApplication.requestRecordPermission() else {
+            guard listening, generation == currentGeneration else { return }
+            let microphone = speech ? await AVAudioApplication.requestRecordPermission() : false
+            guard listening, generation == currentGeneration else { return }
+            guard speech, microphone else {
                 fail("Allow Microphone and Speech Recognition for Argos in Settings.")
                 return
             }
-            guard listening, let modelPath = Self.modelPath else { return }
+            guard let modelPath = Self.modelPath else { return }
             worker.run(modelPath: modelPath, text: nil) { result in
+                guard self.listening, self.generation == currentGeneration else { return }
                 if case .failure(let error) = result { self.report(error) }
             }
             beginUtterance()
@@ -135,6 +161,7 @@ final class VoiceCommandListener: ObservableObject {
 
     func stop() {
         guard listening else { return }
+        generation += 1
         listening = false
         notice = nil
         endUtterance()
@@ -148,6 +175,7 @@ final class VoiceCommandListener: ObservableObject {
 
     /// One recognition request covers one utterance; the next one starts automatically.
     private func beginUtterance() {
+        guard listening else { return }
         do {
             guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ko-KR")), recognizer.isAvailable else {
                 throw VoiceCommandError(message: "Korean speech recognition is unavailable.")
@@ -169,15 +197,16 @@ final class VoiceCommandListener: ObservableObject {
             input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
                 request.append(buffer)
             }
+            tapInstalled = true
             engine.prepare()
             try engine.start()
-            if notice == nil { notice = "Say “아르고스 출발”, “정지” or “끝”" }
+            if notice == nil { notice = "“아르고스 출발”, “정지”, “끝”, “도라에몽”이라고 말해보세요." }
 
             task = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 let text = result?.bestTranscription.formattedString
                 let done = result?.isFinal == true || error != nil
                 Task { @MainActor in
-                    guard let self, self.request === request else { return }
+                    guard let self, self.listening, self.request === request else { return }
                     // The final result can arrive empty; keep the last words that were heard.
                     if let text, !text.isEmpty, text != self.heard { self.receive(text) }
                     if done { self.finishUtterance() }
@@ -205,16 +234,17 @@ final class VoiceCommandListener: ObservableObject {
         if let command, !command.isEmpty { classify(command) }
         endUtterance()
         guard listening else { return }
+        let currentGeneration = generation
         Task {
             try? await Task.sleep(nanoseconds: 300_000_000)
-            if self.listening, self.request == nil { self.beginUtterance() }
+            if self.listening, self.generation == currentGeneration, self.request == nil { self.beginUtterance() }
         }
     }
 
     private func endUtterance() {
         silence?.cancel()
         engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        if tapInstalled { engine.inputNode.removeTap(onBus: 0); tapInstalled = false }
         request?.endAudio()
         request = nil
         task?.cancel()
@@ -223,8 +253,9 @@ final class VoiceCommandListener: ObservableObject {
 
     private func classify(_ text: String) {
         guard let modelPath = Self.modelPath else { return }
+        let currentGeneration = generation
         worker.run(modelPath: modelPath, text: text) { [weak self] result in
-            guard let self, self.listening else { return }
+            guard let self, self.listening, self.generation == currentGeneration else { return }
             switch result {
             case .success(let command):
                 self.notice = "“\(text)” → \(command?.rawValue ?? "no action")"

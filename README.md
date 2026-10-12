@@ -241,6 +241,7 @@ followed by a command:
 | 아르고스 정지 | Pause |
 | 아르고스 끝 | Opens the existing **Finish this ride?** confirmation |
 | 아르고스 오늘 날씨 | Shows the STM32 board's latest room temperature, humidity and light from the Mac API |
+| 아르고스 도라에몽 | Reads a snapshot of the current ride using the Mac's Qwen3-TTS voice cloned from the 16-second reference |
 
 Speech without the wake word is ignored. Apple speech recognition (`ko-KR`)
 produces the text, on the iPhone when Korean on-device recognition is installed
@@ -251,11 +252,29 @@ it acts only when the top two labels differ by at least 0.05. Negations such as
 the foreground. Spoken commands call the same code as the buttons, so Start
 still needs a fresh iPhone GPS fix.
 
+“도라에몽” posts the current server session ID and the iPhone's current-ride
+distance, moving time, maximum speed and fresh current speed to
+`POST /v1/session/narration`, using the existing Mac API address and Google ID
+token. Paused or unknown speed is sent as null. It accepts a recording or paused
+ride, and waits up to 120 seconds for `{session_id,line,audio_wav_base64}`.
+The Mac must have the narration service enabled; unavailable service shows a
+Korean notice and never substitutes the iPhone's system voice.
+
+Only one narration runs at a time. The app suspends voice recognition and
+periodic rider commentary during preparation/playback to avoid feedback and
+overlapping speech. Changing/finishing the session, leaving Navigation,
+backgrounding, or disabling the microphone cancels it and discards late audio.
+Recognition resumes only with the microphone still enabled on visible,
+foreground Navigation. The narration is a snapshot taken when requested;
+ongoing ride measurement continues normally.
+
 The 176 MB model and the llama.cpp iPhone libraries are not in this repository.
 `Configuration/Local.xcconfig` names them (see `Local.example.xcconfig`); without
 those entries, and on every Simulator build, the app builds normally and the
-microphone button is hidden. The threshold and phrases were checked with typed
-text on an iPhone 15 Pro Max, not with ride recordings.
+microphone button is hidden. The original command threshold and phrases were
+checked with typed text on an iPhone 15 Pro Max, not with ride recordings. The
+new Doraemon examples have contract/lifecycle test coverage; their live
+EmbeddingGemma classification and spoken playback still need an iPhone check.
 
 ## Ride measurement and background behavior
 
