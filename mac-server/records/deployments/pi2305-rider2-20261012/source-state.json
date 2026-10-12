@@ -1,0 +1,22 @@
+{
+  ".": {
+    "base_commit": "0b56cce8563d8aba5f5c1fbacd3983362bfdfce6",
+    "uncommitted_diff_sha256": "b62b23cbfb170fca8d1a53bf77d1db9d17bf53da7e1086cea17b1ec2048ea7e3"
+  },
+  "argos-pi": {
+    "base_commit": "e560df436152a4f9a4842890cc86469fe97d0129",
+    "uncommitted_diff_sha256": "ed8afbd03ee8006070cfebf95057326724166be71b9e89315a884e86d732b938"
+  },
+  "argos-ios": {
+    "base_commit": "9c22a0da048472c1921f19833fd1064a39add825",
+    "uncommitted_diff_sha256": "30350ec4c8e1bf91d1d3c46dcdb4008f8ad6c3d48a289c027f0ad1cc47b52ff9"
+  },
+  "ios_install": {
+    "bundle": "com.argos.ride",
+    "device": "iPhone23",
+    "udid": "00008120-0014790036C0C01E",
+    "installation_path": "6128B541-ACDF-4875-9E5E-80EFDA6EF99F/Argos.app",
+    "launch_pid": 2052,
+    "debug_dylib_sha256": "c9473b82dda3b991cc5fcc0fa6de042544c04e1a3af0504cce4343ab33587e84"
+  }
+}

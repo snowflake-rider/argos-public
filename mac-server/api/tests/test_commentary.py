@@ -63,7 +63,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(reply.json['line'], 'KHS, 앞쪽 12미터, 시속 14킬로미터. 나는 시속 22킬로미터.')
         self.assertEqual(reply.json['facts']['where'], 'ahead')
         # Rider 2 hears about rider 1.
-        self.store.rider_for_email.return_value = {'user_id': 2, 'userpi': 'pi2304'}
+        self.store.rider_for_email.return_value = {'user_id': 2, 'userpi': 'pi2305'}
         self.assertEqual(self.post({}).json['line'], 'LJH, 뒤쪽 40미터, 시속 22킬로미터. 나는 시속 14킬로미터.')
 
     def test_team_gives_the_other_riders_newest_fix(self):

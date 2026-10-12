@@ -18,7 +18,7 @@ class HistoryTests(unittest.TestCase):
         with psycopg.connect(self.dsn) as db:
             ride = db.execute('''INSERT INTO app.sessions(user_id,device,started_at,stopped_at)
                 VALUES(%s,%s,%s,%s) RETURNING session_id''',
-                (user, {1:'pi0805',2:'pi2304'}[user], start, start+timedelta(seconds=60))).fetchone()[0]
+                (user, {1:'pi0805',2:'pi2305'}[user], start, start+timedelta(seconds=60))).fetchone()[0]
             if paused:
                 db.execute("UPDATE app.sessions SET pauses=tstzmultirange(tstzrange(%s,%s,'[)')) WHERE session_id=%s",
                            (start+timedelta(seconds=10),start+timedelta(seconds=20),ride))
@@ -30,7 +30,7 @@ class HistoryTests(unittest.TestCase):
                 (source_session_id,user_id,device,point_time,is_raw,lat,lon,satellites_used,fix_quality,
                  horizontal_accuracy_m,details)
                 VALUES('test',%s,%s,%s,true,%s,126.76,10,1,%s,'{"synthetic":true}')''',
-                (user, device or {1:'pi0805',2:'pi2304'}[user], stamp, lat, accuracy))
+                (user, device or {1:'pi0805',2:'pi2305'}[user], stamp, lat, accuracy))
 
     def get(self, path, headers=None):
         return self.client.get(path, headers=headers or self.headers)

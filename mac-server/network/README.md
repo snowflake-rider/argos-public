@@ -1,7 +1,7 @@
 # Tailscale ingest tunnels
 
 One SSH tunnel per Pi carries its data to the Mac broker. This folder holds the
-Mac launchd template for pi0805; pi2304 is described at the end. Tailscale
+Mac launchd templates for pi0805 and pi2305 (Rider 2). Tailscale
 must be connected on both machines. SSH uses the existing `pi0805` alias for
 its user/key, but pins the destination to the Pi's verified Tailscale MagicDNS
 name and disables SSH proxies. A Tailscale outage must not fall back to another
@@ -41,17 +41,25 @@ data arrives: `mac-server/argosctl/argosctl --host pi0805 status --json` shows
 the Pi's publishing state, and new `app.gps_points` rows for the rider have a
 fresh `received_at`. See `../../argos-pi/docs/TAILSCALE.md`.
 
-## pi2304 (rider 2)
+## pi2305 (Rider 2)
 
-pi2304 has its own agent, `com.argos.pi2304-ingest-tunnel`, installed at
-`~/Library/LaunchAgents/com.argos.pi2304-ingest-tunnel.plist`. There is no
-separate template: it is this one with these differences.
+Use `com.argos.pi2305-ingest-tunnel.plist` for Rider 2; it pins the existing
+`pi2305` SSH alias to `pi2305.example-tailnet.ts.net` with strict host checking and
+no proxies. Install using the same steps above with its own label and
+`rider2-tunnel.log`.
 
-| | pi0805 | pi2304 |
+The old `com.argos.pi2304-ingest-tunnel` was unloaded and its plist backed up
+outside LaunchAgents on 2026-10-12. Rider 2's broker password was rotated and
+the old credential was verified rejected before changing the database mapping.
+Do not run both Rider 2 tunnels or restore the old publisher without a planned
+rollback. The existing Rider 2 stream and consumer were drained and preserved.
+
+| | pi0805 | pi2305 |
 | --- | --- | --- |
-| Label | `com.argos.tailscale-ingest-tunnel` | `com.argos.pi2304-ingest-tunnel` |
-| SSH destination | alias `pi0805`, pinned with `HostName=pi0805.example-tailnet.ts.net`, `StrictHostKeyChecking=yes`, no proxy | alias `pi2304` as configured in `~/.ssh/config` (no pinning options) |
-| Forwards | `14222` → Mac `4222` (broker) | the same |
+| Label | `com.argos.tailscale-ingest-tunnel` | `com.argos.pi2305-ingest-tunnel` |
+| SSH alias | `pi0805` | `pi2305` |
+| Pinned host | `pi0805.example-tailnet.ts.net` | `pi2305.example-tailnet.ts.net` |
+| Forwards | `14222` → Mac `4222` | the same |
 | Log | `~/.config/argos/jetstream/rider1-tunnel.log` | `~/.config/argos/jetstream/rider2-tunnel.log` |
 
 Each Pi's `argos-sensor-stream` connects to its own `127.0.0.1:14222`.

@@ -65,7 +65,7 @@
   },
   "phone_feed": {
     "transport": "UDP datagrams to serve --phone-udp; off unless set. The iOS app listens on port 8770. Radar twice a second, GPS, UWB and LoRa once a second; nothing while offline, no UWB datagram without a range.",
-    "envelope": "{v:1, kind:gps|uwb|radar|lora, device:pi0805|pi2304 (rider 1|2), rider_id, session:run_id, seq, sent_at_ms, body} as in argos-pi/docs/STREAM.md.",
+    "envelope": "{v:1, kind:gps|uwb|radar|lora, device:pi0805|pi2305 (rider 1|2), rider_id, session:run_id, seq, sent_at_ms, body} as in argos-pi/docs/STREAM.md.",
     "body": "gps: exactly the Pi's GPS body, that is the GPS reading plus receiver_reporting, without connected and without the measurements (altitude_m, speed_kmh, course_deg, hdop) an invalid fix does not have. uwb: sequence, peer_address, received_at_ms, distance_m. radar: the radar reading without receiver diagnostics. lora: connected, received_at_ms, fix_valid and, with a peer fix, latitude, longitude, fix_at_ms."
   },
   "semantics": {

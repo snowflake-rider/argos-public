@@ -1,4 +1,4 @@
--- Current schema for a NEW empty Argos database. Existing DBs use numbered migrations.
+-- Current schema for a NEW empty Argos database. Existing DBs use reviewed one-time migrations.
 -- Five tables in schema app: users, sessions, gps_points, telemetry, environment.
 -- Two views: rides and ride_paths (PostGIS). gps_points, telemetry and environment are TimescaleDB hypertables.
 CREATE EXTENSION IF NOT EXISTS timescaledb;
@@ -27,7 +27,7 @@ SET default_table_access_method = heap;
 CREATE TABLE app.sessions (
     session_id text PRIMARY KEY DEFAULT gen_random_uuid()::text CHECK(session_id<>''),
     user_id integer NOT NULL,
-    device text NOT NULL CHECK(device IN ('pi0805','pi2304')),
+    device text NOT NULL CONSTRAINT sessions_unified_device_check CHECK(device IN ('pi0805','pi2304','pi2305')),
     started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     stopped_at timestamptz CHECK(stopped_at>=started_at),
     start_request_id uuid,
@@ -77,14 +77,14 @@ ALTER TABLE ONLY app.sessions
 
 
 -- Each rider and the Pi assigned to them. userid (the Google sign-in email) is set after installation.
-INSERT INTO app.users(user_id,username,userpi) VALUES (1,'rider1','pi0805'),(2,'rider2','pi2304') ON CONFLICT DO NOTHING;
+INSERT INTO app.users(user_id,username,userpi) VALUES (1,'rider1','pi0805'),(2,'rider2','pi2305') ON CONFLICT DO NOTHING;
 
 CREATE TABLE app.gps_points (
     point_id bigint GENERATED ALWAYS AS IDENTITY,
     session_id text REFERENCES app.sessions(session_id),
     source_session_id text NOT NULL,
     user_id integer NOT NULL REFERENCES app.users(user_id),
-    device text CONSTRAINT gps_points_device_check CHECK (device IN ('pi0805','pi2304','iphone08','iphone23')),
+    device text CONSTRAINT gps_points_device_check CHECK (device IN ('pi0805','pi2304','pi2305','iphone08','iphone23')),
     point_time timestamptz,
     received_at timestamptz NOT NULL DEFAULT now(),
     is_raw boolean NOT NULL,
@@ -118,7 +118,7 @@ CREATE INDEX gps_points_session_time ON app.gps_points(source_session_id,point_t
 COMMENT ON TABLE app.gps_points IS 'All received GPS points. is_raw=true is measured; false is map-matched/inferred. Repeated deliveries append new rows.';
 COMMENT ON COLUMN app.gps_points.point_time IS 'UTC measurement time for raw points, inferred time for matched points; NULL when the receiver supplies no time.';
 COMMENT ON COLUMN app.gps_points.received_at IS 'Database arrival time and Timescale partition key. Sort descending to see new arrivals.';
-COMMENT ON COLUMN app.gps_points.device IS 'GPS source: pi0805 or pi2304; paired rider phone iphone08 or iphone23 respectively. Assigned by the authenticated ride, not a hardware identifier.';
+COMMENT ON COLUMN app.gps_points.device IS 'GPS source: pi0805, pi2305, or historical pi2304; paired rider phone iphone08 for pi0805, iphone23 for pi2304/pi2305. Phone labels identify the pairing, not phone hardware.';
 COMMENT ON COLUMN app.gps_points.horizontal_accuracy_m IS 'iPhone Core Location horizontal accuracy radius in metres. NULL for Pi receivers, which report hdop instead; the two are not interchangeable.';
 COMMENT ON COLUMN app.gps_points.details IS 'Original UTC components (including leap seconds/fraction), migration identity, or map-matching provenance. Not a deduplication key.';
 -- One row per GPS point recorded during a ride, with its rider and ride times.
@@ -226,7 +226,7 @@ RETURNS text LANGUAGE sql STABLE AS $$
  SELECT session_id FROM app.sessions
  WHERE user_id=owner AND (device=device_name
    OR (device='pi0805' AND device_name='iphone08')
-   OR (device='pi2304' AND device_name='iphone23')) AND sampled_at >= started_at
+   OR (device IN ('pi2304','pi2305') AND device_name='iphone23')) AND sampled_at >= started_at
    AND sampled_at <= COALESCE(stopped_at, started_at + interval '12 hours')
    AND (paused_at IS NULL OR sampled_at < paused_at)
    AND NOT sampled_at <@ pauses

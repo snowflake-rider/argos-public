@@ -51,7 +51,7 @@ class SimulatorServer(ThreadingHTTPServer):
                 if bodies[kind] is not None:
                     self.pushed += 1
                     result.append(json.dumps({
-                        "v": 1, "kind": kind, "device": "pi0805" if config.rider_id == 1 else "pi2304",
+                        "v": 1, "kind": kind, "device": "pi0805" if config.rider_id == 1 else "pi2305",
                         "rider_id": config.rider_id, "session": config.run_id, "seq": self.pushed,
                         "sent_at_ms": config.epoch_ms + round(elapsed * 1000), "body": bodies[kind]},
                         allow_nan=False, separators=(",", ":")).encode())

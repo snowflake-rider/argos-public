@@ -43,7 +43,7 @@ There is no test suite in this folder: the schema is exercised by the
 |---|---|
 | users | Registered users, active status and assigned Raspberry Pi |
 | sessions | One native iOS ride, controlled with Start/Pause/Resume/Finish |
-| gps_points | Every received raw or inferred GPS point: Pi receivers (`pi0805`, `pi2304`) and, during a recorded ride, the paired iPhone (`iphone08` for `pi0805`, `iphone23` for `pi2304`, with `horizontal_accuracy_m` instead of satellites/fix/hdop) |
+| gps_points | Every received raw or inferred GPS point: Pi receivers (`pi0805`, `pi2305`, historical `pi2304`) and, during a recorded ride, the paired iPhone (`iphone08` for `pi0805`, `iphone23` for `pi2304`/`pi2305`, with `horizontal_accuracy_m` instead of satellites/fix/hdop) |
 | telemetry | Detection counts and video clip references (UWB, radar and LoRa were removed on 2026-10-12; see Measurements) |
 | environment | STM32 room temperature, humidity and relative light, one row per board poll; not tied to a rider or ride |
 
@@ -124,6 +124,33 @@ SELECT received_at,kind,device,session_id,payload
 FROM app.telemetry ORDER BY received_at DESC LIMIT 100;
 ```
 
+## Rider 2 hardware replacement
+
+The current Rider 2 assignment is `pi2305`; its phone label remains `iphone23`.
+Earlier rides and GPS retain `pi2304`. Both Pi names remain valid in the device
+checks, the phone pairing function, and the API's historical readers.
+
+For an existing database, `sql/assign-rider2-pi2305.sql` performs the change in
+one transaction. It refuses an unexpected rider assignment or an unfinished
+Rider 2 ride. Back up the database, stop the old Pi publisher, and confirm that
+the existing `rider2-postgres` consumer has no pending or unacknowledged packets
+before applying it. Ingest assigns each Pi packet the rider's current `userpi`
+when it consumes the packet, so a queued packet must drain before reassignment.
+
+From this directory, in the same maintenance window as deploying the matching
+API image:
+
+```sh
+docker exec -i argos-postgres-postgres-1 sh -c \
+  'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d argos' \
+  < sql/assign-rider2-pi2305.sql
+```
+
+The script updates only the current user assignment and tailnet addresses;
+existing session and GPS rows are untouched. Keep the Rider 2 stream, subject,
+credential and durable consumer. A new durable consumer would replay retained
+GPS and append duplicate rows. No ingest or matcher restart is required.
+
 ## New empty database
 
 `sql/schema.sql` is the only installation source. A new Docker volume loads it
@@ -133,7 +160,7 @@ the historical migrations in `../records/postgres/migrations/`: they are already
 applied to the live database and are included in `schema.sql`.
 
 **Required step after a fresh install: set each rider's Google email.**
-`schema.sql` creates user 1 on `pi0805` and user 2 on `pi2304`, so Pi points get
+`schema.sql` creates user 1 on `pi0805` and user 2 on `pi2305`, so Pi points get
 their device and join rides at once. The API still refuses a rider's sign-in
 until `userid` holds their Google email. As the administrator:
 

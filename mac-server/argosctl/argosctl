@@ -18,7 +18,7 @@ import time
 VERSION = "0.1.0"
 WORKSPACE = Path(__file__).resolve().parents[2]
 CONTRACT = WORKSPACE / "argos-pi/cli/schema.json"
-PINNED_HOSTS = {"pi0805": "pi0805.example-tailnet.ts.net", "pi2304": "pi2304.example-tailnet.ts.net"}
+PINNED_HOSTS = {"pi0805": "pi0805.example-tailnet.ts.net", "pi2304": "pi2304.example-tailnet.ts.net", "pi2305": "pi2305.example-tailnet.ts.net"}
 OUTPUT_LIMIT = 2 * 1024 * 1024
 
 
@@ -181,7 +181,7 @@ def parser():
     p.add_argument("--json", action="store_true", help="JSON output (already the default)")
     p.add_argument("--timeout-ms", type=bounded_integer(100, 60000), default=10000)
     p.add_argument("--root", type=absolute_path, help="absolute project path on the Pi")
-    p.add_argument("--profile", choices=["pi0805", "pi2304"])
+    p.add_argument("--profile", choices=["pi0805", "pi2304", "pi2305"])
     p.add_argument("--since", help="logs only: positive s/m/h/d duration, at most 7 days")
     p.add_argument("--limit", type=bounded_integer(1, 1000), help="logs only; default 50")
     p.add_argument("--version", action="version", version=VERSION)

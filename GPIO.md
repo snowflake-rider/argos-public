@@ -32,6 +32,11 @@ Keep this document up to date when wiring or pin assignments change.
 | TX | GPIO 15 | 10 |
 | GND | GND | 9 |
 
+Both active bikes use Pi 5 boards (`pi0805`, `pi2305`). GPS GPIO4/5 is
+`/dev/ttyAMA2` with `dtoverlay=uart2-pi5`; LoRa GPIO14/15 is `/dev/ttyAMA0`
+with `dtparam=uart0=on`. pi2305 replaced the Pi 4 pi2304 using these same
+physical pins on 2026-10-12. Do not reuse pi2304's UART3/mini-UART device paths.
+
 ### UWB
 
 The UWB module connects to the Raspberry Pi over **USB**.

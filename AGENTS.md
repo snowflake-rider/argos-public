@@ -62,11 +62,11 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
   keep that path on the Pi, since rear-radar warnings depend on it. UWB and LoRa
   are optional: the stream never stops for either. LoRa is one-way and
   unacknowledged: rider 1 (pi0805) sends its position every 5 s and rider 2
-  (pi2304) only listens. Since
+  (pi2305) only listens. Since
   2026-10-12 the Pi sends only GPS to the Mac: UWB, radar and LoRa go to the
   phone feed alone; the broker no longer accepts `argos.riderN.telemetry.*`.
 - Mac LaunchAgents: `com.argos.tailscale-ingest-tunnel` and
-  `com.argos.pi2304-ingest-tunnel` (one data tunnel per Pi), `com.argos.light`,
+  `com.argos.pi2305-ingest-tunnel` (one data tunnel per Pi), `com.argos.light`,
   `com.argos.reverse-geocoding` (STM32 feed), `com.argos.beszel`, and
   `com.argos.qwen-tts` (on-demand current-ride narration). There are no
   OSRM tunnels.
@@ -104,12 +104,18 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
   (`argos-pi/video-relay/`, `mediamtx` on both Pis). The services were stopped
   and uninstalled from the Pis; the receiver's counts database was not kept. The
   Jetson detector is the separate `argos-nano` repository and was not touched.
-- `pi2305` is a newly prepared Pi 5 with no sensors or assigned rider. Tailscale
-  and the pi0805 build environment are installed; `argos-pi` is built and tested.
-  Beszel monitoring is enabled on its Tailscale address (`100.64.10.3:45876`).
-  Its GPSD and stream units are disabled. Do not copy another Pi's rider/radio
-  identity or enable collection before its role and hardware are configured.
-  See `mac-server/deployments/pi2305-20261012/README.md`.
+- `pi2305` (Pi 5) replaced `pi2304` as Rider 2 on 2026-10-12 after the user
+  transferred its sensors. GPSD and stream are enabled; GPS uses `ttyAMA2`,
+  LoRa `ttyAMA0`, UWB serial `5CDB259220`, and radar BLE `7C:E8:B1:D3:A6:AA`.
+  The radar's firmware name remains `pi2304_radar`. The old Pi's broker
+  credential was revoked and its Mac tunnel removed. Do not activate pi2304
+  as a second Rider 2 publisher. Preserve historical pi2304 sessions and points.
+  pi2305's phone feed is configured for iPhone23 `100.64.10.4:8770`; the phone
+  is on rider2's separate tailnet. The iOS app opens a UDP return path to
+  Pi port 8771 for shared devices; only the configured phone IPv4 can update
+  the volatile return port with a one-byte zero keepalive. End-to-end reception
+  is being verified after this transport correction.
+  See `mac-server/records/deployments/pi2305-rider2-20261012/README.md`.
 
 ## Open items
 
@@ -126,8 +132,8 @@ this Mac must be on the same tailnet.
 | Pi | Tailscale IPv4 | SSH key |
 | --- | --- | --- |
 | `pi0805` | `100.64.10.1` | `~/.ssh/pi0805_ed25519` |
-| `pi2304` (Rider 2) | `100.64.10.2` | `~/.ssh/rider2_pi_ed25519` |
-| `pi2305` (no sensors; unassigned) | `100.64.10.3` | `~/.ssh/pi2305_ed25519` |
+| `pi2304` (retired Rider 2) | `100.64.10.2` | `~/.ssh/rider2_pi_ed25519` |
+| `pi2305` (Rider 2) | `100.64.10.3` | `~/.ssh/pi2305_ed25519` |
 
 DNS names are `<hostname>.example-tailnet.ts.net`. Without an alias, use
 `ssh -o IdentitiesOnly=yes -i KEY pi@TAILSCALE_IP` with the matching table values.
@@ -205,7 +211,7 @@ The user requested retaining these credentials here:
   Pis stopped sending them to the Mac (backup in `mac-server/backups/postgres-rows-20261012/`). Keep original JSON/bytes and unknown values.
   Since the webcam recorder and `ARGOS_EVENTS` were removed, nothing writes this table.
 - iPhone GPS recorded during a ride is stored in `app.gps_points` with
-  `device='iphone08'` for pi0805 or `device='iphone23'` for pi2304, `is_raw=true`
+  `device='iphone08'` for pi0805 or `device='iphone23'` for pi2305 (historically pi2304), `is_raw=true`
   and `horizontal_accuracy_m` (no satellites,
   fix quality or hdop). The iOS app uploads it to the Mac API
   (`POST /v1/session/points`), not through NATS.

@@ -26,8 +26,8 @@ For a convenient `argosctl` command, symlink this executable into a directory
 already on PATH (e.g. `~/.local/bin`) after checking the name is unused. Symlinks
 are supported; the launcher resolves its actual source location.
 
-`pi0805` and `pi2304` retain their existing SSH aliases for user/key selection and
-pin their documented `pi0805.example-tailnet.ts.net` / `pi2304.example-tailnet.ts.net`
+`pi0805`, `pi2304` and `pi2305` retain their existing SSH aliases for user/key selection and
+pin their documented `<hostname>.example-tailnet.ts.net`
 destinations, so they work without asking the Tailscale CLI.
 Other devices must resolve
 unambiguously through `tailscale status --json` to a Tailscale IP. There is no

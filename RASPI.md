@@ -1,19 +1,18 @@
 # Raspberry Pi reference
 
-Connection and sensor reference for the paired Argos riders and the unassigned
-pi2305. Last checked **2026-10-12 (KST)**. Read this file before inspecting or changing Pi services,
+Connection and sensor reference for the paired Argos riders, pi0805 and pi2305. Last checked **2026-10-12 (KST)**. Read this file before inspecting or changing Pi services,
 device paths, radios, or data flows. [GPIO.md](GPIO.md) is the wiring authority;
 read it before wiring changes and keep these references consistent.
 
 ## Connections
 
-All three Pis are online, and SSH access is verified as of the check above.
+pi0805 and pi2305 are online; pi2304 is retired from Rider 2 and offline.
 
 | Device | Hostname | Ethernet IP | Tailscale IP | Connect |
 | --- | --- | --- | --- | --- |
-| **Pi 4** | `pi2304` | Disconnected | `100.64.10.2` | `ssh pi2304` |
+| **Pi 4, retired Rider 2** | `pi2304` | Disconnected | `100.64.10.2` | `ssh pi2304` |
 | **Pi 5** | `pi0805` | Disconnected | `100.64.10.1` | `ssh pi0805` |
-| **Pi 5, 4 GB; no sensors** | `pi2305` | `192.168.2.6` — active | `100.64.10.3` | `ssh pi2305` |
+| **Pi 5, 4 GB; Rider 2** | `pi2305` | `192.168.2.6` — active | `100.64.10.3` | `ssh pi2305` |
 
 All SSH aliases connect through Tailscale as user `pi`. pi0805 and pi2304 use
 Wi-Fi underneath Tailscale; pi2305 uses its 1 Gbit/s Ethernet link to the Mac.
@@ -23,51 +22,50 @@ Use **Tailscale only** for remote access, including when Ethernet is connected.
 WARP, cloudflared, and Cloudflare Tunnel remain retired. See [AGENTS.md](AGENTS.md)
 for access configuration; keep credentials out of this document and reports.
 
-## pi2305 preparation — 2026-10-12
+## pi2305 replaces Rider 2 — 2026-10-12
 
-pi2305 is a Raspberry Pi 5 Model B Rev 1.0 with 4 GB RAM, Debian 13 ARM64,
-and no attached sensors or assigned rider. It has Tailscale 1.104.1, a dedicated
-Mac SSH key, and `~/argos-pi` on `main` at
-`487cb43388d68181b71592995fe8a0f517512371`, matching pi0805 at installation.
+The user transferred pi2304's GPS, UWB, LoRa and radar to this Pi 5. GPSD and
+`argos-jetstream.service` are enabled and running from the current `argos-pi`
+source plus the distinct pi2305 diagnostic profile. The phone API and both
+pi0805↔pi2305 peer requests are active; Beszel remains on `100.64.10.3:45876`.
 
-The build environment includes the same xmake 3.1.1 and user-local GPSD/libgps
-3.25 as pi0805, NATS C built from the documented revision, and the required C,
-CMake, GLib and Bluetooth packages. `make test-sensors` passed on the new Pi.
-`argosctl` is available in `~/.local/bin` and through the Mac launcher.
+Actual GPS messages (indoors without a fix), UWB ranges to AA01, LoRa packets
+from rider 1, fresh radar frames and GPS delivery to PostgreSQL were verified.
+The Mac assigns new Rider 2 samples and sessions to pi2305 and keeps every
+historical pi2304 label. The old broker credential is revoked and its old
+Mac ingest tunnel is removed, preventing duplicate Rider 2 publishers.
 
-`argos-gpsd.service` and `argos-jetstream.service` are installed but **disabled
-and inactive**. No UART overlays, radio bindings, rider credentials, phone
-feed or broker tunnel were provisioned. Before sensor activation, assign its
-role and hardware identities, then apply the matching wiring/configuration.
-For now, `argosctl status` correctly reports an unknown hardware profile and
-`STREAM_UNAVAILABLE`; this is a prepared machine, not a running sensor source.
-The phone API and watchdog timer are not installed. Beszel 0.21.0 monitoring
-is enabled and active, with its agent listening at `100.64.10.3:45876`.
+The iPhone23 target is `100.64.10.4:8770`. The phone uses another tailnet;
+Tailscale device sharing only authorizes phone-initiated connections. The app
+opens a UDP connection to the Pi's source port 8771 and sends a one-byte zero
+keepalive; the Pi learns only the return port from its configured phone IPv4.
+A successful UDP send is not evidence of a received radar frame on the phone.
 
-Installation details and native test evidence:
-[pi2305 deployment](mac-server/deployments/pi2305-20261012/README.md).
+See the [replacement record](mac-server/records/deployments/pi2305-rider2-20261012/README.md).
+The [original preparation record](mac-server/deployments/pi2305-20261012/README.md)
+describes the earlier unassigned state and its build environment.
 
 ## Devices and sensor ownership
 
 | Item | Rider 1 | Rider 2 |
 | --- | --- | --- |
-| Hostname | `pi0805` | `pi2304` |
-| Board | Raspberry Pi 5 Model B Rev 1.0 | Raspberry Pi 4 Model B Rev 1.2 |
-| GPS UART | `/dev/ttyAMA2` (UART2) | `/dev/ttyAMA3` (UART3) |
+| Hostname | `pi0805` | `pi2305` |
+| Board | Raspberry Pi 5 Model B Rev 1.0 | Raspberry Pi 5 Model B Rev 1.0 |
+| GPS UART | `/dev/ttyAMA2` (UART2) | `/dev/ttyAMA2` (UART2) |
 | GPS consumer / UWB owner | `argos-jetstream.service` (`argos-sensor-stream`, C) | `argos-jetstream.service` (`argos-sensor-stream`, C) |
 | UWB USB device | `/dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259119-if00` | `/dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259220-if00` |
 | UWB role / address / peer | Initiator `AA01`, peer `AA02` | Responder `AA02`, peer `AA01` |
-| LoRa UART | `/dev/ttyAMA0` | `/dev/serial0` → `/dev/ttyS0` |
+| LoRa UART | `/dev/ttyAMA0` | `/dev/ttyAMA0` |
 | LoRa address / peer | `201` / `202` | `202` / `201` |
 | Rear-radar receiver | Native C receiver | Native C receiver |
 
 Argos services are **systemd user services**; inspect them with
 `systemctl --user`. On both Pis, `argos-gpsd.service` owns the GPS UART.
 
-On pi0805, `/dev/serial0` points to the separate debug UART (`ttyAMA10`), so use
-`/dev/ttyAMA0` for its LoRa module. The pi0805 boot overlay is Pi 5-specific;
-do not copy it wholesale onto pi2304. Rider 2 has `enable_uart=1` and
-`dtoverlay=uart3`; GPIO14/15 are TXD1/RXD1 for its mini UART.
+On both active Pi 5 boards, use `/dev/ttyAMA0` for LoRa; `/dev/serial0`
+points to the debug UART (`ttyAMA10`). GPS uses `dtoverlay=uart2-pi5` and
+GPIO4/5; LoRa uses `dtparam=uart0=on` and GPIO14/15. The retired pi2304 is
+Pi 4 hardware and used different overlays (`uart3`, mini UART).
 
 ## GPS and storage
 
@@ -96,7 +94,7 @@ have no usable coordinates.
 - The live PostgreSQL database is `argos`; browse through `app` and use
   `app.gps_points` for GPS readings (is_raw distinguishes measured/inferred). The five tables (users, sessions, gps_points, telemetry, environment) live in `app`; gps_points also holds iPhone ride GPS.
   iPhone sources are named iphone08 (paired with pi0805) and iphone23 (paired with
-  pi2304). Sessions are native iOS rides; process restarts only change source_session_id.
+  pi2305; historical rides retain pi2304). Sessions are native iOS rides; process restarts only change source_session_id.
   GPS/telemetry remain stored outside rides with NULL session_id;
   `app.rides` and `app.ride_paths` (per-ride distance, PostGIS) are the only views.
   A JetStream
@@ -141,7 +139,7 @@ baud, 8N1**, network `6`, band `920900000` Hz, parameters `9,7,1,4`, mode `0`,
 and preserved power `CRFOP=15`.
 
 The link is one-way since 2026-10-12: every **5 seconds** pi0805 (rider 1)
-sends its current GPS fix or an explicit no-fix message, and pi2304 (rider 2)
+sends its current GPS fix or an explicit no-fix message, and pi2305 (rider 2)
 only listens. Rider 1 therefore never shows a LoRa peer. Never substitute stale
 or synthetic coordinates. Keep clocks synchronized; the receiver validates peer
 identity, session, sequence, and timestamps. Reports expire after
@@ -152,9 +150,9 @@ Status is the `lora` section of `/run/user/1000/argos-stream/status.json`
 (`argosctl sensors latest lora`), a volatile snapshot:
 
 - `sent_count` (pi0805 only): local module acceptance, not proof of delivery.
-- Increasing `received_count` on pi2304: delivery of rider 1's packets.
-- pi0805 stays at `connected: false` and `received_count` 0; pi2304 at `sent_count` 0.
-- On pi2304, `connected: true` with `fix_valid: false`: communication without a GPS fix.
+- Increasing `received_count` on pi2305: delivery of rider 1's packets.
+- pi0805 stays at `connected: false` and `received_count` 0; pi2305 at `sent_count` 0.
+- On pi2305, `connected: true` with `fix_valid: false`: communication without a GPS fix.
 
 The iOS Telemetry screen is filled from the Pi's UDP phone feed
 ([STREAM.md](argos-pi/docs/STREAM.md#phone-feed-udp)), not from the Pi API. The
@@ -201,7 +199,7 @@ From the workspace root on the Mac, use the native inspection CLI first:
 ```sh
 mac-server/argosctl/argosctl schema --json
 mac-server/argosctl/argosctl --host pi0805 status --json
-mac-server/argosctl/argosctl --host pi2304 status --json
+mac-server/argosctl/argosctl --host pi2305 status --json
 mac-server/argosctl/argosctl --host pi0805 doctor --json
 mac-server/argosctl/argosctl --host pi0805 sensors latest lora --json
 mac-server/argosctl/argosctl --host pi0805 logs lora --since 5m --limit 30 --json

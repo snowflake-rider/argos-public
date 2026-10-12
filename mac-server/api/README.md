@@ -41,7 +41,7 @@ caller is authenticated.
 - **Rider:** the server checks Google's signature, issuer, expiry, the iOS client
   audience (`ARGOS_IOS_GOOGLE_CLIENT_ID`) and the verified email, then requires an
   active `app.users` row whose `userid` is that email and whose Pi is the one
-  assigned to that rider (1 → `pi0805`, 2 → `pi2304`; `argos_api/devices.py`). Every read and write is
+  assigned to that rider (1 → `pi0805`, 2 → `pi2305`; `argos_api/devices.py`). Every read and write is
   scoped to that rider; no `user_id` is accepted from the caller. Failures: 401
   (token), 403 (not an active rider), 503 (sign-in not configured or Google unreachable).
 - **Internal:** `user_id` is a filter, not an authorization. The token cannot
@@ -107,7 +107,7 @@ may be up to seven days old and at most two minutes ahead. The reply is
 `{"stored": n}`; an unknown or other rider's session returns 404. Rows go to
 `app.gps_points` with `is_raw=true`, `horizontal_accuracy_m`,
 `source_session_id='iphone-<session id>'` and the ride's paired phone label
-(`iphone08` for a `pi0805` ride, `iphone23` for `pi2304`), taken from the ride,
+(`iphone08` for a `pi0805` ride, `iphone23` for `pi2305` or a historical `pi2304` ride), taken from the ride,
 never from the caller. Storage is append-only: a repeated upload is stored twice.
 
 ### Current ride voice: `POST /v1/session/narration`

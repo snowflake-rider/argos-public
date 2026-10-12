@@ -5,8 +5,9 @@ The only place in the API that knows the pairing. The database function
 """
 
 # Rider (app.users.user_id) -> the Raspberry Pi assigned to that rider.
-PI_BY_RIDER = {1: 'pi0805', 2: 'pi2304'}
+PI_BY_RIDER = {1: 'pi0805', 2: 'pi2305'}
 
 # Pi -> the `device` label stored with GPS uploaded by that rider's iPhone.
-# It names the pairing, not the phone hardware.
-PHONE_DEVICE_BY_PI = {'pi0805': 'iphone08', 'pi2304': 'iphone23'}
+# It names the pairing, not the phone hardware. Keep retired Pi assignments so
+# historical rides and delayed phone uploads still resolve their original pair.
+PHONE_DEVICE_BY_PI = {'pi0805': 'iphone08', 'pi2304': 'iphone23', 'pi2305': 'iphone23'}

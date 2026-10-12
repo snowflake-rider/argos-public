@@ -50,7 +50,7 @@ Notes:
 | Qwen3-TTS ride narration, `127.0.0.1:18769` | LaunchAgent `com.argos.qwen-tts` | `mac-server/qwen-tts/qwenttsctl start` | `mac-server/qwen-tts/qwenttsctl stop` | `mac-server/qwen-tts/qwenttsctl status` | [qwen-tts](qwen-tts/README.md) |
 | STM32 display feed | LaunchAgent `com.argos.reverse-geocoding` | `argos-stm32/tools/stm32ctl start` | `argos-stm32/tools/stm32ctl stop` | `argos-stm32/tools/stm32ctl status` | [STM32.md](../STM32.md) |
 | Ingest tunnel, pi0805 | LaunchAgent `com.argos.tailscale-ingest-tunnel` | `launchctl kickstart gui/$(id -u)/com.argos.tailscale-ingest-tunnel` | `launchctl bootout gui/$(id -u)/com.argos.tailscale-ingest-tunnel` | `launchctl print gui/$(id -u)/com.argos.tailscale-ingest-tunnel` | [network](network/README.md) |
-| Ingest tunnel, pi2304 | LaunchAgent `com.argos.pi2304-ingest-tunnel` | as above with `com.argos.pi2304-ingest-tunnel` | as above | as above | [network](network/README.md) |
+| Ingest tunnel, pi2305 | LaunchAgent `com.argos.pi2305-ingest-tunnel` | as above with `com.argos.pi2305-ingest-tunnel` | as above | as above | [network](network/README.md) |
 | Beszel monitoring hub, `127.0.0.1:8090` | LaunchAgent `com.argos.beszel` | `launchctl kickstart gui/$(id -u)/com.argos.beszel` | `launchctl bootout gui/$(id -u)/com.argos.beszel` | `python3 mac-server/beszel/setup.py status` | [beszel](beszel/README.md) |
 
 Notes:
@@ -70,7 +70,7 @@ mac-server/sim-stack/simctl status
 mac-server/light/lightctl status
 argos-stm32/tools/stm32ctl status
 mac-server/argosctl/argosctl --host pi0805 status --json
-mac-server/argosctl/argosctl --host pi2304 status --json
+mac-server/argosctl/argosctl --host pi2305 status --json
 ```
 
 Expected: nine live containers (`argos-postgres-postgres-1`,
@@ -78,7 +78,7 @@ Expected: nine live containers (`argos-postgres-postgres-1`,
 `argos-api-caddy-1`, `argos-api-api-1`, `argos-api-api-2`,
 `argos-api-tailscale-1`, `argos-grafana-cloud-pdc-1`) plus five `argos-sim-*` while the simulation is up,
 and six LaunchAgents when ride narration is enabled: `com.argos.tailscale-ingest-tunnel`,
-`com.argos.pi2304-ingest-tunnel`, `com.argos.light`,
+`com.argos.pi2305-ingest-tunnel`, `com.argos.light`,
 `com.argos.reverse-geocoding`, `com.argos.beszel`, `com.argos.qwen-tts`. In `launchctl list` the first
 column is the PID (`-` means not running) and the second is the last exit code;
 a tunnel shows 255 there after any reconnect, which is normal while it has a PID.

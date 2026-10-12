@@ -47,7 +47,7 @@ does not stop GPS recording or delete either database or JSON files.
 python3 gps-api/deploy/deploy.py
 ```
 
-`deploy/deploy.py` installs the current `argos_gps` on pi0805 and pi2304: it
+`deploy/deploy.py` installs the current `argos_gps` on pi0805 and pi2305: it
 copies the modules, removes ones no longer in the source, rotates the credential
 the two Pis use with each other, and restarts `argos-gps-api`. Each phone's own
 API token is not changed. Replaced files are kept on the Pi under
@@ -55,8 +55,14 @@ API token is not changed. Replaced files are kept on the Pi under
 
 ## Team GPS over Tailscale
 
-pi0805 (Rider 1) and pi2304 (Rider 2) are paired so each phone can show the
+pi0805 (Rider 1) and pi2305 (Rider 2) are paired so each phone can show the
 other rider. The code is `argos_gps/team.py`.
+
+pi2305 replaces pi2304 for Rider 2 and iPhone23 from 2026-10-12. Its phone
+API listens only at `100.64.10.3:8766`, with its own owner token in
+`~/.config/argos-gps/api-token`. The two active Pis use a newly generated peer
+credential; the owner tokens remain separate and are not changed by peer
+deployment.
 
 Private configuration on each Pi is `~/.config/argos-gps/team.json` (mode 0600):
 `peer_id`, `peer_name`, fixed Tailscale `peer_url`, `peer_token`. Never commit

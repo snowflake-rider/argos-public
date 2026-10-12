@@ -43,7 +43,7 @@ class JourneyTests(unittest.TestCase):
             db.execute((sql/'schema.sql').read_text())
             db.execute((sql/'roles/argos_api_reader.sql').read_text())
             db.execute("UPDATE app.users SET userpi='pi0805',userid='rider1@example.com' WHERE user_id=1")
-            db.execute("UPDATE app.users SET userpi='pi2304',userid='rider2@example.com' WHERE user_id=2")
+            db.execute("UPDATE app.users SET userid='rider2@example.com' WHERE user_id=2")
         self.store=ApiRoleStore(self.dsn)
         self.client=create_app(self.store,'t'*64,FakeIdentity()).test_client()
         self.headers={'Authorization':'Bearer google-one'}
@@ -134,12 +134,14 @@ class JourneyTests(unittest.TestCase):
 
     def test_phone_names_follow_each_owned_ride_and_retries_append(self):
         rides = []
-        for token, user, device in [('google-one', 1, 'iphone08'), ('google-two', 2, 'iphone23')]:
+        for token, user, pi, device in [('google-one', 1, 'pi0805', 'iphone08'),
+                                        ('google-two', 2, 'pi2305', 'iphone23')]:
             headers = {'Authorization': 'Bearer ' + token}
             response = self.client.post('/v1/session', headers=headers,
                 json=dict(action='start', request_id=str(uuid.uuid4())))
             self.assertEqual(response.status_code, 200, response.text)
             ride = response.json['session']
+            self.assertEqual(ride['device'], pi)
             rides.append((user, device, ride))
             point = dict(t_ms=ride['started_at_ms']+1, lat=37.5, lon=126.9, accuracy_m=5)
             body = dict(session_id=ride['id'], points=[point])

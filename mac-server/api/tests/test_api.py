@@ -137,9 +137,20 @@ class BoundaryTests(unittest.TestCase):
             self.assertEqual(response.json["error"]["message"], "A canonical UUID is required.")
 
     def test_rider_devices_are_defined_once(self):
-        self.assertEqual(devices.PI_BY_RIDER, {1: "pi0805", 2: "pi2304"})
-        self.assertEqual(devices.PHONE_DEVICE_BY_PI, {"pi0805": "iphone08", "pi2304": "iphone23"})
-        self.assertEqual(set(devices.PI_BY_RIDER.values()), set(devices.PHONE_DEVICE_BY_PI))
+        self.assertEqual(devices.PI_BY_RIDER, {1: "pi0805", 2: "pi2305"})
+        self.assertEqual(devices.PHONE_DEVICE_BY_PI,
+                         {"pi0805": "iphone08", "pi2304": "iphone23", "pi2305": "iphone23"})
+        self.assertLessEqual(set(devices.PI_BY_RIDER.values()), set(devices.PHONE_DEVICE_BY_PI))
+
+    def test_current_rider_two_assignment_is_required_for_sign_in(self):
+        identity = Mock()
+        identity.verify.return_value = "rider@example.com"
+        self.store.environment.return_value = None
+        client = create_app(self.store, TOKEN, identity).test_client()
+        google = {"Authorization": "Bearer google-token"}
+        for device, status in (("pi2305", 200), ("pi2304", 403), ("pi0805", 403)):
+            self.store.rider_for_email.return_value = {"user_id": 2, "userpi": device}
+            self.assertEqual(client.get("/v1/environment/latest", headers=google).status_code, status)
 
     def test_health_probes_only_base_tables(self):
         conn = Mock()
@@ -258,7 +269,7 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(self.get("/health"), {"status": "ok"})
         with psycopg.connect(self.dsn) as conn:
             views = conn.execute("SELECT viewname FROM pg_views WHERE schemaname='app'").fetchall()
-        self.assertEqual(views, [("rides",)])
+        self.assertCountEqual(views, [("rides",), ("ride_paths",)])
 
     def test_latest_is_the_raw_point_with_stable_field_names(self):
         result = self.get("/v1/gps/latest", user_id=2)

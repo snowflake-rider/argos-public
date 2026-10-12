@@ -347,7 +347,7 @@
       "post": {
         "operationId": "postSessionPoints",
         "summary": "Append iPhone GPS points to one of the rider's own rides",
-        "description": "Append-only: an upload repeated after a lost reply is stored again. Rows are stored in app.gps_points as raw points of the ride's paired phone (iphone08 for a pi0805 ride, iphone23 for pi2304); the device is taken from the owned ride, never from the caller. Each point is linked to the ride containing its time, so a point from a pause or before Start is stored without a ride. speed_mps is stored as km/h. Body limit 65536 bytes; no query parameters.",
+        "description": "Append-only: an upload repeated after a lost reply is stored again. Rows are stored in app.gps_points as raw points of the ride's paired phone (iphone08 for a pi0805 ride, iphone23 for pi2305 or historical pi2304); the device is taken from the owned ride, never from the caller. Each point is linked to the ride containing its time, so a point from a pause or before Start is stored without a ride. speed_mps is stored as km/h. Body limit 65536 bytes; no query parameters.",
         "security": [
           {
             "googleIDToken": []
@@ -1309,7 +1309,8 @@
             "type": "string",
             "enum": [
               "pi0805",
-              "pi2304"
+              "pi2304",
+              "pi2305"
             ]
           },
           "revision": {
@@ -1428,7 +1429,8 @@
             "enum": [
               "iphone",
               "pi0805",
-              "pi2304"
+              "pi2304",
+              "pi2305"
             ]
           },
           "pauses": {

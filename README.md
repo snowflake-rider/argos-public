@@ -3,6 +3,8 @@
 Two riders, each with a Raspberry Pi on the bicycle and an iPhone on the
 handlebar. The Pi reads GPS, the distance to the other rider (UWB), a rear radar
 and a LoRa radio. A Mac stores the rides and serves them back to the phones.
+Rider 1 uses `pi0805`; Rider 2 uses `pi2305` (replaced `pi2304` on 2026-10-12).
+Historical records keep the device that recorded them.
 
 This file is the map: what runs where, how data moves, and which folder holds
 the code. [AGENTS.md](AGENTS.md) holds the working rules and the detailed

@@ -262,7 +262,7 @@ class HTTPTests(unittest.TestCase):
         rider2 = SimulatorServer(("127.0.0.1", 0), Simulation(Config(rider_id=2)))
         try:
             value = json.loads(rider2.datagrams(("uwb",))[0])
-            self.assertEqual((value["device"], value["rider_id"], value["body"]["peer_address"]), ("pi2304", 2, "AA01"))
+            self.assertEqual((value["device"], value["rider_id"], value["body"]["peer_address"]), ("pi2305", 2, "AA01"))
         finally:
             rider2.server_close()
 
