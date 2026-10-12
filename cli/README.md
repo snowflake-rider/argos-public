@@ -91,7 +91,7 @@ position. A sensor absent from the snapshot is `no_data`; a missing snapshot is
 `unavailable`.
 
 Publishing (`publishing.mode=direct-jetstream`) exposes memory queue depth,
-dropped readings and GPS/UWB/radar/LoRa PubAck counts from the same
+dropped readings and GPS PubAck counts from the same
 snapshot, never payloads or credentials. A PubAck
 does not prove a master PostgreSQL commit; `downstream_commit` is `not_checked`.
 

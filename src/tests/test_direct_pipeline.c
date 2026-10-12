@@ -78,7 +78,7 @@ int main(void) {
     natsConnection *nc=NULL; jsCtx *js=NULL; jsErrCode error=0;
     assert(natsConnection_ConnectTo(&nc,url)==NATS_OK); assert(natsConnection_JetStream(&js,nc,NULL)==NATS_OK);
     /* Raw GPS stream deliberately absent initially: verify buffering before ACK. */
-    stream(js,"SIM_DIRECT_EVENTS","sim.direct.rider2.telemetry.uwb");
+    stream(js,"SIM_DIRECT_EVENTS","sim.direct.rider2.telemetry.*");
     int listener=socket(AF_INET,SOCK_STREAM,0); assert(listener>=0);
     struct sockaddr_in addr={.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
     assert(!bind(listener,(struct sockaddr *)&addr,sizeof addr)); assert(!listen(listener,1));
@@ -121,16 +121,18 @@ int main(void) {
     }
     fclose(input); delay(3000);
     assert(messages(js,"SIM_DIRECT_RIDER2_GPS")>=(uint64_t)fixes);
-    /* Every peer range is forwarded once as a UWB telemetry event. */
-    assert(ranges>0 && messages(js,"SIM_DIRECT_EVENTS")==(uint64_t)ranges);
-    printf("PASS direct pipeline: GPS=%llu UWB=%llu; retry survived missing raw stream\n",
-        (unsigned long long)messages(js,"SIM_DIRECT_RIDER2_GPS"),(unsigned long long)messages(js,"SIM_DIRECT_EVENTS"));
+    /* Only GPS is published: the stream that accepts any telemetry stays empty. */
+    assert(ranges>0 && messages(js,"SIM_DIRECT_EVENTS")==0);
+    printf("PASS direct pipeline: GPS=%llu, no telemetry on JetStream; retry survived missing raw stream\n",
+        (unsigned long long)messages(js,"SIM_DIRECT_RIDER2_GPS"));
     cleanup(); close(fd); close(uart);
     atomic_store(&radio_done,true); pthread_join(module,NULL); pthread_join(ranger,NULL); close(radio); unlink(key);
     FILE *f=fopen(status,"r"); assert(f); size_t bytes=fread(line,1,sizeof line-1,f); fclose(f); line[bytes]=0;
     cJSON *event=cJSON_Parse(line); assert(event);
     cJSON *publishing=cJSON_GetObjectItem(event,"publishing");
-    assert(!strcmp(cJSON_GetObjectItem(publishing,"uwb_forwarding")->valuestring,"enabled"));
+    assert(!strcmp(cJSON_GetObjectItem(publishing,"uwb_forwarding")->valuestring,"phone_only"));
+    assert(!strcmp(cJSON_GetObjectItem(publishing,"lora_forwarding")->valuestring,"phone_only"));
+    assert(!strcmp(cJSON_GetObjectItem(publishing,"radar_forwarding")->valuestring,"phone_only"));
     cJSON *uwb=cJSON_GetObjectItem(event,"uwb");
     assert(cJSON_GetObjectItem(uwb,"sequence")->valueint==ranges);
     assert(!strcmp(cJSON_GetObjectItem(uwb,"peer_address")->valuestring,"AA01"));

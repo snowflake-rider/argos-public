@@ -74,44 +74,29 @@ int main(void) {
     assert(decoded.points[0].has_position && decoded.points[0].position.latitude_deg==37.65);
     assert(decoded.points[0].has_datetime_utc && decoded.points[0].datetime_utc.second==1.25); free(first);
     uwb_reading reading={.peer_address=0xAA01,.wire_address=0x01AA,.distance_cm=0};
-    json=uwb_payload(&s,&reading,1);
+    json=uwb_payload(&reading,1);
+    assert(cJSON_GetArraySize(json)==4 && cJSON_GetObjectItem(json,"sequence")->valueint==1);
     assert(cJSON_GetObjectItem(json,"distance_m")->valuedouble==0);
-    assert(!strcmp(cJSON_GetObjectItem(json,"peer_address")->valuestring,"AA01"));
-    assert(cJSON_IsNull(cJSON_GetObjectItem(json,"snr_db"))); cJSON_Delete(json);
-    char id[192],last[96]="";
-    cJSON *radar=cJSON_Parse("{\"state\":\"ok\",\"received_at_ms\":1000,\"targets\":[]}");
-    assert(changed(radar,"state",last,sizeof last) && !changed(radar,"state",last,sizeof last));
-    cJSON_ReplaceItemInObject(radar,"state",cJSON_CreateString("disconnected"));
-    assert(changed(radar,"state",last,sizeof last));
-    char *event=telemetry_payload(&s,RADAR,7,radar,id,sizeof id); json=cJSON_Parse(event); free(event);
-    assert(!strcmp(id,"r2:0123456789abcdef0123456789abcdef:radar:7"));
-    assert(!strcmp(cJSON_GetObjectItem(json,"type")->valuestring,"radar.status"));
-    assert(!strcmp(cJSON_GetObjectItem(json,"event_id")->valuestring,id));
-    assert(!strcmp(cJSON_GetObjectItem(cJSON_GetObjectItem(json,"radar"),"state")->valuestring,"disconnected"));
-    cJSON_Delete(json);
-    cJSON *link=cJSON_Parse("{\"connected\":true,\"received_at_ms\":5}"); last[0]=0;
-    assert(changed(link,"connected",last,sizeof last) && !changed(link,"connected",last,sizeof last));
-    cJSON_Delete(link);
+    assert(!strcmp(cJSON_GetObjectItem(json,"peer_address")->valuestring,"AA01")); cJSON_Delete(json);
     /* An unconfigured radar is reported as disabled, not as a lost link. */
     cJSON *rear=radar_receiver_snapshot();
     assert(!strcmp(cJSON_GetObjectItem(rear,"status")->valuestring,"disabled") && cJSON_IsFalse(cJSON_GetObjectItem(rear,"connected")));
     cJSON_Delete(rear);
     assert(radar_address_valid("7C:E8:B1:D3:8B:4E") && !radar_address_valid("7C:E8:B1:D3:8B") && !radar_address_valid("7C-E8-B1-D3-8B-4E"));
-    /* A full queue counts refused telemetry separately from lost GPS. */
-    assert(!enqueue(&s,RAW,"first",strdup("original"),8));
-    for (int i=1;i<QUEUE_CAP;i++) assert(!enqueue(&s,RAW,"gps",strdup("point"),5));
-    assert(enqueue(&s,RAW,"overflow",strdup("later"),5)==-1);
-    assert(enqueue(&s,UWB,"uwb",strdup("range"),5)==-1);
-    assert(s.dropped==1 && s.telemetry_dropped==1 && s.count==QUEUE_CAP && !strcmp(s.queue[s.head].bytes,"original"));
+    /* A full queue keeps what is pending and counts what it refuses. */
+    assert(!enqueue(&s,"first",strdup("original"),8));
+    for (int i=1;i<QUEUE_CAP;i++) assert(!enqueue(&s,"gps",strdup("point"),5));
+    assert(enqueue(&s,"overflow",strdup("later"),5)==-1);
+    assert(s.dropped==1 && s.count==QUEUE_CAP && !strcmp(s.queue[s.head].bytes,"original"));
     for (size_t i=0;i<s.count;i++) free(s.queue[i].bytes);
     s.count=s.head=s.bytes=0;
-    assert(!enqueue(&s,RAW,"large",calloc(1,QUEUE_BYTES),QUEUE_BYTES));
-    assert(enqueue(&s,RAW,"bytes-overflow",strdup("x"),1)==-1);
+    assert(!enqueue(&s,"large",calloc(1,QUEUE_BYTES),QUEUE_BYTES));
+    assert(enqueue(&s,"bytes-overflow",strdup("x"),1)==-1);
     assert(s.count==1 && s.bytes==QUEUE_BYTES); free(s.queue[0].bytes);
     /* Phone feed: only Tailscale or loopback targets, one self-describing datagram per reading. */
     static stream_state none={.push_fd=-1};
     assert(!push_configure(&none,NULL) && none.push_fd<0);
-    push(&none,"gps",NULL); push_radar(&none,NULL);
+    push(&none,"gps",NULL); push_radar(&none,NULL); push_lora(&none);
     assert(push_configure(&none,"192.168.1.20:8770")==-1 && push_configure(&none,"8.8.8.8:8770")==-1);
     assert(push_configure(&none,"100.64.10.5")==-1 && push_configure(&none,"100.64.10.5:0")==-1);
     assert(push_configure(&none,"100.128.0.1:8770")==-1 && push_configure(&none,"phone.ts.net:8770")==-1);
@@ -140,8 +125,19 @@ int main(void) {
     got=recv(receiver,datagram,sizeof datagram-1,0); assert(got>0 && got<=1200); datagram[got]=0;
     json=cJSON_Parse(datagram);
     assert(cJSON_GetObjectItem(json,"seq")->valueint==2 && cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetObjectItem(json,"body"),"fix_valid")));
+    cJSON_Delete(json);
+    /* The phone's LoRa body keeps the peer's reachability and position only. */
+    s.lora=cJSON_Parse("{\"schema_version\":1,\"rider_id\":2,\"transport\":\"lora\",\"connected\":true,\"sent_count\":9,"
+        "\"received_at_ms\":5,\"sent_at_ms\":4,\"rssi_dbm\":-40,\"snr_reported\":10,\"fix_valid\":true,"
+        "\"latitude\":37.65,\"longitude\":126.77,\"fix_at_ms\":3}");
+    push_lora(&s); cJSON_Delete(s.lora); s.lora=NULL; push_lora(&s);
+    got=recv(receiver,datagram,sizeof datagram-1,0); assert(got>0); datagram[got]=0;
+    json=cJSON_Parse(datagram); cJSON *link=cJSON_GetObjectItem(json,"body");
+    assert(!strcmp(cJSON_GetObjectItem(json,"kind")->valuestring,"lora") && cJSON_GetArraySize(link)==6);
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(link,"connected")) && cJSON_GetObjectItem(link,"latitude")->valuedouble==37.65);
+    assert(!cJSON_GetObjectItem(link,"sent_count") && !cJSON_GetObjectItem(link,"rssi_dbm"));
     cJSON_Delete(json); close(receiver); close(s.push_fd);
-    assert(atomic_load(&s.push_sent)==2 && !atomic_load(&s.push_failed));
+    assert(atomic_load(&s.push_sent)==3 && !atomic_load(&s.push_failed));
     /* LoRa in-process: configure a fake module, accept and acknowledge a peer
      * report, and fail fast when the module resets. */
     char slave[64],keyfile[]="/tmp/argos-lora-key.XXXXXX";
@@ -199,6 +195,6 @@ int main(void) {
     assert(atomic_load(&exit_status)==1 && atomic_load(&stopping));
     cJSON_Delete(s.uwb);
 
-    puts("PASS direct stream: protobuf contracts, distinct no-fix identity, real GPS time, UWB zero range, radar/LoRa telemetry events and change detection, bounded RAM overflow preserves pending bytes, Tailscale-only phone datagrams, disabled radar, in-process LoRa configure/ACK/reset fail-fast, UWB AT start check, UWB reopen after read error, restart when the port stays gone");
+    puts("PASS direct stream: protobuf contracts, distinct no-fix identity, real GPS time, UWB zero range, phone-only LoRa body, bounded RAM overflow preserves pending bytes, Tailscale-only phone datagrams, disabled radar, in-process LoRa configure/ACK/reset fail-fast, UWB AT start check, UWB reopen after read error, restart when the port stays gone");
     return 0;
 }

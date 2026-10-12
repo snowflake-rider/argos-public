@@ -2,16 +2,17 @@
 
 ## Current status
 
-On both Pis `argos-sensor-stream` reads UWB ranges, publishes each one to
-JetStream on `argos.riderN.telemetry.uwb` and keeps the latest in a local RAM
-snapshot for `argosctl`. No UWB history is recorded on the Pi. pi0805 reads
+On both Pis `argos-sensor-stream` reads UWB ranges, sends each one to the
+rider's phone ([phone feed](STREAM.md#phone-feed-udp)) and keeps the latest in a
+local RAM snapshot for `argosctl`. Since 2026-10-12 UWB is not sent to the Mac:
+it only lets the two riders see their distance on the phone. No UWB history is recorded on the Pi. pi0805 reads
 peer `AA02`; pi2304 reads peer `AA01`. The reader preserves existing radio
 settings. At start it sends only `+++` and `AT+EXIT` to prove the module
 answers, which pauses ranging for about two seconds; it never changes a
 setting. A module that does not answer stops the stream for a systemd restart.
 After that, a read error reopens the port, and only a port gone for 30 seconds
 restarts the stream (see [STREAM.md](STREAM.md)).
-Only matching, valid peer ranges are published; no range means no event, not
+Only matching, valid peer ranges are sent; no range means no event, not
 zero distance.
 
 See [the pi0805 profile](PI0805-SENSORS.md) for the complete single-Pi build,

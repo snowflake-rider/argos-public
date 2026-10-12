@@ -8,7 +8,7 @@ public internet, or configure an alternate VPN fallback.
 ## GPS publishing path
 
 ```text
-GPSD / UWB / radar / LoRa -> argos-sensor-stream (C, bounded RAM queue)
+GPSD -> argos-sensor-stream (C, bounded RAM queue)
   -> Pi 127.0.0.1:14222 -> SSH over Tailscale -> Mac 127.0.0.1:4222
   -> NATS JetStream -> master consumer -> PostgreSQL commit
 ```

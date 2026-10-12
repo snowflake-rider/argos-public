@@ -9,7 +9,7 @@ Paste this into the new session, or tell it to read `~/argos-pi/HANDOFF.md` on p
 - One service, `argos-jetstream.service` (binary `argos-sensor-stream`), sends
   everything to Mac JetStream with no SQLite on the Pi:
   - GPS: `argos.riderN.gps.batch` (stream `ARGOS_RIDERN_GPS`), no live or matched subject (both removed 2026-10-12; the Mac matches)
-  - UWB, radar, LoRa: `argos.riderN.telemetry.uwb|radar|lora` (stream `ARGOS_EVENTS`)
+  - UWB, radar, LoRa: phone feed only since 2026-10-12, not JetStream
 - The broker acknowledged all of these from both Pis. Whether the Mac consumers
   store them in PostgreSQL is NOT verified (Pi credentials cannot query the broker).
 - Radar runs the C receiver (`rear-radar-c`) on both Pis. pi2304's radar device
@@ -38,7 +38,8 @@ Paste this into the new session, or tell it to read `~/argos-pi/HANDOFF.md` on p
 5. pi2304 has no USB power recovery (Pi 4 needs `uhubctl`).
 6. `iphone-stream-ai/private.json` was deleted from the tree but its token is still in git history.
 7. pi0805 reported `telemetry_dropped: 44` in `argosctl status` on 2026-10-12
-   (pi2304: 0); cause not investigated.
+   (pi2304: 0); cause not investigated. Telemetry publishing and this counter
+   were removed the same day.
 8. Mac workspace: `mac-server/nats/install-pi.py` and
    `mac-server/osrm/activate-remote-matcher.sh` still deploy the removed
    forwarder/matcher, and the Mac's own `argos-pi` checkout is behind `main`

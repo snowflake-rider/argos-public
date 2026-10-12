@@ -4,24 +4,23 @@ Current flow on both Pis:
 
 `GPSD -> argos-sensor-stream (C) -> Mac JetStream -> Mac PostgreSQL`
 
-`UWB / rear radar / LoRa -> argos-sensor-stream (C) -> Mac JetStream (ARGOS_EVENTS)`
+`UWB / rear radar / LoRa -> argos-sensor-stream (C) -> rider's phone (UDP)`, never the Mac
 
 One `argos-jetstream` user service runs one process with a thread per sensor
 (GPS via GPSD, UWB, LoRa, rear radar) and publishes GPS protobuf on
 `argos.riderN.gps.batch`. The Mac raw GPS consumer stores every point in
 `app.gps_points` within about a second, so there is no separate live channel;
-the `gps.live` subject and its publisher were removed on 2026-10-12. UWB ranges, radar snapshots and LoRa link
-snapshots are published as JSON on
-`argos.riderN.telemetry.uwb|radar|lora` in `ARGOS_EVENTS`. Radar and LoRa are
-sent at most once a second and only when they change. Telemetry is best effort:
-a refused event is dropped and that kind is skipped for a minute, so it never
-delays GPS. Nothing is written to SQLite on the Pi.
+the `gps.live` subject and its publisher were removed on 2026-10-12. GPS is the only thing
+sent to the Mac. Since 2026-10-12 UWB ranges, radar frames and LoRa link
+snapshots are not published to JetStream (`argos.riderN.telemetry.*` is no
+longer used): they go only to the phone feed below and to the local status
+snapshot. Nothing is written to SQLite on the Pi.
 
 Map matching is not done here. The Mac matches the raw GPS it stores against its
 own OSRM engine, so this process needs no OSRM tunnel or map manifest. No-fix GPS
 still streams, with null coordinates and no invented position.
 
-The direct binary does not link or open SQLite. Raw GPS and telemetry share a bounded
+The direct binary does not link or open SQLite. Raw GPS waits in a bounded
 RAM queue (2,048 messages / 4 MiB). Messages retain exact payload and message ID
 until PubAck. When full, new readings are dropped and the counter is visible in
 `argosctl doctor`; pending messages are not overwritten. A restart or power loss loses
@@ -80,8 +79,8 @@ a loopback SSH tunnel kept by the Mac ([Tailscale networking](TAILSCALE.md)).
 broker ports. `src/build/test-direct-pipeline` uses this executable with fake GPSD,
 pseudo-terminal UWB and LoRa sources (a fake REYAX module), simulator CLI
 fixtures and an empty disposable JetStream broker. It checks buffering without
-an available stream, subsequent GPS PubAck delivery, one UWB event per range,
-and the UWB, LoRa and disabled-radar status sections.
+an available stream, subsequent GPS PubAck delivery, that no UWB, radar or LoRa
+telemetry reaches JetStream, and the UWB, LoRa and disabled-radar status sections.
 Never run native pipeline integration tests against production NATS.
 
 ## Phone feed (UDP)
@@ -100,7 +99,16 @@ any other address stops the service at start. Unset, the feed is disabled.
 ```
 
 `body` is the same JSON the stream publishes for that sensor (the radar frame
-without receiver diagnostics). `seq` increases across all kinds within a
+without receiver diagnostics). A UWB body has four fields and a LoRa body
+at most six (the last three only while the peer has a GPS fix):
+
+```json
+{"sequence":2860,"peer_address":"AA02","received_at_ms":1791764698683,"distance_m":0.41}
+{"connected":true,"received_at_ms":1791765155653,"fix_valid":true,
+ "latitude":37.65,"longitude":126.77,"fix_at_ms":1791765155000}
+```
+
+The LoRa link counters and signal strength stay in the status snapshot for `argosctl`. `seq` increases across all kinds within a
 session. A lost datagram is not resent; the next one supersedes it, and the
 phone treats a silent feed as stale. `argosctl status` reports
 `publishing.phone_push`, `phone_push_sent` and `phone_push_failed`. The iOS app
