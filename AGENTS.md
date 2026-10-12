@@ -52,7 +52,7 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
 | `argos-grafana-cloud-pdc-1` | Private tunnel for the Grafana Cloud dashboard | `mac-server/grafana-cloud/` |
 
 - Map matching runs on the Mac in `argos_ingest/matcher.py`: it reads new raw
-  fixes, asks OSRM, and writes `is_raw=false` rows. Pi and paired-phone fixes
+  fixes of a ride (none outside a ride), asks OSRM, and writes `is_raw=false` rows. Pi and paired-phone fixes
   are matched as separate chains. Ride history prefers the phone and fills its
   gaps with the Pi. See [MATCHED.md](mac-server/ingest/MATCHED.md).
 - Each Pi runs `argos-jetstream.service` (binary `argos-sensor-stream`,
