@@ -78,7 +78,7 @@ than ten seconds is `STALE`; it must not be interpreted as a current position.
 
 The complete pre-reverse flash is saved as
 `~/.config/argos/stm32/backups/flash-before-reverse-20261011-162945.bin`.
-The original TCP build remains under `~/.config/argos/stm32/build/`.
+The original TCP build outputs were deleted on 2026-10-12; that flash image restores it.
 Both old TCP bridge source directories, their configuration template, and the
 dormant `com.argos.stm32-bridge` LaunchAgent were backed up and removed on
 2026-10-11. The archive preserves their source and original hardware evidence;
