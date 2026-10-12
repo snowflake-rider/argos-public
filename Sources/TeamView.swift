@@ -19,7 +19,8 @@ extension PiFeedState {
     /// The range to the paired Pi from this Pi's phone feed, the only place UWB is sent.
     func teamUWB(at date: Date) -> TeamUWBRange? {
         guard let newest, let datagram = latest["uwb"],
-              datagram.body["peer_address"] as? String == (datagram.device == "pi0805" ? "AA02" : "AA01"),
+              let peer = Rider.with(device: datagram.device)?.peerUWBAddress,
+              datagram.body["peer_address"] as? String == peer,
               let distance = datagram.body["distance_m"] as? Double,
               let received = datagram.body["received_at_ms"] as? Double, received.isFinite,
               received > 0, received <= newest.sentAtMs else { return nil }

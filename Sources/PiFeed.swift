@@ -22,7 +22,7 @@ struct PiDatagram {
               let kind = json["kind"] as? String, kinds.contains(kind),
               let device = json["device"] as? String,
               let rider = json["rider_id"] as? Int,
-              (device == "pi0805" && rider == 1) || (device == "pi2304" && rider == 2),
+              Rider.with(device: device)?.id == rider,
               let session = json["session"] as? String, !session.isEmpty, session.count <= 64,
               let seq = json["seq"] as? Int, seq > 0,
               let sent = json["sent_at_ms"] as? Double, sent.isFinite, sent > 0, sent < 253_402_300_800_000,
@@ -95,7 +95,7 @@ final class PiFeed {
     nonisolated static func device(for address: String) -> String? {
         guard let host = URLComponents(string: PiSelection.canonicalAddress(address))?.host?.lowercased(),
               let name = host.split(separator: ".").first.map(String.init),
-              ["pi0805", "pi2304"].contains(name) else { return nil }
+              Rider.with(device: name) != nil else { return nil }
         return name
     }
 

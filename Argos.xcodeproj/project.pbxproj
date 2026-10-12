@@ -58,10 +58,12 @@
 		9D3D6AA4D72E2691F0125E42 /* RecordedRideTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8648D120CDE11C13A5ACC03D /* RecordedRideTests.swift */; };
 		9D608C8BF76E2754724BCBFF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FBA4F4100AAF410FD8BBCB45 /* Assets.xcassets */; };
 		9F0E22F0ECCA6DB1E04B23C9 /* Telemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7613D5E94C20135A3F32719C /* Telemetry.swift */; };
+		A341094CFCC4E04785AA431F /* RidersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 827B5F342B02E9C290B1CA01 /* RidersTests.swift */; };
 		A54C52CB1FD1AA7200F44043 /* RideSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8E7D8BBAF3F93EA9B42B5DF /* RideSession.swift */; };
 		A68E99DA65FA96C41992E940 /* PiSimulation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4330B28BA1DBDD7FB023EF4C /* PiSimulation.swift */; };
 		A6A0A91AF12A4B168E6559CE /* Accelerate.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DB9255AFD73B62FA60AC23BC /* Accelerate.framework */; };
 		AF2155412AABF054D2A58ABA /* GoogleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93B4B6C1B76803F0E49DB365 /* GoogleSession.swift */; };
+		B6649B6E54FA67D7B7669B17 /* Riders.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7F2D5E3A17A1136B44558C0 /* Riders.swift */; };
 		B74D8EDF212F797E1AAC04F4 /* ReferenceBikeRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0899D9F38BC331F26A66A8C /* ReferenceBikeRouteTests.swift */; };
 		C08EAAB84C11D6E21681C1B3 /* RearRadarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 107B6541D92876F1FBA50D6B /* RearRadarTests.swift */; };
 		C1E3E902E1D1C3FB6F5227A9 /* MacAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2892CDED7178628EB635576 /* MacAPITests.swift */; };
@@ -150,6 +152,7 @@
 		7732E0B96CD07B21D4D992BB /* ArgosApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArgosApp.swift; sourceTree = "<group>"; };
 		78F110DC58BB3211882598D6 /* ArgosUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ArgosUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7E55D47C94F7EF16B9796CCA /* SimulationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationUITests.swift; sourceTree = "<group>"; };
+		827B5F342B02E9C290B1CA01 /* RidersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidersTests.swift; sourceTree = "<group>"; };
 		8648D120CDE11C13A5ACC03D /* RecordedRideTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordedRideTests.swift; sourceTree = "<group>"; };
 		87560395DAFFF9864F636F31 /* TelemetryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryUITests.swift; sourceTree = "<group>"; };
 		8A9D5EAF7C195BBD3C6BBA88 /* TeamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamTests.swift; sourceTree = "<group>"; };
@@ -183,6 +186,7 @@
 		F2892CDED7178628EB635576 /* MacAPITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacAPITests.swift; sourceTree = "<group>"; };
 		F54F2797E24B6C92EEFBDA39 /* PiSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiSelectionTests.swift; sourceTree = "<group>"; };
 		F59063DC10CF2420A95B8D61 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
+		F7F2D5E3A17A1136B44558C0 /* Riders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Riders.swift; sourceTree = "<group>"; };
 		FA27236D95ED4CBEC246E3AA /* RearRadarUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadarUITests.swift; sourceTree = "<group>"; };
 		FBA4F4100AAF410FD8BBCB45 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -238,6 +242,7 @@
 				8648D120CDE11C13A5ACC03D /* RecordedRideTests.swift */,
 				A0899D9F38BC331F26A66A8C /* ReferenceBikeRouteTests.swift */,
 				A69F4A587211A0747A9C552D /* RideMetricsTests.swift */,
+				827B5F342B02E9C290B1CA01 /* RidersTests.swift */,
 				D2149B47988AFBA73A649BC7 /* RideSessionTests.swift */,
 				C0BC8D07A21E1791D0A3BEFD /* RideTotalsTests.swift */,
 				1613D481E2E72EF3E5782CBD /* SimulationTests.swift */,
@@ -281,6 +286,7 @@
 				2406FBEE244DD660F42A47B2 /* RecordedRide.swift */,
 				94466A4CD55DE51B2E60430E /* RideHistory.swift */,
 				44DEFC1A319ED1B3BA5E5A85 /* RideMetrics.swift */,
+				F7F2D5E3A17A1136B44558C0 /* Riders.swift */,
 				A8E7D8BBAF3F93EA9B42B5DF /* RideSession.swift */,
 				3CFBCC882DAAA33F419E7296 /* RideTotals.swift */,
 				663B6CBC163EA1674E1484C1 /* RidingView.swift */,
@@ -536,6 +542,7 @@
 				EBF0D28AEE9CB8A8C4035E32 /* RideMetrics.swift in Sources */,
 				A54C52CB1FD1AA7200F44043 /* RideSession.swift in Sources */,
 				E30F0DE84176C6B81FDFDF2B /* RideTotals.swift in Sources */,
+				B6649B6E54FA67D7B7669B17 /* Riders.swift in Sources */,
 				FD928F5FA57424E25DF0864A /* RidingView.swift in Sources */,
 				760AFD44E126AEA9210354DB /* RoomEnvironment.swift in Sources */,
 				CD346E3919B2227BB3681538 /* SettingsView.swift in Sources */,
@@ -585,6 +592,7 @@
 				6A88D0B51E2F88FA2DA5B8C4 /* RideMetricsTests.swift in Sources */,
 				06271671B59809F2EDE1A442 /* RideSessionTests.swift in Sources */,
 				4843892F74D9EB20195B10F5 /* RideTotalsTests.swift in Sources */,
+				A341094CFCC4E04785AA431F /* RidersTests.swift in Sources */,
 				F31BC29CC64A790E70F23F89 /* SimulationTests.swift in Sources */,
 				0D25D6D4A53133A7F4F5FADF /* TeamMapTests.swift in Sources */,
 				155D9FF2296C7901D097C6B0 /* TeamTests.swift in Sources */,

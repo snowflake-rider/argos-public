@@ -83,7 +83,8 @@ extension PiFeedState {
         case .uwb:
             guard let body = datagram.decodeBody(UWB.self),
                   let distance = body.distanceM, distance.isFinite, distance >= 0,
-                  body.peerAddress == (datagram.device == "pi0805" ? "AA02" : "AA01") else { return nil }
+                  let peer = Rider.with(device: datagram.device)?.peerUWBAddress,
+                  body.peerAddress == peer else { return nil }
             received = body.receivedAtMs
             value = String(format: "%.2f m", distance)
             live = (value, "Live", .ok)

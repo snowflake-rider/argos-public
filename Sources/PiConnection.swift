@@ -86,10 +86,10 @@ struct PiConfiguration: Codable {
         #endif
     }
 
-    /// The Pi whose datagrams fill Telemetry. The local simulator sends as pi0805.
+    /// The Pi whose datagrams fill Telemetry. The local simulator sends as rider 1's Pi.
     var feedDevice: String? {
         #if DEBUG
-        if PiSimulation.configuration != nil { return "pi0805" }
+        if PiSimulation.configuration != nil { return Rider.simulated.pi }
         #endif
         return PiFeed.device(for: address)
     }
