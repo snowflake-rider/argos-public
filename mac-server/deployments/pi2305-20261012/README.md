@@ -98,5 +98,5 @@ This is not a successful sensor or live-publishing test.
 
 Mac-only [remote.py](remote.py) was used for deployment orchestration; no
 Python was added to the Pi sensor pipeline. Source/runtime transfer archives
-are in `~/.config/argos/new-pi-setup/` on the Mac and
-`~/.cache/argos-bootstrap/20261012/` on pi2305. No reboot was required.
+are in `~/.cache/argos-bootstrap/20261012/` on pi2305; the Mac copies in
+`~/.config/argos/new-pi-setup/` were deleted on 2026-10-12 (pi2305 pulls `argos-pi` from GitHub). No reboot was required.
