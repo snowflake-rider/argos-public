@@ -57,7 +57,7 @@ Mac 의 컨테이너 하나(`timescale/timescaledb-ha:pg18`)에 있는 데이터
 | [api/argos_api/sessions.py](../../mac-server/api/argos_api/sessions.py) | 189 | 세션 상태 전이, 재연결 UPDATE, iPhone GPS INSERT |
 | [api/argos_api/history.py](../../mac-server/api/argos_api/history.py) | 197 | 주행 목록과 경로 쿼리 |
 | [api/sql/reader.sql](../../mac-server/api/sql/reader.sql) | 29 | `argos_api_reader` 역할 생성과 권한 |
-| [argos_reverse/clients.py](../../argos-reverse-geocoding/argos_reverse/clients.py) | 96~111행 | `app.environment` INSERT |
+| [argos_reverse/clients.py](../../mac-server/reverse-geocoding/argos_reverse/clients.py) | 96~111행 | `app.environment` INSERT |
 | [db-viewer/setup.py](../../mac-server/db-viewer/setup.py) | 53 | `argos_viewer` 역할 생성 |
 | `mac-server/records/postgres/` | — | 적용이 끝난 migration 과 검증 기록. 실행하지 않는다 |
 
@@ -314,7 +314,7 @@ LIMIT 1
 - **Finish 없이 방치된 주행**: 시작 12시간 뒤부터 `session_at` 이 더 이상 점을 붙이지 않는다. 행의 `stopped_at` 은
   그 사용자의 다음 API 호출 때 `_expire` 가 채운다([sessions.py:64-77](../../mac-server/api/argos_api/sessions.py#L64)).
 - **환경 값 INSERT 실패**: 연결 2초, 문장 3초 제한 후 예외를 올리고 호출 쪽이 경고만 남긴다. 재시도 큐는 없다
-  ([clients.py:104-111](../../argos-reverse-geocoding/argos_reverse/clients.py#L104)).
+  ([clients.py:104-111](../../mac-server/reverse-geocoding/argos_reverse/clients.py#L104)).
 
 ## 한계와 알려진 문제
 

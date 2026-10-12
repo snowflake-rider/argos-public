@@ -29,7 +29,7 @@ Mac 에서 도는 상태 없는 Flask 서비스 2개가 Caddy 라운드로빈 �
 | --- | --- | --- |
 | 들어옴 | iOS 앱 | Tailscale HTTPS → Caddy → API, `Authorization: Bearer <Google ID 토큰>` |
 | 들어옴 | `argos_light.py` | `http://127.0.0.1:8767/v1/gps/latest`, 3초마다 rider 1·2 ([argos_light.py:16](../../mac-server/light/argos_light.py#L16), [:28](../../mac-server/light/argos_light.py#L28), [:106](../../mac-server/light/argos_light.py#L106)) |
-| 들어옴 | STM32 피드(`argos-reverse-geocoding`) | 같은 경로 ([clients.py:46](../../argos-reverse-geocoding/argos_reverse/clients.py#L46)) |
+| 들어옴 | STM32 피드(`argos-reverse-geocoding`) | 같은 경로 ([clients.py:46](../../mac-server/reverse-geocoding/argos_reverse/clients.py#L46)) |
 | 나감 | PostgreSQL `argos` | psycopg 풀, 로그인 `argos_api_reader` ([compose.yaml:41-44](../../mac-server/api/compose.yaml#L41)) |
 | 나감 | Google 인증서 엔드포인트 | ID 토큰 서명 검증용 공개키 조회, 타임아웃 5초 ([google_auth.py:31-35](../../mac-server/api/argos_api/google_auth.py#L31)) |
 

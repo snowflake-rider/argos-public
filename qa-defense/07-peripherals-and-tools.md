@@ -30,13 +30,13 @@
 | `gps-api/deploy/install.sh` | 39 | systemd user unit 과 토큰 생성 |
 | `mac-server/light/argos_light.py` | 172 | 주행 판정, 상태 기계, Matter 명령 |
 | `mac-server/light/lightctl` | 147 | LaunchAgent 설치/시작/중지/상태 |
-| `argos-reverse-geocoding/argos_reverse/app.py` | 125 | Flask 라우트, 인증, 속도 제한, 응답 조립 |
-| `argos-reverse-geocoding/argos_reverse/model.py` | 191 | GPS → protobuf 변환, NAVER 응답 해석, 신선도 |
-| `argos-reverse-geocoding/argos_reverse/clients.py` | 111 | GPS API·NAVER 클라이언트, `EnvironmentStore` |
-| `argos-reverse-geocoding/proto/location.proto`, `location.options` | 87, 23 | 응답 스키마와 nanopb 고정 길이 |
-| `argos-reverse-geocoding/firmware/reverse_http.c` | 158 | 보드에서 쓰는 HTTP 파서와 요청 생성, 패킷 검증 |
-| `argos-reverse-geocoding/tools/install.py` | 118 | 토큰·DB role·LaunchAgent 프로비저닝 |
-| `argos-reverse-geocoding/firmware/nanopb/`, `firmware/generated/`, `location_pb2.py` | — | 벤더/생성물(분석하지 않음) |
+| `mac-server/reverse-geocoding/argos_reverse/app.py` | 125 | Flask 라우트, 인증, 속도 제한, 응답 조립 |
+| `mac-server/reverse-geocoding/argos_reverse/model.py` | 191 | GPS → protobuf 변환, NAVER 응답 해석, 신선도 |
+| `mac-server/reverse-geocoding/argos_reverse/clients.py` | 111 | GPS API·NAVER 클라이언트, `EnvironmentStore` |
+| `mac-server/reverse-geocoding/proto/location.proto`, `location.options` | 87, 23 | 응답 스키마와 nanopb 고정 길이 |
+| `mac-server/reverse-geocoding/firmware/reverse_http.c` | 158 | 보드에서 쓰는 HTTP 파서와 요청 생성, 패킷 검증 |
+| `mac-server/reverse-geocoding/tools/install.py` | 118 | 토큰·DB role·LaunchAgent 프로비저닝 |
+| `mac-server/reverse-geocoding/firmware/nanopb/`, `firmware/generated/`, `location_pb2.py` | — | 벤더/생성물(분석하지 않음) |
 | `argos-stm32/Core/Src/main.c` | 966 | 메인 루프, 폴링, 화면 구성, UART 콜백 |
 | `argos-stm32/Core/Src/esp.c` | 323 | ESP-01 AT 명령, 수신 링 버퍼, `+IPD` 해석 |
 | `argos-stm32/Core/Src/tft.c` | 336 | SPI TFT 드라이버와 UTF-8 한글 출력 |
@@ -68,14 +68,14 @@
 
 ### STM32 와 Mac 피드: 폴링 한 번
 
-1. 보드: `reverse_Task` 가 `now - lastRequest >= pollAfter`(초기 10000 ms)이면 요청을 만든다. 30초 이내의 온습도·조도가 있으면 쿼리에 `&t10=&rh=&light=` 를 붙인다 ([main.c:97](../../argos-stm32/Core/Src/main.c#L97), [main.c:697-708](../../argos-stm32/Core/Src/main.c#L697), [reverse_http.c:141-157](../../argos-reverse-geocoding/firmware/reverse_http.c#L141)).
+1. 보드: `reverse_Task` 가 `now - lastRequest >= pollAfter`(초기 10000 ms)이면 요청을 만든다. 30초 이내의 온습도·조도가 있으면 쿼리에 `&t10=&rh=&light=` 를 붙인다 ([main.c:97](../../argos-stm32/Core/Src/main.c#L97), [main.c:697-708](../../argos-stm32/Core/Src/main.c#L697), [reverse_http.c:141-157](../../mac-server/reverse-geocoding/firmware/reverse_http.c#L141)).
 2. 보드: `ESP_Send` 가 `AT+CIPSEND=<길이>` 를 보내고 `>` 프롬프트(1초), `SEND OK`(3초)를 기다린다 ([esp.c:288-323](../../argos-stm32/Core/Src/esp.c#L288)).
-3. Mac: `authorize` 가 bearer 토큰을 확인하고 GET/HEAD 만 허용한다 ([app.py:45-52](../../argos-reverse-geocoding/argos_reverse/app.py#L45)). 쿼리 인자를 검증하고, 겹치거나 1초 안에 다시 온 요청은 429 로 거절한다 ([app.py:75-93](../../argos-reverse-geocoding/argos_reverse/app.py#L75)).
-4. Mac: 센서 값이 있으면 `EnvironmentStore.record` 가 `argos_environment_writer` 로 접속해 한 행을 INSERT 한다. 실패해도 경고만 남기고 진행한다 ([app.py:95-100](../../argos-reverse-geocoding/argos_reverse/app.py#L95), [clients.py:102-111](../../argos-reverse-geocoding/argos_reverse/clients.py#L102)).
-5. Mac: 스레드 2개로 라이더별 `gps.latest` → `location_from_gps` → `enrich`(NAVER 호출)를 돌린다 ([app.py:103-105](../../argos-reverse-geocoding/argos_reverse/app.py#L103), [clients.py:44-52](../../argos-reverse-geocoding/argos_reverse/clients.py#L44), [clients.py:73-93](../../argos-reverse-geocoding/argos_reverse/clients.py#L73)).
-6. Mac: NAVER 에 쓴 시간을 반영해 나이를 다시 계산하고 `LocationResponse` 를 직렬화한다 ([app.py:114-120](../../argos-reverse-geocoding/argos_reverse/app.py#L114), [model.py:54-60](../../argos-reverse-geocoding/argos_reverse/model.py#L54)).
+3. Mac: `authorize` 가 bearer 토큰을 확인하고 GET/HEAD 만 허용한다 ([app.py:45-52](../../mac-server/reverse-geocoding/argos_reverse/app.py#L45)). 쿼리 인자를 검증하고, 겹치거나 1초 안에 다시 온 요청은 429 로 거절한다 ([app.py:75-93](../../mac-server/reverse-geocoding/argos_reverse/app.py#L75)).
+4. Mac: 센서 값이 있으면 `EnvironmentStore.record` 가 `argos_environment_writer` 로 접속해 한 행을 INSERT 한다. 실패해도 경고만 남기고 진행한다 ([app.py:95-100](../../mac-server/reverse-geocoding/argos_reverse/app.py#L95), [clients.py:102-111](../../mac-server/reverse-geocoding/argos_reverse/clients.py#L102)).
+5. Mac: 스레드 2개로 라이더별 `gps.latest` → `location_from_gps` → `enrich`(NAVER 호출)를 돌린다 ([app.py:103-105](../../mac-server/reverse-geocoding/argos_reverse/app.py#L103), [clients.py:44-52](../../mac-server/reverse-geocoding/argos_reverse/clients.py#L44), [clients.py:73-93](../../mac-server/reverse-geocoding/argos_reverse/clients.py#L73)).
+6. Mac: NAVER 에 쓴 시간을 반영해 나이를 다시 계산하고 `LocationResponse` 를 직렬화한다 ([app.py:114-120](../../mac-server/reverse-geocoding/argos_reverse/app.py#L114), [model.py:54-60](../../mac-server/reverse-geocoding/argos_reverse/model.py#L54)).
 7. 보드: USART6 수신 인터럽트가 바이트를 링 버퍼에 넣고 ([main.c:921-925](../../argos-stm32/Core/Src/main.c#L921), [esp.c:35-44](../../argos-stm32/Core/Src/esp.c#L35)), 메인 루프의 `esp_poll` 이 `+IPD,길이:` 뒤 데이터를 최대 512바이트 조각으로 `ESP_OnData` 에 넘긴다 ([esp.c:92-125](../../argos-stm32/Core/Src/esp.c#L92)).
-8. 보드: `rg_http_feed` 가 헤더와 `Content-Length` 를 확인하고 본문이 다 차면 `pb_decode` 와 `rg_packet_valid` 를 통과시킨다 ([reverse_http.c:105-139](../../argos-reverse-geocoding/firmware/reverse_http.c#L105)).
+8. 보드: `rg_http_feed` 가 헤더와 `Content-Length` 를 확인하고 본문이 다 차면 `pb_decode` 와 `rg_packet_valid` 를 통과시킨다 ([reverse_http.c:105-139](../../mac-server/reverse-geocoding/firmware/reverse_http.c#L105)).
 9. 보드: `reverse_Received` 가 제목(`User N (LIVE)` 등), 주소 또는 오류 문구, 좌표/속도 문자열을 만들고 `addrNew` 비트를 세운다. 메인 루프가 해당 칸을 다시 그린다 ([main.c:631-670](../../argos-stm32/Core/Src/main.c#L631), [main.c:214-221](../../argos-stm32/Core/Src/main.c#L214)).
 
 ### sim-stack: 합성 GPS 한 점
@@ -184,7 +184,7 @@ def moving(reading):
                     app.logger.warning("Environment reading not stored")
 ```
 
-[app.py:88-100](../../argos-reverse-geocoding/argos_reverse/app.py#L88). 요청마다 NAVER 를 새로 부르므로 겹침과 1초 이내 반복을 429 로 막아 호출 수를 제한한다. 429 로 끝난 요청은 환경값도 저장하지 않는다. 저장은 위치 조회보다 먼저 하지만 실패가 응답을 막지 않는다.
+[app.py:88-100](../../mac-server/reverse-geocoding/argos_reverse/app.py#L88). 요청마다 NAVER 를 새로 부르므로 겹침과 1초 이내 반복을 429 로 막아 호출 수를 제한한다. 429 로 끝난 요청은 환경값도 저장하지 않는다. 저장은 위치 조회보다 먼저 하지만 실패가 응답을 막지 않는다.
 
 ### 보드: 조각난 HTTP 응답을 고정 버퍼로 받는다
 
@@ -208,7 +208,7 @@ def moving(reading):
         }
 ```
 
-[reverse_http.c:117-133](../../argos-reverse-geocoding/firmware/reverse_http.c#L117). 본문 버퍼는 `argos_reverse_LocationResponse_size`(생성 헤더에서 6450바이트)로 고정이고 헤더는 1024바이트다([reverse_http.h:9-10](../../argos-reverse-geocoding/firmware/reverse_http.h#L9)). `Content-Length` 가 버퍼보다 크거나, `Transfer-Encoding`/`Content-Encoding` 이 있거나, 본문 뒤에 여분 바이트가 오면 거절한다. 429 는 본문을 끝까지 읽어 TCP 연결을 재사용한다.
+[reverse_http.c:117-133](../../mac-server/reverse-geocoding/firmware/reverse_http.c#L117). 본문 버퍼는 `argos_reverse_LocationResponse_size`(생성 헤더에서 6450바이트)로 고정이고 헤더는 1024바이트다([reverse_http.h:9-10](../../mac-server/reverse-geocoding/firmware/reverse_http.h#L9)). `Content-Length` 가 버퍼보다 크거나, `Transfer-Encoding`/`Content-Encoding` 이 있거나, 본문 뒤에 여분 바이트가 오면 거절한다. 429 는 본문을 끝까지 읽어 TCP 연결을 재사용한다.
 
 ### 보드: 메인 루프
 
@@ -282,11 +282,11 @@ def moving(reading):
 | 표시등은 API 를 3초마다 폴링 | NATS 구독, DB 직접 조회 | 표시등 전용 broker 계정이나 DB role 이 필요 없고, API 가 이미 Pi/폰 중 최신 점과 나이를 계산해 준다 | [argos_light.py:28](../../mac-server/light/argos_light.py#L28), [argos_light.py:106](../../mac-server/light/argos_light.py#L106) |
 | 켤 때 10초, 끌 때 180초의 비대칭 지연 | 속도 임계값만으로 즉시 전환 | GPS 속도 잡음으로 켜지는 것과 신호 대기 때 꺼지는 것을 막는다 | [argos_light.py:26-27](../../mac-server/light/argos_light.py#L26) |
 | Matter 제어를 matter.js shell 하위 프로세스로 | Home Assistant, Tapo 클라우드 계정 | 컨테이너·계정 없이 이미 페어링된 fabric 을 재사용한다(README 진술) | [argos_light.py:19-22](../../mac-server/light/argos_light.py#L19), [argos_light.py:75-77](../../mac-server/light/argos_light.py#L75) |
-| 보드는 Mac 피드를 HTTP 로 폴링 | 보드가 NAVER 를 직접 호출, 서버 푸시 | README 에 따르면 ESP-01 펌웨어가 NAVER HTTPS 에 필요한 SNI 를 쓸 수 없다. NAVER 키와 DB 자격 증명이 Mac 에만 남는다 | [README.md:115-117](../../argos-reverse-geocoding/README.md#L115), [clients.py:80-83](../../argos-reverse-geocoding/argos_reverse/clients.py#L80) |
-| 보드 응답을 protobuf(nanopb) 로 | JSON 파싱 | `location.options` 의 `max_size`/`max_count` 로 모든 필드가 정적 배열이 되어 힙 없이 최대 크기가 정해진다 | [location.options:1-23](../../argos-reverse-geocoding/proto/location.options#L1), [reverse_http.h:10](../../argos-reverse-geocoding/firmware/reverse_http.h#L10) |
-| 환경값을 위치 요청의 쿼리에 실어 보낸다 | 별도 POST 엔드포인트 | 보드의 TCP 연결·요청 경로가 하나로 유지되고 API 는 GET/HEAD 만 받는다 | [main.c:565-571](../../argos-stm32/Core/Src/main.c#L565), [app.py:51-52](../../argos-reverse-geocoding/argos_reverse/app.py#L51) |
-| 환경값 INSERT 전용 role | 기존 ingest/API role 재사용 | LAN 에 노출된 서비스가 가진 DB 권한이 `app.environment` INSERT 뿐이다 | [install.py:45-51](../../argos-reverse-geocoding/tools/install.py#L45), [schema.sql:202-204](../../mac-server/postgres/sql/schema.sql#L202) |
-| 주소를 저장·캐시하지 않는다 | 좌표별 캐시 | README 가 NAVER Maps 약관의 재사용·저장 제한을 이유로 든다. 대신 요청 수를 429 로 제한한다 | [README.md:202-207](../../argos-reverse-geocoding/README.md#L202), [app.py:56](../../argos-reverse-geocoding/argos_reverse/app.py#L56) |
+| 보드는 Mac 피드를 HTTP 로 폴링 | 보드가 NAVER 를 직접 호출, 서버 푸시 | README 에 따르면 ESP-01 펌웨어가 NAVER HTTPS 에 필요한 SNI 를 쓸 수 없다. NAVER 키와 DB 자격 증명이 Mac 에만 남는다 | [README.md:115-117](../../mac-server/reverse-geocoding/README.md#L115), [clients.py:80-83](../../mac-server/reverse-geocoding/argos_reverse/clients.py#L80) |
+| 보드 응답을 protobuf(nanopb) 로 | JSON 파싱 | `location.options` 의 `max_size`/`max_count` 로 모든 필드가 정적 배열이 되어 힙 없이 최대 크기가 정해진다 | [location.options:1-23](../../mac-server/reverse-geocoding/proto/location.options#L1), [reverse_http.h:10](../../mac-server/reverse-geocoding/firmware/reverse_http.h#L10) |
+| 환경값을 위치 요청의 쿼리에 실어 보낸다 | 별도 POST 엔드포인트 | 보드의 TCP 연결·요청 경로가 하나로 유지되고 API 는 GET/HEAD 만 받는다 | [main.c:565-571](../../argos-stm32/Core/Src/main.c#L565), [app.py:51-52](../../mac-server/reverse-geocoding/argos_reverse/app.py#L51) |
+| 환경값 INSERT 전용 role | 기존 ingest/API role 재사용 | LAN 에 노출된 서비스가 가진 DB 권한이 `app.environment` INSERT 뿐이다 | [install.py:45-51](../../mac-server/reverse-geocoding/tools/install.py#L45), [schema.sql:202-204](../../mac-server/postgres/sql/schema.sql#L202) |
+| 주소를 저장·캐시하지 않는다 | 좌표별 캐시 | README 가 NAVER Maps 약관의 재사용·저장 제한을 이유로 든다. 대신 요청 수를 429 로 제한한다 | [README.md:202-207](../../mac-server/reverse-geocoding/README.md#L202), [app.py:56](../../mac-server/reverse-geocoding/argos_reverse/app.py#L56) |
 | sim-stack 은 Pi 바이너리를 고치지 않고 입력만 바꾼다 | 바이너리에 테스트 모드 추가, 합성 메시지를 broker 에 직접 발행 | 시작 점검, 큐, 재전송, protobuf 인코딩까지 실제 코드가 돈다 | [Dockerfile:14-18](../../mac-server/sim-stack/pi/Dockerfile#L14), [feeder.py:1-8](../../mac-server/sim-stack/pi/feeder.py#L1) |
 | 격리는 "별도 broker·DB·포트·자격 증명" 으로 | 판독값에 synthetic 표시 | 수정하지 않은 바이너리는 표시를 붙이지 않으므로 표시가 아니라 분리로 보장한다 | [compose.yaml:10](../../mac-server/sim-stack/compose.yaml#L10), [compose.yaml:21](../../mac-server/sim-stack/compose.yaml#L21), [compose.yaml:78](../../mac-server/sim-stack/compose.yaml#L78) |
 | `argosctl` 은 얇은 런처, 점검은 Pi 의 C 헬퍼 | Mac 에서 여러 SSH 명령으로 수집 | 요청당 SSH 한 번, Pi 에 Python 배포 없음 | [argosctl:2](../../mac-server/argosctl/argosctl#L2), [argosctl:248](../../mac-server/argosctl/argosctl#L248) |
@@ -307,11 +307,11 @@ def moving(reading):
 - SIGTERM/SIGINT: 루프를 빠져나가며 전구는 그대로 둔다 ([argos_light.py:156](../../mac-server/light/argos_light.py#L156)).
 
 **Mac 피드**
-- GPS API 불통(4초 타임아웃)이나 형식 오류: 503 `gps_unavailable`. 거짓 `NO_DATA` 를 만들지 않는다 ([app.py:110-113](../../argos-reverse-geocoding/argos_reverse/app.py#L110)).
-- NAVER 실패: GPS 는 200 으로 유지하고 주소 상태만 `AUTH_ERROR`/`RATE_LIMITED`/`UPSTREAM_ERROR`/`NOT_CONFIGURED` 로 둔다 ([clients.py:86-93](../../argos-reverse-geocoding/argos_reverse/clients.py#L86)).
-- 범위 밖 `t10`/`rh`/`light`, 모르는 인자, 중복 인자: 400 ([app.py:23-30](../../argos-reverse-geocoding/argos_reverse/app.py#L23), [app.py:75-77](../../argos-reverse-geocoding/argos_reverse/app.py#L75)).
-- DB 불통: 경고 로그 후 위치 응답은 정상. `db.env` 가 없으면 저장소 없이 기동해 값을 버린다 ([\_\_main\_\_.py:26](../../argos-reverse-geocoding/argos_reverse/__main__.py#L26)).
-- 내부 예외: 원문을 로그에 남기지 않고 500 `internal_error` ([app.py:64-67](../../argos-reverse-geocoding/argos_reverse/app.py#L64)).
+- GPS API 불통(4초 타임아웃)이나 형식 오류: 503 `gps_unavailable`. 거짓 `NO_DATA` 를 만들지 않는다 ([app.py:110-113](../../mac-server/reverse-geocoding/argos_reverse/app.py#L110)).
+- NAVER 실패: GPS 는 200 으로 유지하고 주소 상태만 `AUTH_ERROR`/`RATE_LIMITED`/`UPSTREAM_ERROR`/`NOT_CONFIGURED` 로 둔다 ([clients.py:86-93](../../mac-server/reverse-geocoding/argos_reverse/clients.py#L86)).
+- 범위 밖 `t10`/`rh`/`light`, 모르는 인자, 중복 인자: 400 ([app.py:23-30](../../mac-server/reverse-geocoding/argos_reverse/app.py#L23), [app.py:75-77](../../mac-server/reverse-geocoding/argos_reverse/app.py#L75)).
+- DB 불통: 경고 로그 후 위치 응답은 정상. `db.env` 가 없으면 저장소 없이 기동해 값을 버린다 ([\_\_main\_\_.py:26](../../mac-server/reverse-geocoding/argos_reverse/__main__.py#L26)).
+- 내부 예외: 원문을 로그에 남기지 않고 500 `internal_error` ([app.py:64-67](../../mac-server/reverse-geocoding/argos_reverse/app.py#L64)).
 
 **STM32**
 - 서버 응답 없음: 요청 후 15초면 `ESP_Close` 로 TCP 를 닫고 5초 뒤 재접속한다. 성공 응답이 25초 없으면 두 칸을 `OFFLINE` 으로 표시한다 ([main.c:690-696](../../argos-stm32/Core/Src/main.c#L690), [esp.c:12](../../argos-stm32/Core/Src/esp.c#L12), [main.c:189-198](../../argos-stm32/Core/Src/main.c#L189)).
@@ -350,7 +350,7 @@ def moving(reading):
 - `gps-api/README.md` 는 "It stores nothing" 이라고 하지만 `uwb.py` 는 SQLite 파일을 읽는다(쓰지는 않는다). `install.sh` 의 unit 설명은 "team sharing and sensor status" 로 남아 있다([install.sh:20](../../gps-api/deploy/install.sh#L20)).
 - AGENTS.md 와 STM32.md 는 STM32/ESP-01 배선을 GPIO.md 에서 보라고 하지만 GPIO.md 에는 Raspberry Pi 와 ESP32-C3(LD2451) 표만 있다. STM32 배선은 소스 주석에만 있다: ESP-01 USART6 PC6/PC7 38400([main.c:424](../../argos-stm32/Core/Src/main.c#L424)), DHT11 PA15·CDS PA0([main.c:51](../../argos-stm32/Core/Src/main.c#L51)), TFT SPI2 PB13/PB15/PB14·CS PB12·DC PB1·RESET PB2(`tft.h:4`).
 - STM32.md 는 환경 행이 "약 5~10초마다" 도착했다고 적는다. 코드상 저장은 폴링마다 한 번이고 폴링 주기는 10000 ms(429 뒤 2000 ms)다.
-- `argos-reverse-geocoding/README.md` 의 "19 Python/C host tests" 는 2026-10-11 기록이다. 현재 테스트 파일에는 `test_api.py` 16개, `test_firmware.py` 5개가 있다.
+- `mac-server/reverse-geocoding/README.md` 의 "19 Python/C host tests" 는 2026-10-11 기록이다. 현재 테스트 파일에는 `test_api.py` 16개, `test_firmware.py` 5개가 있다.
 - `argos-sensor-sim/README.md` 는 HTTP 엔드포인트가 iOS 인터페이스와 맞는다고 하지만 `/v1/state` 는 실제 Pi API 에서 404 다.
 
 ## 예상 질문과 답변
@@ -374,22 +374,22 @@ def moving(reading):
 `off` 는 `self.on` 이 참일 때만 나오고, `self.on` 은 이 프로그램의 `on` 명령을 전구가 확인했을 때만 참이 된다([argos_light.py:64](../../mac-server/light/argos_light.py#L64), [argos_light.py:146-147](../../mac-server/light/argos_light.py#L146)). 전구의 실제 상태는 읽지 않는다. 그래서 반대 방향의 약점이 있다. 서비스가 켠 뒤 재시작되면 `self.on` 이 거짓으로 돌아가 그 전구를 끄지 않는다.
 
 **Q7. STM32 는 데이터를 어떤 경로와 프로토콜로 받는가?**
-STM32 → USART6(38400 baud) → ESP-01 AT 펌웨어 → Wi-Fi TCP → Mac 의 `argos-reverse-geocoding`(8768) 이다([main.c:424](../../argos-stm32/Core/Src/main.c#L424), [esp.c:221](../../argos-stm32/Core/Src/esp.c#L221)). 애플리케이션 프로토콜은 HTTP/1.1 keep-alive 의 `GET /v1/locations/latest?format=protobuf` 이고 본문은 proto2 `LocationResponse` 바이너리다([reverse_http.c:153-156](../../argos-reverse-geocoding/firmware/reverse_http.c#L153), [location.proto:82-87](../../argos-reverse-geocoding/proto/location.proto#L82)). 보드는 nanopb 로 디코드한다. NATS 나 DB 에는 접속하지 않는다.
+STM32 → USART6(38400 baud) → ESP-01 AT 펌웨어 → Wi-Fi TCP → Mac 의 `argos-reverse-geocoding`(8768) 이다([main.c:424](../../argos-stm32/Core/Src/main.c#L424), [esp.c:221](../../argos-stm32/Core/Src/esp.c#L221)). 애플리케이션 프로토콜은 HTTP/1.1 keep-alive 의 `GET /v1/locations/latest?format=protobuf` 이고 본문은 proto2 `LocationResponse` 바이너리다([reverse_http.c:153-156](../../mac-server/reverse-geocoding/firmware/reverse_http.c#L153), [location.proto:82-87](../../mac-server/reverse-geocoding/proto/location.proto#L82)). 보드는 nanopb 로 디코드한다. NATS 나 DB 에는 접속하지 않는다.
 
 **Q8. 왜 JSON 이 아니라 protobuf 인가? 같은 서비스가 JSON 도 주는데.**
-보드 쪽 이유다. `location.options` 가 모든 문자열과 반복 필드에 상한을 주어 nanopb 구조체가 정적 배열이 되고 최대 인코딩 크기가 컴파일 시점에 정해진다([reverse_http.h:10](../../argos-reverse-geocoding/firmware/reverse_http.h#L10)). 파서는 `Content-Length` 가 그 크기를 넘으면 받기 전에 거절한다([reverse_http.c:41](../../argos-reverse-geocoding/firmware/reverse_http.c#L41)). JSON 은 사람이 curl 로 확인하는 용도로 같은 메시지를 `MessageToDict` 한 것이다([app.py:119-121](../../argos-reverse-geocoding/argos_reverse/app.py#L119)).
+보드 쪽 이유다. `location.options` 가 모든 문자열과 반복 필드에 상한을 주어 nanopb 구조체가 정적 배열이 되고 최대 인코딩 크기가 컴파일 시점에 정해진다([reverse_http.h:10](../../mac-server/reverse-geocoding/firmware/reverse_http.h#L10)). 파서는 `Content-Length` 가 그 크기를 넘으면 받기 전에 거절한다([reverse_http.c:41](../../mac-server/reverse-geocoding/firmware/reverse_http.c#L41)). JSON 은 사람이 curl 로 확인하는 용도로 같은 메시지를 `MessageToDict` 한 것이다([app.py:119-121](../../mac-server/reverse-geocoding/argos_reverse/app.py#L119)).
 
 **Q9. 메인 루프 구조와 인터럽트 사용은?**
 RTOS 없는 슈퍼루프다([main.c:187-235](../../argos-stm32/Core/Src/main.c#L187)). 사용자 인터럽트는 USART2(PC 콘솔)와 USART6(ESP) 수신 둘이며 1바이트 단위 `HAL_UART_Receive_IT` 를 콜백에서 다시 건다([main.c:172-173](../../argos-stm32/Core/Src/main.c#L172), [main.c:899-926](../../argos-stm32/Core/Src/main.c#L899)). 인터럽트는 버퍼에 넣기만 하고 AT 응답 해석, HTTP 파싱, 화면 그리기는 전부 메인 루프에서 한다. 시간 관리는 SysTick 기반 `HAL_GetTick` 차이 비교다. 블로킹 구간(Wi-Fi 접속 등)이 있어 그동안 화면 갱신과 센서 읽기가 멈춘다.
 
 **Q10. 온습도·조도는 어떻게 `app.environment` 에 들어가는가? NATS 를 거치는가?**
-거치지 않는다. 보드가 5초마다 읽은 최신 값을 다음 위치 요청의 쿼리(`t10`, `rh`, `light`)에 붙이고([main.c:57](../../argos-stm32/Core/Src/main.c#L57), [reverse_http.c:146-148](../../argos-reverse-geocoding/firmware/reverse_http.c#L146)), Mac 피드가 범위를 검증한 뒤([app.py:23](../../argos-reverse-geocoding/argos_reverse/app.py#L23)) `psycopg` 로 직접 INSERT 한다([clients.py:105-109](../../argos-reverse-geocoding/argos_reverse/clients.py#L105)). `device` 는 `'stm32'` 고정이고 시각은 DB 의 `clock_timestamp()` 기본값이다. `app.telemetry` 와 무관하다.
+거치지 않는다. 보드가 5초마다 읽은 최신 값을 다음 위치 요청의 쿼리(`t10`, `rh`, `light`)에 붙이고([main.c:57](../../argos-stm32/Core/Src/main.c#L57), [reverse_http.c:146-148](../../mac-server/reverse-geocoding/firmware/reverse_http.c#L146)), Mac 피드가 범위를 검증한 뒤([app.py:23](../../mac-server/reverse-geocoding/argos_reverse/app.py#L23)) `psycopg` 로 직접 INSERT 한다([clients.py:105-109](../../mac-server/reverse-geocoding/argos_reverse/clients.py#L105)). `device` 는 `'stm32'` 고정이고 시각은 DB 의 `clock_timestamp()` 기본값이다. `app.telemetry` 와 무관하다.
 
 **Q11. INSERT 전용 role 은 무엇이 보장하는가?**
-`install.py` 가 `argos_environment_writer` 를 `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS` 로 만들고 `CONNECT`, 스키마 `USAGE`, `app.environment` 의 `INSERT` 만 부여한다([install.py:45-51](../../argos-reverse-geocoding/tools/install.py#L45)). `schema.sql` 도 같은 두 권한만 준다([schema.sql:202-204](../../mac-server/postgres/sql/schema.sql#L202)). 따라서 이 서비스가 탈취되어도 그 자격 증명으로는 GPS 나 사용자 테이블을 읽거나 환경 행을 고치고 지울 수 없다. 테이블의 CHECK 제약이 값 범위를 한 번 더 막는다([schema.sql:174-176](../../mac-server/postgres/sql/schema.sql#L174)). 실제 DB 에 부여된 권한을 조회해 확인하지는 않았다.
+`install.py` 가 `argos_environment_writer` 를 `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS` 로 만들고 `CONNECT`, 스키마 `USAGE`, `app.environment` 의 `INSERT` 만 부여한다([install.py:45-51](../../mac-server/reverse-geocoding/tools/install.py#L45)). `schema.sql` 도 같은 두 권한만 준다([schema.sql:202-204](../../mac-server/postgres/sql/schema.sql#L202)). 따라서 이 서비스가 탈취되어도 그 자격 증명으로는 GPS 나 사용자 테이블을 읽거나 환경 행을 고치고 지울 수 없다. 테이블의 CHECK 제약이 값 범위를 한 번 더 막는다([schema.sql:174-176](../../mac-server/postgres/sql/schema.sql#L174)). 실제 DB 에 부여된 권한을 조회해 확인하지는 않았다.
 
 **Q12. 역지오코딩은 로컬인가 외부 API 인가?**
-외부 API 다. NAVER Cloud Maps 의 `https://maps.apigw.ntruss.com/map-reversegeocode/v2/gc` 를 유효 fix 마다 호출한다([clients.py:56](../../argos-reverse-geocoding/argos_reverse/clients.py#L56), [clients.py:77-83](../../argos-reverse-geocoding/argos_reverse/clients.py#L77)). 결과는 응답에만 쓰고 DB·디스크·로그에 남기지 않으며 응답은 `no-store` 다. 주소 우선순위는 도로명 → 지번 → 행정구역 → 법정구역이다([model.py:165-171](../../argos-reverse-geocoding/argos_reverse/model.py#L165)). NAVER 가 실패해도 GPS 는 그대로 표시된다.
+외부 API 다. NAVER Cloud Maps 의 `https://maps.apigw.ntruss.com/map-reversegeocode/v2/gc` 를 유효 fix 마다 호출한다([clients.py:56](../../mac-server/reverse-geocoding/argos_reverse/clients.py#L56), [clients.py:77-83](../../mac-server/reverse-geocoding/argos_reverse/clients.py#L77)). 결과는 응답에만 쓰고 DB·디스크·로그에 남기지 않으며 응답은 `no-store` 다. 주소 우선순위는 도로명 → 지번 → 행정구역 → 법정구역이다([model.py:165-171](../../mac-server/reverse-geocoding/argos_reverse/model.py#L165)). NAVER 가 실패해도 GPS 는 그대로 표시된다.
 
 **Q13. sim-stack 은 실제 Pi 바이너리를 어떻게 합성 입력으로 돌리는가?**
 `argos-pi/src` 를 컨테이너에서 그대로 빌드하고([Dockerfile:14-18](../../mac-server/sim-stack/pi/Dockerfile#L14)), 바이너리가 여는 네 입력을 환경 변수로 가짜에 연결한다. GPSD 는 컨테이너 loopback 의 TCP 2947, UWB 와 LoRa 는 pseudo-terminal 에 건 심볼릭 링크([feeder.py:292-300](../../mac-server/sim-stack/pi/feeder.py#L292)), 레이더는 사설 D-Bus 의 가짜 `org.bluez` 다([compose.yaml:103-110](../../mac-server/sim-stack/compose.yaml#L103)). 가짜 UWB/LoRa 는 시작 점검용 AT 명령에도 응답한다([feeder.py:167-172](../../mac-server/sim-stack/pi/feeder.py#L167), [feeder.py:208-211](../../mac-server/sim-stack/pi/feeder.py#L208)). 바이너리 코드는 한 줄도 바뀌지 않는다.
