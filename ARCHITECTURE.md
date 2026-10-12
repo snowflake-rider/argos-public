@@ -73,11 +73,9 @@ the stream is not running it reports `unavailable`, never an older reading.
 | Situation | Result |
 | --- | --- |
 | Missing or invalid environment (`GPSD_DEVICE`, `UWB_DEVICE`, `LORA_PORT`, `LORA_KEY_FILE`, `ARGOS_STREAM_STATUS`, rider, radar or phone address) | Exit 2 before opening hardware |
-| UWB port cannot be opened, or the module does not answer AT mode, at start | Exit 1 |
 | LoRa module cannot be configured at start | Exit 1 |
 | LoRa module resets, or fails three commands in a row | Exit 1 |
-| UWB read error | Reopen the port; exit 1 only if it stays gone for 30 s |
-| No GPS fix, GPSD down, radar absent, broker unreachable | Keep running and retry |
+| No GPS fix, GPSD down, UWB port missing or failing, radar absent, broker unreachable | Keep running and retry |
 
 `Restart=always` in the unit brings the process back after five seconds.
 

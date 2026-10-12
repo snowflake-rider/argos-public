@@ -57,10 +57,10 @@ power-cycle test was performed. Captures are saved on each Pi under
 
 ## Operation
 
-`src/uwb_sensor.c` and `uwb_main.c` support the EWM550-7G9T10SP one-to-many firmware
-over an EWT550 USB test board (921600 baud, 8N1). The Linux C executable uses
-termios, poll, and flock; it needs no Python, GPSD, or third-party libraries.
-The earlier Python tool remains available as a reference.
+`src/uwb_sensor.c` reads the EWM550-7G9T10SP one-to-many firmware over an
+EWT550 USB test board (921600 baud, 8N1) with termios, poll and flock. The
+stream and the bench reader `uwb_main.c` (`uwb-sensor`) both use it, and
+neither sends the module a command.
 
 Build from `~/argos-pi/src`:
 
@@ -72,30 +72,14 @@ make build/uwb-sensor build/test-uwb-sensor
 The reusable header is `src/uwb_sensor.h`. `uwb_parse()` normalizes one packet;
 `uwb_open()`, `uwb_read_line()`, and `uwb_close()` manage the serial connection.
 The reader retains fragmented input, rejects invalid/nonfinite values, drops
-oversized or NUL-containing frames, and detects disconnects. Configuration
-checks readback both before and after resetting the module. Ctrl+C closes the
+oversized or NUL-containing frames, and detects disconnects. Ctrl+C closes the
 port and restores its original terminal settings.
 
-Run these commands from `~/argos-pi/src` after the standalone build. Always select a stable USB path explicitly: the webcam
-on rider1 also exposes a serial port and must not receive UWB AT commands.
+Always select a stable USB path explicitly: the webcam on rider1 also exposes a
+serial port.
 
 ```sh
 ls -l /dev/serial/by-id/
-./build/uwb-sensor --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259119-if00 inspect
-```
-
-Rider 1 is the initiator; rider 2 is the responder. Both must use the same
-channel. Configuration changes are persistent, logged to stderr before/after,
-and read back before the module reset. Only run one serial reader at a time.
-The command exits AT mode on failure; partial configuration is not rolled back.
-The original modules both used role 0, channel 9, source AA00, peer AA00,
-and a 500 ms reporting interval.
-
-```sh
-# Rider 1
-./build/uwb-sensor --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259119-if00 configure --role initiator --address AA01 --peer AA02
-# Rider 2
-./build/uwb-sensor --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259220-if00 configure --role responder --address AA02 --peer AA01
 ```
 
 Read actual range packets on both Pis. `--require-range` exits 2 if the
@@ -120,14 +104,45 @@ continuous foreground reading. No separate UWB service is needed:
 `argos-jetstream.service` owns the UWB port on both Pis. Stop it before
 using the standalone tool, then restart it afterwards.
 
-Run C checks with `./build/test-uwb-sensor`.
 The EBYTE stated 30 cm accuracy is not a calibration result for this setup.
 Keep the antennas clear of metal and facing each other for the initial test.
 
-AT commands are sent without CR/LF. The tested 7530-0-11 firmware rejects
+## Module settings
+
+The settings are stored in the module, so they stay with it when its USB
+adapter moves to another Pi. Both modules run firmware `7530-0-11` on channel
+9 with one responder and a 500 ms interval:
+
+| Pi | Role | Address | Peer |
+| --- | --- | --- | --- |
+| rider1 / pi0805 | Initiator (`ROLE` 1) | `AA01` | `AA02` |
+| rider2 / pi2304 | Responder (`ROLE` 0) | `AA02` | `AA01` |
+
+A new module starts with role 0, channel 9, source `AA00`, peer `AA00` and a
+500 ms interval, and has to be paired before it ranges.
+
+`uwb-sensor` no longer has `inspect` and `configure` (removed 2026-10-12; the
+last version with them is commit `f78a8d5`). To read or change the settings,
+stop `argos-jetstream.service`, open the port in a serial terminal at 921600
+baud, 8N1, and type the commands without CR/LF: the firmware rejects
 line-terminated setters with `+ERROR 2` and ignores line-terminated version
-queries; replies and ranging packets are CRLF-delimited.
+queries. Replies and ranging packets are CRLF-delimited.
+
+| Send | Reply |
+| --- | --- |
+| `+++` | `AT_MODE`; ranging stops |
+| `AT+VERSION` | `VERSION:7530-0-11` |
+| `AT+ROLE=?`, `AT+CH=?`, `AT+RESPONDER_NUM=?`, `AT+INTV=?` | `ROLE:1`, `CH:9`, `RESPONDER_NUM:1`, `INTV:500` |
+| `AT+SRCADDR=?` | `SRC_ADDR:AA01` |
+| `AT+DSTADDR=?` | `DST_ADDR:AA020000000000000000`, or five lines `DST_ADDR1:AA02` … `DST_ADDR5:0000` |
+| `AT+ROLE=1`, `AT+CH=9`, `AT+RESPONDER_NUM=1`, `AT+INTV=500` | `+OK` |
+| `AT+SRCADDR=AA01` | `+OK` |
+| `AT+DSTADDR=AA020000000000000000` | `+OK` |
+| `AT+RESET` | `+OK`; the module restarts. Send `+++` again and read the settings back |
+| `AT+EXIT` | ranging resumes |
+
+Changes are persistent. Both modules must use the same channel.
 
 Protocol source: [EBYTE English manual](https://www.cdebyte.com/pdf-down.aspx?id=4374),
 sections 5, 6.2, and 8. Older one-to-one firmware is incompatible with the
-one-to-many version. `inspect` preserves the actual `AT+VERSION` reply.
+one-to-many version.

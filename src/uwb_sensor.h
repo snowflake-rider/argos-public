@@ -30,9 +30,6 @@ int uwb_open(uwb_sensor *sensor, const char *path);
 void uwb_close(uwb_sensor *sensor);
 /* 1 = complete line, 0 = timeout, -1 = I/O error. Drops oversized frames. */
 int uwb_read_line(uwb_sensor *sensor, char *line, size_t size, int timeout_ms);
-/* AT commands have no CR/LF terminator. Returns -1 on I/O/overflow/error reply. */
-int uwb_command(uwb_sensor *sensor, const char *command, char *response, size_t size,
-                int timeout_ms);
 int64_t uwb_monotonic_ms(void);
 
 #endif
