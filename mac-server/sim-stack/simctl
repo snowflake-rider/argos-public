@@ -60,9 +60,11 @@ def credentials():
 
 def database():
     """Role passwords, and the live riders (accounts and assigned Pis) without any of their data."""
-    sql = 'BEGIN;\n' + (ROOT.parent / 'api/sql/reader.sql').read_text()
+    # The same role definitions as the live database (../postgres/sql/roles/).
+    sql = 'BEGIN;\n'
     for role, file in (('argos_api_reader', 'api.env'), ('argos_matched_ingest', 'matched-ingest.env')):
-        sql += f"\nALTER ROLE {role} PASSWORD '{settings(SECRETS / file)['PGPASSWORD']}';"
+        sql += (ROOT.parent / f'postgres/sql/roles/{role}.sql').read_text()
+        sql += f"\nALTER ROLE {role} PASSWORD '{settings(SECRETS / file)['PGPASSWORD']}';\n"
     users = subprocess.run(['docker', 'exec', LIVE_POSTGRES, 'sh', '-c',
                             f'{PSQL} -c "COPY (SELECT {USER_COLUMNS} FROM app.users) TO STDOUT"'],
                            text=True, capture_output=True)

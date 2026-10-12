@@ -141,7 +141,7 @@ The simulation stack copies the live `app.users` rows over these two
 (`database()` in `../sim-stack/simctl`). The service login roles are created by their own setup scripts
 (`../api/setup.py`, `../ingest/setup-matched-role.py`, `../db-viewer/setup.py`).
 They are being moved one at a time to a single definition per role in
-`sql/roles/<role>.sql`, applied by `roles.py`; `argos_viewer` and `grafana_reader` are done.
+`sql/roles/<role>.sql`, applied by `roles.py`; all five are moved.
 
 ## Changing the live schema
 

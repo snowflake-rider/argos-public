@@ -243,11 +243,12 @@ sidecar too (`--profile tailscale up -d --no-deps --force-recreate tailscale`).
 
 ### Database role
 
-`sql/reader.sql` creates the login `argos_api_reader` and gives it every right on
-schema `app` (tables, the `rides` view, sequences, functions, and objects the owner creates
-later). The name is historical: the role also writes sessions and phone GPS. It
-is applied by `setup.py` (live) and by `sim-stack/simctl` (simulation), each of
-which wraps it in one transaction and sets the password. The schema itself comes
+The login `argos_api_reader` is defined in
+[`../postgres/sql/roles/argos_api_reader.sql`](../postgres/sql/roles/argos_api_reader.sql):
+it may read users, GPS points, telemetry and environment readings, write ride
+sessions, insert phone GPS points and re-link rows to a ride, and nothing else.
+The name is historical. `setup.py` (live) and `sim-stack/simctl` (simulation)
+apply that file and set the password in one transaction. The schema itself comes
 from [`../postgres/sql/schema.sql`](../postgres/sql/schema.sql) for a new
 database; the numbered migrations that brought the live database to that state
 are kept as records in `mac-server/records/postgres/migrations/` and are not rerun.

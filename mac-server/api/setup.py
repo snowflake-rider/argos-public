@@ -4,11 +4,13 @@ import os
 from pathlib import Path
 import re
 import secrets
-import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "postgres"))
+import roles
 
 
 def main():
-    root = Path(__file__).resolve().parent
     secret_dir = Path(os.environ.get("ARGOS_API_SECRET_DIR", Path.home() / ".config/argos/api"))
     secret_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     secret_file = secret_dir / "api.env"
@@ -20,17 +22,7 @@ def main():
         if not re.fullmatch(r"[0-9a-f]{64}", settings.get(name, "")):
             raise SystemExit(f"Invalid {name} in secret file; expected a generated 64-character hex value")
     secret_file.chmod(0o600)
-    password = settings["PGPASSWORD"]
-    sql = "BEGIN;\n" + (root / "sql/reader.sql").read_text()
-    sql += f"\nALTER ROLE argos_api_reader PASSWORD '{password}';\nCOMMIT;\n"
-    result = subprocess.run(
-        ["docker", "compose", "-f", str(root.parent / "postgres/compose.yaml"),
-         "exec", "-T", "postgres", "sh", "-c",
-         'exec psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d argos'],
-        input=sql, text=True, capture_output=True,
-    )
-    if result.returncode:
-        # psql can echo a failing statement. Never emit the password statement.
+    if not roles.ensure("argos_api_reader", settings["PGPASSWORD"]):
         raise SystemExit("API role setup failed; check that Postgres and the ingestion schema are installed")
     print(f"API database role ready. Credentials stored at {secret_file} (mode 0600).")
 
