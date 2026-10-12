@@ -107,7 +107,7 @@ and Rear Radar. A connected device can still be waiting for measurements.
 | --- | --- | --- |
 | GPS | Receiver reporting to the Pi, independently of a fix | Fix acquired / waiting for satellites, with satellite count when available |
 | UWB | USB adapter delivering ranges in the last fifteen seconds | Distance and actual last receipt time |
-| LoRa | Radio response verified by a fresh packet from the peer | Peer connected and last incoming packet time |
+| LoRa | One-way link. Rider 2's Pi listens: verified by a fresh packet from the peer. Rider 1's Pi sends: verified by its radio's last accepted send | Rider 2: peer connected and last incoming packet time. Rider 1: sending position and last send time |
 | Rear Radar | BLE connection and radar presence | Target count, including zero, and last frame time |
 
 Green means a verified connection/response or live data, amber means waiting or

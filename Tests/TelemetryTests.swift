@@ -85,6 +85,22 @@ final class TelemetryTests: XCTestCase {
         }
     }
 
+    func testLoRaSenderShowsItsLastSendAndListenerShowsThePeer() throws {
+        // Rider 1's Pi only sends: no peer, but the radio's last accepted send.
+        let sender = TelemetryModel()
+        sender.receive(try TelemetryFixture.feed(bodies: [
+            "lora": ["connected": false, "received_at_ms": NSNull(), "transmitted_at_ms": sent - 1000]]))
+        XCTAssertEqual(sender.row(for: .lora, at: now).value, "Sending position")
+        XCTAssertEqual(sender.row(for: .lora, at: now).dataState, "Live")
+        XCTAssertEqual(sender.row(for: .lora, at: now).device, "Responding")
+        XCTAssertEqual(sender.row(for: .lora, at: now.addingTimeInterval(15)).value, "Position sent")
+        XCTAssertNotEqual(sender.row(for: .lora, at: now.addingTimeInterval(15)).dataState, "Live")
+        // Rider 2's Pi listens: unchanged.
+        let listener = TelemetryModel()
+        listener.receive(try TelemetryFixture.feed(device: "pi2304"))
+        XCTAssertEqual(listener.row(for: .lora, at: now).value, "Peer connected")
+    }
+
     func testFreshnessIncludesTransitAndAgesWithoutNewDatagrams() throws {
         let model = TelemetryModel()
         model.receive(try TelemetryFixture.feed())

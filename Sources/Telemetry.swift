@@ -55,7 +55,7 @@ extension PiFeedState {
         let fixValid: Bool?, satellitesUsed: Int?, receivedAtMs: Double?, latitude: Double?, longitude: Double?
     }
     private struct UWB: Decodable { let receivedAtMs: Double?, distanceM: Double?, peerAddress: String? }
-    private struct LoRa: Decodable { let connected: Bool?, receivedAtMs: Double? }
+    private struct LoRa: Decodable { let connected: Bool?, receivedAtMs: Double?, transmittedAtMs: Double? }
     private struct Radar: Decodable {
         let status: String?, connected: Bool?, stale: Bool?, radarPresent: Bool?
         let receivedAtMs: Double?, ageSeconds: Double?, targetCount: Int?
@@ -99,12 +99,19 @@ extension PiFeedState {
                 live = (value, "Live", .ok)
             }
         case .lora:
-            // The body says only whether the peer is reachable and where it is,
-            // so a fresh packet from the peer is the proof of the link.
+            // The link is one-way. Rider 2's Pi listens: a fresh packet from the
+            // peer is the proof of the link. Rider 1's Pi only sends: the time its
+            // radio last accepted a send is the proof instead.
             guard let body = datagram.decodeBody(LoRa.self) else { return nil }
-            received = body.receivedAtMs
-            value = "Packet received"
-            if body.connected == true { live = ("Peer connected", "Live", .ok) }
+            if let transmitted = body.transmittedAtMs {
+                received = transmitted
+                value = "Position sent"
+                live = ("Sending position", "Live", .ok)
+            } else {
+                received = body.receivedAtMs
+                value = "Packet received"
+                if body.connected == true { live = ("Peer connected", "Live", .ok) }
+            }
         }
         guard let received, received.isFinite, received > 0, received <= newest.sentAtMs else { return nil }
         return .init(timestampMs: received, ageMs: max(frameAge, newest.sentAtMs - received),

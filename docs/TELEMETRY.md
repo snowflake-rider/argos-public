@@ -8,7 +8,7 @@ substitutes synthetic measurements.
 | --- | --- | --- |
 | GPS | `receiver_reporting`, a fix or satellites in use (`Receiver detected`) | Valid fix or waiting for satellites; satellite count when available |
 | UWB | A range received in the last fifteen seconds (`USB connected`) | Last measured peer distance |
-| LoRa | A fresh packet from the peer (`Responding`) | `Peer connected` while fresh; otherwise the last packet receipt |
+| LoRa | Rider 2 (listener): a fresh packet from the peer. Rider 1 (sender): a fresh send accepted by its radio (`Responding`) | Rider 2: `Peer connected` while fresh, otherwise the last packet receipt. Rider 1: `Sending position` while fresh, otherwise `Position sent` |
 | Rear Radar | BLE connected and radar present | Valid target count, including zero |
 
 A no-fix GPS report alone does **not** establish receiver presence. A UWB
@@ -42,7 +42,7 @@ for each Pi, and `TelemetryModel` reads the body fields directly:
 | `gps` | `fix_valid`, `received_at_ms`, `latitude`, `longitude`, `satellites_used`, `receiver_reporting` |
 | `uwb` | `received_at_ms`, `distance_m`, `peer_address` (`AA02` from pi0805, `AA01` from pi2304) |
 | `radar` | `status`, `connected`, `stale`, `radar_present`, `received_at_ms`, `age_seconds`, `target_count`, `targets` |
-| `lora` | `connected`, `received_at_ms` |
+| `lora` | `connected`, `received_at_ms`, `transmitted_at_ms` |
 
 The ride map's supplementary Pi position (`PiFeedState.position`) reads the
 same `gps` body: `fix_valid`, `received_at_ms`, `latitude`, `longitude` and
@@ -55,8 +55,10 @@ them, so builds from before and after that date read both bodies alike
 (`PiFeedTests.testOldAndNewPiGPSDatagramsDecodeToTheSameReading`, with
 datagrams captured from both Pi encoders).
 
-The LoRa body carries no acknowledgment or send counter, so a fresh packet from
-the peer is the proof of the link. Without any datagram for six seconds the Pi
+The LoRa link is one-way and unacknowledged: rider 1's Pi only sends and rider
+2's only listens. On rider 2 a fresh packet from the peer is the proof of the
+link; on rider 1 the proof is `transmitted_at_ms`, the last send its radio
+accepted. Without any datagram for six seconds the Pi
 is shown as unavailable and every device as unknown. A stale radar frame has no
 `radar_present`, so the device reads `BLE connected · awaiting radar`.
 

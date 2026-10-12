@@ -134,7 +134,7 @@ only Telemetry reads the datagrams.
 | `gps-loss` | GPS receiver detected, waiting for satellites; the phone's route continues |
 | `peer-gps-loss` | Rider 2's position lost; marker and glow hidden, UWB still readable |
 | `uwb-loss` | UWB distance stale after eight seconds and its USB status unknown after fifteen; teammate shown from GPS only |
-| `lora-loss` | LoRa peer data stale and the radio no longer shown as responding; other sensors keep their own states |
+| `lora-loss` | LoRa stale and the radio no longer shown as responding (the simulated Pi is rider 1, the sender, so its sends stop); other sensors keep their own states |
 | `vision-loss` | Nothing in the app; the Nano counts are not shown on the phone |
 | `offscreen` | Teammate 1.4 km north with no UWB range; directional orange edge glow in the normal follow view |
 | `phone-gps-loss` | The phone's route stops growing; recovery begins a separate segment |
