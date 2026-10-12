@@ -25,11 +25,9 @@ earlier deployment.
    release directory under `data/releases/`. Keep the previous release available.
 3. Run a separate candidate container on an unused loopback port and check it
    with `node verify.mjs local PORT`. Check the pinned image compatibility.
-4. Pause the Pi matcher services while switching provenance. Point the Compose
-   `.env` to the new release, run `make up`, and copy that release's exact
-   manifest to each Pi's `shared-mac/manifest.json`.
-5. Restart the two matcher services and run `make verify` and `make verify-pis`.
-   Preserve all source databases, matcher state and publisher outboxes.
+4. Point the Compose `.env` to the new release and run `make up`. The matcher
+   in `argos-ingest` retries while the engine restarts.
+5. Run `make verify`, then check the `argos-ingest` log for new matches.
 
 The one-time `activate-remote-matcher.sh` migration helper was removed on
 2026-10-12: it installed the Pi matcher, which no longer exists. Map matching
