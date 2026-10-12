@@ -72,10 +72,10 @@ One process, `argos-sensor-stream` (`argos-jetstream.service`), runs every
 sensor on its own thread: GPS from GPSD, UWB, the LoRa radio and the optional
 BLE rear radar. They share their latest readings in memory, and the stream
 writes one status snapshot, `/run/user/<uid>/argos-stream/status.json`. It is
-fail-fast for LoRa only: it must answer at start, and a later module reset exits
-the process so systemd restarts it. UWB is optional: a range is sent when one
-arrives, and a port that does not open or stops answering is retried every
-second without stopping the stream. The radar is optional (`RADAR_ADDRESS`) and
+Only GPS is required. UWB and LoRa are optional: each thread opens its own
+device and retries every second when it is missing or stops answering, without
+stopping the stream. A LoRa module reset is answered by configuring the radio
+again. The radar is optional (`RADAR_ADDRESS`) and
 reconnects on its own. The phone's own GPS remains the primary position
 source; the Pi's sensors add to it.
 
@@ -89,7 +89,7 @@ This pass removes generated sensor recordings from Git tracking, consolidates
 service templates, and defines a tested package boundary. It does not delete
 local recordings or change database schemas. Both Pis run the native C radar
 receiver ([details](docs/REAR-RADAR.md)). The paired [LoRa GPS exchange](docs/LORA.md) uses C on both
-Pis, with measured peer reports and application acknowledgments.
+Pis, with measured peer reports (no acknowledgments since 2026-10-12).
 
 Pre-merge backups remain under
 `~/.local/share/argos-backups/consolidation-20261008/` on pi0805. The SQLite

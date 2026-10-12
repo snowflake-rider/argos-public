@@ -13,10 +13,9 @@
 typedef struct {
     int fd;
     unsigned rider, peer_rider, peer_address;
-    uint64_t session, sequence, tx_count, ack_count;
-    int64_t last_ack_ms, last_ack_mono, pending_at, next_send;
+    uint64_t session, sequence, tx_count;
+    int64_t next_send;
     struct lora_peer peer;
-    struct lora_packet ack_due;
     char buffer[2048];
     size_t size;
     bool discard, running, reset;
@@ -28,10 +27,11 @@ typedef struct {
  * encryption key. Returns -1 with a reason in `error`; the key is never logged. */
 int lora_link_open(lora_link *link, const char *port, unsigned rider, const char *key_file,
                    const atomic_bool *stop, char *error, size_t size);
-/* One bounded step (about 50 ms, longer while a send is acknowledged by the
- * module): receive, acknowledge, and send this rider's report every 5 s.
+/* One bounded step (about 50 ms, longer while the module completes a send):
+ * receive the peer's report and send this rider's every 5 s. Nothing is
+ * acknowledged over the air; the next report supersedes a lost one.
  * `measured_mono` is when the stream read `point`. Returns -1 once the module
- * reset or failed three commands in a row; it then needs reinitialisation. */
+ * reset or failed three commands in a row; close it and open it again. */
 int lora_link_step(lora_link *link, const gps_data_point *point, int64_t measured_mono);
 /* Snapshot of the link for the status file and the phone feed. */
 cJSON *lora_link_status(const lora_link *link);

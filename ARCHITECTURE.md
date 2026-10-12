@@ -90,7 +90,7 @@ the stream is not running it reports `unavailable`, never an older reading.
 | `gps_protobuf.c`, `generated/gps.pb.*`, `proto/` | Validating encode and decode of `argos.GpsBatch` with nanopb. `generated/` is checked in; `tools/generate-protobuf.sh` rebuilds it. |
 | `gps_session.c` | UUID v4 from `getrandom`, used as the per-run session ID. |
 | `uwb_sensor.c` | Opens and locks the UWB serial port, reads lines, parses range reports, sends AT commands. |
-| `lora_link.c` | Drives the REYAX module: enforces radio settings, loads the key, sends this rider's report in its time slot, acknowledges the peer's. |
+| `lora_link.c` | Drives the REYAX module: enforces radio settings, loads the key, sends this rider's report in its time slot and receives the peer's. Nothing is acknowledged over the air. |
 | `lora_protocol.c` | Pure packet encode, decode, replay and freshness rules for the LoRa exchange. |
 | `radar_receiver.c` | BlueZ over D-Bus (GLib): finds the pinned address, connects, subscribes to Nordic UART notifications, keeps a thread-safe snapshot. |
 | `radar_protocol.c` | Pure line decoder for radar frames and the per-target warning level. |

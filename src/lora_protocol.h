@@ -5,8 +5,8 @@
 #include <stddef.h>
 #define LORA_PAYLOAD_MAX 240
 #define LORA_FRESH_MS    15000
+/* One report: this rider's measured GPS position, or a no-fix heartbeat. */
 struct lora_packet {
-    char kind; /* G = measured GPS/no-fix heartbeat, A = application acknowledgement */
     unsigned rider;
     uint64_t session, sequence;
     int64_t sent_ms, fix_ms;

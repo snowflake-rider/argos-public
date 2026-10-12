@@ -6,10 +6,9 @@
  * nothing is received on that socket. UWB, radar and LoRa go to the phone
  * only.
  *
- * Fail-fast: LoRa must answer at start, and a later LoRa module reset exits
- * with status 1 so systemd restarts the whole stream. UWB and the radar are
- * optional: each keeps retrying on its own and never stops the stream. No GPS
- * fix is not a failure. */
+ * Only GPS is required. UWB, LoRa and the radar are optional: each opens its
+ * own device, keeps retrying on its own and never stops the stream. No GPS fix
+ * is not a failure. */
 #define _GNU_SOURCE
 #include "gps_bus.h"
 #include "gpsd_reader.h"
@@ -66,6 +65,7 @@ typedef struct {
     uint16_t peer;
     char session[33], identity[37];
     const char *device, *gpsd_port, *uwb_port, *status_path, *radar_address;
+    const char *lora_port, *lora_key;
     uwb_sensor uwb_device;
     lora_link radio;
     int push_fd;
@@ -79,7 +79,7 @@ static void stop_stream(int sig) {
     (void)sig;
     atomic_store(&stopping, true);
 }
-/* A sensor that needs reinitialisation stops the stream; systemd restarts it. */
+/* A fault the stream cannot work around stops it; systemd restarts it. */
 static void fail_fast(const char *sensor, const char *why) {
     fprintf(stderr, "%s failed: %s; exiting for restart\n", sensor, why);
     atomic_store(&exit_status, 1);
@@ -319,21 +319,40 @@ static void *read_uwb(void *arg) {
         uwb_close(&s->uwb_device);
     return NULL;
 }
-/* The radio was configured by main. Each step hands it the latest GPS point. */
+/* LoRa is optional, like UWB. The radio is configured here, and again after a
+ * module reset or repeated command failures, which clear its key; none of that
+ * stops the stream. Each step hands the radio the latest GPS point. */
 static void *read_lora(void *arg) {
     stream_state *s = arg;
+    bool open = false, reported = false;
     int64_t saved = 0;
     while (!atomic_load(&stopping)) {
-        pthread_mutex_lock(&s->mutex);
-        gps_data_point point = s->gps_point;
-        int64_t measured = s->gps_mono;
-        pthread_mutex_unlock(&s->mutex);
-        if (lora_link_step(&s->radio, &point, measured)) {
-            fail_fast("LoRa", "module reset or repeated command failures");
-            break;
+        if (!open) {
+            char reason[128];
+            open = !lora_link_open(&s->radio, s->lora_port, (unsigned)s->rider, s->lora_key,
+                                   &stopping, reason, sizeof reason);
+            if (open) {
+                fprintf(stderr, "LoRa opened\n");
+                reported = false;
+            } else if (!atomic_load(&stopping)) {
+                if (!reported)
+                    fprintf(stderr, "LoRa unavailable: %s; retrying\n", reason);
+                reported = true;
+                pause_ms(1000);
+            }
+        } else {
+            pthread_mutex_lock(&s->mutex);
+            gps_data_point point = s->gps_point;
+            int64_t measured = s->gps_mono;
+            pthread_mutex_unlock(&s->mutex);
+            if (lora_link_step(&s->radio, &point, measured)) {
+                fprintf(stderr, "LoRa module reset or repeated command failures; reopening\n");
+                lora_link_close(&s->radio);
+                open = false;
+            }
         }
         int64_t now = monotonic_ms();
-        if (now - saved >= 250) {
+        if (now - saved >= 1000) {
             cJSON *status = lora_link_status(&s->radio);
             saved = now;
             pthread_mutex_lock(&s->mutex);
@@ -342,7 +361,8 @@ static void *read_lora(void *arg) {
             pthread_mutex_unlock(&s->mutex);
         }
     }
-    lora_link_close(&s->radio);
+    if (open)
+        lora_link_close(&s->radio);
     return NULL;
 }
 static void *read_radar(void *arg) {
@@ -470,12 +490,13 @@ int main(void) {
     if (!s.gpsd_port)
         s.gpsd_port = "2947";
     s.status_path = getenv("ARGOS_STREAM_STATUS");
-    const char *lora_port = getenv("LORA_PORT"), *lora_key = getenv("LORA_KEY_FILE"),
-               *lora_rider = getenv("LORA_RIDER");
+    s.lora_port = getenv("LORA_PORT");
+    s.lora_key = getenv("LORA_KEY_FILE");
+    const char *lora_rider = getenv("LORA_RIDER");
     s.radar_address = getenv("RADAR_ADDRESS");
     if (s.radar_address && !*s.radar_address)
         s.radar_address = NULL;
-    if (!s.device || !s.uwb_port || !s.status_path || !lora_port || !lora_key) {
+    if (!s.device || !s.uwb_port || !s.status_path || !s.lora_port || !s.lora_key) {
         fprintf(
             stderr,
             "GPSD_DEVICE, UWB_DEVICE, LORA_PORT, LORA_KEY_FILE and ARGOS_STREAM_STATUS required\n");
@@ -502,15 +523,7 @@ int main(void) {
     signal(SIGTERM, stop_stream);
     signal(SIGINT, stop_stream);
     signal(SIGPIPE, SIG_IGN);
-    /* Required hardware is opened before anything is published. */
-    char reason[128];
-    if (lora_link_open(&s.radio, lora_port, (unsigned)s.rider, lora_key, &stopping, reason,
-                       sizeof reason)) {
-        if (atomic_load(&stopping))
-            return 0; /* stopped by a signal during setup */
-        fail_fast("LoRa", reason);
-        return 1;
-    }
+    s.radio.fd = -1; /* closed until its thread opens it */
     void *(*workers[])(void *) = {read_gps, read_uwb, read_lora, push_phone_feed, read_radar};
     size_t wanted = s.radar_address ? 5 : 4, started = 0;
     pthread_t threads[5];
@@ -520,8 +533,6 @@ int main(void) {
         fail_fast("stream", "thread creation failed");
         for (size_t i = 0; i < started; i++)
             pthread_join(threads[i], NULL);
-        if (started < 3)
-            lora_link_close(&s.radio);
         return 1;
     }
     printf("Direct JetStream started rider=%d session=%s; RAM only; radar %s; phone push %s\n",

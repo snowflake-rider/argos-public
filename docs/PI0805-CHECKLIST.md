@@ -142,7 +142,7 @@ the two Pis still talk to each other.
 - [ ] If `ARGOS_PHONE_UDP` is set, `publishing.phone_push_sent` increases between
   two `argosctl status` runs. The phone feed works without the Mac.
 
-## 7. Optional fail-fast checks
+## 7. Optional fault checks
 
 Only with someone at the bicycle. Watch `journalctl --user-unit argos-jetstream.service -f`.
 

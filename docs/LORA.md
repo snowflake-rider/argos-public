@@ -1,9 +1,9 @@
 # Paired LoRa GPS exchange
 
-`src/main.c` runs the Pi-to-Pi REYAX link. Each Pi reads its existing local
-GPSD service, sends its latest GPS fix or an explicit no-fix message every
-five seconds, and acknowledges accepted messages from the other rider.
-This service does not change GPS recording, UWB ranging, or database ingestion.
+`src/lora_link.c` runs the Pi-to-Pi REYAX link on a thread of the sensor
+stream. Each Pi sends the stream's latest GPS fix, or an explicit no-fix
+message, every five seconds and receives the other rider's. Nothing is
+acknowledged over the air. LoRa is optional: it never stops the stream.
 
 Read the workspace [GPIO.md](../../GPIO.md) (parent workspace) before changing wiring. Both LoRa
 modules use GPIO14/15, 3.3 V, and GND; UART device names differ between Pis.
@@ -25,7 +25,6 @@ The ASCII payload is versioned as `AG1` and limited to 240 bytes:
 ```text
 AG1,G,<rider>,<session>,<sequence>,<sent_ms>,<fix_ms>,<latitude>,<longitude>
 AG1,G,<rider>,<session>,<sequence>,<sent_ms>,0,-,-
-AG1,A,<acknowledging_rider>,<original_session>,<original_sequence>,<sent_ms>
 ```
 
 Each process starts with a random nonzero 64-bit session, encoded as 16
@@ -42,23 +41,24 @@ A received fix must also be less than five seconds older than its packet.
 Duplicate and reordered GPS packets are rejected by session/sequence and
 strictly increasing send time. Keep both Pi clocks synchronized.
 
-An acknowledgment must identify the current local session and pending
-sequence, come from the configured peer, and arrive within 15 seconds.
-REYAX `+OK` proves local command completion; only the peer acknowledgment
-confirms delivery. Lost updates are superseded by the next five-second
-message. Counters reset when the service restarts.
+REYAX `+OK` proves local command completion, not delivery. There is no
+acknowledgment: lost updates are superseded by the next five-second message,
+and delivery shows as the peer's own `received_count` increasing. Counters reset
+when the radio is opened again (stream restart or module reset).
+
+The application acknowledgment (`AG1,A,…`) was removed on 2026-10-12. Only
+`argosctl` displayed it, and on these half-duplex radios it collided with the
+next position: one direction was lost for 26 minutes that day. A build from
+before the removal still sends acknowledgments; they are ignored.
 
 Send timing: rider 1 sends on every fifth wall-clock second and rider 2 2.5 s
-later, re-aligned on every send. A position that falls due while an
-acknowledgment is going out waits one more second. Sending it straight behind
-the acknowledgment made the peer's module miss it every cycle (measured on
-2026-10-12: one direction lost for 26 minutes while the other kept working).
+later, re-aligned on every send, so the two radios never transmit together.
 
 ## Status and read-only verification
 
 The radio runs on a thread of the sensor stream (`src/lora_link.c`). The stream
 writes the link state as the `lora` section of
-`/run/user/<uid>/argos-stream/status.json`, refreshed every 250 ms in memory and
+`/run/user/<uid>/argos-stream/status.json`, refreshed every second in memory and
 written every second. Consumers must check `observed_at_ms` as well as peer
 freshness; a saved file is not proof that the process is still running.
 
@@ -68,8 +68,6 @@ freshness; a saved file is not proof that the process is still running.
 | `connected` | A valid peer GPS/no-fix packet is less than 15 seconds old |
 | `sent_count` | Local GPS sends completed with module `+OK` |
 | `received_count` | Newly accepted peer GPS/no-fix packets |
-| `ack_count` | Distinct current GPS sends acknowledged by the peer |
-| `delivery_confirmed` | A matching peer acknowledgment is less than 15 seconds old |
 | `received_at_ms`, `age_ms`, `sent_at_ms` | Peer receipt time, monotonic receipt age, and send time |
 | `fix_valid` | Peer has a fresh, valid coordinate fix |
 | `latitude`, `longitude`, `fix_at_ms` | Present only while the peer fix is valid |
@@ -84,8 +82,8 @@ mac-server/argosctl/argosctl --host pi0805 logs lora --since 3m --limit 25 --jso
 ssh pi0805 'systemctl --user is-active argos-jetstream.service; cat /run/user/1000/argos-stream/status.json'
 ```
 
-Compare two status snapshots on each Pi to verify that received and ACK
-counters increase. `connected=true` and `delivery_confirmed=true` can accompany
+Compare two status snapshots on each Pi to verify that `received_count`
+increases on both. `connected=true` can accompany
 `fix_valid=false`: that proves exchange of no-fix GPS status, not delivery of
 valid coordinates. Coordinate delivery requires actual satellite fixes.
 
@@ -100,7 +98,7 @@ running its own GPSD client. Protocol tests run on the Mac or the Pi:
 make -C argos-pi/src test
 ```
 
-The in-process radio (configuration, peer ACK and reset handling) is tested
+The in-process radio (configuration, receiving, sending and reopening after a reset) is tested
 against a fake REYAX module in the same `make -C src test`.
 
 Per-device UART and rider stay in `~/.config/argos-lora/device.env` (`LORA_PORT`,
@@ -116,9 +114,10 @@ The former `argos-lora.service`, `lora/` directory and `argos-lora` binary (incl
 `mac-server/lora/deploy.py`. There is no separate LoRa deployment: pull `main`,
 run `make -C src` and restart `argos-jetstream.service`.
 
-LoRa is required and fail-fast. The stream does not start publishing unless the
-module answers, accepts the paired settings and the key. After a radio
-`+READY`/`+RESET` indication, or three consecutive failed send commands, the
-stream exits with status 1 and systemd restarts it after five seconds, which
-reapplies the paired settings and encryption. Peer silence alone does not
+LoRa is optional. Its thread opens the module, applies the paired settings and
+the key, and retries every second while the module does not answer (`LoRa
+unavailable: …; retrying` in the journal); GPS, UWB and the radar run
+meanwhile. After a radio `+READY`/`+RESET` indication, or three consecutive
+failed send commands, the thread closes the port and opens it again, which
+reapplies the paired settings and encryption; the stream keeps running. Peer silence alone does not
 restart or reconfigure the radio; peer status expires normally.

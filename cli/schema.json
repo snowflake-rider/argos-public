@@ -252,7 +252,7 @@
     "gps_stale_after_ms": 5000,
     "uwb_stale_after_ms": 15000,
     "radar_stale_after_ms": 2000,
-    "lora": "Read-only volatile section of the sensor stream snapshot. Incoming peer reports expire after 15 seconds; delivery_confirmed requires a recent peer acknowledgement. No-fix reports prove the link, not a GPS position.",
+    "lora": "Read-only volatile section of the sensor stream snapshot. Incoming peer reports expire after 15 seconds; nothing is acknowledged over the air, so the peer's received_count is the evidence of delivery. No-fix reports prove the link, not a GPS position.",
     "publishing": "A direct-stream PubAck counter is not proof of a downstream PostgreSQL commit. Downstream delivery is not checked in v1.",
     "security": "No serial ports opened, no AT commands, no service changes, no credential files read, no arbitrary SQL or shell command interface. Log redaction is best effort.",
     "lora_stale_after_ms": 15000

@@ -50,7 +50,7 @@ the existing private rider NATS credential and GPSD device ownership.
 | --- | --- | --- | --- |
 | GPS | GPSD client | GPSD (`Requires=`) | No fix is not a failure; no-fix readings still stream |
 | UWB | `UWB_DEVICE` serial reader | No (the setting is still required) | Never stops the stream: a port that does not open, or a read error, is retried every second |
-| LoRa | `src/lora_link.c` on `LORA_PORT` | Yes | Exit 1 at start, on module reset or 3 failed commands |
+| LoRa | `src/lora_link.c` on `LORA_PORT` | No (the settings are still required) | Never stops the stream: a module that does not answer is retried every second; a module reset or 3 failed commands reopen and reconfigure it |
 | Rear radar | `src/radar_receiver.c`, GLib/BlueZ | No (`RADAR_ADDRESS`) | Reconnects by itself; status `disabled` when unset |
 
 UWB is optional: a range is shown on the phone when one arrives. The stream

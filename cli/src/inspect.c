@@ -361,10 +361,10 @@ static cJSON *lora_snapshot(ctl_context *ctx, const cJSON *snapshot) {
         id->valuedouble != expected || strcmp(string(raw, "transport"), "lora"))
         return out;
     cJSON *safe = cJSON_CreateObject();
-    const char *keys[] = {"rider_id",       "peer_rider_id", "connected",      "delivery_confirmed",
-                          "last_ack_ms",    "sent_count",    "received_count", "ack_count",
-                          "received_at_ms", "sent_at_ms",    "fix_valid",      "fix_at_ms",
-                          "latitude",       "longitude",     "rssi_dbm",       "snr_reported"};
+    const char *keys[] = {"rider_id",       "peer_rider_id", "connected", "sent_count",
+                          "received_count", "received_at_ms", "sent_at_ms", "fix_valid",
+                          "fix_at_ms",      "latitude",       "longitude",  "rssi_dbm",
+                          "snr_reported"};
     for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
         const cJSON *value = item(raw, keys[i]);
         if ((cJSON_IsNumber(value) && isfinite(value->valuedouble)) || cJSON_IsBool(value))

@@ -5,8 +5,7 @@
 #include <math.h>
 int main(void) {
     int64_t now = 1791708400000LL;
-    struct lora_packet p = {.kind = 'G',
-                            .rider = 2,
+    struct lora_packet p = {.rider = 2,
                             .session = 0xabc,
                             .sequence = 1,
                             .sent_ms = now,
@@ -43,10 +42,8 @@ int main(void) {
     assert(lora_encode(payload, sizeof payload, &p) > 0);
     assert(lora_decode(payload, 2, now + 1, &out));
     assert(out.fix_ms == 0);
-    p.kind = 'A';
-    assert(lora_encode(payload, sizeof payload, &p) > 0);
-    assert(lora_decode(payload, 2, now + 1, &out));
-    p.kind = 'G';
+    /* The acknowledgment of older builds is no longer a packet. */
+    assert(!lora_decode("AG1,A,2,0000000000000abc,1,1791708400000", 2, now, &out));
     p.fix_ms = now;
     p.lat = NAN;
     assert(lora_encode(payload, sizeof payload, &p) == -1);
@@ -59,6 +56,6 @@ int main(void) {
            lora_slot_wait(2, now + 2500) == 5000);
     assert(lora_slot_wait(1, now + 330) == 4670 && lora_slot_wait(1, now + 1400) == 3600);
     assert(lora_slot_wait(1, now - 5) == 5005 && lora_slot_wait(1, now + 2501) == 7499);
-    puts("LoRa protocol: GPS, no-fix, ACK, addressing, framing, duplicate, expiry and send-slot "
+    puts("LoRa protocol: GPS, no-fix, retired ACK, addressing, framing, duplicate, expiry and send-slot "
          "checks passed");
 }

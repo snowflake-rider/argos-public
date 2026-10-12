@@ -9,8 +9,8 @@ pass a minute: it reads `argosctl status --json` and acts on what it finds.
 | Required or enabled service is `failed` or `inactive` | Restart that service |
 | GPS samples stale (no-fix is not a fault) | Restart the sensor stream, then GPSD |
 
-LoRa and the radar run inside the sensor stream. A LoRa module reset exits the stream (fail-fast), and
-`Restart=always` brings it back, so the watchdog does not act on it. UWB is optional:
+LoRa and the radar run inside the sensor stream. LoRa is optional: the
+stream reconfigures the radio itself after a module reset. UWB is optional:
 the stream retries a missing port every second, and the watchdog never acts on
 stale UWB ranges (the automatic USB power cycle was removed on 2026-10-12,
 because it also restarted the stream and interrupted GPS). The optional radar

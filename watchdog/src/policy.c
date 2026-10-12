@@ -92,9 +92,9 @@ int wd_decide(const cJSON *status, cJSON *state, int64_t now_ms, wd_action *out,
         }
     }
 
-    /* A running stream whose GPS silently stopped producing data. A LoRa
-     * fault exits the stream for a systemd restart, and the optional UWB and
-     * radar retry on their own inside it, so none of them needs action here.
+    /* A running stream whose GPS silently stopped producing data. The
+     * optional UWB, LoRa and radar retry on their own inside the stream, so
+     * none of them needs action here.
      * GPS is only judged while the stream is active; no_fix is not a fault. */
 #define OWNER(name)   cJSON_GetObjectItemCaseSensitive(services, name)
 #define ACTIVE(name)  (!strcmp(text(OWNER(name), "active_state"), "active"))

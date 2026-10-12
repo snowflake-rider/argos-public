@@ -11,6 +11,7 @@ static struct {
     int fd;
     char address[16], last_send[300];
     int sends;
+    atomic_int opens; /* "AT" probes: one per lora_link_open */
     atomic_bool done;
 } module;
 static void reply(const char *text) {
@@ -38,6 +39,8 @@ static void *fake_module(void *unused) {
         }
         line[used] = 0;
         used = 0;
+        if (!strcmp(line, "AT"))
+            atomic_fetch_add(&module.opens, 1);
         if (!strcmp(line, "AT") || !strncmp(line, "AT+CPIN=", 8))
             reply("+OK");
         else if (!strncmp(line, "AT+SEND=", 8)) {
@@ -276,8 +279,8 @@ int main(void) {
     close(receiver);
     close(s.push_fd);
     assert(atomic_load(&s.push_sent) == 3 && !atomic_load(&s.push_failed));
-    /* LoRa in-process: configure a fake module, accept and acknowledge a peer
-     * report, and fail fast when the module resets. */
+    /* LoRa in-process: configure a fake module, accept a peer report without
+     * acknowledging it, send this rider's own, and report a module reset. */
     char slave[64], keyfile[] = "/tmp/argos-lora-key.XXXXXX";
     module.fd = pty(slave, sizeof slave);
     strcpy(module.address, "999");
@@ -294,28 +297,57 @@ int main(void) {
     assert(!lora_link_open(&radio_link, slave, 1, keyfile, &stopping, reason, sizeof reason));
     assert(!strcmp(module.address, "201") && radio_link.peer_address == 202);
     struct lora_packet report = {
-        .kind = 'G', .rider = 2, .session = 0x1234, .sequence = 1, .sent_ms = milliseconds()};
+        .rider = 2, .session = 0x1234, .sequence = 1, .sent_ms = milliseconds()};
     char payload[LORA_PAYLOAD_MAX + 1], frame_line[400];
     int length = lora_encode(payload, sizeof payload, &report);
     assert(length > 0);
     snprintf(frame_line, sizeof frame_line, "+RCV=202,%d,%s,-40,10", length, payload);
     reply(frame_line);
-    for (int i = 0; i < 40 && !module.sends; i++)
+    for (int i = 0; i < 10 && !radio_link.peer.count; i++)
         assert(!lora_link_step(&radio_link, NULL, 0));
-    assert(module.sends == 1 && strstr(module.last_send, "202,") &&
-           strstr(module.last_send, "AG1,A,1,0000000000001234,1,"));
     cJSON *radio_status = lora_link_status(&radio_link);
     assert(cJSON_IsTrue(cJSON_GetObjectItem(radio_status, "connected")) &&
            cJSON_GetObjectItem(radio_status, "received_count")->valueint == 1);
     assert(cJSON_GetObjectItem(radio_status, "rssi_dbm")->valueint == -40 &&
            cJSON_IsFalse(cJSON_GetObjectItem(radio_status, "fix_valid")));
+    assert(!cJSON_GetObjectItem(radio_status, "ack_count") &&
+           !cJSON_GetObjectItem(radio_status, "delivery_confirmed"));
     cJSON_Delete(radio_status);
+    /* The only send is this rider's own report, in its slot (at most 7.5 s away). */
+    for (int i = 0; i < 200 && !module.sends; i++)
+        assert(!lora_link_step(&radio_link, NULL, 0));
+    assert(module.sends == 1 && strstr(module.last_send, "202,") &&
+           strstr(module.last_send, "AG1,G,1,") && strstr(module.last_send, ",0,-,-"));
     reply("+RESET");
     int step = 0;
     for (int i = 0; i < 40 && !step; i++)
         step = lora_link_step(&radio_link, NULL, 0);
     assert(step == -1);
     lora_link_close(&radio_link);
+    /* In the stream LoRa is optional: its thread configures the radio itself,
+     * and a module reset reconfigures it instead of stopping the stream. */
+    s.lora_port = slave;
+    s.lora_key = keyfile;
+    s.rider = 1;
+    atomic_store(&module.opens, 0);
+    pthread_t lora_thread;
+    assert(!pthread_create(&lora_thread, NULL, read_lora, &s));
+    for (int i = 0; i < 500 && atomic_load(&module.opens) < 1; i++)
+        pause_ms(10);
+    pause_ms(1500);
+    reply("+RESET");
+    for (int i = 0; i < 1000 && atomic_load(&module.opens) < 2; i++)
+        pause_ms(10);
+    assert(atomic_load(&module.opens) == 2 && !atomic_load(&exit_status) &&
+           !atomic_load(&stopping));
+    atomic_store(&stopping, true);
+    pthread_join(lora_thread, NULL);
+    atomic_store(&stopping, false);
+    pthread_mutex_lock(&s.mutex);
+    assert(s.lora && cJSON_GetObjectItem(s.lora, "rider_id")->valueint == 1);
+    cJSON_Delete(s.lora);
+    s.lora = NULL;
+    pthread_mutex_unlock(&s.mutex);
     atomic_store(&module.done, true);
     pthread_join(radio, NULL);
     close(module.fd);
@@ -364,7 +396,7 @@ int main(void) {
         "PASS direct stream: protobuf contracts, payload is only the declared GpsBatch, real GPS "
         "time, UWB zero "
         "range, phone-only LoRa body, bounded RAM overflow preserves pending bytes, Tailscale-only "
-        "phone datagrams, disabled radar, in-process LoRa configure/ACK/reset fail-fast, UWB "
+        "phone datagrams, disabled radar, in-process LoRa configure/receive/send without ACK, LoRa reopen after module reset, UWB "
         "without sequence, UWB reopen after read error, a missing UWB port never stops the stream");
     return 0;
 }
