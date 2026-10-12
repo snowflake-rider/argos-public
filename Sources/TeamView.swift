@@ -98,7 +98,6 @@ struct CentralTeamClient {
 
 @MainActor
 final class TeamModel: ObservableObject {
-    let sharing = true
     @Published private(set) var configured = false
     @Published private(set) var connected = false
     @Published private(set) var members: [TeamMember] = []
@@ -114,10 +113,6 @@ final class TeamModel: ObservableObject {
     private var generation = UUID()
     private let session = UUID().uuidString
     private var sequence = 0
-
-    init(defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: "shareTeamGPS")
-    }
 
     func activate() {
         pollCentral()
@@ -224,13 +219,13 @@ final class TeamModel: ObservableObject {
         guard let configuration else { return }
         let client = PiClient(configuration: configuration)
         // Assign sequence before launching so a late request cannot undo suspension.
-        let initialBody = sharingBody(sharing)
+        let initialBody = sharingBody(true)
         polling = Task { [weak self] in
             var first = true
             while !Task.isCancelled {
                 guard let self, self.generation == current else { return }
                 do {
-                    let body = first ? initialBody : self.sharingBody(self.sharing)
+                    let body = first ? initialBody : self.sharingBody(true)
                     let lease: Lease = try await client.post("v1/team", body: body)
                     guard lease.enabled else { throw PiConnectionError.response(409) }
                     let requestStarted = Date()

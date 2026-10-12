@@ -350,8 +350,8 @@ and background catch-up on a real ride.
 
 GPS sharing starts automatically for the selected Pi during the signed-in
 foreground session. **Settings → GPS sharing** shows its status and team
-members, with no on/off toggle. Previously saved off preferences are removed
-and no longer disable sharing. The teammate's Pi always shares its fix, so the
+members, with no on/off toggle. A previously saved off preference is ignored;
+nothing reads it. The teammate's Pi always shares its fix, so the
 teammate's phone need not be open to show their marker on Navigation; their positions do not affect ride metrics or
 map centering.
 GPS coordinates travel between the paired Pis over Tailscale. UWB continues to

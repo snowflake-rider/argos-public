@@ -47,10 +47,10 @@ struct MainTabView: View {
 
     private static var initialTab: Int {
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--history") { return 4 }
-        if ProcessInfo.processInfo.arguments.contains("--pi-settings") { return 3 }
-        if ProcessInfo.processInfo.arguments.contains("--metrics") { return 1 }
-        return ProcessInfo.processInfo.arguments.contains("--telemetry") ? 2 : 0
+        if ProcessInfo.processInfo.arguments.contains("--history") { return 1 }
+        if ProcessInfo.processInfo.arguments.contains("--pi-settings") { return 4 }
+        if ProcessInfo.processInfo.arguments.contains("--metrics") { return 2 }
+        return ProcessInfo.processInfo.arguments.contains("--telemetry") ? 3 : 0
         #else
         return 0
         #endif
@@ -65,22 +65,22 @@ struct MainTabView: View {
 
             HistoryView(service: historyService ?? RideHistoryClient(userID: userID))
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
-                .tag(4)
+                .tag(1)
 
             MetricsView(currentRide: RideTotals(metrics: tracker.metrics), allRides: tracker.allRides)
                 .modifier(SimulationBanner())
                 .tabItem { Label("Metrics", systemImage: "chart.bar.fill") }
-                .tag(1)
+                .tag(2)
 
             TelemetryView(address: tracker.address)
                 .modifier(SimulationBanner())
                 .tabItem { Label("Telemetry", systemImage: "waveform.path.ecg") }
-                .tag(2)
+                .tag(3)
 
             SettingsView(tracker: tracker, team: team, onSignOut: onSignOut)
                 .modifier(SimulationBanner())
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
-                .tag(3)
+                .tag(4)
         }
         .defaultAppStorage(preferences)
         .tint(.white)

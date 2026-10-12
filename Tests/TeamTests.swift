@@ -46,42 +46,17 @@ final class TeamTests: XCTestCase {
     }
 
     @MainActor
-    func testSharingDefaultsOnAndSurvivesSuspension() throws {
-        let suite = "TeamTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let model = TeamModel(defaults: defaults)
-        XCTAssertTrue(model.sharing)
+    func testSuspensionClearsMembersAndSharingCanStartAgain() {
+        let model = TeamModel()
         model.activate()
         defer { model.suspend() }
         model.suspend()
-        XCTAssertTrue(model.sharing)
         XCTAssertFalse(model.connected)
         XCTAssertTrue(model.members.isEmpty)
         model.activate()
-        XCTAssertTrue(model.sharing)
-    }
-
-    @MainActor
-    func testLegacyOffPreferenceCannotDisableSharingAfterRelaunchOrPiChanges() throws {
-        let suite = "TeamTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(false, forKey: "shareTeamGPS")
-        let model = TeamModel(defaults: defaults)
-        XCTAssertTrue(model.sharing)
-        XCTAssertNil(defaults.object(forKey: "shareTeamGPS"))
-        model.suspend()
-        XCTAssertTrue(model.sharing)
-
-        defaults.set(false, forKey: "shareTeamGPS")
-        let relaunched = TeamModel(defaults: defaults)
-        XCTAssertTrue(relaunched.sharing)
-        XCTAssertNil(defaults.object(forKey: "shareTeamGPS"))
-        relaunched.changedPi()
-        defer { relaunched.suspend() }
-        XCTAssertTrue(relaunched.sharing)
-        XCTAssertTrue(TeamModel(defaults: defaults).sharing)
+        model.changedPi()
+        XCTAssertFalse(model.connected)
+        XCTAssertTrue(model.members.isEmpty)
     }
 }
 
