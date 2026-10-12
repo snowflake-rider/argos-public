@@ -14,6 +14,7 @@ Browse it in Beekeeper Studio with the read-only login described in
 | `postgres.env` | Administrator credentials (not in Git) |
 | `apply-schema.sh` | Loads `sql/schema.sql` into an empty `argos` database; refuses when tables exist |
 | `verify_sessions.sql`, `verify_telemetry.sql`, `verify_gps_points.sql` | Read-only checks of the live schema |
+| `roles.py`, `sql/roles/` | One definition per database login (attributes, settings, grants) and the helper that applies it with a password |
 | [SCHEMA_REVIEW.md](SCHEMA_REVIEW.md) | One-paragraph summary of what is stored |
 
 Applied migrations, verification reports and the Ilsan demonstration data are
@@ -139,6 +140,8 @@ UPDATE app.users SET userid='<rider Google email>' WHERE user_id=1;  -- and user
 The simulation stack copies the live `app.users` rows over these two
 (`database()` in `../sim-stack/simctl`). The service login roles are created by their own setup scripts
 (`../api/setup.py`, `../ingest/setup-matched-role.py`, `../db-viewer/setup.py`).
+They are being moved one at a time to a single definition per role in
+`sql/roles/<role>.sql`, applied by `roles.py`; `argos_viewer` is the first.
 
 ## Changing the live schema
 
