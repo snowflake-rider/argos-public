@@ -98,10 +98,12 @@ together so existing agent registrations remain valid.
 ## Grafana Alloy (retired)
 
 Beszel replaced Grafana Alloy on pi0805 on 2026-10-11 (pi2304 never had it).
-`alloy.service` is stopped and disabled; its package and settings remain, and a
-root-only copy of the configuration is on pi0805 at
-`/var/backups/argos-alloy/beszel-migration-20261011-224430-v9Xm8B/config.tar.gz`.
-`sudo systemctl enable --now alloy.service` would bring the old collection back.
+The Alloy package was removed afterwards, and its remaining settings
+(`/etc/alloy`, `/var/lib/alloy`, the `alloy.service.d` drop-in and the Grafana
+apt source) were deleted on 2026-10-12. A root-only copy of the configuration is
+still on pi0805 at
+`/var/backups/argos-alloy/beszel-migration-20261011-224430-v9Xm8B/config.tar.gz`;
+bringing the old collection back means reinstalling Alloy and restoring that copy.
 The one-time script that did this is kept in
 [../records/beszel/](../records/beszel/retire-alloy-20261011.sh); do not rerun it.
 The Mac's Grafana Cloud PDC service is separate and still in use.

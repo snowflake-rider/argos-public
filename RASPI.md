@@ -184,7 +184,7 @@ hub; each Pi's enabled `beszel-agent.service` listens on its existing Tailscale
 address at port 45876. CPU, memory, disk, network, CPU temperature and system
 service metrics are collected. The Mac must remain awake and connected.
 
-pi0805's Grafana Alloy service was backed up, stopped and disabled after Beszel
+pi0805's Grafana Alloy service was backed up and removed after Beszel
 collection was verified; pi2304 had no Alloy installation. Existing Mac Grafana
 PostgreSQL receipt dashboards remain separate. Beszel's system-service view does
 not cover Argos's user services or sensor freshness; continue using `argosctl`
