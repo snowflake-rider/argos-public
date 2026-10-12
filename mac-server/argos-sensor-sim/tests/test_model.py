@@ -155,7 +155,13 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(feed["uwb"]["distance_m"], sim.snapshot(12.75)["sensors"]["uwb"]["distance_m"])
         self.assertEqual(set(feed["lora"]), {"connected", "received_at_ms", "fix_valid", "latitude", "longitude", "fix_at_ms"})
         self.assertTrue(feed["gps"]["receiver_reporting"] and feed["gps"]["synthetic"] and feed["radar"]["synthetic"])
-        self.assertEqual(feed["gps"]["recorded_at_ms"], feed["gps"]["received_at_ms"])
+        # The key sets of argos-sensor-stream's GPS body, with and without a fix.
+        no_fix = {"event_id", "rider_id", "device", "session", "sequence", "synthetic", "fix_valid", "received_at_ms",
+                  "ts_ms", "latitude", "longitude", "satellites_used", "fix_quality", "receiver_reporting"}
+        self.assertEqual(set(feed["gps"]), no_fix | {"speed_kmh", "course_deg", "altitude_m", "hdop"})
+        self.assertEqual(set(sim.feed(2, "gps-loss")["gps"]), no_fix)
+        self.assertEqual((feed["gps"]["session"], feed["gps"]["sequence"]), ("sample", 13))
+        self.assertIsNone(sim.feed(2, "gps-loss")["gps"]["latitude"])
         self.assertFalse({"sensor", "device_address", "alarm", "frames_received", "last_error"} & set(feed["radar"]))
         self.assertIs(sim.feed(2, "gps-loss")["gps"]["fix_valid"], False)
         self.assertTrue(sim.feed(2, "gps-loss")["gps"]["receiver_reporting"])

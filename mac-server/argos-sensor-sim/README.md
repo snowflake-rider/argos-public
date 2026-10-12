@@ -124,7 +124,9 @@ argos-sensor-sim serve --phone-udp IPHONE_TAILSCALE_IPV4:8770
 The target must be loopback or a Tailscale address. Radar goes twice a second;
 GPS, UWB and LoRa once a second. The envelope names `pi0805` for rider 1 and
 `pi2304` for rider 2, with the run ID as the session. Bodies carry the fields
-the Pi sends: the GPS reading with `receiver_reporting`, a four-field UWB
+the Pi sends: the GPS reading with `receiver_reporting` (the same field set as
+`gps_payload()` in `argos-pi/src/sensor_stream.c`; a reading without a fix has
+null coordinates and no speed, course, altitude or HDOP), a four-field UWB
 range, the radar frame without receiver diagnostics, and a LoRa body with
 `connected`, `received_at_ms` and the peer's fix. A lost UWB range sends no
 datagram and `offline` sends none at all. The app's simulation mode reads

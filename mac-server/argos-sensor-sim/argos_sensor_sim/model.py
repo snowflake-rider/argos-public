@@ -34,6 +34,8 @@ SCENARIOS = {
 }
 CYCLE = tuple(name for name in SCENARIOS if name != "cycle")
 FEED_KINDS = ("gps", "uwb", "radar", "lora")
+# GPS measurements the Pi sends only when the receiver reported them.
+GPS_OPTIONAL = ("speed_kmh", "course_deg", "altitude_m", "hdop")
 
 
 def finite(value, low, high, name):
@@ -118,10 +120,10 @@ class Simulation:
         timestamp = self.config.epoch_ms + tick * 1000
         valid = phase != "offline" and phase != ("gps-loss" if rider_id == self.config.rider_id else "peer-gps-loss")
         point = self.position(tick, rider_id)
-        return {"schema_version": 1, "type": "gps.live", "synthetic": True, "inferred": False,
-                "event_id": f"sim:{self.config.run_id}:{rider_id}:{tick + 1}",
-                "rider_id": rider_id, "device": f"sim-pi{rider_id}", "sequence": tick + 1,
-                "received_at_ms": timestamp, "ts_ms": timestamp, "fix_valid": valid,
+        return {"event_id": f"sim:{self.config.run_id}:{rider_id}:{tick + 1}",
+                "rider_id": rider_id, "device": f"sim-pi{rider_id}", "session": self.config.run_id,
+                "sequence": tick + 1, "synthetic": True, "fix_valid": valid,
+                "received_at_ms": timestamp, "ts_ms": timestamp,
                 "connected": phase != "offline", "latitude": point["lat"] if valid else None,
                 "longitude": point["lon"] if valid else None,
                 "altitude_m": round(18 + .8 * math.sin(tick / 60), 2) if valid else None,
@@ -254,8 +256,11 @@ class Simulation:
         if phase == "offline":
             return dict.fromkeys(FEED_KINDS)
         values = {sensor: self.reading(sensor, elapsed, scenario) for sensor in FEED_KINDS}
-        gps = values["gps"]["data"]
-        gps = {**gps, "recorded_at_ms": gps["received_at_ms"], "receiver_reporting": True}
+        # The Pi's GPS body (gps_payload in argos-pi/src/sensor_stream.c) leaves out a
+        # measurement it does not have, has no link flag, and says the receiver reports.
+        gps = {key: value for key, value in values["gps"]["data"].items()
+               if key != "connected" and not (value is None and key in GPS_OPTIONAL)}
+        gps["receiver_reporting"] = True
         uwb = values["uwb"]["data"]
         uwb = None if uwb["distance_m"] is None else {
             "sequence": values["uwb"]["sequence"], **{key: uwb[key] for key in ("peer_address", "received_at_ms", "distance_m")}}
