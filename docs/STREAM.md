@@ -46,9 +46,15 @@ the existing private rider NATS credential and GPSD device ownership.
 | Sensor | Thread | Required | On failure |
 | --- | --- | --- | --- |
 | GPS | GPSD client | GPSD (`Requires=`) | No fix is not a failure; no-fix readings still stream |
-| UWB | `UWB_DEVICE` serial reader | Yes | Exit 1 at start or on I/O error |
+| UWB | `UWB_DEVICE` serial reader | Yes | Exit 1 if the port does not open or the module does not answer AT mode at start; later a read error reopens the port and keeps reading, and exit 1 only if it stays unopenable for 30 s |
 | LoRa | `src/lora_link.c` on `LORA_PORT` | Yes | Exit 1 at start, on module reset or 3 failed commands |
 | Rear radar | `src/radar_receiver.c`, GLib/BlueZ | No (`RADAR_ADDRESS`) | Reconnects by itself; status `disabled` when unset |
+
+The UWB start check enters AT mode (`+++` → `AT_MODE`) and returns to ranging
+(`AT+EXIT`), because an open port alone only proves the USB serial adapter.
+This pauses ranging for about two seconds at each start. A module that is
+connected but silent is not detected here; the watchdog's USB power cycle covers
+it.
 
 The threads share the latest readings in memory, so there is no local HTTP or
 status-file polling between components. LoRa sends the stream's latest GPS

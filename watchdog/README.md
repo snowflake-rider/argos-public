@@ -10,8 +10,9 @@ pass a minute: it reads `argosctl status --json` and acts on what it finds.
 | GPS samples stale (no-fix is not a fault) | Restart the sensor stream, then GPSD |
 | UWB ranges stale while the LoRa peer is fresh | USB power cycle, then restart the sensor stream (only where USB power control is configured) |
 
-LoRa and the radar run inside the sensor stream. A LoRa module reset or a lost
-UWB adapter exits the stream (fail-fast), and `Restart=always` brings it back,
+LoRa and the radar run inside the sensor stream. A LoRa module reset, or a UWB
+port that stays gone for 30 seconds, exits the stream (fail-fast), and
+`Restart=always` brings it back,
 so the watchdog does not act on them. The optional radar reconnects by itself,
 and a stale LoRa peer alone is not a fault of this Pi.
 

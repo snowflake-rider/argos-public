@@ -28,6 +28,20 @@ static void *fake_module(void *unused) {
     }
     return NULL;
 }
+/* A fake EBYTE UWB module: AT commands arrive without CR/LF. */
+static struct { int fd; atomic_bool done, silent; } uwb_fake;
+static void *fake_uwb(void *unused) {
+    (void)unused; char seen[64]; size_t used=0;
+    while (!atomic_load(&uwb_fake.done)) {
+        char c; if (read(uwb_fake.fd,&c,1)!=1) { pause_ms(5); continue; }
+        if (used==sizeof seen-1) used=0;
+        seen[used++]=c; seen[used]=0;
+        if (atomic_load(&uwb_fake.silent)) continue;
+        if (strstr(seen,"+++")) { dprintf(uwb_fake.fd,"AT_MODE\r\n"); used=0; }
+        else if (strstr(seen,"AT+EXIT")) { dprintf(uwb_fake.fd,"OK\r\n"); used=0; }
+    }
+    return NULL;
+}
 static int pty(char *slave, size_t size) {
     int fd=posix_openpt(O_RDWR|O_NOCTTY); assert(fd>=0 && !grantpt(fd) && !unlockpt(fd));
     snprintf(slave,size,"%s",ptsname(fd));
@@ -152,19 +166,39 @@ int main(void) {
     assert(step==-1);
     lora_link_close(&radio_link); atomic_store(&module.done,true); pthread_join(radio,NULL); close(module.fd); unlink(keyfile);
 
-    /* UWB: readings from the configured peer are kept; losing the adapter
-     * fails the whole stream for a systemd restart. */
-    int adapter=pty(slave,sizeof slave);
-    assert(!uwb_open(&s.uwb_device,slave));
+    /* UWB start check: the module must answer AT mode, not only open. */
+    uwb_fake.fd=pty(slave,sizeof slave); fcntl(uwb_fake.fd,F_SETFL,O_NONBLOCK);
+    pthread_t fake; assert(!pthread_create(&fake,NULL,fake_uwb,NULL));
+    assert(!uwb_open(&s.uwb_device,slave) && !uwb_check(&s.uwb_device));
+    atomic_store(&uwb_fake.silent,true);
+    assert(uwb_check(&s.uwb_device)==-1); uwb_close(&s.uwb_device);
+    atomic_store(&uwb_fake.done,true); pthread_join(fake,NULL);
+
+    /* After the check, a read error reopens the port and reading continues.
+     * Two PTYs stand in for the adapter before and after it re-enumerates. */
+    char second[64];
+    int before=pty(slave,sizeof slave), after=pty(second,sizeof second);
+    assert(!uwb_open(&s.uwb_device,slave)); s.uwb_port=second; s.peer=0xAA01;
+    uwb_reopen_limit_ms=300;
     pthread_t uwb; assert(!pthread_create(&uwb,NULL,read_uwb,&s));
-    s.peer=0xAA01; assert(write(adapter,"P0,01AA,250cm\n",14)==14);
+    assert(write(before,"P0,01AA,250cm\n",14)==14);
     for (int i=0;i<100;i++) { pthread_mutex_lock(&s.mutex); bool seen=s.uwb!=NULL; pthread_mutex_unlock(&s.mutex); if (seen) break; pause_ms(10); }
     assert(s.uwb && cJSON_GetObjectItem(s.uwb,"distance_m")->valuedouble==2.5);
-    assert(!atomic_load(&exit_status));
-    close(adapter); pthread_join(uwb,NULL);
+    close(before);
+    pause_ms(300);
+    assert(write(after,"P0,01AA,310cm\n",14)==14);
+    double distance=0;
+    for (int i=0;i<200 && distance!=3.1;i++) {
+        pthread_mutex_lock(&s.mutex); distance=cJSON_GetObjectItem(s.uwb,"distance_m")->valuedouble; pthread_mutex_unlock(&s.mutex);
+        pause_ms(10);
+    }
+    assert(distance==3.1 && !atomic_load(&exit_status) && !atomic_load(&stopping));
+    /* A port that stays gone longer than the limit means the sensor stopped:
+     * the stream exits for a systemd restart. */
+    close(after); pthread_join(uwb,NULL);
     assert(atomic_load(&exit_status)==1 && atomic_load(&stopping));
     cJSON_Delete(s.uwb);
 
-    puts("PASS direct stream: protobuf contracts, distinct no-fix identity, real GPS time, UWB zero range, radar/LoRa telemetry events and change detection, bounded RAM overflow preserves pending bytes, Tailscale-only phone datagrams, disabled radar, in-process LoRa configure/ACK/reset fail-fast, UWB loss fail-fast");
+    puts("PASS direct stream: protobuf contracts, distinct no-fix identity, real GPS time, UWB zero range, radar/LoRa telemetry events and change detection, bounded RAM overflow preserves pending bytes, Tailscale-only phone datagrams, disabled radar, in-process LoRa configure/ACK/reset fail-fast, UWB AT start check, UWB reopen after read error, restart when the port stays gone");
     return 0;
 }

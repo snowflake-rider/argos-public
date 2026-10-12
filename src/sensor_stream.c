@@ -6,8 +6,9 @@
  * also pushed to the rider's phone as UDP datagrams; nothing is received on
  * that socket.
  *
- * Fail-fast: UWB and LoRa must open at start, and a hardware failure of
- * either later exits with status 1 so systemd restarts the whole stream. The
+ * Fail-fast: UWB and LoRa must answer at start. Later, a LoRa module reset
+ * exits with status 1 so systemd restarts the whole stream; a UWB read error
+ * is retried by reopening the port, and only a port gone for 30 s exits. The
  * radar is optional and reconnects on its own. No GPS fix is not a failure. */
 #define _GNU_SOURCE
 #include "gps_bus.h"
@@ -226,12 +227,38 @@ static cJSON *uwb_payload(const stream_state *s,const uwb_reading *r,uint64_t se
     cJSON_AddBoolToObject(j,"sleep_mode",r->sleep_mode); cJSON_AddNumberToObject(j,"slot",r->slot);
     return j;
 }
-/* The port was opened by main; an I/O error means the adapter went away. */
+static int64_t uwb_reopen_limit_ms=30000;
+/* An open port only proves the USB serial adapter. The module itself must
+ * answer AT mode and return to ranging. Commands carry no CR/LF. */
+static int uwb_check(uwb_sensor *u) {
+    char reply[8192];
+    if (uwb_command(u,"+++",reply,sizeof reply,1000) || !strstr(reply,"AT_MODE")) return -1;
+    return uwb_command(u,"AT+EXIT",reply,sizeof reply,1000);
+}
+/* Main confirmed the module works. A read error after that is not fatal:
+ * reopen and keep reading. Only a port that stays unopenable for
+ * uwb_reopen_limit_ms means the sensor is gone, and the stream restarts. */
+static bool uwb_reopen(stream_state *s) {
+    uwb_close(&s->uwb_device);
+    int64_t since=monotonic_ms();
+    while (!atomic_load(&stopping)) {
+        if (!uwb_open(&s->uwb_device,s->uwb_port)) { fprintf(stderr,"UWB reopened\n"); return true; }
+        if (monotonic_ms()-since>=uwb_reopen_limit_ms) return false;
+        pause_ms(1000);
+    }
+    return false;
+}
 static void *read_uwb(void *arg) {
     stream_state *s=arg; uint64_t seq=0;
     while (!atomic_load(&stopping)) {
         char line[1024]; int rc=uwb_read_line(&s->uwb_device,line,sizeof line,200);
-        if (rc<0) { fail_fast("UWB",strerror(errno)); break; }
+        if (rc<0) {
+            fprintf(stderr,"UWB read error: %s; reopening\n",strerror(errno));
+            if (uwb_reopen(s)) continue;
+            char why[64]; snprintf(why,sizeof why,"port not available for %.1f s",uwb_reopen_limit_ms/1000.0);
+            if (!atomic_load(&stopping)) fail_fast("UWB",why);
+            break;
+        }
         uwb_reading r;
         if (rc!=1 || !uwb_parse(line,&r) || r.peer_address!=s->peer) continue;
         cJSON *j=uwb_payload(s,&r,++seq); char *bytes=cJSON_PrintUnformatted(j);
@@ -400,6 +427,7 @@ int main(void) {
     /* Required hardware is opened before anything is published. */
     char reason[128];
     if (uwb_open(&s.uwb_device,s.uwb_port)) { fail_fast("UWB",strerror(errno)); return 1; }
+    if (uwb_check(&s.uwb_device)) { uwb_close(&s.uwb_device); fail_fast("UWB","module did not answer AT mode"); return 1; }
     if (lora_link_open(&s.radio,lora_port,(unsigned)s.rider,lora_key,&stopping,reason,sizeof reason)) {
         uwb_close(&s.uwb_device);
         if (atomic_load(&stopping)) return 0; /* stopped by a signal during setup */

@@ -56,6 +56,19 @@ static void *fake_lora(void *arg) {
     }
     return NULL;
 }
+/* Answers the UWB start check: "+++" enters AT mode, "AT+EXIT" resumes ranging. */
+static void *fake_uwb(void *arg) {
+    int fd=*(int *)arg; char seen[64]; size_t used=0;
+    while (!atomic_load(&radio_done)) {
+        char c; ssize_t n=read(fd,&c,1);
+        if (n!=1) { delay(5); continue; }
+        if (used==sizeof seen-1) used=0;
+        seen[used++]=c; seen[used]=0;
+        if (strstr(seen,"+++")) { dprintf(fd,"AT_MODE\r\n"); used=0; }
+        else if (strstr(seen,"AT+EXIT")) { dprintf(fd,"OK\r\n"); used=0; }
+    }
+    return NULL;
+}
 static void send_line(int fd,const char *line) { assert(send(fd,line,strlen(line),0)==(ssize_t)strlen(line)); }
 int main(void) {
     const char *url=getenv("NATS_TEST_URL"),*fixture=getenv("DIRECT_TEST_FIXTURE"),*status=getenv("ARGOS_STREAM_STATUS");
@@ -72,7 +85,7 @@ int main(void) {
     socklen_t len=sizeof addr; assert(!getsockname(listener,(struct sockaddr *)&addr,&len));
     char port[16]; snprintf(port,sizeof port,"%u",ntohs(addr.sin_port));
     setenv("GPSD_PORT",port,1); setenv("GPSD_DEVICE","/dev/test",1);
-    int uart=posix_openpt(O_RDWR|O_NOCTTY); assert(uart>=0 && !grantpt(uart) && !unlockpt(uart));
+    int uart=posix_openpt(O_RDWR|O_NOCTTY|O_NONBLOCK); assert(uart>=0 && !grantpt(uart) && !unlockpt(uart));
     setenv("UWB_DEVICE",ptsname(uart),1);
     int radio=posix_openpt(O_RDWR|O_NOCTTY|O_NONBLOCK); assert(radio>=0 && !grantpt(radio) && !unlockpt(radio));
     struct termios raw; assert(!tcgetattr(radio,&raw)); cfmakeraw(&raw); assert(!tcsetattr(radio,TCSANOW,&raw));
@@ -80,6 +93,7 @@ int main(void) {
     char key[]="/tmp/argos-pipeline-key.XXXXXX"; int kf=mkstemp(key);
     assert(kf>=0 && write(kf,"0123456789ABCDEF0123456789ABCDEF",32)==32); close(kf); setenv("LORA_KEY_FILE",key,1);
     pthread_t module; assert(!pthread_create(&module,NULL,fake_lora,&radio));
+    pthread_t ranger; assert(!pthread_create(&ranger,NULL,fake_uwb,&uart));
     child=fork(); assert(child>=0);
     if (!child) { close(listener); close(uart); close(radio); execl("./build/test-direct-runtime","test-direct-runtime",(char *)NULL); _exit(127); }
     struct timeval timeout={10,0}; setsockopt(listener,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof timeout);
@@ -112,7 +126,7 @@ int main(void) {
     printf("PASS direct pipeline: GPS=%llu UWB=%llu; retry survived missing raw stream\n",
         (unsigned long long)messages(js,"SIM_DIRECT_RIDER2_GPS"),(unsigned long long)messages(js,"SIM_DIRECT_EVENTS"));
     cleanup(); close(fd); close(uart);
-    atomic_store(&radio_done,true); pthread_join(module,NULL); close(radio); unlink(key);
+    atomic_store(&radio_done,true); pthread_join(module,NULL); pthread_join(ranger,NULL); close(radio); unlink(key);
     FILE *f=fopen(status,"r"); assert(f); size_t bytes=fread(line,1,sizeof line-1,f); fclose(f); line[bytes]=0;
     cJSON *event=cJSON_Parse(line); assert(event);
     cJSON *publishing=cJSON_GetObjectItem(event,"publishing");

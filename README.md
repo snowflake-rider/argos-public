@@ -71,8 +71,9 @@ One process, `argos-sensor-stream` (`argos-jetstream.service`), runs every
 sensor on its own thread: GPS from GPSD, UWB, the LoRa radio and the optional
 BLE rear radar. They share their latest readings in memory, and the stream
 writes one status snapshot, `/run/user/<uid>/argos-stream/status.json`. It is
-fail-fast: UWB and LoRa must open at start, and losing either later exits the
-process so systemd restarts it. The radar is optional (`RADAR_ADDRESS`) and
+fail-fast: UWB and LoRa must answer at start. Later, a LoRa module reset exits
+the process so systemd restarts it; a UWB read error only reopens the port, and
+the process exits if the UWB port stays gone for 30 seconds. The radar is optional (`RADAR_ADDRESS`) and
 reconnects on its own. The phone's own GPS remains the primary position
 source; the Pi's sensors add to it.
 

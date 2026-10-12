@@ -62,7 +62,7 @@ the two Pis still talk to each other.
   make sensors && make test-sensors
   ```
 - [ ] Expect, among others:
-  - `PASS direct stream: … in-process LoRa configure/ACK/reset fail-fast, UWB loss fail-fast`
+  - `PASS direct stream: … UWB AT start check, UWB reopen after read error, restart when the port stays gone`
   - `LoRa protocol: … passed`
   - `protocol and warning-level checks passed`
   - `argosctl: … passed`, `argos-watchdog: … passed`
@@ -104,7 +104,8 @@ the two Pis still talk to each other.
 
 ## 6. Verify (Mac off)
 
-- [ ] The start line names rider 1 and the radar, with no `failed … exiting for restart`:
+- [ ] The start line names rider 1 and the radar, with no `failed … exiting for restart`
+  (a `UWB failed: module did not answer AT mode` here means the UWB module itself is not responding):
   ```sh
   journalctl --user-unit argos-jetstream.service -n 30 --no-pager
   ```
@@ -141,9 +142,12 @@ Only with someone at the bicycle. Watch `journalctl --user-unit argos-jetstream.
 - [ ] Radar off (power down the ESP32): radar becomes `disconnected`; the
   stream keeps running and `NRestarts` does not change. Power it back on:
   `ok` again within a few seconds.
-- [ ] UWB unplugged: journal shows `UWB failed: … exiting for restart`, and the
-  stream restarts every 5 s while it is missing. Plug it back in: the next
-  restart stays up.
+- [ ] UWB unplugged briefly (under 30 s): journal shows `UWB read error: …;
+  reopening`, then `UWB reopened` after you plug it back in. `NRestarts` does
+  not change.
+- [ ] UWB unplugged longer than 30 s: journal shows `UWB failed: port not
+  available for 30.0 s; exiting for restart`, and the stream restarts every 5 s
+  until the adapter is back.
 
 ## 8. Finish
 
