@@ -13,8 +13,8 @@ Start with [deployment](docs/SENSORS-DEPLOY.md) and
 [pi0805 wiring and verification](docs/PI0805-SENSORS.md).
 Remote connectivity uses [Tailscale only](docs/TAILSCALE.md). GPS publishing
 reaches the Mac broker through a loopback SSH tunnel over the tailnet.
-NATS JetStream is the only supported messaging backend. GPS batches and camera
-recording events use JetStream; the separate camera adapter stores video files.
+NATS JetStream is the only supported messaging backend; the Pi publishes GPS
+batches to it.
 Bicycle map matching runs on the Mac from the raw GPS it stores; no Pi code
 talks to OSRM.
 
@@ -78,9 +78,8 @@ the process exits if the UWB port stays gone for 30 seconds. The radar is option
 reconnects on its own. The phone's own GPS remains the primary position
 source; the Pi's sensors add to it.
 
-Camera, video and vision code is retained in the full checkout but is not
-part of the sensor package. The old Python GPS logger, dashboard archives and
-STM32 LoRa field-test tools have been removed; `gps-logger/` keeps only the
+The camera, video and vision code, the old Python GPS logger, dashboard
+archives and STM32 LoRa field-test tools have been removed; `gps-logger/` keeps only the
 packaged GPSD launcher and local recordings. Host deployment/orchestration remains outside this repository.
 
 ## Refactor boundaries

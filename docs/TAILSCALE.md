@@ -28,9 +28,7 @@ Update the template for another Pi or tailnet before installing it.
 
 Both endpoints need a running, authenticated Tailscale client. Tailnet policy
 must allow the Mac to reach Pi TCP 22; existing SSH authorization must also
-allow loopback remote forwarding. This setup leaves the broker and adapter
-on Mac loopback. The tunnel also preserves Pi loopback 18091 to Mac loopback
-8091 for the separately managed camera adapter.
+allow loopback remote forwarding. This setup leaves the broker on Mac loopback.
 
 ## Verify delivery
 

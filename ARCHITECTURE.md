@@ -116,4 +116,3 @@ the stream and every test, both are built by `src/Makefile`.
 | `config/*.env.example` | `jetstream.env` (broker URL, credentials, rider), `direct-stream.env` (device paths, radar address, phone target), `watchdog.env`. |
 | `config/pi0805/`, `config/device-links.json` | Per-device overrides and the radar pairing table. |
 | `config/sensors-package.files`, `tests/` | Allowlist for `make package-sensors` and its membership test. |
-| `camera-stream/` | Separate video experiment; not part of the sensor stream and not yet decided. |
