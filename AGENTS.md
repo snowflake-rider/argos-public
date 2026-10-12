@@ -81,8 +81,13 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
   `feature/merge-navigation-optics`). The old `iphone/` folder was removed; its
   uncommitted work is on branch `backup/iphone-main-wip-2026-10-12` there.
 - Kept on purpose: the STM32 display feed and Beszel monitoring are in use. The
-  webcam recorder and the Jetson vision path (`argos-nano/`,
-  `argos-vision-receiver` on pi0805) are undecided; leave them as they are.
+  webcam recorder is undecided; leave it as it is.
+- The Jetson vision path was removed on 2026-10-12 as unused: the Pi count
+  receiver (`argos-pi/vision-telemetry/`, `argos-vision-receiver` on pi0805), the
+  Mac replay sender (`mac-server/vision-replay/`) and the Pi video relay source
+  (`argos-pi/video-relay/`, `mediamtx` on both Pis). The services were stopped
+  and uninstalled from the Pis; the receiver's counts database was not kept. The
+  Jetson detector is the separate `argos-nano` repository and was not touched.
 - `pi2305` is a newly prepared Pi 5 with no sensors or assigned rider. Tailscale
   and the pi0805 build environment are installed; `argos-pi` is built and tested.
   Beszel monitoring is enabled on its Tailscale address (`100.64.10.3:45876`).

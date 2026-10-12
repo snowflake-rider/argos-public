@@ -95,7 +95,6 @@ valid data: read `health` and the freshness fields.
 | [db-viewer](db-viewer/README.md) | Read-only database login for Beekeeper Studio |
 | [team](team/README.md) | Notes on the two-rider GPS pairing |
 | `ble/` | Host-side installer that pins a Pi's rear-radar receiver address, and its test |
-| [vision-replay](vision-replay/README.md) | Play a video from the Mac to the Jetson (undecided path) |
 | [deployments](deployments/README.md) | The current pi2305 preparation record |
 | [records](records/README.md) | Read-only history. Nothing there is run |
 | [backups](backups/README.md) | Recovery archives. Preserve byte for byte |
