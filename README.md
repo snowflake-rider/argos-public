@@ -93,7 +93,7 @@ node --test tests/fixture.test.mjs
 
 Without `--from-json`, the fixture is regenerated from this Mac's bicycle graph. `make-comparison.mjs` writes
 `validation/ilsan-gps-comparison.html` from the replay outputs described in
-[the fixture README](../argos-pi/jetstream/fixtures/README.md). Browser checks
+[the fixture README](../argos-pi/src/fixtures/README.md). Browser checks
 in `tests/preview.cjs` need Playwright on the Mac. The fixture is synthetic and
 labelled; it contains no recorded GPS data.
 
