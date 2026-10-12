@@ -203,9 +203,10 @@ class ModelTests(unittest.TestCase):
     def test_phone_feed_bodies_match_the_pi_and_losses_send_no_invented_values(self):
         sim = Simulation()
         feed = sim.feed(12.75)
-        self.assertEqual(set(feed["uwb"]), {"sequence", "peer_address", "received_at_ms", "distance_m"})
+        self.assertEqual(set(feed["uwb"]), {"peer_address", "received_at_ms", "distance_m"})
         self.assertEqual(feed["uwb"]["distance_m"], sim.snapshot(12.75)["sensors"]["uwb"]["distance_m"])
-        self.assertEqual(set(feed["lora"]), {"connected", "received_at_ms", "fix_valid", "latitude", "longitude", "fix_at_ms"})
+        self.assertEqual(set(Simulation(Config(rider_id=2)).feed(12.75)["lora"]),
+                         {"connected", "received_at_ms", "fix_valid", "latitude", "longitude", "fix_at_ms"})
         self.assertTrue(feed["gps"]["receiver_reporting"] and feed["gps"]["synthetic"] and feed["radar"]["synthetic"])
         # The key sets of argos-sensor-stream's GPS body, with and without a fix.
         no_fix = {"event_id", "rider_id", "device", "session", "sequence", "synthetic", "fix_valid", "received_at_ms",
@@ -219,7 +220,13 @@ class ModelTests(unittest.TestCase):
         self.assertTrue(sim.feed(2, "gps-loss")["gps"]["receiver_reporting"])
         self.assertIsNone(sim.feed(2, "uwb-loss")["uwb"])
         self.assertEqual(sim.feed(2, "lora-loss")["lora"], {"connected": False, "fix_valid": False})
-        self.assertEqual(set(sim.feed(2, "peer-gps-loss")["lora"]), {"connected", "received_at_ms", "fix_valid"})
+        # One-way LoRa: rider 1 only sends, rider 2 only listens.
+        self.assertEqual(set(feed["lora"]), {"connected", "fix_valid", "transmitted_at_ms"})
+        self.assertIs(feed["lora"]["connected"], False)
+        listener = Simulation(Config(rider_id=2))
+        self.assertEqual(listener.feed(2, "lora-loss")["lora"], {"connected": False, "fix_valid": False})
+        self.assertEqual(set(listener.feed(2, "peer-gps-loss")["lora"]), {"connected", "received_at_ms", "fix_valid"})
+        self.assertNotIn("transmitted_at_ms", listener.feed(12.75)["lora"])
         stale = sim.feed(2, "radar-stale")["radar"]
         self.assertEqual((stale["status"], stale["radar_present"], stale["target_count"]), ("stale", None, None))
         self.assertEqual(sim.feed(2, "offline"), {"gps": None, "uwb": None, "radar": None, "lora": None})

@@ -276,13 +276,19 @@ class Simulation:
                if key != "connected" and not (value is None and key in GPS_OPTIONAL)}
         gps["receiver_reporting"] = True
         uwb = values["uwb"]["data"]
-        uwb = None if uwb["distance_m"] is None else {
-            "sequence": values["uwb"]["sequence"], **{key: uwb[key] for key in ("peer_address", "received_at_ms", "distance_m")}}
+        uwb = None if uwb["distance_m"] is None else {key: uwb[key] for key in ("peer_address", "received_at_ms", "distance_m")}
         # The Pi drops receiver diagnostics from the pushed radar frame.
         radar = {key: value for key, value in values["radar"]["data"].items() if key not in (
             "sensor", "device_address", "alarm", "frames_received", "invalid_frames", "connections", "last_error")}
-        # A pushed LoRa body says only whether the peer is reachable and where it is.
+        # The LoRa link is one-way. Rider 1's Pi only sends: its pushed body has no
+        # peer, only when its radio last accepted a send. Rider 2's Pi listens: its
+        # body says whether the peer is reachable and where it is.
         packet, peer = values["lora"]["data"], self._gps(elapsed, phase, 3 - self.config.rider_id)
+        if self.config.rider_id == 1:
+            lora = {"connected": False, "fix_valid": False}
+            if packet["received_at_ms"] is not None:
+                lora["transmitted_at_ms"] = packet["received_at_ms"]
+            return {"gps": gps, "uwb": uwb, "radar": radar, "lora": lora}
         lora = {"connected": packet["received_at_ms"] is not None}
         if lora["connected"]:
             lora["received_at_ms"] = packet["received_at_ms"]

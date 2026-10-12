@@ -251,7 +251,9 @@ class HTTPTests(unittest.TestCase):
             self.assertEqual((value["v"], value["device"], value["rider_id"], value["session"], value["seq"]),
                              (1, "pi0805", 1, "sample", index + 1))
             self.assertEqual(value["sent_at_ms"], 1_700_000_012_750)
-            self.assertLessEqual(value["body"]["received_at_ms"], value["sent_at_ms"])
+            # Rider 1's LoRa only sends, so its body carries its last send time instead.
+            stamp = "transmitted_at_ms" if value["kind"] == "lora" else "received_at_ms"
+            self.assertLessEqual(value["body"][stamp], value["sent_at_ms"])
             self.assertLess(len(json.dumps(value)), 1252)
         self.request("/sim/control", "POST", {"scenario": "uwb-loss"})
         self.assertEqual([json.loads(value)["kind"] for value in self.server.datagrams()], ["gps", "radar", "lora"])
