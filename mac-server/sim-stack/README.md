@@ -49,15 +49,15 @@ is copied. To discard all simulated data: `docker compose down -v` here.
 
 ## What is synthetic
 
-`pi/feeder.py` replaces the hardware of a Pi and nothing else. The binary runs
-its normal start check against it and exits if LoRa does not answer. UWB is
-optional and is only read.
+`pi/feeder.py` replaces the hardware of a Pi and nothing else. UWB and LoRa
+are optional to the binary: it configures the fake radio as it would a real one
+and only reads the fake UWB module.
 
 | Input | On a Pi | Here |
 | --- | --- | --- |
 | GPS | GPSD on TCP 2947 | Fake GPSD: TPV and SKY at 1 Hz along `pi/route.json` |
 | UWB | Serial module (`UWB_DEVICE`) | Pseudo-terminal: range lines at 2 Hz to a virtual rider 2 about 32 m ahead |
-| LoRa | REYAX serial module (`LORA_PORT`) | Pseudo-terminal: answers the AT configuration commands, acknowledges each position sent, and delivers rider 2's position every 5 s |
+| LoRa | REYAX serial module (`LORA_PORT`) | Pseudo-terminal: answers the AT configuration commands, accepts each position sent, and delivers rider 2's position every 5 s |
 | Rear radar | ESP32-C3 bridge over BlueZ (`RADAR_ADDRESS`) | A private D-Bus (`pi/bus.conf`, `DBUS_SYSTEM_BUS_ADDRESS`) with a fake `org.bluez`: one connected device whose Nordic UART characteristic notifies a radar frame at 5 Hz |
 
 `radar_receiver.c` has no test or loopback input, so the radar is fed through

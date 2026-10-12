@@ -61,7 +61,8 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
   storage, routing or matching). The Pi also pushes readings straight to the rider's phone over UDP;
   keep that path on the Pi, since rear-radar warnings depend on it. Both Pis have
   the feed on (`ARGOS_PHONE_UDP` in `~/.config/argos/direct-stream.env`; pi2304
-  since 2026-10-12). UWB is optional: the stream never stops for it. Since
+  since 2026-10-12). UWB and LoRa are optional: the stream never stops for either,
+  and LoRa sends no acknowledgments. Since
   2026-10-12 the Pi sends only GPS to the Mac: UWB, radar and LoRa go to the
   phone feed alone; the broker no longer accepts `argos.riderN.telemetry.*`
   and `ARGOS_EVENTS` carries only video clip events.
