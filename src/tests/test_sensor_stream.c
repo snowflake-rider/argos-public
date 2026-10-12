@@ -301,6 +301,10 @@ int main(void) {
         assert(!lora_link_step(&radio_link, NULL, 0));
     assert(module.sends == 1 && strstr(module.last_send, "202,") &&
            strstr(module.last_send, "AG1,G,1,") && strstr(module.last_send, ",0,-,-"));
+    cJSON *sender_status = lora_link_status(&radio_link);
+    assert(cJSON_GetObjectItem(sender_status, "transmitted_at_ms")->valuedouble > 0 &&
+           cJSON_IsFalse(cJSON_GetObjectItem(sender_status, "connected")));
+    cJSON_Delete(sender_status);
     reply("+RESET");
     int step = 0;
     for (int i = 0; i < 40 && !step; i++)
@@ -322,7 +326,8 @@ int main(void) {
     cJSON *radio_status = lora_link_status(&radio_link);
     assert(cJSON_IsTrue(cJSON_GetObjectItem(radio_status, "connected")) &&
            cJSON_GetObjectItem(radio_status, "received_count")->valueint == 1 &&
-           cJSON_GetObjectItem(radio_status, "sent_count")->valueint == 0);
+           cJSON_GetObjectItem(radio_status, "sent_count")->valueint == 0 &&
+           !cJSON_GetObjectItem(radio_status, "transmitted_at_ms"));
     assert(cJSON_GetObjectItem(radio_status, "rssi_dbm")->valueint == -40 &&
            cJSON_IsFalse(cJSON_GetObjectItem(radio_status, "fix_valid")));
     assert(!cJSON_GetObjectItem(radio_status, "ack_count") &&

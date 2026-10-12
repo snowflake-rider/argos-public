@@ -15,7 +15,7 @@ typedef struct {
     int fd;
     unsigned rider, peer_rider, peer_address;
     uint64_t session, sequence, tx_count;
-    int64_t next_send;
+    int64_t next_send, transmitted_ms; /* wall clock of the last send the module accepted */
     struct lora_peer peer;
     char buffer[2048];
     size_t size;

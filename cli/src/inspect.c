@@ -364,7 +364,7 @@ static cJSON *lora_snapshot(ctl_context *ctx, const cJSON *snapshot) {
     const char *keys[] = {"rider_id",       "peer_rider_id", "connected", "sent_count",
                           "received_count", "received_at_ms", "sent_at_ms", "fix_valid",
                           "fix_at_ms",      "latitude",       "longitude",  "rssi_dbm",
-                          "snr_reported"};
+                          "snr_reported",   "transmitted_at_ms"};
     for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
         const cJSON *value = item(raw, keys[i]);
         if ((cJSON_IsNumber(value) && isfinite(value->valuedouble)) || cJSON_IsBool(value))

@@ -75,6 +75,7 @@ freshness; a saved file is not proof that the process is still running.
 | `rider_id`, `peer_rider_id` | Local and expected peer identities |
 | `connected` | A valid peer GPS/no-fix packet is less than 15 seconds old |
 | `sent_count` | Local GPS sends completed with module `+OK` |
+| `transmitted_at_ms` | Sender only (pi0805): wall-clock time of the last such send. It is also in the phone's LoRa body, where rider 1's phone shows it as the working radio |
 | `received_count` | Newly accepted peer GPS/no-fix packets |
 | `received_at_ms`, `age_ms`, `sent_at_ms` | Peer receipt time, monotonic receipt age, and send time |
 | `fix_valid` | Peer has a fresh, valid coordinate fix |

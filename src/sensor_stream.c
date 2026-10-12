@@ -383,14 +383,15 @@ static void push_radar(stream_state *s, const cJSON *radar) {
     push(s, "radar", body);
     cJSON_Delete(body);
 }
-/* The phone needs only whether the peer is reachable and where it is; the
- * link counters stay in the status snapshot for argosctl. */
+/* The phone needs only whether the peer is reachable and where it is (rider
+ * 2, the listener) or when this Pi last sent (rider 1, the sender); the link
+ * counters stay in the status snapshot for argosctl. */
 static void push_lora(stream_state *s) {
     if (s->push_fd < 0)
         return;
     cJSON *body = cJSON_CreateObject();
-    const char *used[] = {"connected", "received_at_ms", "fix_valid",
-                          "latitude",  "longitude",      "fix_at_ms"};
+    const char *used[] = {"connected", "received_at_ms", "fix_valid",        "latitude",
+                          "longitude", "fix_at_ms",      "transmitted_at_ms"};
     pthread_mutex_lock(&s->mutex);
     for (size_t i = 0; i < sizeof used / sizeof *used; i++) {
         const cJSON *value = cJSON_GetObjectItemCaseSensitive(s->lora, used[i]);

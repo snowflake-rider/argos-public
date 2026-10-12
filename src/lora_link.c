@@ -249,6 +249,7 @@ int lora_link_step(lora_link *l, const gps_data_point *point, int64_t measured) 
         }
         if (send_packet(l, &packet)) {
             l->tx_count++;
+            l->transmitted_ms = packet.sent_ms;
             l->failures = 0;
         } else
             l->failures++;
@@ -266,6 +267,9 @@ cJSON *lora_link_status(const lora_link *l) {
     cJSON_AddStringToObject(out, "transport", "lora");
     cJSON_AddBoolToObject(out, "connected", fresh);
     cJSON_AddNumberToObject(out, "sent_count", (double)l->tx_count);
+    /* Only the sender has this: the phone shows it as the proof that the radio works. */
+    if (l->tx_count)
+        cJSON_AddNumberToObject(out, "transmitted_at_ms", (double)l->transmitted_ms);
     cJSON_AddNumberToObject(out, "received_count", (double)l->peer.count);
     if (l->peer.count) {
         cJSON_AddNumberToObject(out, "received_at_ms", (double)l->peer.received_ms);

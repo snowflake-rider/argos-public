@@ -137,8 +137,10 @@ measurements are absent. The fields of retired designs (`schema_version`,
 so a phone or `argosctl` build from before that date reads the new body, and
 current ones read the old.
 
-A UWB body has three fields and a LoRa body at most six (the last three only
-while the peer has a GPS fix):
+A UWB body has three fields. A LoRa body on the listener (pi2304) has at most
+six (the last three only while the peer has a GPS fix); on the sender (pi0805) it
+is `connected: false`, `fix_valid: false` and `transmitted_at_ms`, the time of
+its last send:
 
 ```json
 {"peer_address":"AA02","received_at_ms":1791764698683,"distance_m":0.41}
