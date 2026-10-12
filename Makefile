@@ -1,17 +1,10 @@
-XMAKE ?= xmake
-GPSD_ROOT ?= $(wildcard $(HOME)/.local/share/argos-gps/gpsd/runtime)
 SENSOR_PACKAGE ?= dist/argos-pi-sensors.tar.gz
-SENSOR_TESTS = test-find-module test-uwb-sensor test-gpsd test-gps-protobuf test-osrm-client
 
-.PHONY: all sensors configure test-sensors cli test-cli package-sensors test-package
+.PHONY: all sensors test-sensors test-host cli test-cli package-sensors test-package
 all: sensors
 
-# Build only the production sensor path, without the legacy Tailscale transport.
-configure:
-	cd src && $(XMAKE) f -m release --ccache=n --gpsd_root="$(GPSD_ROOT)"
-
-sensors: configure
-	cd src && $(XMAKE) build find-modules uwb-sensor
+# The stream, find-modules, uwb-sensor, argosctl and the watchdog.
+sensors:
 	$(MAKE) -C src all
 	$(MAKE) -C cli all
 	$(MAKE) -C watchdog all
@@ -24,10 +17,15 @@ cli:
 test-cli:
 	$(MAKE) -C cli test
 
+# Every unit test; needs the Pi's GPSD, NATS and GLib libraries.
 test-sensors: sensors
-	cd src && $(XMAKE) build $(SENSOR_TESTS)
-	@set -eu; cd src; for target in $(SENSOR_TESTS); do $(XMAKE) run $$target; done
 	$(MAKE) -C src test
+	$(MAKE) -C cli test
+	$(MAKE) -C watchdog test
+
+# The tests that need only a C compiler; runs on the Mac.
+test-host:
+	$(MAKE) -C src test-host
 	$(MAKE) -C cli test
 	$(MAKE) -C watchdog test
 

@@ -1,6 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
 #include "gps_protobuf.h"
-#include "gps_stream.h"
 #include <pb_encode.h>
 #include <math.h>
 #include <stdio.h>
@@ -14,24 +13,6 @@
 
 static const char session[] = "01234567-89ab-4cde-8fab-0123456789ab";
 
-typedef struct
-{
-    uint8_t data[GPS_PROTOBUF_MAX_SIZE];
-    size_t length;
-    size_t calls;
-    bool fail;
-} captured_message;
-
-static int capture_message(void *context, const uint8_t *data, size_t length)
-{
-    captured_message *message = context;
-    CHECK(length <= sizeof message->data);
-    memcpy(message->data, data, length);
-    message->length = length;
-    ++message->calls;
-    return message->fail ? -1 : 0;
-}
-
 static gps_data_point sample(void)
 {
     return (gps_data_point){
@@ -44,7 +25,7 @@ static gps_data_point sample(void)
     };
 }
 
-int main(int argc, char *argv[])
+int main(void)
 {
     uint8_t buffer[GPS_PROTOBUF_MAX_SIZE + 3];
     size_t length = 99;
@@ -129,45 +110,6 @@ int main(int argc, char *argv[])
           !p->has_course_deg && !p->has_datetime_utc && !p->has_hdop);
     CHECK(p->satellites_used == 0 && p->fix_quality == 0);
 
-    captured_message capture = {0};
-    gps_stream sender;
-    CHECK(init_gps_stream(NULL, 7, capture_message, &capture) == -1);
-    CHECK(init_gps_stream(&sender, -1, capture_message, &capture) == -1);
-    CHECK(init_gps_stream(&sender, 7, NULL, &capture) == -1);
-    CHECK(init_gps_stream(&sender, 7, capture_message, &capture) == 0);
-    CHECK(strlen(sender.session_id) == 36 && sender.session_id[14] == '4');
-    CHECK(strchr("89ab", sender.session_id[19]) != NULL);
-    point = sample();
-    CHECK(send_gps_stream(&sender, &point, 1) == 0);
-    CHECK(capture.calls == 1);
-    CHECK(decode_gps_protobuf(capture.data, capture.length, &decoded) == 0);
-    CHECK(strcmp(decoded.session_id, sender.session_id) == 0 && decoded.user_id == 7);
-    CHECK(decoded.points_count == 1 && decoded.points[0].position.latitude_deg == 37.5);
-    CHECK(send_gps_stream(&sender, batch, GPS_PROTOBUF_MAX_POINTS) == 0);
-    CHECK(capture.calls == 2);
-    CHECK(decode_gps_protobuf(capture.data, capture.length, &decoded) == 0);
-    CHECK(decoded.points_count == GPS_PROTOBUF_MAX_POINTS);
-    CHECK(send_gps_stream(NULL, &point, 1) == -1);
-    CHECK(send_gps_stream(&sender, NULL, 1) == -1);
-    CHECK(send_gps_stream(&sender, &point, 0) == -1);
-    point.latitude_deg = 91;
-    CHECK(send_gps_stream(&sender, &point, 1) == -1 && capture.calls == 2);
-    point = sample();
-    capture.fail = true;
-    CHECK(send_gps_stream(&sender, &point, 1) == -1 && capture.calls == 3);
-    capture.fail = false;
-    CHECK(send_gps_stream(&sender, &point, 1) == 0 && capture.calls == 4);
-    gps_stream other;
-    CHECK(init_gps_stream(&other, 7, capture_message, &capture) == 0);
-    CHECK(strcmp(sender.session_id, other.session_id) != 0);
-
-    // Optional raw test fixture for independent Python protobuf decoding.
-    if (argc == 2 && strcmp(argv[1], "--emit") == 0)
-    {
-        CHECK(fwrite(capture.data, 1, capture.length, stdout) == capture.length);
-        CHECK(fflush(stdout) == 0);
-        return EXIT_SUCCESS;
-    }
-    puts("Protobuf and stream callback tests passed.");
+    puts("Protobuf encode/decode tests passed.");
     return EXIT_SUCCESS;
 }

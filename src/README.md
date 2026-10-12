@@ -1,234 +1,86 @@
-# GPS protobuf streaming
+# Sensor sources
 
-## Built-in sensor simulation and JSON replay
+All C sources for the Pi's sensors. For the design and a file-by-file map read
+[../ARCHITECTURE.md](../ARCHITECTURE.md); for operation read
+[../docs/STREAM.md](../docs/STREAM.md).
 
-`sim.h` and `sim.c` supply the same `gps_data_point` as the hardware
-readers. `--sim` produces one valid fix per second around a synthetic 250 m
-radius circle near Jamsil at 18 km/h, using current system UTC. Ctrl+C stops it.
-It opens neither GPSD nor a serial device.
-The build still needs libgps; simulation needs no running GPSD or receiver.
+## What is built here
 
-```sh
-xmake build gps-sensor-c
-xmake run gps-sensor-c --dry-run 7 --sim
+| Binary | Built by | Purpose |
+| --- | --- | --- |
+| `build/argos-sensor-stream` | `make` | The live service: GPS to JetStream; GPS, UWB, rear radar and LoRa to the rider's phone |
+| `build/find-modules` | `make` | Read-only inventory of the GPS, UWB and LoRa ports (`--profile pi0805\|pi2304`) |
+| `build/uwb-sensor` | `make` | Standalone UWB reader for bench work ([docs/UWB.md](../docs/UWB.md)) |
 
-# Finite, reproducible replay; --sim-file implies --sim.
-xmake run gps-sensor-c --dry-run 7 --sim-file fixtures/ride-stop-outage.json
-```
+One `Makefile` builds all of it. The root `../Makefile` adds `argosctl` and the
+watchdog.
 
-The streamer still requires `--dry-run`: the GPS server transport is not yet
-configured.
+## Build and test on a Pi
 
-Predefined fixtures:
-
-- `fixtures/ride-stop-outage.json`: 8 points covering movement, a stop, two
-  missing fixes, and recovery.
-- `fixtures/stationary.json`: 3 stationary fixes with valid zero speed.
-
-Fixtures are JSON arrays. Each object requires `time_ms` (UTC Unix milliseconds),
-`latitude_deg`, `longitude_deg`, `altitude_m`, `speed_kmh`, `course_deg`,
-`satellites_used`, `fix_quality`, and `hdop`. Optional measurements use `null`;
-latitude and longitude must both be present or both null. HDOP is positive or
-null. Timestamps are strictly increasing and are preserved exactly; rows replay
-at one per second regardless of their timestamp spacing. Valid sample fixtures
-use NMEA quality 8 (simulated); missing fixes use quality 0. All rows are checked
-before playback, with a 1 MiB file limit and 3,600-point limit. Playback stops at
-EOF. cJSON is vendored for parsing.
+Requires Linux on ARM64, a C compiler, make, libgps (GPSD 3.25, API 14),
+GLib (`gio-2.0`) and the nats.c static library; see
+[../docs/SENSORS-DEPLOY.md](../docs/SENSORS-DEPLOY.md) for where each one is
+installed. From the repository root:
 
 ```sh
-python3 tests/test_sim.py
+export PATH="$HOME/.local/bin:$PATH"
+make sensors        # find-modules, uwb-sensor, the stream, argosctl, the watchdog
+make test-sensors   # every test below
 ```
 
-## Video
-
-Webcam reception and MP4 recording live in
-[`../camera-stream/README.md`](../camera-stream/README.md). JSON GPS fixtures and
-webcam video currently run independently; there is no shared session/timestamp
-alignment between historical fixture timestamps and the live video.
-
-## Jamsil simulator and monitoring app
-
-Run `./simulate` and open **http://127.0.0.1:9977**. Scenario 1 replays the bicycle
-route G494+FJ → G3CX+WP → G494+FJ at 1 Hz through the production libgps reader using a local GPSD JSON feed.
-The `gps_sim(lat, lon)` input table lives in `simulator/runtime/gps_sim.db`.
-The dashboard monitors CPU, RAM, buffers, OS cache, disk-write speed and SQLite
-write evidence. Application SQLite recording stays disabled.
-See [simulator/README.md](simulator/README.md) for metric definitions and controls.
-
-## Streaming application
-
-Reads GPS measurements through localhost GPSD for the configured u-blox USB receiver and encodes each
-reading as an `argos.GpsBatch` for a streaming send callback. The server endpoint
-and transport are still undecided. The application currently supports an explicit
-dry run that exercises capture and encoding without transmitting data.
-
-The application writes no database, JSON snapshot, or protobuf snapshot.
-The earlier SQLite recorder and its database/JSON modules have been removed.
-
-## Build and dry run
-
-Requires Linux, a C compiler, Xmake, and libgps (GPSD 3.25 / API 14). Nanopb 0.4.9.2 and generated protobuf C
-files are included. The build requires neither SQLite nor Python/protoc.
-GPSD setup is described in [README-GPSD.md](README-GPSD.md).
-
-On this Pi, configure the existing user-local libgps installation first:
+Or only this directory:
 
 ```sh
-xmake f -m release --gpsd_root=/home/pi/.local/share/argos-gps/gpsd/runtime
-xmake
-xmake run gps-sensor-c --dry-run 7
+make                # the stream, find-modules and uwb-sensor
+make test           # every test in the table below
+make test-host      # only the tests that need no Pi library; also runs on the Mac
 ```
 
-The user ID defaults to `0` if omitted. Each reading is encoded immediately and
-reported on stderr as **not transmitted**. Press Ctrl+C to stop. GPSD is the default
-backend, connecting to localhost port 2947. Use `--gpsd-port` and `--gpsd-device`
-to select another local daemon port or source. GPSD must own the receiver; stop
-other direct serial readers before starting it (see [README-GPSD.md](README-GPSD.md)).
-During GPSD outages, samples are marked invalid and the adapter retries.
-Running without `--dry-run` reports that the server transport is not configured.
+| Test | Covers | Needs |
+| --- | --- | --- |
+| `tests/test_sensor_stream.c` | The stream itself, compiled in as one unit: queue overflow, phone datagrams and the status snapshot, with a fake REYAX module and UWB on pseudo-terminals | libgps, nats.c, GLib |
+| `tests/test_lora_protocol.c`, `tests/test_radar_protocol.c` | Pure packet and frame decoders | C compiler only |
+| `tests/test_gps_protobuf.c` | Protobuf encode, decode and validation | C compiler only |
+| `tests/test_uwb_sensor.c` | UWB line parsing and serial fragmentation | C compiler only |
+| `tests/test_find_module.c`, `tests/test_gpsd.c` | Module discovery; libgps report conversion and validity masks | libgps |
+| `tests/test_direct_pipeline.c` | End to end against a disposable broker; never the Mac broker ([STREAM.md](../docs/STREAM.md)) | nats.c and a throwaway NATS server |
 
-GPSD is the only acquisition backend; `--sim` and `--sim-file` are the only
-alternatives. The hand-rolled direct serial reader that preceded GPSD is
-retired and kept for reference in [`archived/`](archived/README.md).
-The shared `gps_data_point` type lives in `gps_data.h`. The old GGA-only
-parser is also archived in `archived/gga-parser/`; no archived code is compiled.
-The reader uses libgps JSON reports exclusively, including TPV status and SKY
-satellite/HDOP diagnostics. See [GPSD behavior](README-GPSD.md#options-and-behavior).
+No test opens a real sensor port. Hardware reception and USB unplug or replug
+are checked by hand ([PI0805-CHECKLIST.md](../docs/PI0805-CHECKLIST.md)).
 
-## Connecting a server later
+## GPS reader
 
-`gps_stream.h` exposes:
-
-- `init_gps_stream()` creates a UUID v4 session in memory and registers a sender
-  callback plus its context.
-- `send_gps_stream()` encodes 1–60 points and passes the bytes to that callback.
-  The application dispatches one reading at a time.
-- The callback receives one **unframed** protobuf message and its byte length.
-  Its buffer is valid only during the callback; asynchronous transports must copy
-  it. Return `0` after accepting the complete message or `-1` on failure.
-
-Once the server contract is chosen, replace the dry-run callback with its transport
-adapter. That adapter owns framing, authentication, delivery acknowledgments,
-retries, and reconnect behavior. No wire framing or network protocol has been
-selected. The GPSD backend opens only a local GPSD connection.
-
-## Calling OSRM from C
-
-`osrm_client.h` and `osrm_client.c` provide `osrm_request_route()` for
-initial routing and rerouting from a current GPS fix to a destination. The
-`osrm-client` static library is a dependency of the application target. OSRM is
-still managed by `argos-osrm.service`; this client does not start the daemon.
-
-The client calls the existing localhost bicycle engine on port 5000 using the
-installed `curl` executable (7.76 or newer). It passes arguments directly without
-a shell, ignores curl configuration and proxy settings, and uses a ten-second
-timeout by default. No libcurl development package is required.
-
-Given a fresh `gps_data_point fix` from the initialized GPSD reader:
-
-```c
-#include "osrm_client.h"
-
-// Caller-owned storage; reserve space for the full route and turn instructions.
-static char route_json[1024 * 1024];
-size_t route_size;
-osrm_status status = osrm_request_route(
-    &fix, 37.515, 127.105, NULL,
-    route_json, sizeof route_json, &route_size);
-```
-
-The result is OSRM JSON with full GeoJSON geometry, distance, duration, and turn
-steps. `OSRM_OK` reports HTTP success; check JSON `code == "Ok"` and `routes`
-before accepting a route. HTTP error bodies are retained for errors such as
-`NoRoute` and `NoSegment`; other failures clear the output. Keep the previously
-accepted route separately until a replacement succeeds.
-
-Call this blocking function from a routing worker on a route request or confirmed
-departure, using the latest fresh fix and unchanged destination. Off-route
-detection, cooldowns, and sending the result to the iPhone are caller responsibilities;
-the GPS capture loop does not call this function automatically.
-
-```sh
-xmake build test-osrm-client
-python3 tests/test_osrm_client.py
-```
-
-The test uses an isolated HTTP fixture. API reference:
-[OSRM Route service](https://project-osrm.org/docs/v5.24.0/api/#route-service).
+`gpsd_reader.c` is the only GPS acquisition code: a libgps client of the local
+GPSD daemon. Its behaviour (one sample per second, three-second expiry,
+reconnects) is described in [README-GPSD.md](README-GPSD.md). The shared
+measurement type is `gps_data_point` in `gps_data.h`.
 
 ## Protobuf schema
 
-`proto/gps.proto` defines `argos.GpsBatch` (schema version 1). Each batch carries
-its session UUID, user ID, and GPS points. `proto/gps.options` limits nanopb to a
-36-character session ID and 60 points using static allocation.
+`proto/gps.proto` defines `argos.GpsBatch` (schema version 1): a session ID, a
+user ID and GPS points. `proto/gps.options` limits nanopb to a 36-character
+session ID and 60 points using static allocation. The stream sends one point
+per message.
 
-Invalid position, altitude, speed, course, and GPS time are absent optional fields.
-Valid zero values remain present; HDOP of zero is omitted. GPS UTC fields preserve
-fractional seconds without substituting system time for a missing GPS timestamp.
+Invalid position, altitude, speed, course and GPS time are absent optional
+fields. Valid zero values remain present; an HDOP of zero is omitted. GPS UTC
+fields keep fractional seconds, and system time is never substituted for a
+missing GPS timestamp.
 
-`encode_gps_protobuf()` writes to caller-owned memory; `decode_gps_protobuf()`
-validates a message and returns a generated batch struct. The encoder rejects
-nonfinite/out-of-range valid fields. The decoder accepts unknown fields but rejects
-unsupported schema versions. Add compatible optional fields with new field numbers;
-never reuse existing numbers.
+`encode_gps_protobuf()` writes to caller-owned memory and rejects non-finite or
+out-of-range values. `decode_gps_protobuf()` validates a message, accepts
+unknown fields and rejects unsupported schema versions. Add compatible optional
+fields with new field numbers; never reuse a number.
 
-## Tests
-
-```sh
-xmake build test-gps-protobuf
-xmake run test-gps-protobuf
-```
-
-For simulated capture, verification that application runs create or change no data
-files, and decoding the stream callback's bytes with Google's Python protobuf:
-
-```sh
-sh tools/generate-protobuf.sh
-build/nanopb-tools/venv/bin/python tests/test_protobuf_integration.py
-```
-
-## Regenerate the schema
-
-After editing `proto/gps.proto` or `proto/gps.options`, run:
+After editing `proto/gps.proto` or `proto/gps.options`, regenerate and commit
+`generated/gps.pb.c` and `.h`:
 
 ```sh
 sh tools/generate-protobuf.sh
 ```
 
-This development step requires Git, Python with venv/pip, and network access. It
-uses the pinned nanopb generator in ignored `build/` storage and regenerates
-`generated/gps.pb.c` and `.h`. Include both files with schema changes.
-
-Nanopb source/license: [upstream](https://github.com/nanopb/nanopb),
+This development step needs Git, Python with venv and pip, and network access;
+it keeps the pinned nanopb generator in ignored `build/` storage. Ordinary
+builds use the checked-in files and need no Python. Nanopb:
+[upstream](https://github.com/nanopb/nanopb),
 [vendored runtime](third_party/nanopb/README.md).
-
-## Consolidated project (2026-10-08)
-
-`~/argos-pi` is the canonical Pi project. The active Python field logger and its
-archives are in `../gps-logger/`; service names stay unchanged. The old
-`~/gps-sensor` directory has been retired. GPSD is required at compile time and is the default reader for both C applications:
-
-```sh
-xmake f -m release --gpsd_root=/home/pi/.local/share/argos-gps/gpsd/runtime
-xmake
-xmake build test-gpsd
-xmake run test-gpsd
-```
-
-`gps-sensor-c --dry-run 7` encodes protobuf without writing files. Stop the
-direct Python logger before starting the GPSD daemon.
-
-## Embedded Tailscale library
-
-The upstream library is vendored at third_party/libtailscale, pinned to commit
-59d4bb82744915815178e0f0776d60026a397ee7. Rebuild its ARM64 static archive with
-sh tools/build-libtailscale.sh (Go required). The Xmake application target has
-the include/link settings. xmake run test-libtailscale checks the C ABI without
-starting a network connection. See third_party/libtailscale/ARGOS.md.
-
-Additional GPSD checks:
-
-```sh
-python3 tests/test_gpsd_stream.py
-PYTHONPATH=. python3 -m unittest discover -s tests -p test_simulator.py
-```

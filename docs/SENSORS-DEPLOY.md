@@ -8,7 +8,7 @@ not a prebuilt image or an unattended machine-provisioning tool.
 
 ## Prerequisites
 
-- C compiler, make, xmake, curl, GPSD and libgps.
+- C compiler, make, curl, GPSD and libgps.
   The verified libgps is 3.25, API 14.
 - NATS C headers and static library. The existing installation uses
   `~/.local/share/argos-stream-test/nats.c/src` and
@@ -57,18 +57,16 @@ make sensors
 make test-sensors
 ```
 
-The build produces `src/build/linux/arm64/release/find-modules` and
-`uwb-sensor` (xmake) and `src/build/argos-sensor-stream` (`src/Makefile`). All
+The build produces `src/build/argos-sensor-stream`, `src/build/find-modules`
+and `src/build/uwb-sensor`. All
 sensor sources are in `src/`; the stream contains the LoRa radio
 (`lora_link.c`) and the BLE radar receiver (`radar_receiver.c`). There are no
 separate LoRa or radar binaries.
 Native tests do not open physical sensor ports or connect to a broker; the
 separate broker-backed test is described in [STREAM.md](STREAM.md).
 
-Use the **root** Makefile in the slim package. `src/xmake.lua` also retains
-development/legacy targets for the full checkout; `gps-sensor-c` and
-`test-libtailscale` require the separately retained libtailscale dependency,
-which is deliberately not shipped in this sensor package.
+Use the **root** Makefile. It runs `src/Makefile` (the stream, the two tools
+and their tests), then `cli/` and `watchdog/`.
 
 ## Package boundary
 
@@ -85,9 +83,7 @@ service templates, and the pi0805 profile are included.
 
 Excluded: live GPS databases/JSON, LoRa captures, credentials, virtual
 environments, compiled binaries, caches, `.git`, old readers, the STM32 probe
-service, libtailscale/Go bindings, camera/video/vision apps, GUI dashboards,
-and alternative sensor implementations. Retained implementations in the full
-checkout remain separate from this sensor deployment profile.
+service, camera/video/vision apps and GUI dashboards.
 
 Recordings were once tracked at `src/gps.db` and `lora/received/`. Neither is
 written any more; the `lora/` folder was removed from both Pis on 2026-10-12.

@@ -58,13 +58,13 @@ Expect TXD2/RXD2 on GPIO4/5 and TXD0/RXD0 on GPIO14/15. Do not substitute
 `/dev/serial0`: on this Pi it points to the separate debug UART, `ttyAMA10`.
 Only GPSD should open `/dev/ttyAMA2`; only the sensor stream should open the UWB port.
 
-Build prerequisites are a C compiler, xmake, pthreads,
+Build prerequisites are a C compiler, make, pthreads,
 and GPSD/libgps. The tested Pi uses Debian 13 ARM64 and user-local GPSD/libgps
 3.25 under `~/.local/share/argos-gps/gpsd/runtime`. For a fresh matching OS,
 unpack `gpsd`, `libgps30t64`, and `libgps-dev` Debian packages at that prefix
 (the executables also need their normal Debian shared-library dependencies).
 Alternatively install the distribution's GPSD and libgps development packages,
-omit `--gpsd_root` below, and change the GPSD override's executable to
+pass `GPSD_FLAGS=` to `make`, and change the GPSD override's executable to
 `/usr/sbin/gpsd`. Do not run a system GPSD and the user GPSD simultaneously.
 The user needs serial-device access, normally through the `dialout` group.
 
@@ -77,12 +77,9 @@ From a clean checkout of this repository on the Pi:
 
 ```sh
 cd ~/argos-pi/src
-xmake f -c -m release --ccache=n --gpsd_root="$HOME/.local/share/argos-gps/gpsd/runtime"
-xmake build find-modules uwb-sensor test-find-module test-uwb-sensor test-gpsd test-gps-protobuf
-xmake run test-find-module
-xmake run test-uwb-sensor
-xmake run test-gpsd
-xmake run test-gps-protobuf
+rm -rf build
+make        # the stream, find-modules, uwb-sensor
+make test   # every unit test
 ```
 
 The native tests use isolated TCP/filesystem/PTY fixtures. They cover GPS
@@ -126,7 +123,7 @@ gone for 30 seconds.
 
 ```sh
 cd ~/argos-pi/src
-./build/linux/arm64/release/find-modules
+./build/find-modules
 systemctl --user is-active argos-gpsd.service argos-jetstream.service
 ~/argos-pi/cli/build/argosctl sensors latest radar --json
 ~/argos-pi/cli/build/argosctl sensors latest gps --json

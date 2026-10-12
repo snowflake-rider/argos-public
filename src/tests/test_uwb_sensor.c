@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "uwb_sensor.h"
-/* Keep checks active even in xmake release builds. */
+/* Keep checks active even in optimized builds. */
 #ifdef NDEBUG
 #undef NDEBUG
 #endif

@@ -1,12 +1,9 @@
-# Simulator fixtures
-
-`ride-stop-outage.json` and `stationary.json` are offline inputs for the C
-simulator (`--sim-file`). The GPSD replay archive that exercised the removed
-SQLite recorder was last present at commit `ae756f6`.
+# Test fixture
 
 ## Ilsan bicycle fixture
 
-`ilsan-100.json` is the canonical, versionable test input.
+`ilsan-100.json` is the canonical, versionable test input, and the only fixture
+kept here. The package test (`tests/test_sensor_package.sh`) requires it.
 
 The file preserves all ten supplied names and original coordinates separately
 from their bicycle-road snaps. It contains exactly 100 synthetic GPS observations
@@ -16,12 +13,9 @@ Distance: 6.8221 km. Maximum anchor snap: 41.45 m. No altitude was invented.
 This is not an independently measured ride; the synthetic reference route and
 matcher share a map, so it proves pipeline behavior, not real-world accuracy.
 
-The SQLite replay databases once generated from this file fed the removed
-SQLite matcher; the stream's matching is covered by `tests/test_match.c` and
-`tests/test_sensor_stream.c`. A 2026-10-11 replay through that matcher matched
-the complete ride, rejected the 320-second gap and left one low-confidence
-(0.447) window without inferred geometry.
-
-The host HTML comparison embeds the JSON and actual Pi output. It switches
-between complete and gapped datasets and marks uncertain results. Basemap tiles
-need internet; the coordinate plot and embedded dataset also work offline.
+History: this file fed the Pi-side matcher that was removed (last present at
+commit `ae756f6`); a 2026-10-11 replay through it matched the complete ride,
+rejected the 320-second gap and left one low-confidence (0.447) window without
+inferred geometry. Matching now runs on the Mac. The two small inputs of the
+removed C simulator (`ride-stop-outage.json`, `stationary.json`) were deleted
+with it on 2026-10-12.

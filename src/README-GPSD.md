@@ -1,11 +1,10 @@
 # GPSD reader in C
 
 Implementation: `gpsd_reader.c` and `gpsd_reader.h`, using the official
-**C libgps API**. The runtime does not use Python. The production sensor stream
-(`sensor_stream.c`) and the `gps-sensor-c` protobuf dry run
-share this reader and the measurement type in `gps_data.h`. All legacy
-serial/NMEA readers are retained under [`archived/`](archived/README.md) and
-excluded from the build. The implementation follows the
+**C libgps API**. The runtime does not use Python. The sensor stream
+(`sensor_stream.c`) is its only user in production; the measurement type is in
+`gps_data.h`. The earlier direct serial/NMEA readers were removed and remain
+in Git history (last present at commit `2a47ddc`). The implementation follows the
 [GPSD Client HOWTO](https://gpsd.io/client-howto.html) and
 [libgps reference](https://gpsd.io/libgps.html): open, enable JSON streaming,
 wait/read, inspect validity masks, disable streaming, and close.
@@ -17,55 +16,30 @@ On pi0805 this project is `/home/pi/argos-pi/src`.
 The current UART wiring, clean-build checks, and versioned service overrides
 are documented in [the single-Pi setup](../docs/PI0805-SENSORS.md).
 
-## Build and run on pi0805
+## Build on pi0805
 
 GPSD/libgps 3.25 (Debian 3.25-5+deb13u2) and libgps-dev are unpacked under
 `/home/pi/.local/share/argos-gps/gpsd/runtime`. No sudo or system package changes
-were required. The compiled executable carries an rpath to that libgps directory.
+were required. The compiled executables carry an rpath to that libgps directory.
+GPSD must own the receiver (`argos-gpsd.service`); the stream connects to it on
+localhost port 2947 and selects the device named by `GPSD_DEVICE`.
 
-```sh
-cd ~/argos-pi/src
-xmake f -m release --gpsd_root=/home/pi/.local/share/argos-gps/gpsd/runtime
-xmake build gps-sensor-c
+The daemon launcher `gps-logger/run-gpsd` uses the original u-blox USB path.
+pi0805 requires the versioned
+`config/pi0805/argos-gpsd.service.d/90-sensors.conf` override: read-only GPSD
+on `/dev/ttyAMA2`, 9600 baud, localhost port 2947.
 
-# GPSD must own the receiver; stop other direct serial readers first.
-systemctl --user start argos-gpsd.service
-xmake run gps-sensor-c --dry-run 7
-```
+There is no direct-serial fallback and no compile-time backend switch:
+GPSD/libgps is a required build dependency. `GPSD_ROOT` (for `make`) selects a user-local libgps installation when it is not
+installed system-wide.
 
-The legacy daemon template uses the original u-blox USB path. pi0805 requires
-the versioned `config/pi0805/argos-gpsd.service.d/90-sensors.conf` override:
-read-only GPSD on `/dev/ttyAMA2`, 9600 baud, localhost port 2947.
-
-There is no direct-serial fallback. Reading the receiver without GPSD
-means restoring the retired reader from [`archived/`](archived/README.md) or
-from git history. For offline work use the simulator instead, which touches
-neither GPSD nor the device:
-
-```sh
-xmake run gps-sensor-c --dry-run 7 --sim-file fixtures/ride-stop-outage.json
-```
-
-GPSD/libgps is a required build dependency; there is no compile-time backend
-switch or disabled-reader stub. The `gpsd_root` option selects a user-local
-libgps installation when it is not installed system-wide.
-
-## Options and behavior
-
-```text
-gps-sensor-c --dry-run [USER_ID] [--sim] [--sim-file PATH] [--gpsd-port PORT] [--gpsd-device PATH]
-```
-
-Default: discover one active GNSS receiver through localhost GPSD. A satellite
-fix is not required for discovery. Multiple receivers fail closed; select one
-with `--gpsd-device PATH`. `auto` restores discovery.
+## Behavior
 
 `find-modules` prints the inventory without opening serial ports or sending
 radio commands. UWB USB identities are registered in `find_module.c` for
 pi0805 (serial `5CDB259119`, peer `AA02`) and pi2304 (serial `5CDB259220`,
 peer `AA01`). Missing/ambiguous UWB devices do not stop GPS. LoRa discovery
 only reports its configured UART; it never enables a LoRa service.
-Simulation bypasses all hardware discovery.
 
 - The adapter returns one sample per second while continuously draining reports.
   It retries daemon connections every two seconds and returns invalid samples
@@ -97,19 +71,12 @@ Simulation bypasses all hardware discovery.
 Build and run the hardware-free checks:
 
 ```sh
-xmake build find-modules test-find-module test-uwb-sensor
-xmake run test-find-module
-xmake run test-uwb-sensor
-xmake build gps-sensor-c test-gpsd test-gps-protobuf
-xmake run test-gpsd
-xmake run test-gps-protobuf
-python3 tests/test_gpsd_stream.py
-python3 tests/test_sim.py
-PYTHONPATH=. python3 -m unittest discover -s tests -p test_simulator.py
-build/nanopb-tools/venv/bin/python tests/test_protobuf_integration.py
+make build/test-find-module build/test-gpsd build/test-uwb-sensor build/test-gps-protobuf
+./build/test-find-module && ./build/test-gpsd
+./build/test-uwb-sensor && ./build/test-gps-protobuf
 ```
 
 The native module/UWB tests cover discovery, source ambiguity, USB identity and
 serial fragmentation without accessing the real sensors. The unit checks cover
-libgps conversion and validity masks. The isolated TCP feed covers the default
-GPSD-to-protobuf path. Hardware reception and USB unplug/replug are not covered.
+libgps conversion and validity masks. Hardware reception and USB unplug/replug
+are not covered.

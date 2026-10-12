@@ -67,15 +67,7 @@ The earlier Python tool remains available as a reference.
 Build from `~/argos-pi/src`:
 
 ```sh
-# Existing project build system (where xmake is installed):
-xmake build uwb-sensor
-xmake build test-uwb-sensor
-xmake run test-uwb-sensor
-
-# Standalone build supported on both Pis:
-mkdir -p build
-cc -std=c11 -O2 -Wall -Wextra -Werror -Isrc src/uwb_main.c src/uwb_sensor.c -o build/uwb-sensor
-cc -std=c11 -Wall -Wextra -Werror -Isrc tests/test_uwb_sensor.c src/uwb_sensor.c -o build/test-uwb-sensor
+make build/uwb-sensor build/test-uwb-sensor
 ./build/test-uwb-sensor
 ```
 
@@ -130,7 +122,7 @@ continuous foreground reading. No separate UWB service is needed:
 `argos-jetstream.service` owns the UWB port on both Pis. Stop it before
 using the standalone tool, then restart it afterwards.
 
-Run C checks with `./build/test-uwb-sensor` or `xmake run test-uwb-sensor`.
+Run C checks with `./build/test-uwb-sensor`.
 The EBYTE stated 30 cm accuracy is not a calibration result for this setup.
 Keep the antennas clear of metal and facing each other for the initial test.
 

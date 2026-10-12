@@ -1,5 +1,0 @@
-#!/bin/sh
-set -eu
-cd "$(dirname "$0")"
-xmake build gps-sensor-c
-exec python3 -m simulator.app "$@"

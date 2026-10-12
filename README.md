@@ -4,6 +4,8 @@
 
 Both Pis send raw GPS to Mac JetStream with the native C `argos-sensor-stream` service. UWB ranges, rear-radar frames and the LoRa link state go only to the rider's phone. Nothing is recorded on the Pi; the SQLite recorder, forwarder and matcher code has been removed. Mac PostgreSQL retains GPS history. The Pis only send; since 2026-10-12 the Mac matches the stored raw GPS to the bicycle network itself (`mac-server/ingest`), so no Pi talks to OSRM. See [direct streaming and its RAM retry limits](docs/STREAM.md).
 
+New to the code? Read [ARCHITECTURE.md](ARCHITECTURE.md) first: the threads,
+the data flow and a file-by-file map of `src/`.
 
 The first deployment profile contains **GPS, UWB, rear radar, LoRa, and GPS
 publishing**. LoRa is required, not an optional package component.
@@ -13,9 +15,8 @@ Remote connectivity uses [Tailscale only](docs/TAILSCALE.md). GPS publishing
 reaches the Mac broker through a loopback SSH tunnel over the tailnet.
 NATS JetStream is the only supported messaging backend. GPS batches and camera
 recording events use JetStream; the separate camera adapter stores video files.
-Bicycle map matching runs on the Mac from the raw GPS it stores; see
-[docs/OSRM.md](docs/OSRM.md) for the earlier Pi-side client.
-The map is deployed separately from the source package.
+Bicycle map matching runs on the Mac from the raw GPS it stores; no Pi code
+talks to OSRM.
 
 ## Build, test, package
 
@@ -32,7 +33,7 @@ make test-package
 `dist/argos-pi-sensors.tar.gz` using
 [`config/sensors-package.files`](config/sensors-package.files).
 It contains no recordings, credentials, build caches, camera/video apps,
-dashboards, or vendored legacy Tailscale transport. It is not a Pi OS image;
+or dashboards. It is not a Pi OS image;
 system dependencies and per-device configuration are separate.
 
 ## Read-only CLI
@@ -48,19 +49,19 @@ with `schema --json`. The Mac launcher in the parent workspace supports
 
 | Path | Responsibility |
 | --- | --- |
-| `src/` | Sensor build (`Makefile` for the stream, `xmake.lua` for find-modules/uwb-sensor), protobuf and dependencies |
-| `src/` | All sensor C sources: the stream (`sensor_stream.c`), GPS, UWB, LoRa (`lora_*`) and rear radar (`radar_*`) |
-| `src/tests/`, `src/fixtures/` | Native sensor tests and fixtures |
+| `src/` | All sensor C sources and one `Makefile`: the stream (`sensor_stream.c`, GPS, UWB, `lora_*`, `radar_*`), `find-modules`, `uwb-sensor` and the tests. See [src/README.md](src/README.md) |
+| `src/tests/`, `src/fixtures/` | Native sensor tests and the one test fixture |
+| `cli/` | `argosctl`, read-only inspection ([details](cli/README.md)) |
+| `gps-logger/run-gpsd` | Launcher used by `argos-gpsd.service` |
 | `watchdog/` | Temporary per-minute sensor auto-recovery ([details](watchdog/README.md)) |
 | `config/systemd/` | Canonical sensor service templates |
 | `config/pi0805/` | Hardware-specific overrides and boot settings |
-| `docs/` | Deployment, wiring and verification |
+| `docs/` | Deployment, wiring and verification; `docs/history/` holds dated notes that are no longer instructions |
 
-The C project moved from `gps-sensor-c/` to `src/`, and every C source and
-header now sits directly in `src/` (the interim `src/src/` is gone). Native
-executable names and sensor logic are unchanged. The root Makefile selects the production targets;
-the full checkout still retains the separate `gps-sensor-c` protobuf dry-run
-and its libtailscale build for legacy work.
+Every C source and header sits directly in `src/`. The root Makefile drives
+both build files. The earlier standalone protobuf dry-run program, its
+simulator, the Pi-side OSRM client and the vendored Tailscale library were
+removed on 2026-10-12; the last commit containing them is `2a47ddc`.
 
 GPSD owns the GPS UART and the stream owns the USB UWB adapter, retaining only
 its latest reading in RAM. Database files left by the removed recorder
@@ -93,3 +94,29 @@ Pis, with measured peer reports and application acknowledgments.
 Pre-merge backups remain under
 `~/.local/share/argos-backups/consolidation-20261008/` on pi0805. The SQLite
 recorder, forwarder and matcher sources were last present at commit `ae756f6`.
+
+## Open items
+
+Carried over from the 2026-10-12 handoff
+([archived copy](docs/history/HANDOFF-2026-10-12.md)); none has been rechecked
+on the devices since.
+
+- Stored coordinates and Mac-side matching are unverified with a real fix:
+  both Pis have only reported `no_fix` indoors.
+- Old data on pi0805 (`src/gps.db`,
+  `~/.local/share/argos-jetstream/outbox.sqlite3`,
+  `~/.local/share/argos-gps-matcher/`) and the disabled `gps-sensor-gpsd`,
+  `argos-gps-live` and `argos-gps-matcher` units with their old binaries are
+  still there. Delete them only with the owner's go-ahead.
+- Left on purpose: `gps-logger/data` (old recordings), `video-relay/` and the
+  `mediamtx` service.
+- pi2304 has no USB power recovery (a Pi 4 needs `uhubctl`), so the watchdog
+  there only restarts services.
+- The token from the deleted `iphone-stream-ai/private.json` is still in Git
+  history.
+- pi2304's radar reported `disconnected` (probably powered off; not
+  investigated).
+- pi0805 has no RTC: timestamps right after boot are wrong until time sync.
+- `argosctl logs osrm` is still accepted as an alias for the stream journal
+  although no Pi code uses OSRM; removing it changes the CLI contract and is
+  left for a later change.

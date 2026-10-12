@@ -8,9 +8,9 @@ broker, and "disconnected" publishing is expected.
 **Done.** The branch is merged into `main` and both Pis run it. On 2026-10-12
 the old `argos-lora.service` and `argos-rear-radar.service` unit files and the
 leftover `lora/`, `rear-radar-c/` and `jetstream/` build folders were removed
-from both Pis, so the steps below that mention them, and the rollback to the
-old services, are history. For a new deployment use
-[SENSORS-DEPLOY.md](SENSORS-DEPLOY.md).
+from both Pis. LoRa and the radar run inside `argos-jetstream.service`; there
+is no separate unit to enable, disable or roll back to. For a new deployment
+use [SENSORS-DEPLOY.md](SENSORS-DEPLOY.md).
 
 SSH and sudo details for pi0805 are in `AGENTS.md`; do not copy them elsewhere.
 Run everything on pi0805 as user `pi`.
@@ -88,11 +88,11 @@ the two Pis still talk to each other.
 
 ## 5. Switch services
 
-- [ ] Stop and disable the old LoRa and radar services. They hold the LoRa UART
-  and the BLE link that the stream now needs:
+- [ ] Confirm the retired LoRa and radar units are not installed (they would
+  hold the LoRa UART and the BLE link that the stream needs). This prints
+  nothing on a current Pi:
   ```sh
-  systemctl --user disable --now argos-lora.service argos-rear-radar.service
-  rm -rf ~/.config/systemd/user/argos-rear-radar.service.d
+  systemctl --user list-unit-files 'argos-lora*' 'argos-rear-radar*' --no-legend
   ```
 - [ ] Install the new stream unit and the pi0805 drop-ins:
   ```sh
@@ -137,7 +137,7 @@ the two Pis still talk to each other.
   | `publishing.state` | `disconnected`, with a `STREAM_DISCONNECTED` warning. Expected. |
   | `publishing.queued_messages` | Grows while the Mac is off (RAM only, at most 2048) |
 
-- [ ] The old services stay off: `systemctl --user is-active argos-lora.service argos-rear-radar.service`
+- [ ] LoRa and radar have no unit of their own: `systemctl --user is-active argos-lora.service argos-rear-radar.service`
   prints `inactive` twice.
 - [ ] If `ARGOS_PHONE_UDP` is set, `publishing.phone_push_sent` increases between
   two `argosctl status` runs. The phone feed works without the Mac.
@@ -166,15 +166,17 @@ Only with someone at the bicycle. Watch `journalctl --user-unit argos-jetstream.
 
 ## Rollback
 
+The separate LoRa and radar services no longer exist, so a rollback means
+rebuilding an earlier commit of the one stream and restoring the saved unit
+files and settings:
+
 ```sh
 systemctl --user stop argos-jetstream.service
-cd ~/argos-pi && git checkout main
+cd ~/argos-pi && git checkout <previous commit>
 export PATH="$HOME/.local/bin:$PATH" && make sensors
 B=~/argos-backup-YYYYMMDD   # the folder from step 1
-rm -rf ~/.config/systemd/user/argos-jetstream.service.d
-cp -a "$B"/argos-* ~/.config/systemd/user/
+cp -a "$B"/argos-jetstream.service* "$B"/argos-gpsd.service* ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now argos-lora.service argos-rear-radar.service
 systemctl --user restart argos-gpsd.service argos-jetstream.service
 systemctl --user start argos-watchdog.timer
 ```

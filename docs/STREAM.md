@@ -78,8 +78,8 @@ a loopback SSH tunnel kept by the Mac ([Tailscale networking](TAILSCALE.md)).
 `src/build/test-direct-runtime` is a separate test-only build hardwired to
 `sim.direct.*`, `SIM_DIRECT_*` streams and `synthetic=true`. It rejects the normal
 broker ports. `src/build/test-direct-pipeline` uses this executable with fake GPSD,
-pseudo-terminal UWB and LoRa sources (a fake REYAX module), simulator CLI
-fixtures and an empty disposable JetStream broker. It checks buffering without
+pseudo-terminal UWB and LoRa sources (a fake REYAX module), a fixture file
+(`DIRECT_TEST_FIXTURE`) and an empty disposable JetStream broker. It checks buffering without
 an available stream, subsequent GPS PubAck delivery, that no UWB, radar or LoRa
 telemetry reaches JetStream, and the UWB, LoRa and disabled-radar status sections.
 Never run native pipeline integration tests against production NATS.

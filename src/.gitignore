@@ -1,5 +1,3 @@
-# Xmake cache
-.xmake/
 build/
 
 # MacOS Cache
@@ -12,10 +10,6 @@ gps.json
 # Protobuf snapshot and interrupted atomic writes
 gps.pb
 gps.pb.tmp.*
-
-# Simulator route database and isolated app working directory
-simulator/runtime/
-__pycache__/
 
 # Recorder runtime data and replay artifacts
 *.db

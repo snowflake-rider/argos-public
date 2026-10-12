@@ -6,7 +6,7 @@ cd "$project_dir"
 tools_dir=build/nanopb-tools
 nanopb_commit=160d4f09e5fabb2b66aa2dea32d4f38ace2c4b3f
 
-# Code generation is explicit; ordinary xmake builds use checked-in C files.
+# Code generation is explicit; ordinary builds use checked-in C files.
 mkdir -p "$tools_dir"
 if [ ! -d "$tools_dir/source/.git" ]; then
     git clone --depth 1 --branch nanopb-0.4.9.2 \

@@ -16,7 +16,7 @@ for file in src/uwb_sensor.c src/radar_receiver.c src/Makefile \
     cli/Makefile cli/schema.json cli/src/main.c cli/tests/test_argosctl.c \
     src/lora_link.c src/sensor_stream.c \
     config/systemd/argos-jetstream.service \
-    src/fixtures/ilsan-100.json docs/TAILSCALE.md docs/OSRM.md; do
+    src/fixtures/ilsan-100.json docs/TAILSCALE.md; do
     grep -Fxq "$file" "$temporary/actual"
 done
 # LoRa and radar run inside the one stream service; their old units are gone.
