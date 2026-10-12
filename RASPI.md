@@ -143,14 +143,15 @@ and preserved power `CRFOP=15`.
 Every **5 seconds**, each Pi sends its current GPS fix or an explicit no-fix
 message. Never substitute stale or synthetic coordinates. Keep clocks
 synchronized; the receiver validates peer identity, session, sequence, and
-timestamps. Peer reports and acknowledgments expire after **15 seconds**.
+timestamps. Peer reports expire after **15 seconds**. Nothing is acknowledged
+over the air (removed 2026-10-12).
 
 Status is the `lora` section of `/run/user/1000/argos-stream/status.json`
 (`argosctl sensors latest lora`), a volatile snapshot:
 
 - `sent_count`: local module acceptance, not proof of delivery.
 - Increasing `received_count`: incoming peer packets.
-- Increasing `ack_count` with `delivery_confirmed: true`: peer-confirmed delivery.
+- Delivery of this Pi's packets shows as `received_count` increasing on the other Pi.
 - `connected: true` with `fix_valid: false`: communication without a GPS fix.
 
 The iOS Telemetry screen is filled from the Pi's UDP phone feed

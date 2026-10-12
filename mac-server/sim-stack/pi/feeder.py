@@ -153,26 +153,13 @@ def send(port, text):
 
 
 def uwb(master):
-    """The UWB module: answers the start check, then ranges to the other rider at 2 Hz."""
+    """The UWB module: ranges to the other rider at 2 Hz. The stream only reads it."""
     wire = "02AA" if RIDER == 1 else "01AA"
     noise = random.Random(RIDER + 10)
-    seen, ranging, due = b"", True, time.monotonic()
-    while not stopping.is_set():
-        if select.select([master], [], [], max(0, due - time.monotonic()))[0]:
-            # Commands carry no CR/LF: "+++" enters AT mode, "AT+EXIT" resumes ranging.
-            try:
-                seen = (seen + os.read(master, 256))[-16:]
-            except OSError:
-                stopping.wait(0.05)
-            if b"+++" in seen:
-                seen, ranging = b"", False
-                send(master, "AT_MODE\r\n")
-            elif b"AT+EXIT" in seen:
-                seen, ranging = b"", True
-                send(master, "OK\r\n")
-            continue
+    due = time.monotonic()
+    while not stopping.wait(max(0, due - time.monotonic())):
         due += 0.5
-        if not ranging or scenario() == "uwb-loss":
+        if scenario() == "uwb-loss":
             continue
         elapsed = time.monotonic() - started
         mine, peer = rider_state(RIDER, elapsed), rider_state(3 - RIDER, elapsed)
@@ -182,7 +169,7 @@ def uwb(master):
 
 def lora(master):
     """The REYAX module with its paired settings, and the other rider on the air behind it:
-    each position the stream sends is acknowledged, and the peer's position arrives every 5 s."""
+    the module accepts each position the stream sends, and the peer's position arrives every 5 s."""
     peer, noise = 3 - RIDER, random.Random(RIDER + 20)
     settings = {"ADDRESS": str(200 + RIDER), "NETWORKID": "6", "BAND": "920900000", "PARAMETER": "9,7,1,4", "MODE": "0"}
     session, sequence, pending, due = secrets.token_hex(8), 0, b"", time.monotonic() + 2.5
@@ -199,13 +186,7 @@ def lora(master):
             *lines, pending = pending.split(b"\n")
             for line in lines:
                 command = line.strip().decode("ascii", "replace")
-                if command.startswith("AT+SEND="):
-                    # AT+SEND=<address>,<length>,AG1,<kind>,<rider>,<session>,<sequence>,...
-                    send(master, "+OK\r\n")
-                    fields = command.split(",")
-                    if fields[3:4] == ["G"] and len(fields) > 6 and scenario() != "lora-loss":
-                        receive(f"AG1,A,{peer},{fields[5]},{fields[6]},{now_ms()}")
-                elif command == "AT" or command.startswith("AT+CPIN="):
+                if command == "AT" or command.startswith(("AT+SEND=", "AT+CPIN=")):
                     send(master, "+OK\r\n")
                 elif command.endswith("?") and command[3:-1] in settings:
                     send(master, f"+{command[3:-1]}={settings[command[3:-1]]}\r\n")

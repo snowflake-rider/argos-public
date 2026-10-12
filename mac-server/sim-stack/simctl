@@ -119,9 +119,9 @@ def status():
     uwb, lora, radar, publishing = pi.get('uwb') or {}, pi.get('lora') or {}, pi.get('radar') or {}, pi['publishing']
     print(f"pi0805 stream (not stored on the Mac): broker {publishing['state']}, gps acked {publishing['gps_acked']}, "
           f"queued {publishing['queued_messages']}")
-    print(f"  uwb: {uwb.get('distance_m', 'no range')} m, range {uwb.get('sequence', 0)}")
+    print(f"  uwb: {uwb.get('distance_m', 'no range')} m")
     print(f"  lora: connected {lora.get('connected')}, peer fix {lora.get('fix_valid')}, "
-          f"received {lora.get('received_count')}, acked {lora.get('ack_count')}")
+          f"sent {lora.get('sent_count')}, received {lora.get('received_count')}")
     print(f"  radar: {radar.get('status')}, {radar.get('warning')}, targets {radar.get('target_count')}")
     print(f"  phone feed: {publishing['phone_push']}, sent {publishing['phone_push_sent']}, "
           f"failed {publishing['phone_push_failed']}")
