@@ -7,11 +7,11 @@ final class SimulationUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     override func tearDown() async throws {
-        if !url.isEmpty { try? await phase("healthy") }
+        if !url.isEmpty { try? await scenario("healthy") }
     }
 
-    private func phase(_ name: String) async throws {
-        _ = try await request("sim/control", body: ["phase": name])
+    private func scenario(_ name: String) async throws {
+        _ = try await request("sim/control", body: ["scenario": name])
     }
 
     private func request(_ path: String, body: [String: Any]? = nil) async throws -> Data {
@@ -31,7 +31,7 @@ final class SimulationUITests: XCTestCase {
     @MainActor
     func testFullReferenceBikeRouteRemainsVisibleAfterRelaunch() async throws {
         guard !url.isEmpty, ProcessInfo.processInfo.environment["ARGOS_FULL_ROUTE_TEST"] == "1" else {
-            throw XCTSkip("Opt-in four-minute route check: configure-simulation-tests.py --full-route, server without --loop.")
+            throw XCTSkip("Opt-in four-minute route check: set ARGOS_FULL_ROUTE_TEST=1 and start argos-sensor-sim serve --once.")
         }
         struct Status: Decodable { let loop: Bool; let speedKmh: Double; let distanceM: Double }
         struct Phone: Decodable { let lat: Double; let lon: Double; let speedMps: Double }
@@ -46,7 +46,7 @@ final class SimulationUITests: XCTestCase {
         app.launchEnvironment["ARGOS_SIM_TOKEN"] = token
         app.launch()
         XCTAssertTrue(app.staticTexts["simulationBanner"].waitForExistence(timeout: 15))
-        try await phase("healthy")
+        try await scenario("healthy")
         _ = try await request("sim/restart", body: [:])
         try await Task.sleep(for: .seconds(2))
         app.buttons["startRide"].tap()
@@ -102,7 +102,7 @@ final class SimulationUITests: XCTestCase {
     @MainActor
     func testSimulatedRideTelemetryDropoutsRadarAndRealDataIsolation() async throws {
         guard !url.isEmpty else {
-            throw XCTSkip("Set ARGOS_SIMULATOR_URL and start tools/argos-sim serve (with --phone-udp for an iPhone).")
+            throw XCTSkip("Set ARGOS_SIMULATOR_URL and start argos-sensor-sim serve --phone-udp; see docs/SIMULATION.md.")
         }
         let app = XCUIApplication()
         app.launchArguments = ["--metrics"]
@@ -116,7 +116,7 @@ final class SimulationUITests: XCTestCase {
         XCTAssertTrue(actualTotals.allSatisfy { $0 != nil })
         app.terminate()
 
-        try await phase("radar-danger")
+        try await scenario("radar-danger")
         app.launchArguments = ["--pi-simulator", url, "--reset-simulated-ride"]
         app.launchEnvironment["ARGOS_SIM_TOKEN"] = token
         app.launch()
@@ -133,21 +133,21 @@ final class SimulationUITests: XCTestCase {
         XCTAssertLessThanOrEqual(banner.frame.maxY, element("rideStatistics", in: app).frame.minY + 1)
         capture("Simulated Ilsan ride with rider and rear radar")
 
-        try await phase("radar-stale")
+        try await scenario("radar-stale")
         waitValue(radar, contains: "Stale, last reading: Urgent approach")
         XCTAssertFalse(app.staticTexts["Unavailable"].exists)
         radar.tap()
         waitValue(radar, contains: "Minimized")
         radar.tap()
         waitValue(radar, contains: "Expanded")
-        try await phase("radar-empty")
+        try await scenario("radar-empty")
         waitValue(radar, contains: "No targets")
         XCTAssertFalse(app.staticTexts["No targets"].exists)
 
-        try await phase("offscreen")
+        try await scenario("offscreen")
         XCTAssertTrue(element("teamMapEdge-rider2", in: app).waitForExistence(timeout: 10))
         capture("Simulated off-screen rider direction")
-        try await phase("healthy")
+        try await scenario("healthy")
         app.tabBars.buttons["Telemetry"].tap()
         func telemetryData(_ sensor: String) -> XCUIElement {
             let item = element("telemetry-" + sensor + "-data", in: app)
@@ -162,17 +162,17 @@ final class SimulationUITests: XCTestCase {
         capture("Simulated telemetry all sensors receiving")
         for (name, sensor) in [("gps-loss", "gps"), ("uwb-loss", "uwb"), ("lora-loss", "lora"), ("radar-stale", "radar")] {
             XCTAssertTrue(app.tabBars.buttons["Telemetry"].isSelected, "Keep the test device on the tab selected by the test.")
-            try await phase(name)
+            try await scenario(name)
             waitValue(telemetryData(sensor), contains: sensor == "gps" ? "Waiting" : "Stale")
-            try await phase("healthy")
+            try await scenario("healthy")
             waitValue(telemetryData(sensor), contains: "Live")
         }
-        try await phase("offline")
+        try await scenario("offline")
         for name in ["gps", "uwb", "lora", "radar"] {
             waitValue(telemetryData(name), contains: "Unavailable")
         }
         capture("Simulated telemetry during Pi outage")
-        try await phase("healthy")
+        try await scenario("healthy")
         for name in ["gps", "uwb", "lora", "radar"] {
             waitValue(telemetryData(name), contains: "Live")
         }
