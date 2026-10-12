@@ -9,7 +9,7 @@ All C sources for the Pi's sensors. For the design and a file-by-file map read
 | Binary | Built by | Purpose |
 | --- | --- | --- |
 | `build/argos-sensor-stream` | `make` | The live service: GPS to JetStream; GPS, UWB, rear radar and LoRa to the rider's phone |
-| `build/find-modules` | `make` | Read-only inventory of the GPS, UWB and LoRa ports (`--profile pi0805\|pi2304`) |
+| `build/find-modules` | `make` | Read-only inventory of the GPS, UWB and LoRa ports (`--profile pi0805\|pi2304\|pi2305`) |
 | `build/uwb-sensor` | `make` | Standalone UWB reader for bench work ([docs/UWB.md](../docs/UWB.md)) |
 
 One `Makefile` builds all of it. The root `../Makefile` adds `argosctl` and the

@@ -40,6 +40,8 @@ build/test-argosctl: tests/test_argosctl.c src/argosctl.h $(SOURCES) build/schem
 test: build/argosctl build/test-argosctl
 	./build/test-argosctl
 	./build/argosctl schema --json > /dev/null
+	@set -e; for profile in pi0805 pi2304 pi2305; do \
+	  ./build/argosctl --profile "$$profile" schema --json > /dev/null; done
 
 clean:
 	rm -rf build

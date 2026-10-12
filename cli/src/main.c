@@ -74,8 +74,8 @@ int main(int argc, char **argv) {
                 if (!path(ctx.root, value))
                     error = "--root must be an absolute path shorter than 3968 bytes.";
             } else if (!strcmp(arg, "--profile")) {
-                if (strcmp(value, "pi0805") && strcmp(value, "pi2304"))
-                    error = "--profile must be pi0805 or pi2304.";
+                if (strcmp(value, "pi0805") && strcmp(value, "pi2304") && strcmp(value, "pi2305"))
+                    error = "--profile must be pi0805, pi2304 or pi2305.";
                 else
                     ctx.profile = value;
             } else if (!strcmp(arg, "--timeout-ms")) {
@@ -107,7 +107,7 @@ int main(int argc, char **argv) {
              "Commands:\n  status\n  doctor\n  sensors list\n  sensors latest gps|uwb|radar|lora\n"
              "  logs gpsd|gps|uwb|publisher|radar|lora [--since 5m] [--limit 50]\n  schema\n"
              "Options: --json --timeout-ms 10000 --root /path/to/argos-pi\n"
-             "         --profile pi0805|pi2304\n"
+             "         --profile pi0805|pi2304|pi2305\n"
              "Exit: 0 collected (health may be degraded); 1 incomplete; 2 invalid arguments.\n"
              "Use the Mac launcher with --host for SSH over Tailscale.");
         cJSON_Delete(ctx.errors);

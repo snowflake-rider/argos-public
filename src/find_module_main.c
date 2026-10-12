@@ -7,14 +7,14 @@ int main(int argc, char **argv) {
     find_module_options options = {0};
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--help")) {
-            puts("find-modules [--profile pi0805|pi2304] [--gpsd-port PORT] [--gpsd-device PATH]");
+            puts("find-modules [--profile pi0805|pi2304|pi2305] [--gpsd-port PORT] [--gpsd-device PATH]");
             return 0;
         }
         if (i + 1 >= argc)
             return 2;
         const char *key = argv[i++], *value = argv[i];
         if (!strcmp(key, "--profile")) {
-            if (strcmp(value, "pi0805") && strcmp(value, "pi2304"))
+            if (strcmp(value, "pi0805") && strcmp(value, "pi2304") && strcmp(value, "pi2305"))
                 return 2;
             options.hostname = value;
         } else if (!strcmp(key, "--gpsd-port"))

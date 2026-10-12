@@ -14,7 +14,7 @@ int main(int argc, char **argv) {
             continue;
         if (!strcmp(argv[i], "--profile") && i + 1 < argc) {
             const char *profile = argv[++i];
-            if (strcmp(profile, "pi0805") && strcmp(profile, "pi2304"))
+            if (strcmp(profile, "pi0805") && strcmp(profile, "pi2304") && strcmp(profile, "pi2305"))
                 return 2;
             options.hostname = profile;
         } else

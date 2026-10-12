@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 static int radar_mode, services_mode, journal_mode;
+static int lora_rider = 1;
 
 static const cJSON *get(const cJSON *value, const char *key) {
     return cJSON_GetObjectItemCaseSensitive(value, key);
@@ -146,11 +147,11 @@ static void snapshot(const char *path, int fix_valid, long long gps_ms, bool uwb
         fprintf(f, "\"uwb\":{\"distance_m\":0,\"received_at_ms\":%lld},", now);
     fprintf(
         f,
-        "\"lora\":{\"schema_version\":1,\"rider_id\":1,\"peer_rider_id\":2,\"observed_at_ms\":%lld,"
+        "\"lora\":{\"schema_version\":1,\"rider_id\":%d,\"peer_rider_id\":%d,\"observed_at_ms\":%lld,"
         "\"transport\":\"lora\",\"connected\":true,\"received_at_ms\":%lld,\"age_ms\":500,\"sent_"
         "at_ms\":%lld,"
         "\"rssi_dbm\":-40,\"fix_valid\":false},",
-        now, now - 500, now - 600);
+        lora_rider, 3 - lora_rider, now, now - 500, now - 600);
     if (radar_mode == 2)
         fputs("\"radar\":{\"status\":\"ok\"},", f);
     else if (radar_mode == 3)
@@ -216,6 +217,37 @@ int main(void) {
     free(printed);
     cJSON_Delete(value);
     cJSON_Delete(ctx.errors);
+
+    /* The replacement Pi 5 accepts Rider 2 readings and rejects Rider 1,
+     * while both previous hardware profiles retain their identity checks. */
+    const struct {
+        const char *name;
+        int rider;
+    } profiles[] = {{"pi0805", 1}, {"pi2304", 2}, {"pi2305", 2}};
+    for (size_t i = 0; i < sizeof profiles / sizeof *profiles; i++) {
+        lora_rider = profiles[i].rider;
+        snapshot(status, 1, now, true, now);
+        ctx = context(root);
+        ctx.profile = profiles[i].name;
+        value = ctl_latest(&ctx, "lora");
+        eq(value, "state", "available");
+        eq(value, "freshness", "fresh");
+        assert(get(get(value, "sample"), "rider_id")->valueint == lora_rider);
+        assert(!cJSON_GetArraySize(ctx.errors));
+        cJSON_Delete(value);
+        cJSON_Delete(ctx.errors);
+
+        lora_rider = 3 - profiles[i].rider;
+        snapshot(status, 1, now, true, now);
+        ctx = context(root);
+        ctx.profile = profiles[i].name;
+        value = ctl_latest(&ctx, "lora");
+        eq(value, "state", "unavailable");
+        assert(cJSON_IsNull(get(value, "sample")));
+        cJSON_Delete(value);
+        cJSON_Delete(ctx.errors);
+    }
+    lora_rider = 1;
 
     snapshot(status, 0, now, true, now);
     ctx = context(root);

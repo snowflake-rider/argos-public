@@ -120,8 +120,11 @@ are never created.
 
 The default project path is `$HOME/argos-pi` on the inspected machine.
 Override it with an absolute `--root` path. Discovery looks under
-`ROOT/cli/build/find-modules`. `--profile pi0805|pi2304` overrides discovery's
+`ROOT/cli/build/find-modules`. `--profile pi0805|pi2304|pi2305` overrides discovery's
 hostname inference. This does not provision or validate a different board.
+`pi2305` is the Pi 5 replacement for Rider 2: it expects that rider's UWB
+adapter (`5CDB259220`) and LoRa on `/dev/ttyAMA0`. The retained `pi2304` profile
+uses the Pi 4's `/dev/ttyS0`. Neither profile probes the radio or starts sensors.
 
 There are no write commands, serial probing, radio configuration,
 automatic remediation, or credential-file reads. Shell commands

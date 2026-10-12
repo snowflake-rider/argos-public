@@ -250,8 +250,10 @@ int find_modules(const find_module_options *options, module_inventory *out) {
     if (dot)
         *dot = '\0';
     bool rider1 = !strcmp(host, "pi0805") || !strcmp(host, "rider1-pi");
-    bool rider2 = !strcmp(host, "pi2304") || !strcmp(host, "pi23") || !strcmp(host, "rider2-pi");
-    strcpy(out->profile, rider1 ? "pi0805" : rider2 ? "pi2304" : "unknown");
+    bool rider2_pi5 = !strcmp(host, "pi2305");
+    bool rider2 = rider2_pi5 || !strcmp(host, "pi2304") || !strcmp(host, "pi23") ||
+                  !strcmp(host, "rider2-pi");
+    strcpy(out->profile, rider1 ? "pi0805" : rider2_pi5 ? "pi2305" : rider2 ? "pi2304" : "unknown");
     describe(&out->gps, MODULE_MISSING, "no GNSS receiver identified");
     describe(&out->uwb, rider1 || rider2 ? MODULE_MISSING : MODULE_NOT_EXPECTED,
              rider1 || rider2 ? "registered UWB adapter not connected"
@@ -271,11 +273,15 @@ int find_modules(const find_module_options *options, module_inventory *out) {
         find_lora(dev, sys, &out->lora);
     if (rider2) {
         char path[MODULE_PATH_SIZE];
-        if (snprintf(path, sizeof path, "%s/ttyS0", dev) < (int)sizeof path && char_device(path) &&
-            copy_path(&out->lora, path)) {
+        /* Pi 5's serial0 is the separate debug UART, not GPIO14/15. */
+        const char *uart = rider2_pi5 ? "ttyAMA0" : "ttyS0";
+        if (snprintf(path, sizeof path, "%s/%s", dev, uart) < (int)sizeof path &&
+            char_device(path) && copy_path(&out->lora, path)) {
             out->lora.baud = 115200;
             describe(&out->lora, MODULE_CONFIGURED,
-                     "REYAX UART from pi2304 GPIO14/15 wiring; module response not probed");
+                     rider2_pi5
+                         ? "REYAX UART from pi2305 GPIO14/15 wiring; module response not probed"
+                         : "REYAX UART from pi2304 GPIO14/15 wiring; module response not probed");
         }
     }
     return 0;

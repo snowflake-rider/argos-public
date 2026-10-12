@@ -174,6 +174,10 @@ static void filesystem_tests(void) {
     assert(!strcmp(out.profile, "pi0805") && out.gps.state == MODULE_CONFIGURED);
     assert(out.uwb.state == MODULE_FOUND && out.uwb.baud == 921600);
     assert(out.lora.state == MODULE_CONFIGURED && strstr(out.lora.path, "ttyAMA7"));
+    options.hostname = "pi2305.tail.example";
+    assert(find_modules(&options, &out) == 0 && !strcmp(out.profile, "pi2305"));
+    /* Rider 2 must not borrow Rider 1's USB adapter or arbitrary UART alias. */
+    assert(out.uwb.state == MODULE_MISSING && out.lora.state == MODULE_MISSING);
     options.hostname = "pi2304";
     assert(find_modules(&options, &out) == 0);
     assert(out.uwb.state == MODULE_MISSING && out.lora.state == MODULE_MISSING);
@@ -185,6 +189,22 @@ static void filesystem_tests(void) {
     assert(!strcmp(out.lora.path, expected_lora));
     file("sys/usb/serial", "5CDB259220");
     assert(find_modules(&options, &out) == 0 && out.uwb.state == MODULE_FOUND);
+    options.hostname = "pi2305";
+    link_to("dev/ttyAMA10", "/dev/null", true);
+    link_to("dev/serial0", "dev/ttyAMA10", false);
+    assert(find_modules(&options, &out) == 0);
+    assert(out.uwb.state == MODULE_FOUND && out.uwb.baud == 921600);
+    /* Neither the old Pi 4 UART nor the Pi 5 debug UART is the LoRa port. */
+    assert(out.lora.state == MODULE_MISSING && !find_module_has_port(&out.lora));
+    link_to("dev/ttyAMA0", "/dev/zero", true);
+    assert(find_modules(&options, &out) == 0);
+    path_for(expected_lora, sizeof expected_lora, "dev/ttyAMA0");
+    assert(out.lora.state == MODULE_CONFIGURED && out.lora.baud == 115200);
+    assert(!strcmp(out.lora.path, expected_lora));
+    options.hostname = "unassigned-pi";
+    assert(find_modules(&options, &out) == 0 && !strcmp(out.profile, "unknown"));
+    assert(out.uwb.state == MODULE_NOT_EXPECTED && out.lora.state == MODULE_NOT_EXPECTED);
+    options.hostname = "pi2304";
     file("sys/usb/idProduct", "0000");
     assert(find_modules(&options, &out) == 0 && out.uwb.state == MODULE_MISSING);
     file("sys/usb/idProduct", "55d4");

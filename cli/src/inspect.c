@@ -355,7 +355,9 @@ static cJSON *lora_snapshot(ctl_context *ctx, const cJSON *snapshot) {
     if (dot)
         *dot = 0;
     const char *profile = ctx->profile ? ctx->profile : host;
-    int expected = !strcmp(profile, "pi2304") ? 2 : !strcmp(profile, "pi0805") ? 1 : 0;
+    int expected = (!strcmp(profile, "pi2304") || !strcmp(profile, "pi2305"))
+                       ? 2
+                       : !strcmp(profile, "pi0805") ? 1 : 0;
     if (!cJSON_IsObject(raw) || !cJSON_IsNumber(observed) || !isfinite(observed->valuedouble) ||
         now < observed->valuedouble || now - observed->valuedouble >= 2000 || !cJSON_IsNumber(id) ||
         id->valuedouble != expected || strcmp(string(raw, "transport"), "lora"))

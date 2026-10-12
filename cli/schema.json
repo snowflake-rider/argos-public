@@ -134,7 +134,8 @@
       "type": "string",
       "enum": [
         "pi0805",
-        "pi2304"
+        "pi2304",
+        "pi2305"
       ],
       "description": "Override hardware discovery profile; otherwise infer on the Pi."
     },
