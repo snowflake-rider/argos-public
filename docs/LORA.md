@@ -48,6 +48,12 @@ REYAX `+OK` proves local command completion; only the peer acknowledgment
 confirms delivery. Lost updates are superseded by the next five-second
 message. Counters reset when the service restarts.
 
+Send timing: rider 1 sends on every fifth wall-clock second and rider 2 2.5 s
+later, re-aligned on every send. A position that falls due while an
+acknowledgment is going out waits one more second. Sending it straight behind
+the acknowledgment made the peer's module miss it every cycle (measured on
+2026-10-12: one direction lost for 26 minutes while the other kept working).
+
 ## Status and read-only verification
 
 The radio runs on a thread of the sensor stream (`src/lora_link.c`). The stream

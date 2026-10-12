@@ -24,4 +24,6 @@ bool lora_receive(const char *line, unsigned address, unsigned rider, int64_t no
                   struct lora_packet *out, int *rssi, int *snr);
 bool lora_accept(struct lora_peer *peer, const struct lora_packet *p, int64_t now, int64_t mono);
 bool lora_peer_fresh(const struct lora_peer *peer, int64_t now, int64_t mono);
+/* Milliseconds from wall-clock time now to this rider's next send slot. */
+int64_t lora_slot_wait(unsigned rider, int64_t now);
 #endif

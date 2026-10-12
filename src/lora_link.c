@@ -142,9 +142,7 @@ int lora_link_open(lora_link *l, const char *port, unsigned rider, const char *k
     bool seeded=random>=0 && read(random,&l->session,sizeof l->session)==(ssize_t)sizeof l->session && l->session;
     if (random>=0) close(random);
     if (!seeded) return refuse(l,error,size,"LoRa session id unavailable");
-    /* Rider 2 sends 2.5 s after rider 1 so the half-duplex radios do not collide. */
-    int64_t now=ms(CLOCK_REALTIME);
-    l->next_send=ms(CLOCK_MONOTONIC)+5000-((now-(rider-1)*2500)%5000);
+    l->next_send=ms(CLOCK_MONOTONIC)+lora_slot_wait(rider,ms(CLOCK_REALTIME));
     l->running=true;
     return 0;
 }
@@ -154,11 +152,17 @@ int lora_link_step(lora_link *l, const gps_data_point *point, int64_t measured) 
     if (l->ack_due.sequence) {
         struct lora_packet ack=l->ack_due; l->ack_due.sequence=0;
         l->failures=send_packet(l,&ack) ? 0 : l->failures+1;
+        /* The peer's module misses a frame that starts right behind another,
+         * so a position due now waits a second after the acknowledgment. */
+        int64_t after=ms(CLOCK_MONOTONIC)+1000;
+        if (l->next_send<after) l->next_send=after;
     }
     if (stopping(l) || fatal(l)) return fatal(l) ? -1 : 0;
     int64_t mono=ms(CLOCK_MONOTONIC);
     if (mono>=l->next_send) {
-        l->next_send=mono+5000;
+        /* Back to this rider's own slot: counting 5 s from a late send would
+         * keep every later send right behind the acknowledgment. */
+        l->next_send=mono+lora_slot_wait(l->rider,ms(CLOCK_REALTIME));
         struct lora_packet packet={.kind='G',.rider=l->rider,.session=l->session,.sequence=++l->sequence};
         int64_t now=ms(CLOCK_REALTIME);
         if (point && point->position_valid && point->datetime_valid && measured>0 && mono>=measured && mono-measured<3000) {

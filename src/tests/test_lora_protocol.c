@@ -27,5 +27,9 @@ int main(void) {
     assert(!lora_decode("AG1,G,2,0000000000000abc,1,1791708400000,0,0,0",2,now,&out));
     assert(!lora_decode("AG1,G,2,0000000000000abc,1,1791708400000,0,-,-,",2,now,&out));
     assert(!lora_decode("AG1,G,2,0000000000000abc,1,1791708400000,1791708400000,91.000000,0.000000",2,now,&out));
-    puts("LoRa protocol: GPS, no-fix, ACK, addressing, framing, duplicate and expiry checks passed");
+    /* Send slots: rider 2 is half a cycle behind rider 1, and a late send returns to its slot. */
+    assert(lora_slot_wait(1,now)==5000 && lora_slot_wait(2,now)==2500 && lora_slot_wait(2,now+2500)==5000);
+    assert(lora_slot_wait(1,now+330)==4670 && lora_slot_wait(1,now+1400)==3600);
+    assert(lora_slot_wait(1,now-5)==5005 && lora_slot_wait(1,now+2501)==7499);
+    puts("LoRa protocol: GPS, no-fix, ACK, addressing, framing, duplicate, expiry and send-slot checks passed");
 }

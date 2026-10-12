@@ -80,6 +80,13 @@ bool lora_accept(struct lora_peer *peer, const struct lora_packet *p, int64_t no
         p->sent_ms<=peer->packet.sent_ms)) return false;
     peer->packet=*p; peer->received_ms=now; peer->received_mono=mono; peer->count++; return true;
 }
+/* Rider 1 sends on every fifth wall-clock second and rider 2 2.5 s later, so
+ * the half-duplex radios do not collide. A wait under 2.5 s means this slot's
+ * send has just gone out, possibly late, so the following slot is used. */
+int64_t lora_slot_wait(unsigned rider, int64_t now) {
+    int64_t wait=5000-((now-(rider-1)*2500)%5000);
+    return wait<2500 ? wait+5000 : wait;
+}
 bool lora_peer_fresh(const struct lora_peer *peer, int64_t now, int64_t mono) {
     return peer->count && now>=peer->received_ms && mono>=peer->received_mono &&
         mono-peer->received_mono<LORA_FRESH_MS && now-peer->packet.sent_ms<LORA_FRESH_MS &&
