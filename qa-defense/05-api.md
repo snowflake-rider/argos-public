@@ -52,7 +52,7 @@ Mac 에서 도는 상태 없는 Flask 서비스 2개가 Caddy 라운드로빈 �
 | [compose.tailscale.yaml](../../mac-server/api/compose.tailscale.yaml) | 28 | Tailscale 사이드카 (profile `tailscale`) |
 | [tailscale/serve.json](../../mac-server/api/tailscale/serve.json) | 19 | HTTPS 443 → `127.0.0.1:8767`, Funnel 허용 |
 | [Dockerfile](../../mac-server/api/Dockerfile) | 8 | `python:3.13-slim`, 사용자 `nobody` |
-| [sql/reader.sql](../../mac-server/api/sql/reader.sql) | 29 | DB 로그인 `argos_api_reader` 와 권한 |
+| [postgres/sql/roles/argos_api_reader.sql](../../mac-server/postgres/sql/roles/argos_api_reader.sql) | 28 | DB 로그인 `argos_api_reader` 와 권한 (`api/setup.py` 가 적용) |
 | [setup.py](../../mac-server/api/setup.py) | 39 | 최초 설치: 비밀 파일 생성(0600)과 역할 적용 |
 | [openapi.json](../../mac-server/api/openapi.json) | 1368 | 계약 문서. 경로 8개가 코드와 같다. 세부 스키마는 대조하지 않았다 |
 | [tests/](../../mac-server/api/tests) | 966 | 테스트 모듈 6개 |
@@ -269,7 +269,7 @@ Flask 에 등록된 라우트는 아래 9개(경로 8개)가 전부다. `test_ro
 - **휴대폰 GPS 재전송이 중복 행이 된다.** 이력 SQL 에 중복 제거가 없어 같은 시각의 점이 두 번 나올 수 있다 ([sessions.py:170](../../mac-server/api/argos_api/sessions.py#L170)).
 - **`_relink` 비용.** 모든 상태 변경마다 주행 시작 이후 rider 의 `gps_points` 와 `telemetry` 를 훑는다. 문장 제한은 5초다. 긴 주행에서의 소요 시간은 측정하지 않았다.
 - **`GET /v1/session` 이 쓴다.** 만료 처리 때문에 쓰기 트랜잭션과 advisory lock 을 잡는다 ([sessions.py:82-84](../../mac-server/api/argos_api/sessions.py#L82)).
-- **DB 권한이 넓다.** `reader.sql` 은 `app` 스키마에 `GRANT ALL` 을 주고 "Prototype setting" 이라고 적었다 ([reader.sql:5](../../mac-server/api/sql/reader.sql#L5), [:19](../../mac-server/api/sql/reader.sql#L19)). 읽기 전용은 역할 기본값과 풀 옵션으로만 지켜지며 `write=True` 가 이를 푼다.
+- **DB 권한은 API 가 쓰는 것으로 한정된다.** 분석 당시 `api/sql/reader.sql` 은 `app` 스키마에 `GRANT ALL` 을 줬지만, 2026-10-12 에 좁은 정의 하나로 통일됐다 ([argos_api_reader.sql:23-28](../../mac-server/postgres/sql/roles/argos_api_reader.sql#L23)). 허용된 테이블 안에서의 읽기 전용은 여전히 역할 기본값과 풀 옵션으로만 지켜지며 `write=True` 가 이를 푼다.
 - **커서에 서명이 없다.** base64 JSON 이라 클라이언트가 내용을 바꿀 수 있다. 다만 rider 와 주행에 묶인 scope 를 확인하고 값의 형식을 다시 검증하며, 조회는 여전히 본인 주행으로 한정된다 ([app.py:169-181](../../mac-server/api/argos_api/app.py#L169), [:396](../../mac-server/api/argos_api/app.py#L396)).
 - **rider 와 Pi 의 짝이 코드에 고정이다.** `devices.py` 의 두 표와 `session_at()` 의 조건, `device` CHECK 제약 세 곳을 함께 고쳐야 rider 를 늘릴 수 있다 ([devices.py:8-12](../../mac-server/api/argos_api/devices.py#L8), [schema.sql:213-214](../../mac-server/postgres/sql/schema.sql#L213)).
 - **commentary 는 rider 가 정확히 둘일 때만 답한다** ([app.py:358](../../mac-server/api/argos_api/app.py#L358)). 거리는 평면 근사다 ([commentary.py:14-18](../../mac-server/api/argos_api/commentary.py#L14)).
@@ -281,7 +281,7 @@ Flask 에 등록된 라우트는 아래 9개(경로 8개)가 전부다. `test_ro
 - `argos_api/__init__.py` 의 설명은 "Argos central read API" 지만 주행과 휴대폰 GPS 를 쓴다 ([\_\_init\_\_.py:1](../../mac-server/api/argos_api/__init__.py#L1)).
 - README 는 "PostgreSQL 만 읽고 쓰고 그 밖에는 아무것도 하지 않는다"고 하지만, 토큰 검증을 위해 Google 로 나가는 HTTPS 호출이 있다 ([google_auth.py:30-35](../../mac-server/api/argos_api/google_auth.py#L30)).
 - AGENTS.md 는 API 가 "Tailscale 로 공개된다"고만 적는다. 코드는 Funnel 을 허용해 tailnet 밖에서도 닿는다. API README 는 이를 적고 있다.
-- `schema.sql` 이 `argos_api_reader` 에 주는 권한은 좁다(`sessions` 에 SELECT/INSERT/UPDATE, `gps_points` 에 INSERT 와 `session_id` UPDATE; [schema.sql:193-201](../../mac-server/postgres/sql/schema.sql#L193)). `reader.sql` 은 같은 역할에 `GRANT ALL` 을 준다. 실제 DB 에 어느 쪽이 적용돼 있는지는 DB 에 접속하지 않아 확인하지 못했다.
+- 분석 당시 `argos_api_reader` 의 권한 정의가 둘이었다: `schema.sql` 은 좁게(`sessions` 에 SELECT/INSERT/UPDATE, `gps_points` 에 INSERT 와 `session_id` UPDATE), `reader.sql` 은 `GRANT ALL`. 2026-10-12 에 좁은 쪽으로 통일됐고, 운영 DB 에 적용돼 있던 것도 좁은 쪽이었다 ([argos_api_reader.sql](../../mac-server/postgres/sql/roles/argos_api_reader.sql)).
 - `store.py` 머리말은 "모든 쿼리가 파라미터화되어 있다"고 한다. 값은 모두 바인딩되지만 `_relink` 는 테이블·컬럼 이름을 f-string 으로 넣는다. 그 이름은 코드 안의 고정 목록에서만 온다 ([sessions.py:54-56](../../mac-server/api/argos_api/sessions.py#L54)).
 - 과제 지시는 `mac-server/team/`(현재 `gps-api/deploy/`)을 API 호출자로 봤지만 코드상 호출하지 않는다. 분석 당시 `team/README.md` 는 `deploy.py` 가 낡아 실행하지 말라고 적었으나, 이후 스크립트가 고쳐졌고 그 설명은 `gps-api/README.md` 로 합쳐졌다.
 

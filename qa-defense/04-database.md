@@ -56,9 +56,9 @@ Mac 의 컨테이너 하나(`timescale/timescaledb-ha:pg18`)에 있는 데이터
 | [api/argos_api/store.py](../../mac-server/api/argos_api/store.py) | 112 | API 연결 풀, 최신 위치·환경 읽기 |
 | [api/argos_api/sessions.py](../../mac-server/api/argos_api/sessions.py) | 189 | 세션 상태 전이, 재연결 UPDATE, iPhone GPS INSERT |
 | [api/argos_api/history.py](../../mac-server/api/argos_api/history.py) | 197 | 주행 목록과 경로 쿼리 |
-| [api/sql/reader.sql](../../mac-server/api/sql/reader.sql) | 29 | `argos_api_reader` 역할 생성과 권한 |
+| [postgres/sql/roles/](../../mac-server/postgres/sql/roles/), [postgres/roles.py](../../mac-server/postgres/roles.py) | 5개 파일, 34 | 로그인 역할 5개의 정의(역할당 한 파일)와 이를 적용하는 도우미 |
 | [argos_reverse/clients.py](../../mac-server/reverse-geocoding/argos_reverse/clients.py) | 96~111행 | `app.environment` INSERT |
-| [db-viewer/setup.py](../../mac-server/db-viewer/setup.py) | 53 | `argos_viewer` 역할 생성 |
+| [db-viewer/setup.py](../../mac-server/db-viewer/setup.py) | 30 | `argos_viewer` 의 로그인 파일을 만들고 역할 정의를 적용 |
 | `mac-server/records/postgres/` | — | 적용이 끝난 migration 과 검증 기록. 실행하지 않는다 |
 
 ## 테이블 지도
@@ -280,15 +280,15 @@ LIMIT 1
 | `sessions_user_time (user_id, started_at DESC)` | 현재 주행([sessions.py:86](../../mac-server/api/argos_api/sessions.py#L86)), 주행 목록([history.py:38-41](../../mac-server/api/argos_api/history.py#L38)) |
 | `telemetry_delivery (stream, sequence)`, `telemetry_identity (subject, event_id)` | 이벤트 재전달·중복 발행 확인([events.py:119-126](../../mac-server/ingest/argos_ingest/events.py#L119)) |
 
-**역할과 권한**(`schema.sql` 은 역할이 이미 있을 때만 GRANT 한다. 역할 생성은 각 서비스의 setup 스크립트가 한다)
+**역할과 권한**(2026-10-12 이후 역할당 한 파일 `postgres/sql/roles/<역할>.sql` 에만 정의한다. `schema.sql` 에는 GRANT 가 없고, 각 서비스의 setup 스크립트가 `postgres/roles.py` 로 그 파일을 적용하며 비밀번호를 설정한다)
 
 | 역할 | 권한 | 근거 |
 | --- | --- | --- |
-| `argos_viewer` | `app` 의 모든 테이블·뷰 SELECT. 역할 기본값 `default_transaction_read_only=on`, `statement_timeout='30s'` | [schema.sql:185-188](../../mac-server/postgres/sql/schema.sql#L185), [db-viewer/setup.py:44-51](../../mac-server/db-viewer/setup.py#L44) |
-| `grafana_reader` | 테이블 5개와 `rides` SELECT | [schema.sql:189-192](../../mac-server/postgres/sql/schema.sql#L189) |
-| `argos_api_reader` | `schema.sql` 기준: 읽기 + `sessions` INSERT/UPDATE + `gps_points` INSERT + `session_id` 컬럼 UPDATE. `reader.sql` 기준: `app` 전체에 ALL | [schema.sql:193-201](../../mac-server/postgres/sql/schema.sql#L193), [reader.sql:19-21](../../mac-server/api/sql/reader.sql#L19) |
-| `argos_environment_writer` | `app.environment` INSERT 만(SELECT 없음) | [schema.sql:202-205](../../mac-server/postgres/sql/schema.sql#L202) |
-| `argos_matched_ingest` | ingest 프로세스 전체(GPS·이벤트 consumer, 매처)의 유일한 로그인. `app` 의 모든 테이블·시퀀스에 ALL, 함수 EXECUTE. 슈퍼유저가 아니고 `app` 밖 권한은 없다 | [schema.sql:265-272](../../mac-server/postgres/sql/schema.sql#L265), [db.py:4-8](../../mac-server/ingest/argos_ingest/db.py#L4), [setup-matched-role.py:35-39](../../mac-server/ingest/setup-matched-role.py#L35) |
+| `argos_viewer` | `app` 의 모든 테이블·뷰 SELECT. 역할 기본값 `default_transaction_read_only=on`, `statement_timeout='30s'` | [argos_viewer.sql](../../mac-server/postgres/sql/roles/argos_viewer.sql) |
+| `grafana_reader` | `app` 의 모든 테이블·뷰 SELECT. 연결 10개 제한, 읽기 전용 기본값, `statement_timeout='15s'` | [grafana_reader.sql](../../mac-server/postgres/sql/roles/grafana_reader.sql) |
+| `argos_api_reader` | 읽기 + `sessions` INSERT/UPDATE + `gps_points` INSERT + `session_id` 컬럼 UPDATE. `rides` 뷰 권한은 없다 | [argos_api_reader.sql:23-28](../../mac-server/postgres/sql/roles/argos_api_reader.sql#L23) |
+| `argos_environment_writer` | `app.environment` INSERT 만(SELECT 없음) | [argos_environment_writer.sql](../../mac-server/postgres/sql/roles/argos_environment_writer.sql) |
+| `argos_matched_ingest` | ingest 프로세스 전체(GPS·이벤트 consumer, 매처)의 유일한 로그인. `app` 의 모든 테이블·시퀀스에 ALL, 함수 EXECUTE. 슈퍼유저가 아니고 `app` 밖 권한은 없다 | [argos_matched_ingest.sql:10-13](../../mac-server/postgres/sql/roles/argos_matched_ingest.sql#L10), [db.py:4-8](../../mac-server/ingest/argos_ingest/db.py#L4) |
 | DB 소유자(`POSTGRES_USER`) | ingest 는 더 이상 쓰지 않는다(커밋 `83db76c` 이전에는 GPS·이벤트 consumer 가 썼다). 스키마 적용과 역할 생성에 쓴다 | [20261012_050_ingest_role_grants.sql](../../mac-server/records/postgres/migrations/20261012_050_ingest_role_grants.sql) |
 
 ## 실패 시 동작
@@ -325,8 +325,8 @@ LIMIT 1
 - **압축·보존 정책 없음**: 주행 점은 영구히 남고 압축되지 않는다. `telemetry` 는 원본 JSON 과 원본 바이트를
   둘 다 보관한다. 행 단위 DELETE 는 죽은 튜플을 남기며 정리는 autovacuum 에 맡겨져 있다(설정은 기본값, 확인하지 못함).
 - **ingest 역할의 권한이 넓다**: 프로세스 전체가 `argos_matched_ingest` 로 로그인하고 이 역할은 `app` 전체에 ALL 을
-  가진다([schema.sql:265-272](../../mac-server/postgres/sql/schema.sql#L265)). 슈퍼유저는 아니지만, 매처만 좁은 권한을 쓰던 분리는 없어졌다. `argos_api_reader` 도 `reader.sql` 에서
-  `app` 전체 권한을 받는다. 두 곳 모두 "Prototype setting" 이라고 적혀 있다.
+  가진다([argos_matched_ingest.sql:10-13](../../mac-server/postgres/sql/roles/argos_matched_ingest.sql#L10)). 슈퍼유저는 아니지만, 매처만 좁은 권한을 쓰던 분리는 없어졌다. `argos_api_reader` 는
+  API 가 쓰는 것만 받는다(위 표).
 - **`argos_viewer` 의 읽기 전용 기본값은 강제가 아니다**: `default_transaction_read_only` 는 세션에서 바꿀 수 있는
   기본값이고, 실제 차단은 SELECT 권한만 부여한 데서 나온다.
 - **백업**: 자동 백업이나 PITR 설정은 이 폴더에 없다. README 는 변경 전 수동 `pg_dump` 를 요구한다.
@@ -345,10 +345,10 @@ LIMIT 1
   (옛 `rides` 테이블 점검). 현재 스키마는 같은 이름의 뷰를 만들고([schema.sql:125](../../mac-server/postgres/sql/schema.sql#L125)),
   [verify_gps_points.sql:31](../../mac-server/postgres/verify_gps_points.sql#L31) 은 그 뷰가 없으면 예외를 낸다.
   두 점검이 서로 모순되며, 읽은 대로라면 `verify_sessions.sql` 은 현재 스키마에서 실패한다(실행해 보지는 않았다).
-- `argos_api_reader` 의 권한이 두 파일에서 다르다: `schema.sql` 은 좁은 권한, `api/sql/reader.sql` 은 `app` 전체 ALL.
-  `reader.sql` 이 적용되면 넓은 쪽이 유효하다.
-- [db-viewer/setup.py:50](../../mac-server/db-viewer/setup.py#L50) 은 `ALTER DEFAULT PRIVILEGES FOR ROLE root` 를 쓴다.
-  소유자 역할 이름이 `root` 라는 가정이며, `postgres.env` 는 Git 에 없어 확인하지 못했다.
+- 분석 당시 `argos_api_reader` 의 권한이 두 파일에서 달랐다(`schema.sql` 은 좁은 권한, `api/sql/reader.sql` 은 `app` 전체 ALL).
+  2026-10-12 에 좁은 쪽 하나로 통일됐다. 운영 DB 의 실제 권한도 좁은 쪽이었다(통일 작업에서 확인).
+- 분석 당시 `db-viewer/setup.py` 는 `ALTER DEFAULT PRIVILEGES FOR ROLE root` 로 소유자 이름을 `root` 로 가정했다.
+  지금의 [argos_viewer.sql:14](../../mac-server/postgres/sql/roles/argos_viewer.sql#L14) 은 `FOR ROLE` 없이 실행하는 소유자 기준으로 적용한다.
 
 ## 예상 질문과 답변
 
