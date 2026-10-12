@@ -1,9 +1,10 @@
-# Paired LoRa GPS exchange
+# One-way LoRa GPS link (rider 1 to rider 2)
 
 `src/lora_link.c` runs the Pi-to-Pi REYAX link on a thread of the sensor
-stream. Each Pi sends the stream's latest GPS fix, or an explicit no-fix
-message, every six seconds and receives the other rider's. Nothing is
-acknowledged over the air. LoRa is optional: it never stops the stream.
+stream. It is one-way: pi0805 (rider 1) sends the stream's latest GPS fix, or
+an explicit no-fix message, every five seconds, and pi2304 (rider 2) only
+listens. Rider 1 therefore never shows a LoRa peer. Nothing is acknowledged
+over the air. LoRa is optional: it never stops the stream.
 
 Read the workspace [GPIO.md](../../GPIO.md) (parent workspace) before changing wiring. Both LoRa
 modules use GPIO14/15, 3.3 V, and GND; UART device names differ between Pis.
@@ -42,8 +43,8 @@ Duplicate and reordered GPS packets are rejected by session/sequence and
 strictly increasing send time. Keep both Pi clocks synchronized.
 
 REYAX `+OK` proves local command completion, not delivery. There is no
-acknowledgment: lost updates are superseded by the next six-second message,
-and delivery shows as the peer's own `received_count` increasing. Counters reset
+acknowledgment: lost updates are superseded by the next five-second message,
+and delivery shows as `received_count` increasing on pi2304. Counters reset
 when the radio is opened again (stream restart or module reset).
 
 The application acknowledgment (`AG1,A,…`) was removed on 2026-10-12. Only
@@ -51,16 +52,15 @@ The application acknowledgment (`AG1,A,…`) was removed on 2026-10-12. Only
 next position: one direction was lost for 26 minutes that day. A build from
 before the removal still sends acknowledgments; they are ignored.
 
-Send timing: rider 1 sends on every sixth wall-clock second and rider 2 3 s
-later, re-aligned on every send, so the two radios never transmit together.
+Send timing: rider 1 sends every five seconds; rider 2 never sends.
 
-The 3 s spacing is required. A module that has just sent misses a frame that
-starts less than about 2.5 s after its own send began. With the earlier 5 s
-cycle (2.5 s spacing) and no acknowledgment in between, pi2304 received only
-20 of 40 reports and pi0805 32 of 40 (measured 2026-10-12; the radios and the
-air were fine: a passive listener on the same module received every frame).
-With the 6 s cycle both directions delivered 39 of 40, the same as the old
-acknowledged exchange. Do not shorten the spacing below 3 s.
+The link was two-way until 2026-10-12. It was made one-way because a REYAX
+module that has just sent misses a frame starting less than about 2.5 s after
+its own send began: with both riders sending 2.5 s apart and no acknowledgment
+in between, pi2304 received only 20 of 40 reports (the radios and the air were
+fine: a passive listener on the same module received every frame). A listener
+that never sends has no such gap. To make it two-way again, keep at least 3 s
+between the two riders' sends (a 6 s cycle delivered 39 of 40 both ways).
 
 ## Status and read-only verification
 
@@ -90,8 +90,9 @@ mac-server/argosctl/argosctl --host pi0805 logs lora --since 3m --limit 25 --jso
 ssh pi0805 'systemctl --user is-active argos-jetstream.service; cat /run/user/1000/argos-stream/status.json'
 ```
 
-Compare two status snapshots on each Pi to verify that `received_count`
-increases on both. `connected=true` can accompany
+Compare two status snapshots: `sent_count` increases on pi0805 and
+`received_count` on pi2304 (pi0805 stays at `connected=false`, `received_count`
+0, and pi2304 at `sent_count` 0). `connected=true` can accompany
 `fix_valid=false`: that proves exchange of no-fix GPS status, not delivery of
 valid coordinates. Coordinate delivery requires actual satellite fixes.
 

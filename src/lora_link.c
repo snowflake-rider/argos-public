@@ -213,7 +213,7 @@ int lora_link_open(lora_link *l, const char *port, unsigned rider, const char *k
         close(random);
     if (!seeded)
         return refuse(l, error, size, "LoRa session id unavailable");
-    l->next_send = ms(CLOCK_MONOTONIC) + lora_slot_wait(rider, ms(CLOCK_REALTIME));
+    l->next_send = ms(CLOCK_MONOTONIC);
     l->running = true;
     return 0;
 }
@@ -223,10 +223,11 @@ int lora_link_step(lora_link *l, const gps_data_point *point, int64_t measured) 
         received(l, line);
     if (stopping(l) || fatal(l))
         return fatal(l) ? -1 : 0;
+    /* Rider 1 is the only sender, so the two radios cannot collide and a
+     * listening module is never busy with a send of its own. */
     int64_t mono = ms(CLOCK_MONOTONIC);
-    if (mono >= l->next_send) {
-        /* Always this rider's own wall-clock slot, never 5 s from this send. */
-        l->next_send = mono + lora_slot_wait(l->rider, ms(CLOCK_REALTIME));
+    if (l->rider == 1 && mono >= l->next_send) {
+        l->next_send = mono + LORA_PERIOD_MS;
         struct lora_packet packet = {
             .rider = l->rider, .session = l->session, .sequence = ++l->sequence};
         int64_t now = ms(CLOCK_REALTIME);

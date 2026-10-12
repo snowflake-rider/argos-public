@@ -117,19 +117,6 @@ bool lora_accept(struct lora_peer *peer, const struct lora_packet *p, int64_t no
     peer->count++;
     return true;
 }
-/* Rider 1 sends on every sixth wall-clock second and rider 2 3 s later, so the
- * half-duplex radios do not collide. A wait under half a period means this
- * slot's send has just gone out, so the following slot is used.
- *
- * The 3 s between the two riders is measured, not arbitrary: a REYAX module
- * that sent a report misses a frame starting less than about 2.5 s later. With
- * 2.5 s slots and no acknowledgment in between, pi2304 lost half of pi0805's
- * reports (2026-10-12); with 3 s both directions deliver 39 of 40. */
-int64_t lora_slot_wait(unsigned rider, int64_t now) {
-    const int64_t half = LORA_PERIOD_MS / 2;
-    int64_t wait = LORA_PERIOD_MS - ((now - (rider - 1) * half) % LORA_PERIOD_MS);
-    return wait < half ? wait + LORA_PERIOD_MS : wait;
-}
 bool lora_peer_fresh(const struct lora_peer *peer, int64_t now, int64_t mono) {
     return peer->count && now >= peer->received_ms && mono >= peer->received_mono &&
            mono - peer->received_mono < LORA_FRESH_MS &&

@@ -1,7 +1,8 @@
 #ifndef ARGOS_LORA_LINK_H
 #define ARGOS_LORA_LINK_H
-/* Paired REYAX GPS exchange, driven from a thread of the sensor stream. The
- * stream owns GPSD; this module only receives its latest point. */
+/* One-way REYAX GPS link, driven from a thread of the sensor stream: rider 1
+ * sends its position and rider 2 listens. The stream owns GPSD; this module
+ * only receives its latest point. */
 #include "lora_protocol.h"
 #include "gps_data.h"
 #include "cJSON.h"
@@ -28,8 +29,8 @@ typedef struct {
 int lora_link_open(lora_link *link, const char *port, unsigned rider, const char *key_file,
                    const atomic_bool *stop, char *error, size_t size);
 /* One bounded step (about 50 ms, longer while the module completes a send):
- * receive the peer's report and send this rider's every 6 s. Nothing is
- * acknowledged over the air; the next report supersedes a lost one.
+ * rider 1 sends its report every 5 s and rider 2 takes in what arrives.
+ * Nothing is acknowledged over the air; the next report supersedes a lost one.
  * `measured_mono` is when the stream read `point`. Returns -1 once the module
  * reset or failed three commands in a row; close it and open it again. */
 int lora_link_step(lora_link *link, const gps_data_point *point, int64_t measured_mono);

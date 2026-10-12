@@ -5,8 +5,9 @@
 #include <stddef.h>
 #define LORA_PAYLOAD_MAX 240
 #define LORA_FRESH_MS    15000
-#define LORA_PERIOD_MS   6000 /* each rider reports once per period; see lora_slot_wait */
-/* One report: this rider's measured GPS position, or a no-fix heartbeat. */
+#define LORA_PERIOD_MS   5000 /* rider 1 reports once per period */
+/* One report: rider 1's measured GPS position, or a no-fix heartbeat. The link
+ * is one-way: rider 1 only sends and rider 2 only listens. */
 struct lora_packet {
     unsigned rider;
     uint64_t session, sequence;
@@ -25,6 +26,4 @@ bool lora_receive(const char *line, unsigned address, unsigned rider, int64_t no
                   struct lora_packet *out, int *rssi, int *snr);
 bool lora_accept(struct lora_peer *peer, const struct lora_packet *p, int64_t now, int64_t mono);
 bool lora_peer_fresh(const struct lora_peer *peer, int64_t now, int64_t mono);
-/* Milliseconds from wall-clock time now to this rider's next send slot. */
-int64_t lora_slot_wait(unsigned rider, int64_t now);
 #endif

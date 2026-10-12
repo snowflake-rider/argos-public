@@ -279,8 +279,9 @@ int main(void) {
     close(receiver);
     close(s.push_fd);
     assert(atomic_load(&s.push_sent) == 3 && !atomic_load(&s.push_failed));
-    /* LoRa in-process: configure a fake module, accept a peer report without
-     * acknowledging it, send this rider's own, and report a module reset. */
+    /* LoRa in-process against a fake module. The link is one-way: rider 1
+     * configures the radio and sends its report; rider 2 configures it and only
+     * listens. Nothing is acknowledged, and a module reset is reported. */
     char slave[64], keyfile[] = "/tmp/argos-lora-key.XXXXXX";
     module.fd = pty(slave, sizeof slave);
     strcpy(module.address, "999");
@@ -296,25 +297,7 @@ int main(void) {
            strstr(reason, "busy"));
     assert(!lora_link_open(&radio_link, slave, 1, keyfile, &stopping, reason, sizeof reason));
     assert(!strcmp(module.address, "201") && radio_link.peer_address == 202);
-    struct lora_packet report = {
-        .rider = 2, .session = 0x1234, .sequence = 1, .sent_ms = milliseconds()};
-    char payload[LORA_PAYLOAD_MAX + 1], frame_line[400];
-    int length = lora_encode(payload, sizeof payload, &report);
-    assert(length > 0);
-    snprintf(frame_line, sizeof frame_line, "+RCV=202,%d,%s,-40,10", length, payload);
-    reply(frame_line);
-    for (int i = 0; i < 10 && !radio_link.peer.count; i++)
-        assert(!lora_link_step(&radio_link, NULL, 0));
-    cJSON *radio_status = lora_link_status(&radio_link);
-    assert(cJSON_IsTrue(cJSON_GetObjectItem(radio_status, "connected")) &&
-           cJSON_GetObjectItem(radio_status, "received_count")->valueint == 1);
-    assert(cJSON_GetObjectItem(radio_status, "rssi_dbm")->valueint == -40 &&
-           cJSON_IsFalse(cJSON_GetObjectItem(radio_status, "fix_valid")));
-    assert(!cJSON_GetObjectItem(radio_status, "ack_count") &&
-           !cJSON_GetObjectItem(radio_status, "delivery_confirmed"));
-    cJSON_Delete(radio_status);
-    /* The only send is this rider's own report, in its slot (at most 9 s away). */
-    for (int i = 0; i < 200 && !module.sends; i++)
+    for (int i = 0; i < 40 && !module.sends; i++)
         assert(!lora_link_step(&radio_link, NULL, 0));
     assert(module.sends == 1 && strstr(module.last_send, "202,") &&
            strstr(module.last_send, "AG1,G,1,") && strstr(module.last_send, ",0,-,-"));
@@ -323,6 +306,29 @@ int main(void) {
     for (int i = 0; i < 40 && !step; i++)
         step = lora_link_step(&radio_link, NULL, 0);
     assert(step == -1);
+    lora_link_close(&radio_link);
+    /* Rider 2 takes in rider 1's report and never sends anything itself. */
+    assert(!lora_link_open(&radio_link, slave, 2, keyfile, &stopping, reason, sizeof reason));
+    assert(!strcmp(module.address, "202") && radio_link.peer_address == 201);
+    struct lora_packet report = {
+        .rider = 1, .session = 0x1234, .sequence = 1, .sent_ms = milliseconds()};
+    char payload[LORA_PAYLOAD_MAX + 1], frame_line[400];
+    int length = lora_encode(payload, sizeof payload, &report);
+    assert(length > 0);
+    snprintf(frame_line, sizeof frame_line, "+RCV=201,%d,%s,-40,10", length, payload);
+    reply(frame_line);
+    for (int i = 0; i < 30; i++)
+        assert(!lora_link_step(&radio_link, NULL, 0));
+    cJSON *radio_status = lora_link_status(&radio_link);
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(radio_status, "connected")) &&
+           cJSON_GetObjectItem(radio_status, "received_count")->valueint == 1 &&
+           cJSON_GetObjectItem(radio_status, "sent_count")->valueint == 0);
+    assert(cJSON_GetObjectItem(radio_status, "rssi_dbm")->valueint == -40 &&
+           cJSON_IsFalse(cJSON_GetObjectItem(radio_status, "fix_valid")));
+    assert(!cJSON_GetObjectItem(radio_status, "ack_count") &&
+           !cJSON_GetObjectItem(radio_status, "delivery_confirmed"));
+    cJSON_Delete(radio_status);
+    assert(module.sends == 1);
     lora_link_close(&radio_link);
     /* In the stream LoRa is optional: its thread configures the radio itself,
      * and a module reset reconfigures it instead of stopping the stream. */
@@ -396,7 +402,7 @@ int main(void) {
         "PASS direct stream: protobuf contracts, payload is only the declared GpsBatch, real GPS "
         "time, UWB zero "
         "range, phone-only LoRa body, bounded RAM overflow preserves pending bytes, Tailscale-only "
-        "phone datagrams, disabled radar, in-process LoRa configure/receive/send without ACK, LoRa reopen after module reset, UWB "
+        "phone datagrams, disabled radar, one-way LoRa (rider 1 sends, rider 2 listens, no ACK), LoRa reopen after module reset, UWB "
         "without sequence, UWB reopen after read error, a missing UWB port never stops the stream");
     return 0;
 }
