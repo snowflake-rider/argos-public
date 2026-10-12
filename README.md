@@ -103,11 +103,11 @@ on the devices since.
 
 - Stored coordinates and Mac-side matching are unverified with a real fix:
   both Pis have only reported `no_fix` indoors.
-- Old data on pi0805 (`src/gps.db`,
+- The old data on pi0805 (`src/gps.db`,
   `~/.local/share/argos-jetstream/outbox.sqlite3`,
   `~/.local/share/argos-gps-matcher/`) and the disabled `gps-sensor-gpsd`,
-  `argos-gps-live` and `argos-gps-matcher` units with their old binaries are
-  still there. Delete them only with the owner's go-ahead.
+  `argos-gps-live` and `argos-gps-matcher` units are gone from both Pis
+  (checked 2026-10-12).
 - Left on purpose: `gps-logger/data` (old recordings).
 - `video-relay/` and `vision-telemetry/` were removed from this repository on
   2026-10-12 as unused; the source is in Git history. The same day
