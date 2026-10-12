@@ -72,6 +72,7 @@ struct PhoneGPSClient {
 
 /// Sends ride GPS as it arrives, about once a second; points wait on disk through outages.
 /// The server appends without deduplication, so a batch is removed only after a confirmed reply.
+/// The file always equals `pending`: it is rewritten after every change, so a killed app loses no point.
 @MainActor
 final class PhoneGPSUploader {
     struct Pending: Codable, Equatable {
@@ -85,9 +86,9 @@ final class PhoneGPSUploader {
     private let file: URL?
     private let send: (String, [PhoneGPSPoint]) async throws -> Void
     private let now: () -> Date
-    private var sending = false
+    /// How many points at the front of `pending` are in the request now being sent; nil while idle.
+    private var inFlight: Int?
     private var lastAttempt: Date?
-    private var unsaved = 0
 
     init(file: URL?, now: @escaping () -> Date = Date.init,
          send: @escaping (String, [PhoneGPSPoint]) async throws -> Void) {
@@ -109,39 +110,43 @@ final class PhoneGPSUploader {
     func add(_ location: CLLocation, sessionID: String) {
         pending.append(Pending(sessionID: sessionID, point: PhoneGPSPoint(location)))
         // During a very long outage the oldest points give way to the newest.
-        if pending.count > Self.capacity { pending.removeFirst(pending.count - Self.capacity) }
-        // A healthy connection empties the queue each second; only a backlog is worth writing to disk.
-        unsaved += 1
-        if unsaved >= 10 { save() }
+        // Those may be points of the open request, which then has fewer left to remove.
+        let excess = pending.count - Self.capacity
+        if excess > 0 {
+            pending.removeFirst(excess)
+            if let count = inFlight { inFlight = max(0, count - excess) }
+        }
+        save()
         flush()
     }
 
     /// One request at a time, at most one a second unless `force` (ride paused, finished or restored).
     func flush(force: Bool = false) {
-        guard !sending, let first = pending.first else { return }
+        guard inFlight == nil, let first = pending.first else { return }
         let date = now()
         if !force, let lastAttempt, date.timeIntervalSince(lastAttempt) < 1 { return }
         lastAttempt = date
         let batch = Array(pending.prefix { $0.sessionID == first.sessionID }.prefix(Self.batchSize))
-        sending = true
+        inFlight = batch.count
         Task {
             var outcome: Result<Void, Error> = .success(())
             do { try await send(first.sessionID, batch.map(\.point)) } catch { outcome = .failure(error) }
-            sending = false
+            let sent = inFlight ?? 0
+            inFlight = nil
             switch outcome {
             case .success, .failure(PhoneGPSUploadError.rejected):
-                // New points are only appended, so the batch is still the front of the queue.
-                pending.removeFirst(min(batch.count, pending.count))
+                // Points are only appended at the back and trimmed at the front,
+                // so what is left of the batch is still the front of the queue.
+                pending.removeFirst(sent)
                 save()
                 if !pending.isEmpty { flush(force: true) }
             case .failure:
-                save()
+                break // Nothing changed; the points stay queued and on disk for the next attempt.
             }
         }
     }
 
     private func save() {
-        unsaved = 0
         guard let file else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(pending).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

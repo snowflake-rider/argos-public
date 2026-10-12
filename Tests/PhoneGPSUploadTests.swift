@@ -74,4 +74,57 @@ final class PhoneGPSUploadTests: XCTestCase {
         await settle()
         XCTAssertTrue(queue.pending.isEmpty, "a batch the server will never accept is not retried forever")
     }
+
+    /// A send that stays in flight until the test lets it finish.
+    private var sentTimes: [[Int64]] = []
+    private var held: CheckedContinuation<Void, Never>?
+
+    private func heldUploader(file: URL? = nil) -> PhoneGPSUploader {
+        PhoneGPSUploader(file: file, now: { self.clock }) { _, points in
+            self.sentTimes.append(points.map(\.timeMs))
+            if self.sentTimes.count == 1 { await withCheckedContinuation { self.held = $0 } }
+        }
+    }
+
+    func testCapTrimDuringASendNeverDropsUnsentPoints() async {
+        let queue = heldUploader()
+        queue.add(location(0), sessionID: "a")
+        await settle()
+        XCTAssertEqual(sentTimes.count, 1, "the first point is in flight")
+        // A long outage ends while that request is still open: the cap drops the in-flight point from the queue.
+        for second in 1...PhoneGPSUploader.capacity { queue.add(location(Double(second)), sessionID: "a") }
+        XCTAssertEqual(queue.pending.count, PhoneGPSUploader.capacity)
+        let firstUnsent = PhoneGPSPoint(location(1)).timeMs
+        XCTAssertEqual(queue.pending.first?.point.timeMs, firstUnsent)
+        held?.resume()
+        for _ in 0..<10_000 where !queue.pending.isEmpty { await Task.yield() }
+        XCTAssertTrue(queue.pending.isEmpty)
+        let expected = (1...PhoneGPSUploader.capacity).map { PhoneGPSPoint(location(Double($0))).timeMs }
+        let sentAfter = Array(sentTimes.dropFirst().joined())
+        XCTAssertEqual(sentAfter.first, firstUnsent, "the point after the trimmed one is sent, not skipped")
+        XCTAssertEqual(sentAfter.count, expected.count)
+        XCTAssertTrue(sentAfter == expected, "every point still queued is sent once, in order")
+    }
+
+    func testEveryPointIsOnDiskBeforeItsUploadFinishes() async {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let queue = heldUploader(file: file)
+        queue.add(location(0), sessionID: "a")
+        await settle()
+        queue.add(location(1), sessionID: "a")
+        // The app is killed here, with the first request still open.
+        XCTAssertEqual(uploader(file: file).pending.count, 2, "a relaunch still has both points")
+        held?.resume()
+        await settle()
+        XCTAssertTrue(uploader(file: file).pending.isEmpty, "confirmed points leave the disk too")
+    }
+
+    func testQueueFileFromTheEarlierAppVersionStillLoads() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"[{"sessionID":"a","point":{"t_ms":1791700000000,"lat":37.5,"lon":126.9,"accuracy_m":5}}]"#.utf8)
+            .write(to: file)
+        XCTAssertEqual(uploader(file: file).pending.map(\.sessionID), ["a"])
+    }
 }
