@@ -6,6 +6,7 @@ Everything except the sensors runs on this Mac. The Pis only send.
 Pi argos-sensor-stream → SSH tunnel → argos-jetstream-broker → argos-ingest → PostgreSQL
                                                                     ↕ OSRM (map matching)
 iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
+                                             └→ Qwen3-TTS (Mac MLX) → voice to iPhone
 ```
 
 There is no single start script. All containers use `restart: unless-stopped`
@@ -47,6 +48,7 @@ Notes:
 | Grafana Cloud private tunnel | container `argos-grafana-cloud-pdc-1` (needs PostgreSQL) | `docker compose -f mac-server/grafana-cloud/compose.yaml up -d` | same with `down` | same with `ps` | [grafana-cloud](grafana-cloud/README.md) |
 | Simulated stack (ports 24222, 25432, 28767) | containers `argos-sim-*` | `mac-server/sim-stack/simctl start` | `mac-server/sim-stack/simctl stop` | `mac-server/sim-stack/simctl status` | [sim-stack](sim-stack/README.md) |
 | Riding light (Matter bulb) | LaunchAgent `com.argos.light` | `mac-server/light/lightctl start` | `mac-server/light/lightctl stop` | `mac-server/light/lightctl status` | [light](light/README.md) |
+| Qwen3-TTS ride narration, `127.0.0.1:18769` | LaunchAgent `com.argos.qwen-tts` | `mac-server/qwen-tts/qwenttsctl start` | `mac-server/qwen-tts/qwenttsctl stop` | `mac-server/qwen-tts/qwenttsctl status` | [qwen-tts](qwen-tts/README.md) |
 | STM32 display feed | LaunchAgent `com.argos.reverse-geocoding` | `argos-stm32/tools/stm32ctl start` | `argos-stm32/tools/stm32ctl stop` | `argos-stm32/tools/stm32ctl status` | [STM32.md](../STM32.md) |
 | Ingest tunnel, pi0805 | LaunchAgent `com.argos.tailscale-ingest-tunnel` | `launchctl kickstart gui/$(id -u)/com.argos.tailscale-ingest-tunnel` | `launchctl bootout gui/$(id -u)/com.argos.tailscale-ingest-tunnel` | `launchctl print gui/$(id -u)/com.argos.tailscale-ingest-tunnel` | [network](network/README.md) |
 | Ingest tunnel, pi2304 | LaunchAgent `com.argos.pi2304-ingest-tunnel` | as above with `com.argos.pi2304-ingest-tunnel` | as above | as above | [network](network/README.md) |
@@ -77,9 +79,9 @@ Expected: ten live containers (`argos-postgres-postgres-1`,
 `argos-api-caddy-1`, `argos-api-api-1`, `argos-api-api-2`,
 `argos-api-tailscale-1`, `argos-recording-video-recorder-1`,
 `argos-grafana-cloud-pdc-1`) plus five `argos-sim-*` while the simulation is up,
-and five LaunchAgents: `com.argos.tailscale-ingest-tunnel`,
+and six LaunchAgents when ride narration is enabled: `com.argos.tailscale-ingest-tunnel`,
 `com.argos.pi2304-ingest-tunnel`, `com.argos.light`,
-`com.argos.reverse-geocoding`, `com.argos.beszel`. In `launchctl list` the first
+`com.argos.reverse-geocoding`, `com.argos.beszel`, `com.argos.qwen-tts`. In `launchctl list` the first
 column is the PID (`-` means not running) and the second is the last exit code;
 a tunnel shows 255 there after any reconnect, which is normal while it has a PID.
 

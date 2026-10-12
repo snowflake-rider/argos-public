@@ -21,6 +21,7 @@ The Pis never call it. The machine-readable contract is [openapi.json](openapi.j
 | `argos_api/sessions.py` | Rides: Start, Pause, Resume, Finish, expiry and phone GPS upload (the only writes) |
 | `argos_api/history.py` | Finished rides and their routes; the route query is commented step by step |
 | `argos_api/commentary.py` | The spoken line about the other rider (pure functions) |
+| `argos_api/narration.py` | Current ride metric validation, Korean summary and internal Qwen3-TTS client |
 | `argos_api/devices.py` | The rider → Pi and Pi → phone-label pairing, defined once |
 | `argos_api/google_auth.py` | Google ID token verification |
 | `argos_api/__main__.py` | Starts waitress |
@@ -57,6 +58,7 @@ Both secrets and the database password live in `~/.config/argos/api/api.env`
 | `/health` | GET | none | Caddy and container health checks |
 | `/v1/session` | GET, POST | rider | iOS `Sources/RideSession.swift` |
 | `/v1/session/points` | POST | rider | iOS `Sources/PhoneGPSUpload.swift` |
+| `/v1/session/narration` | POST | rider | iOS Doraemon voice command |
 | `/v1/history` | GET | rider | iOS `Sources/RideHistory.swift` |
 | `/v1/history/{session_id}/points` | GET | rider | iOS `Sources/RideHistory.swift` |
 | `/v1/commentary` | POST | rider | iOS `Sources/RideCommentary.swift` |
@@ -107,6 +109,41 @@ may be up to seven days old and at most two minutes ahead. The reply is
 `source_session_id='iphone-<session id>'` and the ride's paired phone label
 (`iphone08` for a `pi0805` ride, `iphone23` for `pi2304`), taken from the ride,
 never from the caller. Storage is append-only: a repeated upload is stored twice.
+
+### Current ride voice: `POST /v1/session/narration`
+
+The iPhone's EmbeddingGemma 2 classifier recognizes “아르고스 도라에몽” and
+submits the current phone metric snapshot, using the same Google identity as
+ride controls:
+
+```json
+{"session_id":"8ec63d7b-dbcf-46b0-b973-6eec51d73e99","distance_m":5200,
+ "moving_seconds":1200,"current_speed_kmh":18,"max_speed_kmh":28}
+```
+
+All five fields are required. Distances are 0–10,000,000 metres, moving time
+0–604,800 seconds and speeds 0–162 km/h. Send null for unknown current speed.
+The API checks that this is the caller's unfinished session (under 12 hours),
+builds a factual Korean summary from those totals and calls the native Mac
+[Qwen3-TTS service](../qwen-tts/README.md) with the 16-second reference voice.
+The JSON reply contains `session_id`, `line` and `audio_wav_base64` (PCM16 mono
+24 kHz WAV). Neither audio nor the metric snapshot is stored. There is no
+generative language model between the ride facts and TTS.
+
+The session is checked again after synthesis; a finished or changed session
+returns 409. These checks use read-only connections and never expire or relink
+rides. Invalid metrics return 400, unavailable/busy TTS 503, invalid upstream
+audio 502, and a synthesis timeout 504. The client allows 120 seconds; the
+internal synthesis call allows 90 seconds. Microphone recognition and periodic
+commentary pause during this request/playback so the app cannot hear its own
+reply. Leaving Navigation, backgrounding, disabling the microphone or changing
+the ride discards pending audio.
+
+Set `ARGOS_TTS_URL=http://host.docker.internal:18769` and `ARGOS_TTS_TOKEN` in
+the private `~/.config/argos/api/api.env`; the token must match the native
+service's private configuration. It is separate from the shared reader token
+and is never sent to the iPhone. Recreate only the API replicas after changing
+their environment. Start the native service using `mac-server/qwen-tts/qwenttsctl start`.
 
 ### History: `/v1/history`, `/v1/history/{session_id}/points`
 

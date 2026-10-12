@@ -3,7 +3,7 @@
   "info": {
     "title": "Argos central API",
     "version": "2.0.0",
-    "description": "Argos central API on the Mac. Two credential families, both sent as Authorization: Bearer: a Google ID token for the iOS rider endpoints (session, session points, history, commentary, team, environment) and the shared ARGOS_API_TOKEN for the internal GET-only reader /v1/gps/latest (default security). /health needs no credential. The API reads and writes PostgreSQL only; it does not call OSRM."
+    "description": "Argos central API on the Mac. Two credential families, both sent as Authorization: Bearer: a Google ID token for the iOS rider endpoints (session, session points, session narration, history, commentary, team, environment) and the shared ARGOS_API_TOKEN for the internal GET-only reader /v1/gps/latest (default security). /health needs no credential. The API reads and writes PostgreSQL, and calls the Mac Qwen3-TTS service for on-demand ride narration; it does not call OSRM."
   },
   "servers": [
     {
@@ -883,6 +883,168 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/session/narration": {
+      "post": {
+        "operationId": "narrateSession",
+        "summary": "Speak current ride totals with the Mac Qwen3-TTS reference voice",
+        "description": "The signed-in rider submits the current phone metric snapshot. The API checks ownership and unfinished state without changing the session, builds a factual Korean summary, calls local Qwen3-TTS, and rejects results if the session revision changed. Allow 120 seconds at the client. No query parameters.",
+        "security": [
+          {
+            "googleIDToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "session_id",
+                  "distance_m",
+                  "moving_seconds",
+                  "current_speed_kmh",
+                  "max_speed_kmh"
+                ],
+                "properties": {
+                  "session_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "distance_m": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "moving_seconds": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 604800
+                  },
+                  "current_speed_kmh": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 162
+                  },
+                  "max_speed_kmh": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 162
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current ride summary and Qwen3-TTS reference-voice audio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "session_id",
+                    "line",
+                    "audio_wav_base64"
+                  ],
+                  "properties": {
+                    "session_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "line": {
+                      "type": "string",
+                      "maxLength": 400
+                    },
+                    "audio_wav_base64": {
+                      "type": "string",
+                      "contentEncoding": "base64",
+                      "contentMediaType": "audio/wav",
+                      "description": "PCM16 mono 24 kHz, at most 6,000,000 decoded bytes; never persisted by the server."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metric snapshot or body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid Google ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Inactive or unassigned rider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No owned active session, or session changed during synthesis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "TTS returned invalid audio or failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "TTS is unavailable, busy or not configured; or database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "TTS synthesis deadline exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

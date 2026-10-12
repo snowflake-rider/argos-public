@@ -65,8 +65,15 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
   and `ARGOS_EVENTS` carries only video clip events.
 - Mac LaunchAgents: `com.argos.tailscale-ingest-tunnel` and
   `com.argos.pi2304-ingest-tunnel` (one data tunnel per Pi), `com.argos.light`,
-  `com.argos.reverse-geocoding` (STM32 feed), `com.argos.beszel`. There are no
+  `com.argos.reverse-geocoding` (STM32 feed), `com.argos.beszel`, and
+  `com.argos.qwen-tts` (on-demand current-ride narration). There are no
   OSRM tunnels.
+- “아르고스 도라에몽” is an iPhone EmbeddingGemma 2 command. The phone sends
+  its current ride metrics to `POST /v1/session/narration`; the Mac API verifies
+  the owned active session, composes Korean facts and calls native Qwen3-TTS
+  at `127.0.0.1:18769` (`host.docker.internal` from Docker). The 16-second
+  reference and shared internal token are private under `~/.config/argos/qwen-tts/`.
+  Use `mac-server/qwen-tts/qwenttsctl start`, `stop`, and `status`; see its README.
 - Removed and not to be reintroduced: LocalCloud/Pub/Sub, HAProxy, Adminer,
   local Grafana, Pi-side matching, the Pi SQLite recorder/forwarder, the separate `argos-lora.service` and
   `argos-rear-radar.service` (LoRa and radar run inside `argos-sensor-stream`), the

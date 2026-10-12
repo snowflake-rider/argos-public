@@ -21,6 +21,7 @@ flowchart LR
     Ingest --> DB[("PostgreSQL<br/>argos")]
     Ingest <--> OSRM["OSRM<br/>bicycle map matching"]
     DB <--> API["API × 2<br/>behind Caddy"]
+    API --> TTS["Qwen3-TTS<br/>ride narration"]
   end
   Stream -- "GPS only, SSH tunnel" --> Broker
   Phone -- "rides, phone GPS, history<br/>(Tailscale)" --> API
@@ -40,6 +41,8 @@ Three paths, and nothing else:
    depend on this path, so it never goes through the Mac.
 3. **Phone to Mac: rides.** The app starts, pauses and finishes a ride through
    the API, uploads its own GPS during the ride, and reads ride history back.
+   “아르고스 도라에몽” sends the current ride totals for a Korean summary,
+   synthesized by Qwen3-TTS on the Mac and played by the phone.
 
 The Pis only send. Everything that stores or serves data runs on the Mac.
 
@@ -53,6 +56,7 @@ The Pis only send. Everything that stores or serves data runs on the Mac.
 | [mac-server/ingest/](mac-server/ingest/) | GPS consumers and the map matcher | Python | `argos_ingest/service.py` |
 | [mac-server/postgres/](mac-server/postgres/) | Database container and schema | SQL | `sql/schema.sql` |
 | [mac-server/api/](mac-server/api/) | Central API for the phones | Python (Flask) | `argos_api/app.py` |
+| [mac-server/qwen-tts/](mac-server/qwen-tts/) | On-demand ride narration using the 16-second reference voice | Python (MLX) | `README.md` |
 | [argos-osrm/](argos-osrm/) | Bicycle routing engine for South Korea | Compose, Lua | `README.md` |
 | [argos-ios/](argos-ios/) | The iPhone app | Swift | `Sources/MainTabView.swift` |
 | [argos-stm32/](argos-stm32/) | Room display firmware | C | `Core/Src/main.c` |

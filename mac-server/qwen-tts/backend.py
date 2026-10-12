@@ -7,7 +7,6 @@ import importlib.metadata
 import io
 from pathlib import Path
 import sys
-import time
 import wave
 
 MODEL = "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit"

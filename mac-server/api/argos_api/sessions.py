@@ -87,6 +87,20 @@ class Sessions:
                 (user,)).fetchone()
             return session_json(row)
 
+    def active(self, rider, session_id):
+        """Read one owned, unfinished ride without expiring or relinking samples.
+
+        Narration checks this before and after synthesis. Each check releases its
+        read-only connection immediately; model inference never holds a DB lock.
+        """
+        with self.store.connection() as conn:
+            row = conn.execute(
+                """SELECT * FROM app.sessions
+                   WHERE user_id=%s AND session_id=%s AND stopped_at IS NULL
+                     AND started_at >= now()-interval '12 hours'""",
+                (rider['user_id'], session_id)).fetchone()
+            return session_json(row)
+
     def change(self, rider, action, *, request_id=None, session_id=None, revision=None):
         """Apply start, pause, resume or finish.
 
