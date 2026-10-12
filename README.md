@@ -387,6 +387,12 @@ Where the Pi has none, the app uses the Mac API (`GET /v1/team`, every 3
 seconds): the teammate's newest fix from their Pi or their iPhone, shown for up
 to 15 seconds. The iPhone uploads its GPS only while a ride is recording.
 
+Last comes LoRa. Rider 2's Pi hears rider 1's position over the one-way LoRa
+link and passes it on in its UDP feed; the app uses it only where the Pi and the
+Mac API have no position, and on its own when neither answers, so rider 2 still
+sees rider 1 without internet. It is shown for at most 15 seconds after the fix.
+Rider 1 gets no LoRa position, because rider 2's Pi does not send.
+
 Pairing for the two prototype riders lives in private Pi configuration; see
 `gps-api/README.md` in the separate Argos workspace. Settings shows
 unavailable when the selected Pi has no pairing. Switching Pi in Settings does

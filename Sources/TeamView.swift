@@ -27,6 +27,21 @@ extension PiFeedState {
         let age = (newest.sentAtMs - received) / 1000 + max(0, date.timeIntervalSince(newest.receivedAt))
         return TeamUWBRange(status: "live", distanceM: distance, sampleAgeS: age)
     }
+
+    /// The other rider's position as this Pi heard it over LoRa. The link is
+    /// one-way, so only rider 2's Pi has one. It needs no internet, unlike the
+    /// Pi-to-Pi and Mac API positions.
+    func teamLoRa(at date: Date) -> TeamMember? {
+        guard let newest, let datagram = latest["lora"], let rider = Rider.with(device: datagram.device),
+              datagram.body["connected"] as? Bool == true, datagram.body["fix_valid"] as? Bool == true,
+              let lat = datagram.body["latitude"] as? Double, let lon = datagram.body["longitude"] as? Double,
+              let fix = datagram.body["fix_at_ms"] as? Double, fix.isFinite, fix > 0, fix <= newest.sentAtMs
+        else { return nil }
+        let peer = Rider.all.first { $0.id != rider.id }?.id ?? 0
+        let age = (newest.sentAtMs - fix) / 1000 + max(0, date.timeIntervalSince(newest.receivedAt))
+        return TeamMember(id: "rider\(peer)", name: "Rider \(peer)", status: "live",
+                          position: .init(lat: lat, lon: lon), sampleAgeS: age, positionLimit: 15)
+    }
 }
 
 struct TeamMember: Decodable, Identifiable {
@@ -150,10 +165,26 @@ final class TeamModel: ObservableObject {
         return members
     }
 
+    /// The LoRa position fills in last: only where neither the Pi nor the Mac API
+    /// has a position, and as the only member when neither answers at all.
+    static func withLoRa(_ members: [TeamMember], lora: TeamMember?, now: Date) -> [TeamMember] {
+        guard let lora, lora.coordinate(receivedAt: now, now: now) != nil else { return members }
+        if members.isEmpty { return [lora] }
+        guard members.count == 1, members[0].coordinate(receivedAt: now, now: now) == nil else { return members }
+        var members = members
+        members[0].status = lora.status
+        members[0].position = lora.position
+        members[0].sampleAgeS = lora.sampleAgeS
+        members[0].positionLimit = lora.positionLimit
+        return members
+    }
+
     private func publish() {
         let now = Date()
-        let feed = PiFeed.shared.state(device: PiFeed.device(for: configuration?.address ?? ""))?.teamUWB(at: now)
-        members = Self.merge(pi: piMembers, piAt: piAt, central: centralMembers, centralAt: centralAt, now: now)
+        let state = PiFeed.shared.state(device: PiFeed.device(for: configuration?.address ?? ""))
+        let feed = state?.teamUWB(at: now)
+        let merged = Self.merge(pi: piMembers, piAt: piAt, central: centralMembers, centralAt: centralAt, now: now)
+        members = Self.withLoRa(merged, lora: state?.teamLoRa(at: now), now: now)
             .map { member in
                 var member = member
                 if member.uwb?.distance(receivedAt: now, now: now) == nil, let feed { member.uwb = feed }
@@ -173,8 +204,10 @@ final class TeamModel: ObservableObject {
                 if let found {
                     self.centralMembers = found
                     self.centralAt = started
-                    self.publish()
                 }
+                // Also without an answer: the LoRa position arrives over the Pi's
+                // feed and must show while the Mac API and the Pi API are unreachable.
+                self.publish()
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
             }
         }
