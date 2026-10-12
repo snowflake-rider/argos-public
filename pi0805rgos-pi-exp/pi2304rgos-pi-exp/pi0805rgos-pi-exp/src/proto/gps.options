@@ -1,2 +1,0 @@
-argos.GpsBatch.session_id max_length:36
-argos.GpsBatch.points max_count:60

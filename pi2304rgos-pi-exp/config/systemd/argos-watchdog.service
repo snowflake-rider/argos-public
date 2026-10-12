@@ -1,8 +1,0 @@
-[Unit]
-Description=Argos sensor auto-recovery pass
-
-[Service]
-Type=oneshot
-StateDirectory=argos-watchdog
-ExecStart=%h/argos-pi/watchdog/build/argos-watchdog --argosctl %h/argos-pi/cli/build/argosctl --state %S/argos-watchdog/state.json
-UMask=0077
