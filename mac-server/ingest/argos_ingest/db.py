@@ -1,13 +1,11 @@
-"""PostgreSQL logins and advisory locks of the ingest service."""
-import os
-
+"""The PostgreSQL login and advisory locks of the ingest service."""
 import psycopg
-from psycopg.conninfo import make_conninfo
 
-# The map matcher logs in as the restricted role argos_matched_ingest. An empty
-# connection string makes libpq take everything from the environment: PGHOST,
-# PGPORT, PGDATABASE, PGUSER and PGPASSWORD (see nats/compose.yaml).
-MATCHER_DSN = ""
+# Every worker logs in as the ingest role, argos_matched_ingest (not a
+# superuser; setup-matched-role.py creates it). An empty connection string makes
+# libpq take everything from the environment: PGHOST, PGPORT, PGDATABASE, PGUSER
+# and PGPASSWORD (see nats/compose.yaml).
+DSN = ""
 
 # Advisory locks are (namespace, number) pairs, released at commit. The API
 # takes the same per-user lock (mac-server/api/argos_api/sessions.py), so these
@@ -15,20 +13,6 @@ MATCHER_DSN = ""
 LOCK_NAMESPACE = 8767
 LOCK_GPS_INSERTS = 71
 LOCK_TELEMETRY_INSERTS = 72
-
-
-def writer_dsn():
-    """Login of the GPS and clip-event consumers: the database owner.
-
-    The user and password come from postgres.env (POSTGRES_USER and
-    POSTGRES_PASSWORD), because PGUSER and PGPASSWORD belong to the matcher.
-    libpq still takes the host and port from PGHOST and PGPORT.
-    """
-    return make_conninfo(
-        dbname=os.environ.get("PGDATABASE", "argos"),
-        user=os.environ["POSTGRES_USER"],
-        password=os.environ["POSTGRES_PASSWORD"],
-    )
 
 
 def connect(dsn):

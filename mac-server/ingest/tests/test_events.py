@@ -62,11 +62,10 @@ class PersistenceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         assert DATABASE.startswith('argos_telemetry_test_'), 'refuse a non-test database'
-        cls.dsn = make_conninfo(dbname=DATABASE, user=os.environ['POSTGRES_USER'],
-                               password=os.environ['POSTGRES_PASSWORD'])
+        # Host, port, user and password come from the PG* variables.
+        cls.dsn = make_conninfo(dbname=DATABASE)
         with psycopg.connect(cls.dsn) as db:
             db.execute((Path(__file__).resolve().parents[2] / 'postgres/sql/schema.sql').read_text())
-            db.execute("UPDATE app.users SET userpi=CASE user_id WHEN 1 THEN 'pi0805' ELSE 'pi2304' END")
             db.execute("INSERT INTO app.sessions(session_id,user_id,device,started_at,stopped_at) VALUES ('r1-abc',1,'pi0805','2023-11-14 20:00+00','2023-11-14 23:00+00')")
 
     def setUp(self):

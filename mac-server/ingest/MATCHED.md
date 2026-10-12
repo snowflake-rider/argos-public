@@ -48,16 +48,16 @@ docker compose -f nats/compose.yaml up -d --build ingest
 docker compose -f nats/compose.yaml logs --tail=20 ingest
 ```
 
-Setup provisions the existing `argos_matched_ingest` role for the unified GPS
-and session tables. Credentials stay in
-`~/.config/argos/matched-ingest/ingest.env`.
+Setup creates the ingest role `argos_matched_ingest`, which the whole container
+logs in as (see [README.md](README.md)); the matcher has no login of its own.
+Credentials stay in `~/.config/argos/matched-ingest/ingest.env`.
 
 ## Tests and stopping
 
 Mac unit tests, from `mac-server/ingest` with requirements installed:
 `python -m unittest tests.test_matcher tests.test_match_store -v`.
-Set `ARGOS_MATCH_TEST_POSTGRES=1`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `PGHOST`
-and `ARGOS_MATCH_SCHEMA` to run database tests. They create and remove only a
+Set `ARGOS_MATCH_TEST_POSTGRES=1`, `ARGOS_MATCH_SCHEMA` and an administrator
+login in `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD` to run database tests. They create and remove only a
 uniquely named `argos_matched_test_*` database, connecting to the `postgres`
 maintenance database to do so; `ARGOS_MATCH_SCHEMA` is the path
 to `../postgres/sql/schema.sql`. `ARGOS_MATCH_PI_EVENTS` can point

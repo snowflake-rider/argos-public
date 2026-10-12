@@ -36,7 +36,6 @@ services:
     restart: unless-stopped
     stop_grace_period: 45s
     env_file:
-      - ${HOME}/.config/argos/sim/postgres.env
       - ${HOME}/.config/argos/sim/matched-ingest.env
     environment:
       PGHOST: postgres

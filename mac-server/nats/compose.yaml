@@ -13,21 +13,20 @@ services:
       - nats-data:/data
       - ${HOME}/.config/argos/jetstream/server.conf:/etc/nats/argos.conf:ro
   ingest:
-    # Rider 1 and 2 GPS and telemetry consumers plus Mac map matching, one process.
+    # Rider 1 and 2 GPS and clip-event consumers plus Mac map matching, one process.
     container_name: argos-ingest
     build: ../ingest
     command: ["python", "-m", "argos_ingest.service"]
     restart: unless-stopped
     stop_grace_period: 45s
     env_file:
-      - ../postgres/postgres.env
-      # PGPASSWORD for the restricted map-matching writer below.
+      # PGPASSWORD of the ingest role below (written by ingest/setup-matched-role.py).
       - ${ARGOS_MATCH_SECRET_DIR:-${HOME}/.config/argos/matched-ingest}/ingest.env
     environment:
       PGHOST: postgres
       PGPORT: "5432"
       PGDATABASE: argos
-      # Only the map matcher logs in as this role; GPS and telemetry pass their own.
+      # The ingest role: the one database login of the whole process, not a superuser.
       PGUSER: argos_matched_ingest
       ARGOS_OSRM_URL: "${ARGOS_OSRM_URL:-http://host.docker.internal:15000}"
       NATS_URL: nats://nats:4222

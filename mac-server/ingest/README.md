@@ -16,9 +16,9 @@ decoder → PostgreSQL `app.gps_points`.
 | `argos_ingest/events.py` | `ARGOS_EVENTS` consumer, writes `app.telemetry` |
 | `argos_ingest/matcher.py`, `match_store.py` | Map matching (policy, OSRM, worker loop) and the check and insert of its result; see [MATCHED.md](MATCHED.md) |
 | `argos_ingest/config.py` | Names and limits shared by the modules: riders, device names, session ID length, matching limits |
-| `argos_ingest/db.py` | The two database logins and the advisory locks, each with what it serialises |
+| `argos_ingest/db.py` | The one database login and the advisory locks, each with what it serialises |
 | `proto/gps.proto`, `argos_ingest/gps_pb2.py` | Wire contract (same proto2 labels, field numbers, types and package as the Pi) and its checked-in bindings |
-| `setup-matched-role.py` | Provisions the map matcher's database role |
+| `setup-matched-role.py` | Creates the ingest role (`argos_matched_ingest`), the container's database login, and its password file |
 | `Dockerfile`, `requirements.txt` | Image; it contains only `requirements.txt` and `argos_ingest/` |
 | `tests/` | Unit and opt-in integration tests |
 
@@ -42,13 +42,16 @@ docker compose -f nats/compose.yaml logs --tail 20 ingest
 Before rebuilding, check that the running container matches this source: other
 work may have left undeployed edits here.
 
-The container logs in to PostgreSQL as two roles, both defined in
-`argos_ingest/db.py`. The GPS and events consumers use `POSTGRES_USER` and
-`POSTGRES_PASSWORD` from the existing `postgres/postgres.env` file. The map
-matcher uses the restricted `argos_matched_ingest` role through the standard
-`PGUSER` and `PGPASSWORD` variables. `PGHOST`, `PGPORT` and `PGDATABASE` apply to
-both. The receiver runs as an unprivileged container user and connects over the
-existing Docker network. Both services restart automatically with Docker.
+The whole container logs in to PostgreSQL as one role, the ingest role
+`argos_matched_ingest` (the name dates from when only the map matcher used it).
+It is not a superuser: it has full rights on schema `app` and nothing outside
+it. `python3 ingest/setup-matched-role.py` creates it and writes its password to
+`~/.config/argos/matched-ingest/ingest.env`; run it once before the first start
+(running it again is harmless). The login comes from the standard `PGHOST`,
+`PGPORT`, `PGDATABASE`, `PGUSER` and `PGPASSWORD` variables, set in
+`nats/compose.yaml` and that file (`argos_ingest/db.py`). The receiver runs as an
+unprivileged container user and connects over the existing Docker network. Both
+services restart automatically with Docker.
 
 Connection contract, one stream per rider (`N` is 1 or 2):
 
@@ -171,8 +174,8 @@ References: [Nanopb](https://github.com/nanopb/nanopb),
 plus the Mac map matcher in one process, as the `ingest` service in
 `nats/compose.yaml`. Each consumer keeps its own stream, durable consumer name
 and, for GPS, enforced user ID, so JetStream positions carried over from the
-earlier separate containers. The map matcher logs in to PostgreSQL as the
-restricted `argos_matched_ingest` role; see [MATCHED.md](MATCHED.md). If one
+earlier separate containers. All of them share the one database login described
+above; map matching is described in [MATCHED.md](MATCHED.md). If one
 worker ends, the process exits and Docker restarts all of them; unprocessed
 messages wait in JetStream.
 
@@ -190,6 +193,6 @@ retained; commits precede ACKs. GPS ingestion is independent. See the
 malformed JSON, complete video payloads, concurrent event retries, identity
 conflicts, transaction rollback, read-only access, lost ACKs and offline resume.
 Use a fresh database named `argos_telemetry_test_*` via
-`ARGOS_EVENTS_TEST_DATABASE`, the existing POSTGRES_USER/POSTGRES_PASSWORD, and
+`ARGOS_EVENTS_TEST_DATABASE`, a login in `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD` that may create tables there, and
 an isolated `ARGOS_TEST_NATS_URL` whose host contains `test-nats`. The suite never
 publishes its `sim.*` messages on the production broker.

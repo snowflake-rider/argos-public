@@ -5,8 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from argos_ingest import service
 
-ENV = {"POSTGRES_USER": "u", "POSTGRES_PASSWORD": "p", "NATS_URL": "nats://example:4222",
-       "NATS_AUTH_FILE": os.devnull}
+ENV = {"NATS_URL": "nats://example:4222", "NATS_AUTH_FILE": os.devnull}
 
 
 class ServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -46,11 +45,11 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
                  durable="rider1-postgres", expected_user_id=1),
             dict(subject="argos.rider2.gps.batch", stream="ARGOS_RIDER2_GPS",
                  durable="rider2-postgres", expected_user_id=2)])
-        # GPS and events log in as POSTGRES_USER; the matcher as its own PG* role.
-        gps_dsn = subscribe.await_args.args[0]
-        self.assertIn("user=u", gps_dsn)
-        self.assertEqual(self.events_dsn, gps_dsn)
-        self.assertEqual(self.matcher_dsn, service.db.MATCHER_DSN)
+        # Every worker uses the one login that libpq reads from the PG* variables.
+        for call in subscribe.await_args_list:
+            self.assertEqual(call.args[0], service.db.DSN)
+        self.assertEqual(self.events_dsn, service.db.DSN)
+        self.assertEqual(self.matcher_dsn, service.db.DSN)
         for worker in workers:
             worker.close.assert_awaited_once()
         connection.drain.assert_awaited_once()

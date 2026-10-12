@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Provision a dedicated writer for the unified GPS table."""
+"""Create the ingest role, the one database login of the argos-ingest container.
+
+The role is argos_matched_ingest: not a superuser, with full rights on the
+application schema `app` and nothing outside it. Its password is generated once
+into ~/.config/argos/matched-ingest/ingest.env, which nats/compose.yaml passes
+to the container. Safe to run again: it repeats the same grants and password.
+"""
 import os
 from pathlib import Path
 import re
@@ -28,10 +34,9 @@ DO $$ BEGIN
 END $$;
 GRANT CONNECT ON DATABASE argos TO argos_matched_ingest;
 GRANT USAGE ON SCHEMA app TO argos_matched_ingest;
-GRANT SELECT ON app.users TO argos_matched_ingest;
-GRANT SELECT,INSERT ON app.gps_points TO argos_matched_ingest;
-GRANT SELECT ON app.sessions TO argos_matched_ingest;
-DO $$ BEGIN EXECUTE format('GRANT USAGE ON SEQUENCE %s TO argos_matched_ingest',pg_get_serial_sequence('app.gps_points','point_id')); END $$;
+GRANT ALL ON ALL TABLES IN SCHEMA app TO argos_matched_ingest;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA app TO argos_matched_ingest;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA app TO argos_matched_ingest;
 """
     sql += f"ALTER ROLE argos_matched_ingest PASSWORD '{password}';\nCOMMIT;\n"
     result = subprocess.run(
@@ -40,8 +45,8 @@ DO $$ BEGIN EXECUTE format('GRANT USAGE ON SEQUENCE %s TO argos_matched_ingest',
         input=sql, text=True, capture_output=True,
     )
     if result.returncode:
-        raise SystemExit("Matched schema/role setup failed; check PostgreSQL and existing Argos schemas")
-    print(f"Unified GPS writer ready. Credentials: {secret_file} (mode 0600).")
+        raise SystemExit("Ingest role setup failed; check that PostgreSQL runs and the app schema exists")
+    print(f"Ingest role ready. Credentials: {secret_file} (mode 0600).")
 
 
 if __name__ == "__main__":

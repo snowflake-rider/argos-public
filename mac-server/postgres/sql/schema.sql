@@ -76,7 +76,8 @@ ALTER TABLE ONLY app.sessions
     ADD CONSTRAINT sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES app.users(user_id);
 
 
-INSERT INTO app.users(user_id,username) VALUES (1,'rider1'),(2,'rider2') ON CONFLICT DO NOTHING;
+-- Each rider and the Pi assigned to them. userid (the Google sign-in email) is set after installation.
+INSERT INTO app.users(user_id,username,userpi) VALUES (1,'rider1','pi0805'),(2,'rider2','pi2304') ON CONFLICT DO NOTHING;
 
 CREATE TABLE app.gps_points (
     point_id bigint GENERATED ALWAYS AS IDENTITY,
@@ -202,13 +203,6 @@ DO $$ BEGIN
   GRANT USAGE ON SCHEMA app TO argos_environment_writer;
   GRANT INSERT ON app.environment TO argos_environment_writer;
  END IF;
- IF EXISTS (SELECT FROM pg_roles WHERE rolname='argos_matched_ingest') THEN
-  GRANT USAGE ON SCHEMA app TO argos_matched_ingest;
-  GRANT SELECT ON app.users TO argos_matched_ingest;
-  GRANT SELECT,INSERT ON app.gps_points TO argos_matched_ingest;
-  GRANT SELECT ON app.sessions TO argos_matched_ingest;
-  EXECUTE format('GRANT USAGE ON SEQUENCE %s TO argos_matched_ingest',pg_get_serial_sequence('app.gps_points','point_id'));
- END IF;
 END $$;
 
 -- Shared by fresh installs and the journey-session migration.
@@ -265,3 +259,14 @@ COMMENT ON COLUMN app.gps_points.session_id IS 'User ride containing measurement
 COMMENT ON COLUMN app.gps_points.source_session_id IS 'Original Pi collection/process session ID, preserved independently of the user ride.';
 COMMENT ON COLUMN app.telemetry.session_id IS 'User ride containing sample_time (received_at if unknown); NULL outside a ride or when ownership is unknown.';
 COMMENT ON COLUMN app.telemetry.source_session_id IS 'Collection process identity where known. Original source identifiers also remain in payload.';
+
+-- The ingest role (the one login of argos-ingest): full rights on the application
+-- schema, nothing outside it. Same statements as ../../ingest/setup-matched-role.py.
+DO $$ BEGIN
+ IF EXISTS (SELECT FROM pg_roles WHERE rolname='argos_matched_ingest') THEN
+  GRANT USAGE ON SCHEMA app TO argos_matched_ingest;
+  GRANT ALL ON ALL TABLES IN SCHEMA app TO argos_matched_ingest;
+  GRANT ALL ON ALL SEQUENCES IN SCHEMA app TO argos_matched_ingest;
+  GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA app TO argos_matched_ingest;
+ END IF;
+END $$;

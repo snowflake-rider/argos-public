@@ -131,15 +131,14 @@ class PostgresTests(unittest.TestCase):
     def setUpClass(cls):
         cls.database = "argos_matched_test_" + uuid.uuid4().hex[:12]
         # The maintenance database is used only to create and drop the test database.
-        cls.admin_dsn = make_conninfo(dbname="postgres", user=os.environ["POSTGRES_USER"],
-                                      password=os.environ["POSTGRES_PASSWORD"])
+        # Host, port, user and password come from the PG* variables.
+        cls.admin_dsn = make_conninfo(dbname="postgres")
         cls.dsn = make_conninfo(cls.admin_dsn, dbname=cls.database)
         with psycopg.connect(cls.admin_dsn, autocommit=True) as conn:
             conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(cls.database)))
         try:
             with psycopg.connect(cls.dsn, autocommit=True) as conn:
                 conn.execute(Path(os.environ["ARGOS_MATCH_SCHEMA"]).read_text())
-                conn.execute("UPDATE app.users SET userpi='pi0805' WHERE user_id=1")
         except BaseException:
             cls.tearDownClass()
             raise

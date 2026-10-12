@@ -128,22 +128,17 @@ automatically (see `compose.yaml`); for an existing empty `argos` database run
 the historical migrations in `../records/postgres/migrations/`: they are already
 applied to the live database and are included in `schema.sql`.
 
-**Required step after a fresh install: assign the Pis.** `schema.sql` creates
-users 1 and 2 with a name only. Until `userpi` is set, Pi points are stored
-without a device, so they never join a ride, and the API refuses the rider's
-sign-in (it requires user 1 on `pi0805` or user 2 on `pi2304`, and the rider's
-Google email in `userid`). As the administrator:
+**Required step after a fresh install: set each rider's Google email.**
+`schema.sql` creates user 1 on `pi0805` and user 2 on `pi2304`, so Pi points get
+their device and join rides at once. The API still refuses a rider's sign-in
+until `userid` holds their Google email. As the administrator:
 
 ```sql
-UPDATE app.users SET userpi=CASE user_id WHEN 1 THEN 'pi0805' ELSE 'pi2304' END
-WHERE user_id IN (1,2);
 UPDATE app.users SET userid='<rider Google email>' WHERE user_id=1;  -- and user 2
 ```
 
-The same assignment is made by the ingest tests (`../ingest/tests/test_events.py`,
-`setUpClass`) and by the simulation stack, which copies the live `app.users`
-rows into its own database (`database()` in `../sim-stack/simctl`). The
-service login roles are created by their own setup scripts
+The simulation stack copies the live `app.users` rows over these two
+(`database()` in `../sim-stack/simctl`). The service login roles are created by their own setup scripts
 (`../api/setup.py`, `../ingest/setup-matched-role.py`, `../db-viewer/setup.py`).
 
 ## Changing the live schema

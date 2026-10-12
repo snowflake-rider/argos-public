@@ -33,9 +33,7 @@ async def run():
         loop.add_signal_handler(sig, stop.set)
     servers = os.environ["NATS_URL"].split(",")
     credentials = json.loads(Path(os.environ["NATS_AUTH_FILE"]).read_text())
-    # GPS and clip events are written as the database owner; the matcher has
-    # its own restricted login (db.MATCHER_DSN).
-    dsn = db.writer_dsn()
+    dsn = db.DSN
     # Schema changes belong to explicit migrations, never consumer startup:
     # fail here if app.telemetry lacks a column the events consumer writes.
     with db.connect(dsn) as conn:
@@ -55,7 +53,7 @@ async def run():
         tasks.append(asyncio.create_task(events.consume(
             nc.jetstream(), EVENTS_STREAM, EVENTS_DURABLE, stop, dsn)))
         log.info("Ready: stream=%s durable=%s", EVENTS_STREAM, EVENTS_DURABLE)
-        tasks.append(asyncio.create_task(matcher.run(stop, db.MATCHER_DSN)))
+        tasks.append(asyncio.create_task(matcher.run(stop, dsn)))
         waiter = asyncio.create_task(stop.wait())
         tasks.append(waiter)
         done, _ = await asyncio.wait([*tasks, *(worker.task for worker in workers)],
