@@ -1,0 +1,32 @@
+{
+    "version": 4,
+    "configurations": [
+        {
+            "name": "Mac",
+            "compilerPath": "/usr/bin/clang",
+            "intelliSenseMode": "macos-clang-arm64",
+            "cStandard": "c11",
+            "includePath": [
+                "${workspaceFolder}/src",
+                "${workspaceFolder}/src/generated",
+                "${workspaceFolder}/src/third_party/nanopb",
+                "${workspaceFolder}/src/third_party/cjson",
+                "${workspaceFolder}/**"
+            ],
+            "browse": {
+                "path": ["${workspaceFolder}"],
+                "limitSymbolsToIncludedHeaders": false
+            }
+        },
+        {
+            "name": "Linux",
+            "compilerPath": "/usr/bin/gcc",
+            "intelliSenseMode": "linux-gcc-arm64",
+            "cStandard": "c11",
+            "includePath": [
+                "${workspaceFolder}/**",
+                "${env:HOME}/.local/share/argos-gps/gpsd/runtime/usr/include"
+            ]
+        }
+    ]
+}

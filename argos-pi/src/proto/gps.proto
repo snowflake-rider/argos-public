@@ -1,0 +1,37 @@
+syntax = "proto2";
+
+package argos;
+
+// UTC fields retain the receiver's fractional seconds without timezone conversion.
+message GpsDateTime {
+  required int32 year = 1;
+  required int32 month = 2;
+  required int32 day = 3;
+  required int32 hour = 4;
+  required int32 minute = 5;
+  required double second = 6;
+}
+
+message GpsPosition {
+  required double latitude_deg = 1;
+  required double longitude_deg = 2;
+}
+
+message GpsPoint {
+  // Presence represents validity. An absent position is not a position at (0, 0).
+  optional GpsPosition position = 1;
+  optional double altitude_m = 2;
+  optional double speed_kmh = 3;
+  optional double course_deg = 4;
+  optional GpsDateTime datetime_utc = 5;
+  required int32 satellites_used = 6;
+  required int32 fix_quality = 7;
+  optional double hdop = 8;
+}
+
+message GpsBatch {
+  required uint32 schema_version = 1;
+  required string session_id = 2;
+  required int32 user_id = 3;
+  repeated GpsPoint points = 4;
+}
