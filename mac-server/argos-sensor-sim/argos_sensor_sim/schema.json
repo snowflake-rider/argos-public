@@ -10,18 +10,17 @@
     "scenarios": "List supported scenarios and their descriptions.",
     "sample": "One snapshot; --at SECONDS --seed N --epoch-ms MS --scenario NAME --sensors CSV; --api projects HTTP payloads.",
     "run": "NDJSON readings at independent sensor cadences; --duration SECONDS (default 10, 0 until stopped), --fast skips waiting.",
-    "publish": "Publish the data field as JSON to explicit --nats-url URL under --namespace sim.argos; optional --jetstream requires existing stream PubAcks. Stdout is NDJSON acknowledgments.",
     "serve": "Foreground HTTP server; --host 127.0.0.1 --port 28766 by default, 0 chooses an available port. First stdout line is server.ready. --phone-udp IPV4:PORT also sends the Pi's phone feed as UDP datagrams to loopback or a Tailscale address.",
     "status": "GET /sim/status from --url http://127.0.0.1:28766.",
     "scenario": "POST /sim/control to select a named scenario on the running server. Elapsed time, position and run ID continue."
   },
   "shared_options": {
     "seed": "Integer 0..4294967295, default 1; controls bounded measurement noise independently of read order.",
-    "epoch_ms": "Sample defaults to 1700000000000; run, publish and serve default to current Unix milliseconds.",
+    "epoch_ms": "Sample defaults to 1700000000000; run and serve default to current Unix milliseconds.",
     "run_id": "1..36 letters, digits, underscores or hyphens; sample defaults to sample, streaming/server commands to a fresh UUID.",
     "rider_id": "1 or 2, default 1; peer is the other rider, about 32 m away on the same synthetic loop.",
     "speed_kmh": "0..60, default 18; smooth variation within 10 percent. 0 simulates stopped riders.",
-    "namespace": "Default sim.argos. Must start sim. and contain literal tokens; production argos subjects cannot be selected.",
+    "namespace": "Default sim.argos. Prefix of each reading's subject label. Must start sim. and contain literal tokens; production argos subjects cannot be selected.",
     "json": "Accepted for explicitness; JSON is already the default. Help is text."
   },
   "sensors": {
@@ -66,10 +65,10 @@
   "semantics": {
     "stdout": "JSON/NDJSON only, no progress banners. run writes one record per sensor tick, ordered by time then sensor list order; no summary line.",
     "stderr": "Errors are JSON {schema_version, ok:false, error:{code,message}}. No tokens are printed.",
-    "exit_codes": {"0": "Completed or stopped with SIGINT/SIGTERM/closed stdout", "2": "Invalid arguments", "3": "Transport/dependency failure"},
+    "exit_codes": {"0": "Completed or stopped with SIGINT/SIGTERM/closed stdout", "2": "Invalid arguments", "3": "Transport failure"},
     "timing": "Timestamps are Unix milliseconds except iOS timestamps (seconds), LoRa time (UTC ISO8601), and durations explicitly suffixed _s/_seconds. duration endpoint excluded. --fast preserves simulation time, not wall time.",
     "missing": "Null is unavailable. Zero is a valid speed, distance or count; fresh empty radar frames are SAFE. sampled_at_ms is the scheduled tick; unavailable data does not claim a successful measurement.",
-    "publishing": "NATS receives data only, not the run envelope, on sim.argos.riderN.<suffix>. Core flush confirms broker roundtrip, not persistence or consumer delivery. --jetstream confirms a stream PubAck, not PostgreSQL ingestion.",
-    "scope": "Host simulation only. No serial/BLE access, GPSD writes, production DB writes, radio setup, iPhone CoreLocation injection, historical GPS protobuf batches, OSRM matching, or video generation. LoRa/UWB/radar/vision NATS subjects are simulator contracts, not claims of existing Pi publishers."
+    "subject": "Each reading is labelled sim.argos.riderN.<suffix>. The label is not published anywhere: the CLI has no NATS client.",
+    "scope": "Host simulation only. No serial/BLE access, GPSD writes, production DB writes, radio setup, iPhone CoreLocation injection, historical GPS protobuf batches, OSRM matching, or video generation. No NATS publishing. Subject labels are simulator names, not claims of existing Pi publishers."
   }
 }

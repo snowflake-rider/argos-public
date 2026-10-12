@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture with the Pi C publisher; use the installed Mesh tunnel and JetStream events."""
+"""Capture with the Pi C publisher; use the installed com.argos.tailscale-ingest-tunnel and JetStream events."""
 import argparse
 import math
 import shlex

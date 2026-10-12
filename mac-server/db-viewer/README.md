@@ -20,12 +20,13 @@ The role has SELECT privileges, read-only transactions by default, and a
 30-second statement timeout. It cannot modify application tables.
 
 Expand **app** and open **gps_points** for GPS readings. The five physical tables
-and two derived views all belong to app. Hide Routines in the entity filter to
+and three derived views (`location`, `matched_gps_points`, `rides`) all belong to app. Hide Routines in the entity filter to
 avoid the many PostgreSQL/PostGIS/Timescale functions.
 
-Open **telemetry** for UWB/radar/LoRa, video references and detection counts. Sort
-**received_at descending** and filter **kind** (`uwb`, `radar`, `lora`, `video`,
-`detections`, or `other`). `events` has been retired.
+Open **telemetry** for video references and detection counts. Sort
+**received_at descending** and filter **kind** (`video`, `detections`, or
+`other`). UWB, radar and LoRa rows were removed on 2026-10-12, when the Pis
+stopped sending them to the Mac. `events` has been retired.
 
 For recent arrivals, run:
 

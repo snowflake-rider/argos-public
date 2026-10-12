@@ -107,8 +107,8 @@ the KHS rider filter, and the empty matched-GPS selection. The rider-stats
 dashboard now has a **Rides · session maps** link; its queries were preserved.
 Both Pis continued delivering fresh GPS points after publishing.
 The final cloud export's panel SQL and map settings match `rides.json`.
-Screenshots: `validation/rides-view-overview-20261012.png` and
-`validation/rides-session-maps-20261012.png`.
+Screenshots: `../records/grafana-cloud/rides-view-overview-20261012.png` and
+`../records/grafana-cloud/rides-session-maps-20261012.png`.
 
 Reference: [Grafana Geomap](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/geomap/).
 
@@ -131,7 +131,7 @@ Both initially showed 4.88 km and 9.9 km/h. The ride table also showed LJH's
 distance, although the current query displays 0 km and `no GPS` for that case.
 The query currently includes demo records in the totals. The saved default is
 the last 30 days in Asia/Seoul, refreshing every five minutes. Initial screenshot:
-`validation/rider-stats-20261012.jpg`.
+`../records/grafana-cloud/rider-stats-20261012.jpg`.
 
 At the user's request on 2026-10-12, KHS's existing 1,776 synthetic points were
 adjusted to increase both distance and moving speed by 10%. The synthetic path
@@ -140,7 +140,7 @@ measurement/receipt times, ride membership, and synthetic labels were preserved.
 Grafana now shows KHS at **5.37 km / 10.9 km/h**, while LJH remains at
 **4.88 km / 9.9 km/h**. All four queries and ongoing Pi ingestion were verified.
 The other 1,792 ride-linked GPS rows and all three sessions were unchanged.
-Updated dashboard screenshot: `validation/rider-stats-khs-plus10-20261012.jpg`.
+Updated dashboard screenshot: `../records/grafana-cloud/rider-stats-khs-plus10-20261012.jpg`.
 
 After the cleanup below, session counts were pi0805: 1 and pi2304: 1, both demo rides.
 At the user's request on 2026-10-12, LJH's 21-second app session
@@ -150,7 +150,7 @@ fields and the 3,561 demo GPS rows were unchanged. Both Grafana and Beekeeper
 now show two sessions, and new GPS ingestion from both Pis was verified.
 Recovery backup and guarded restore SQL:
 `~/.local/state/argos/database-maintenance/remove-ljh-short-session-20261011T190948Z/`.
-Screenshot: `validation/sessions-demo-only-20261012.png`.
+Screenshot: `../records/grafana-cloud/sessions-demo-only-20261012.png`.
 
 Beekeeper had previously displayed five old sessions with an
 `Updated 3 hours ago` status; refreshing showed the then-current three before
@@ -214,9 +214,9 @@ defaulted to 1 by this Grafana version. Endpoint text requires `mode: field`.
 Before/after exports and query results are retained privately at
 `~/.local/state/argos/grafana-cloud/maps-20261012/`.
 
-Screenshots: `validation/session-gps-khs-20261012.jpg`,
-`validation/session-gps-ljh-20261012.jpg`, and
-`validation/session-speed-ljh-20261012.jpg`.
+Screenshots: `../records/grafana-cloud/session-gps-khs-20261012.jpg`,
+`../records/grafana-cloud/session-gps-ljh-20261012.jpg`, and
+`../records/grafana-cloud/session-speed-ljh-20261012.jpg`.
 Reference: [Grafana Geomap documentation](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/geomap/).
 
 ### KHS Madu station → Hosu-ro 550
@@ -259,8 +259,8 @@ Private recovery files, generated points, route, guarded append SQL, and query
 verification: `~/.local/state/argos/database-maintenance/add-khs-hosu550-20261012/`.
 Dashboard before/after exports:
 `~/.local/state/argos/grafana-cloud/hosu550-20261012/`.
-Screenshots: `validation/session-hosu550-map-20261012.jpg` and
-`validation/session-hosu550-info-20261012.jpg`.
+Screenshots: `../records/grafana-cloud/session-hosu550-map-20261012.jpg` and
+`../records/grafana-cloud/session-hosu550-info-20261012.jpg`.
 
 ## Validation
 
@@ -271,7 +271,7 @@ Screenshots: `validation/session-hosu550-map-20261012.jpg` and
 - At approximately 20:59 KST, both Pis had 900 points received in the last 15 minutes.
 - PostgreSQL confirmed the connection role can SELECT GPS points and cannot
   INSERT, UPDATE, or DELETE them.
-- Screenshot: `validation/dashboard.jpg`.
+- Screenshot: `../records/grafana-cloud/dashboard.jpg`.
 
 The user supplied the PDC token after creating it in Grafana; the UI showed
 `No expiry`. The token is stored only in `.secrets/pdc.env` inside this Dropbox

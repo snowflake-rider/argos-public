@@ -1,4 +1,4 @@
-"""One deterministic timeline shared by stdout, NATS, and HTTP adapters.
+"""One deterministic timeline shared by the stdout and HTTP adapters.
 
 The route is a synthetic oval near Ilsan Lake Park, not a road-routed track.
 Hardware fields follow the Pi GPS live, UWB recorder, radar, LoRa and counts

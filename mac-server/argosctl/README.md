@@ -28,8 +28,7 @@ are supported; the launcher resolves its actual source location.
 
 `pi0805` and `pi2304` retain their existing SSH aliases for user/key selection and
 pin their documented `pi0805.example-tailnet.ts.net` / `pi2304.example-tailnet.ts.net`
-destinations. This also supports the Mac sensor bridge running under launchd,
-without requiring the Tailscale GUI CLI to produce JSON in a service environment.
+destinations, so they work without asking the Tailscale CLI.
 Other devices must resolve
 unambiguously through `tailscale status --json` to a Tailscale IP. There is no
 LAN fallback. SSH requires an existing trusted host key and key authentication;
@@ -50,8 +49,7 @@ make -C argos-pi test-cli
 python3 -m unittest discover -s mac-server/argosctl/tests -v
 ```
 
-Tests use fixture databases and mock transports; no live SSH connection is
-required. They cover one-request SSH dispatch, safe quoting, tailnet selection,
+Tests use mock transports; no live SSH connection is required. They cover one-request SSH dispatch, safe quoting, tailnet selection,
 argument validation before network access, time/output bounds, partial failures,
 JSON protocol validation, and schema agreement with the native helper.
 

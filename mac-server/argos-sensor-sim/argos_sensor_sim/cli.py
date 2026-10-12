@@ -1,6 +1,5 @@
 """CLI contract: JSON results, NDJSON streams, JSON errors on stderr."""
 import argparse
-import asyncio
 import ipaddress
 import json
 import os
@@ -16,7 +15,6 @@ import uuid
 
 from . import VERSION
 from .model import Config, SCENARIOS, SENSORS, Simulation, finite
-from .publisher import PublishError, publish
 from .server import DEFAULT_TOKEN, SimulatorServer, validate_token
 
 
@@ -53,7 +51,7 @@ def phone_target(text):
 
 
 def parser():
-    root = Parser(prog="argos-sensor-sim", description="Synthetic Pi sensor streams for CLI, NATS and iOS HTTP consumers. No arguments runs all sensors for 10 seconds.")
+    root = Parser(prog="argos-sensor-sim", description="Synthetic Pi sensor streams for CLI and iOS HTTP consumers. No arguments runs all sensors for 10 seconds.")
     root.add_argument("--version", action="version", version=json.dumps({"name": "argos-sensor-sim", "version": VERSION}))
     root.add_argument("--json", action="store_true", help="JSON is already the default")
     commands = root.add_subparsers(dest="command", required=True)
@@ -62,31 +60,27 @@ def parser():
                             ("scenarios", "List normal and failure scenarios"),
                             ("sample", "Return a deterministic snapshot, without waiting"),
                             ("run", "Stream newline-delimited JSON sensor readings"),
-                            ("publish", "Publish JSON readings to simulator NATS subjects"),
                             ("serve", "Serve authenticated Pi-compatible HTTP endpoints"),
                             ("status", "Inspect a running HTTP simulator"),
                             ("scenario", "Set a running HTTP simulator's scenario")):
         command = commands.add_parser(name, help=help_text, description=help_text)
         command.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
-        if name in ("sample", "run", "publish", "serve"):
+        if name in ("sample", "run", "serve"):
             command.add_argument("--seed", type=int, default=1)
             command.add_argument("--epoch-ms", type=int, help="Fixed start time; sample defaults to 1700000000000, other modes to now")
             command.add_argument("--run-id", help="Stable replay ID; defaults to sample or a fresh UUID")
             command.add_argument("--speed-kmh", type=float, default=18, help="Baseline speed, 0..60; varies gently by 10%%")
             command.add_argument("--rider-id", type=int, choices=(1, 2), default=1)
             command.add_argument("--scenario", choices=list(SCENARIOS), default="healthy")
-            command.add_argument("--namespace", default="sim.argos", help="NATS subjects, must start with sim.")
-        if name in ("sample", "run", "publish"):
+            command.add_argument("--namespace", default="sim.argos", help="Prefix of each reading's subject label, must start with sim.")
+        if name in ("sample", "run"):
             command.add_argument("--sensors", type=sensor_names, default=list(SENSORS), help="Comma-separated sensor names (default: all five)")
         if name == "sample":
             command.add_argument("--at", type=float, default=0, help="Elapsed seconds")
             command.add_argument("--api", action="store_true", help="Show HTTP endpoint payloads instead of sensor payloads")
-        if name in ("run", "publish"):
+        if name == "run":
             command.add_argument("--duration", type=float, default=10, help="Seconds to emit, exclusive endpoint; 0 runs until stopped")
             command.add_argument("--fast", action="store_true", help="Emit a finite timeline without sleeping")
-        if name == "publish":
-            command.add_argument("--nats-url", required=True, help="Explicit nats:// or tls:// simulator broker, no embedded credentials")
-            command.add_argument("--jetstream", action="store_true", help="Require PubAck from an existing stream; never creates or edits streams")
         if name == "serve":
             command.add_argument("--host", default="127.0.0.1")
             command.add_argument("--port", type=int, default=28766, help="HTTP port (0 chooses a free port)")
@@ -163,15 +157,11 @@ def run(args):
         finite(args.duration, 0, 86400, "duration seconds")
         if args.fast and args.duration == 0:
             raise ValueError("--fast requires a finite, positive --duration")
-        if args.command == "publish":
-            asyncio.run(publish(simulation, args.scenario, args.sensors, args.duration,
-                                not args.fast, args.nats_url, args.jetstream, emit))
-        else:
-            start = time.monotonic()
-            for event in simulation.events(args.duration, args.sensors, args.scenario):
-                if not args.fast:
-                    time.sleep(max(0, start + event["elapsed_ms"] / 1000 - time.monotonic()))
-                emit(event)
+        start = time.monotonic()
+        for event in simulation.events(args.duration, args.sensors, args.scenario):
+            if not args.fast:
+                time.sleep(max(0, start + event["elapsed_ms"] / 1000 - time.monotonic()))
+            emit(event)
 
 
 def main(argv=None):
@@ -198,9 +188,8 @@ def main(argv=None):
     except (ValueError, OverflowError) as exc:
         emit({"schema_version": 1, "ok": False, "error": {"code": "invalid_argument", "message": str(exc)}}, sys.stderr)
         return 2
-    except (OSError, PublishError, urllib.error.URLError) as exc:
-        message = str(exc) if isinstance(exc, PublishError) else f"Transport failed ({type(exc).__name__})"
-        emit({"schema_version": 1, "ok": False, "error": {"code": "transport_error", "message": message}}, sys.stderr)
+    except (OSError, urllib.error.URLError) as exc:
+        emit({"schema_version": 1, "ok": False, "error": {"code": "transport_error", "message": f"Transport failed ({type(exc).__name__})"}}, sys.stderr)
         return 3
     finally:
         signal.signal(signal.SIGTERM, old)

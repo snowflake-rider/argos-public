@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+QWEN_LAB_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+QWEN_LAB_ENV="${XDG_DATA_HOME:-$HOME/.local/share}/argos-qwen-tts/.venv"
+exec env UV_PROJECT_ENVIRONMENT="$QWEN_LAB_ENV" uv run --project "$QWEN_LAB_DIR" \
+  python "$QWEN_LAB_DIR/clone.py" "$@"

@@ -3,7 +3,7 @@
   "info": {
     "title": "Argos central API",
     "version": "2.0.0",
-    "description": "Native iOS ride sessions and internal PostgreSQL GPS reads."
+    "description": "Argos central API on the Mac. Two credential families, both sent as Authorization: Bearer: a Google ID token for the iOS rider endpoints (session, session points, history, commentary, environment) and the shared ARGOS_API_TOKEN for the internal GET-only readers (default security). /health needs no credential. The API reads and writes PostgreSQL only; it does not call OSRM."
   },
   "servers": [
     {
@@ -19,6 +19,8 @@
     "/v1/users": {
       "get": {
         "operationId": "getUsers",
+        "deprecated": true,
+        "description": "no known caller; planned for removal",
         "parameters": [
           {
             "in": "query",
@@ -117,6 +119,8 @@
     "/v1/gps/sessions": {
       "get": {
         "operationId": "getSessions",
+        "deprecated": true,
+        "description": "no known caller; planned for removal",
         "parameters": [
           {
             "in": "query",
@@ -224,6 +228,8 @@
     "/v1/gps/points": {
       "get": {
         "operationId": "getPoints",
+        "deprecated": true,
+        "description": "no known caller; planned for removal",
         "parameters": [
           {
             "in": "query",
@@ -604,7 +610,8 @@
                       },
                       "revision": {
                         "type": "integer",
-                        "minimum": 0
+                        "minimum": 0,
+                        "maximum": 2147483646
                       }
                     }
                   }
@@ -651,6 +658,209 @@
           },
           "503": {
             "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/v1/session/points": {
+      "post": {
+        "operationId": "postSessionPoints",
+        "summary": "Append iPhone GPS points to one of the rider's own rides",
+        "description": "Append-only: an upload repeated after a lost reply is stored again. Rows are stored in app.gps_points as raw points of the ride's paired phone (iphone08 for a pi0805 ride, iphone23 for pi2304); the device is taken from the owned ride, never from the caller. Each point is linked to the ride containing its time, so a point from a pause or before Start is stored without a ride. speed_mps is stored as km/h. Body limit 65536 bytes; no query parameters.",
+        "security": [
+          {
+            "googleIDToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhonePointsUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Number of points stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "stored"
+                  ],
+                  "properties": {
+                    "stored": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 200
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body, field, range or point time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid Google ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Inactive or unregistered rider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session absent or not owned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body larger than 65536 bytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/environment/latest": {
+      "get": {
+        "operationId": "getLatestEnvironment",
+        "summary": "Newest STM32 room reading",
+        "description": "Fixed STM32 room sensor, shared by all signed-in riders and not tied to a ride. Returns the newest app.environment row of device stm32 from the last day, or null. No query parameters.",
+        "security": [
+          {
+            "googleIDToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest reading or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "environment"
+                  ],
+                  "properties": {
+                    "environment": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Environment"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown query parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid Google ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Inactive or unregistered rider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Read-only endpoint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -744,7 +954,7 @@
       "get": {
         "operationId": "getRideHistoryPoints",
         "summary": "Read a completed ride’s route by measurement time",
-        "description": "Read-only Google-authenticated history. Only sessions with both start and end timestamps are returned. No caller-supplied user_id is accepted. Uses usable raw iPhone points if present, otherwise the ride’s Pi; never mixes sources. Cursor retains source and receipt cutoff. Follow next_cursor while more is true. Missing, unfinished or other-owned rides return 404; an empty finished ride returns points: [].",
+        "description": "Read-only Google-authenticated history. Only sessions with both start and end timestamps are returned. No caller-supplied user_id is accepted. Both GPS sources are used: the paired phone is preferred and the ride’s Pi fills the times where the phone has no usable fix within 5 seconds. source is iphone when the ride has any usable phone fix, otherwise the Pi name. Cursor retains source and receipt cutoff. Follow next_cursor while more is true. Missing, unfinished or other-owned rides return 404; an empty finished ride returns points: [].",
         "security": [
           {
             "googleIDToken": []
@@ -940,7 +1150,8 @@
     "securitySchemes": {
       "bearerAuth": {
         "type": "http",
-        "scheme": "bearer"
+        "scheme": "bearer",
+        "description": "Shared private ARGOS_API_TOKEN for trusted Mac services (light, STM32 feed). GET/HEAD only; rejected by the Google-authenticated endpoints."
       },
       "googleIDToken": {
         "type": "http",
@@ -1105,10 +1316,16 @@
             ]
           },
           "satellites_used": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "fix_quality": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         }
       },
@@ -1328,14 +1545,23 @@
             ]
           },
           "satellites_used": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "fix_quality": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "session_id": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "iOS ride; null outside a ride."
           },
           "recorded_at": {
             "type": [
@@ -1453,7 +1679,8 @@
           "lat",
           "lon",
           "speed_kmh",
-          "synthetic"
+          "synthetic",
+          "matched"
         ],
         "properties": {
           "id": {
@@ -1483,6 +1710,10 @@
           },
           "synthetic": {
             "type": "boolean"
+          },
+          "matched": {
+            "type": "boolean",
+            "description": "True for a road-matched (inferred) position that replaces the measured fixes it was derived from; speed_kmh stays the measured one."
           }
         }
       },
@@ -1565,6 +1796,130 @@
           },
           "more": {
             "type": "boolean"
+          }
+        }
+      },
+      "PhonePoint": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t_ms",
+          "lat",
+          "lon",
+          "accuracy_m"
+        ],
+        "properties": {
+          "t_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Measurement time, UTC Unix milliseconds; at most 7 days old and at most 120 seconds ahead of the server."
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lon": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "accuracy_m": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000,
+            "description": "Core Location horizontal accuracy radius in metres."
+          },
+          "altitude_m": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -1000,
+            "maximum": 20000
+          },
+          "speed_mps": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Metres per second as Core Location reports it."
+          },
+          "course_deg": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 360
+          }
+        }
+      },
+      "PhonePointsUpload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session_id",
+          "points"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical lower-case UUID returned by /v1/session."
+          },
+          "points": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/PhonePoint"
+            }
+          }
+        }
+      },
+      "Environment": {
+        "type": "object",
+        "required": [
+          "device",
+          "temperature_c",
+          "humidity_pct",
+          "light_pct",
+          "received_at_ms",
+          "age_seconds"
+        ],
+        "properties": {
+          "device": {
+            "type": "string",
+            "const": "stm32"
+          },
+          "temperature_c": {
+            "type": "number"
+          },
+          "humidity_pct": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "light_pct": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Relative brightness, not lux; null when the board's read failed."
+          },
+          "received_at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Mac receipt time, UTC Unix milliseconds; the board has no clock."
+          },
+          "age_seconds": {
+            "type": "number",
+            "description": "Server time minus receipt time."
           }
         }
       }

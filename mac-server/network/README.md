@@ -1,6 +1,7 @@
-# Tailscale ingress tunnel
+# Tailscale ingest tunnels
 
-This is the Mac launchd template for the existing pi0805 deployment. Tailscale
+One SSH tunnel per Pi carries its data to the Mac broker. This folder holds the
+Mac launchd template for pi0805; pi2304 is described at the end. Tailscale
 must be connected on both machines. SSH uses the existing `pi0805` alias for
 its user/key, but pins the destination to the Pi's verified Tailscale MagicDNS
 name and disables SSH proxies. A Tailscale outage must not fall back to another
@@ -36,10 +37,26 @@ launchctl bootstrap "gui/$(id -u)" "$agent"
 When replacing this same agent, run `launchctl bootout
 "gui/$(id -u)/com.argos.tailscale-ingest-tunnel"` before installing. Check the
 new agent with `launchctl print` and inspect its SSH socket with `lsof -nP -a
--p PID -iTCP`. It must connect to the Pi's Tailscale address. Compare source
-`fix` row IDs, the publisher's outbox checkpoint, and fresh consumer database
-commits as described in `../../argos-pi/docs/TAILSCALE.md`.
+-p PID -iTCP`. It must connect to the Pi's Tailscale address. Then confirm that
+data arrives: `mac-server/argosctl/argosctl --host pi0805 status --json` shows
+the Pi's publishing state, and new `app.gps_points` rows for the rider have a
+fresh `received_at`. See `../../argos-pi/docs/TAILSCALE.md`.
 
-These files only manage the network tunnel. The master broker/consumer source
-directory was absent from this workspace during the 2026-10-11 cleanup; the
-existing Docker services were preserved, not recreated.
+## pi2304 (rider 2)
+
+pi2304 has its own agent, `com.argos.pi2304-ingest-tunnel`, installed at
+`~/Library/LaunchAgents/com.argos.pi2304-ingest-tunnel.plist`. There is no
+separate template: it is this one with three differences.
+
+| | pi0805 | pi2304 |
+| --- | --- | --- |
+| Label | `com.argos.tailscale-ingest-tunnel` | `com.argos.pi2304-ingest-tunnel` |
+| SSH destination | alias `pi0805`, pinned with `HostName=pi0805.example-tailnet.ts.net`, `StrictHostKeyChecking=yes`, no proxy | alias `pi2304` as configured in `~/.ssh/config` (no pinning options) |
+| Forwards | `14222` → Mac `4222` (broker) and `18091` → Mac `8091` (video recorder) | `14222` → Mac `4222` only |
+| Log | `~/.config/argos/jetstream/rider1-tunnel.log` | `~/.config/argos/jetstream/rider2-tunnel.log` |
+
+Each Pi's `argos-sensor-stream` connects to its own `127.0.0.1:14222`.
+
+These files only manage the network tunnel. The broker and ingest are in
+[../nats/](../nats/README.md); the start order for everything on the Mac is in
+[../README.md](../README.md).

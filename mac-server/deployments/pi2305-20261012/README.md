@@ -62,7 +62,7 @@ and enabled on 2026-10-12. The agent uses the same unit and pinned release as
 pi0805, listens only on `100.64.10.3:45876`, and has its own pairing token.
 The existing Mac hub collects its system metrics. See
 [Beszel operations](../../beszel/README.md) and
-[verification](../../beszel/validation-pi2305.json).
+[verification](../../records/beszel/validation-pi2305-20261012.json).
 
 No sensor devices are attached. UART overlays, hardware-specific service
 overrides, USB/BLE bindings, rider identity, NATS credentials, LoRa pairing

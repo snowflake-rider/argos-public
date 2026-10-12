@@ -63,7 +63,7 @@ class HostCLI(unittest.TestCase):
         self.assertEqual(actual, value)
 
     def test_invalid_commands_and_arguments_never_connect(self):
-        cases = ["--host pi0805 service restart gps", "--host pi0805 sensors latest lora",
+        cases = ["--host pi0805 service restart gps", "--host pi0805 sensors latest vision",
                  "--host pi0805 logs unknown", "--host pi0805 logs gps --since 0s",
                  "--host pi0805 logs gps --since 8d", "--host pi0805 status --limit 20",
                  "--host pi0805 status --since 5m", "status", "--remote-bin /tmp/helper status"]
@@ -142,7 +142,7 @@ class HostCLI(unittest.TestCase):
     def test_native_argument_errors_and_missing_database(self):
         for args in [["service", "restart", "gps"], ["status", "--since", "5m"],
                      ["logs", "radar", "--limit", "0"], ["logs", "radar", "--since", "1m;id"],
-                     ["sensors", "latest", "lora"], ["--root", "relative", "status"]]:
+                     ["sensors", "latest", "vision"], ["--root", "relative", "status"]]:
             result = subprocess.run([str(NATIVE), *args], capture_output=True)
             self.assertEqual(result.returncode, 2)
             self.assertFalse(result.stderr)

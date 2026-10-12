@@ -39,4 +39,4 @@ remain installed. No source values were rewritten.
 These receipt checks do not assert a current valid satellite fix. GPS no-fix
 readings continue to be retained without substituting coordinates or times.
 Private detailed logs, two full backups, rollback image tags, and dashboard
-backups are in the recovery folder documented in [README.md](README.md).
+backups are in the recovery folder documented in [README.md](../../postgres/README.md).

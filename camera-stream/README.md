@@ -12,7 +12,7 @@ python3 camera-stream/run-jetstream.py --check
 python3 camera-stream/run-jetstream.py --seconds 600 --size 640x480 --fps 30
 ```
 
-Use the installed `com.argos.mesh-ingest-tunnel` LaunchAgent. The Pi publisher
+Use the installed `com.argos.tailscale-ingest-tunnel` LaunchAgent. The Pi publisher
 source is [argos-pi/camera-stream](../argos-pi/camera-stream/README.md).
 See [primary messaging setup](../mac-server/nats/README.md) and
 [the recorder](../mac-server/video-ingest/README.md).

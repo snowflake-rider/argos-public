@@ -1,22 +1,15 @@
-# Deployment records (historical)
+# Deployments
 
-These folders are evidence from the 2026-10-11 deployments: before/after status,
-logs, hashes, recovery archives and the scripts that were run then. They are
-kept as a record only.
+Only the current record is kept here:
 
-**Do not rerun the scripts here.** They target a system that no longer exists:
+- [pi2305-20261012](pi2305-20261012/README.md): the prepared Pi 5 with no
+  sensors or rider.
 
-- The Pi SQLite recorder, forwarder and matcher were removed on 2026-10-12; the
-  Pis now run one process, `argos-sensor-stream`, built from `argos-pi` `main`.
-- UWB, radar and LoRa are no longer sent to the Mac. The broker accepts only
-  `argos.riderN.gps.batch` from a Pi, and `ARGOS_EVENTS` holds only video clip
-  events, so `extend-events-stream.py`, `verify-all-uwb.py` and the
-  `verify-mac-db.py` checks no longer apply.
-- `argos-lora.service` and `argos-rear-radar.service` are retired; both run
-  inside the sensor stream.
-- The iOS Telemetry screen reads the Pi's UDP feed. `GET /v1/telemetry` and
-  `GET /v1/lora` were removed from `gps-api` and both Pis on 2026-10-12.
+The 2026-10-11 deployment records moved to
+[../records/deployments/](../records/deployments/README.md); they are history
+and their scripts must not be rerun. Their recovery archives are in
+[../backups/](../backups/README.md).
 
-For the current system see [AGENTS.md](../../AGENTS.md), [RASPI.md](../../RASPI.md)
-and `argos-pi/docs/`. To deploy a Pi today: pull `main` on the Pi, run
-`make -C src`, and restart `argos-jetstream.service`.
+To deploy a Pi today: pull `argos-pi` `main` on the Pi, run `make -C src`, and
+restart `argos-jetstream.service`. See [AGENTS.md](../../AGENTS.md) and
+[RASPI.md](../../RASPI.md).

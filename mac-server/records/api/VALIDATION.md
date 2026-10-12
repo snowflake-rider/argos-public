@@ -17,7 +17,7 @@
   succeeded for both users. Unauthenticated requests still return 401.
 - At this validation, the connected STM32 consumed these results via the local
   TCP bridge. That bridge was subsequently retired; its hardware captures are
-  preserved in the recovery archive listed in [STM32 operations](../../STM32.md).
+  preserved in the recovery archive listed in [STM32 operations](../../../STM32.md).
 - No production GPS data or database schema was changed by the endpoint work.
 
 # Historical validation — 2026-10-08 (Asia/Seoul)

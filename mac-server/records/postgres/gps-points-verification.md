@@ -27,8 +27,8 @@ were healthy in 9.707 seconds. Pis and JetStream stayed running.
 - Beekeeper refreshed to six actual app tables; gps_points was opened and sorted
   by received_at descending. The two compatibility views store no duplicate data.
 
-Run [verify_gps_points.sql](verify_gps_points.sql) for read-only schema, provenance,
-view coverage, role, and receipt checks. Recovery instructions are in [README.md](README.md).
+Run [verify_gps_points.sql](../../postgres/verify_gps_points.sql) for read-only schema, provenance,
+view coverage, role, and receipt checks. Recovery instructions are in [README.md](../../postgres/README.md).
 
 Private evidence and recovery location:
 

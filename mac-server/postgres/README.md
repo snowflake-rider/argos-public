@@ -1,15 +1,51 @@
 # Argos PostgreSQL
 
-The live database is `argos`. Browse the `app` schema in Beekeeper Studio.
-The read-only viewer configuration is documented in [db-viewer](../db-viewer/README.md).
+The Mac's one database: container `argos-postgres-postgres-1` (TimescaleDB/PostGIS
+image), database `argos`, application schema `app`, on Mac loopback port 5432.
+Browse it in Beekeeper Studio with the read-only login described in
+[db-viewer](../db-viewer/README.md).
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `sql/schema.sql` | The whole current schema. The only source for a new empty database; also mounted by the simulation stack and loaded by the ingest and API tests |
+| `compose.yaml`, `environment.yaml` | The container. The running container was created from both files, so pass both |
+| `postgres.env` | Administrator credentials (not in Git) |
+| `apply-schema.sh` | Loads `sql/schema.sql` into an empty `argos` database; refuses when tables exist |
+| `verify_sessions.sql`, `verify_telemetry.sql`, `verify_gps_points.sql` | Read-only checks of the live schema |
+| `backups/` | Recovery copies of rows removed on 2026-10-12. Do not edit |
+| [SCHEMA_REVIEW.md](SCHEMA_REVIEW.md) | One-paragraph summary of what is stored |
+
+Applied migrations, verification reports and the Ilsan demonstration data are
+history, kept in [../records/postgres/](../records/postgres/).
+
+## Run and check
+
+From `mac-server/postgres`:
+
+```sh
+docker compose -f compose.yaml -f environment.yaml up -d
+docker compose -f compose.yaml -f environment.yaml ps
+# Read-only checks, as the administrator inside the container:
+docker compose exec -T postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d argos' < verify_sessions.sql
+```
+
+The data is in the external Docker volume `argos-postgres-data`.
+There is no test suite in this folder: the schema is exercised by the
+[ingest](../ingest/README.md) and [API](../api/README.md) tests, which load
+`sql/schema.sql` into a disposable database, and by the
+[simulation stack](../sim-stack/README.md).
+
+## Tables
 
 | Table | Contents |
 |---|---|
 | users | Registered users, active status and assigned Raspberry Pi |
 | sessions | One native iOS ride, controlled with Start/Pause/Resume/Finish |
-| gps_points | Every received raw or inferred GPS point: Pi receivers (`pi0805`, `pi2304`) and, during a recorded ride, the paired iPhone (`iphone08` for `pi0805`, `iphone23` for `pi2304`, with `horizontal_accuracy_m` instead of satellites/fix/hdop; migration `20261012_020_gps_device_names.sql`) |
-| telemetry | UWB, radar, LoRa, detection counts and video references |
-| environment | STM32 room temperature, humidity and relative light, one row per board poll; not tied to a rider or ride. Added by migration `20261012_018_environment.sql` |
+| gps_points | Every received raw or inferred GPS point: Pi receivers (`pi0805`, `pi2304`) and, during a recorded ride, the paired iPhone (`iphone08` for `pi0805`, `iphone23` for `pi2304`, with `horizontal_accuracy_m` instead of satellites/fix/hdop) |
+| telemetry | Detection counts and video clip references (UWB, radar and LoRa were removed on 2026-10-12; see Measurements) |
+| environment | STM32 room temperature, humidity and relative light, one row per board poll; not tied to a rider or ride |
 
 `location`, `matched_gps_points` and `rides` are read views. They store no extra rows.
 GPS points outside a ride are kept for one minute, then removed by the every-minute
@@ -52,11 +88,11 @@ including delayed uploads. [API contract](../api/README.md).
 GPS delivery is append-only, including repeats after an uncertain ACK. `point_id`
 is generated for every stored row. `source_session_id` prevents ownership conflicts
 and map matching across process restarts. The unused legacy
-`source_first_received_at` column was removed in migration 020.
+`source_first_received_at` column was removed (migration 020).
 `is_raw` distinguishes measured points from
 map-matched/inferred points. Unknown sensor values remain NULL, valid zero remains
 zero. The unused generated `location` geometry column and its spatial index were
-removed in migration 030; the `app.location` read view remains. `received_at`
+removed (migration 030); the `app.location` read view remains. `received_at`
 is the database arrival time; `point_time` remains the original measurement time.
 
 | telemetry kind | Fields |
@@ -82,29 +118,39 @@ SELECT received_at,kind,device,session_id,payload
 FROM app.telemetry ORDER BY received_at DESC LIMIT 100;
 ```
 
-## Installation, upgrade and recovery
+## New empty database
 
-Migration 020 names the paired phones and removes unused collection receipt
-metadata. Build the API and ingestion release first, take a full backup, pause
-only those writers, apply the migration, and start both updated services. Leave
-the broker and Pi publishers running and retain the same consumer durables.
-Never run the old writers against the schema after migration 020.
+`sql/schema.sql` is the only installation source. A new Docker volume loads it
+automatically (see `compose.yaml`); for an existing empty `argos` database run
+`sh apply-schema.sh`. Never load it over a populated database, and do not rerun
+the historical migrations in `../records/postgres/migrations/`: they are already
+applied to the live database and are included in `schema.sql`.
 
-Fresh empty databases use `sql/schema.sql`. Never bootstrap over a populated DB.
-The current upgrade uses migration 016 for iOS session metadata and migration 017
-for retired task-result removal. Install the new session API and sensor consumer
-before the latter. Preserve a full pg_dump and runtime/source snapshot first.
+**Required step after a fresh install: assign the Pis.** `schema.sql` creates
+users 1 and 2 with a name only. Until `userpi` is set, Pi points are stored
+without a device, so they never join a ride, and the API refuses the rider's
+sign-in (it requires user 1 on `pi0805` or user 2 on `pi2304`, and the rider's
+Google email in `userid`). As the administrator:
 
-Historical schemas and their migration tools are retained in the private recovery
-archive, outside the active project. Do not recreate retired tables or storage
-schemas. The five-table baseline is the supported installation source.
+```sql
+UPDATE app.users SET userpi=CASE user_id WHEN 1 THEN 'pi0805' ELSE 'pi2304' END
+WHERE user_id IN (1,2);
+UPDATE app.users SET userid='<rider Google email>' WHERE user_id=1;  -- and user 2
+```
 
-Rollback is rehearsed against a restored full backup. Before any rollback, save
-newer live data. Migration 017 down re-enables its prior constraint; recover the
-removed rows from the private archive. Migration 016 down restores the previous
-session membership function and columns; preserve newer pause metadata first.
-Restore the corresponding saved API image. Never overwrite a live database with
-an old whole-database dump.
+The same assignment is made by the ingest tests (`../ingest/tests/test_events.py`,
+`setUpClass`) and by the simulation stack, which copies the live `app.users`
+rows into its own database (`database()` in `../sim-stack/simctl`). The
+service login roles are created by their own setup scripts
+(`../api/setup.py`, `../ingest/setup-matched-role.py`, `../db-viewer/setup.py`).
 
-Read-only checks: `verify_sessions.sql`, `verify_telemetry.sql`,
-`verify_gps_points.sql`. [Deployment and verification](ios-sessions-verification.md).
+## Changing the live schema
+
+Check what reads the object, take a full `pg_dump` first, pause only the
+affected writers, apply the change, update `sql/schema.sql` to match, then run
+the `verify_*.sql` checks and confirm ingestion. Never overwrite the live
+database with an old whole-database dump, and do not recreate retired tables or
+storage schemas. Earlier migrations with their rollback files and verification
+reports are in [../records/postgres/](../records/postgres/); the original
+deployment record for iOS sessions is
+[ios-sessions-verification.md](../records/postgres/ios-sessions-verification.md).

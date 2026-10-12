@@ -1,15 +1,15 @@
 # argos-sensor-sim
 
 Host-side CLI for synthetic Argos Pi readings. One deterministic sensor model
-feeds JSON stdout, NATS, authenticated HTTP endpoints that match the iOS
+feeds JSON stdout, authenticated HTTP endpoints that match the iOS
 interfaces, and the Pi's UDP phone feed. This is the CLI layer for a future simulator app.
 
 ## Start here
 
 From this directory, run `make install` to link `argos-sensor-sim` into
 `~/.local/bin` (which must be on PATH). The installer refuses to replace an
-existing unrelated command. Python 3.10+ is required; sample, run, serve and
-control commands use only the standard library.
+existing unrelated command. Python 3.10+ is required; the CLI uses only the
+standard library.
 
 ```sh
 argos-sensor-sim                                # all sensors for 10 seconds
@@ -25,7 +25,7 @@ Every `run` line is a complete JSON reading with `schema_version`, `synthetic`,
 `run_id`, `sensor`, `rider_id`, `sequence`, `elapsed_ms`, `sampled_at_ms`,
 `scenario`, `subject`, and `data`. There are no banners or closing summary on
 stdout. JSON is the default; `--json` is also accepted. Errors are JSON on stderr:
-exit 2 for invalid arguments and 3 for transport/dependency failure. Normal exit,
+exit 2 for invalid arguments and 3 for transport failure. Normal exit,
 Ctrl+C, SIGTERM, or a closed output pipe returns 0. `--help` is human-readable.
 
 Use `argos-sensor-sim schema` for the machine-readable interface, event JSON
@@ -132,50 +132,15 @@ datagram and `offline` sends none at all. The app's simulation mode reads
 ride pagination. iPhone CoreLocation and ride metrics remain separate from the
 Pi sensor feed; this CLI does not move the phone's location or bypass sign-in.
 
-## NATS publishing
+## Subject labels
 
-Install the optional, pinned official client with `make publish-deps`. The
-launcher automatically uses this directory's `.venv` when present. The
-implementation follows [the NATS Python client](https://github.com/nats-io/nats.py/tree/v2.16.0).
-
-For a disposable local broker, run this in a separate terminal and stop it with
-Ctrl+C when finished (it has no persistent volume):
-
-```sh
-docker run --rm -p 127.0.0.1:14223:4222 nats:2.12-alpine -js
-```
-
-```sh
-argos-sensor-sim publish --nats-url nats://127.0.0.1:14223 --duration 30
-argos-sensor-sim publish --nats-url nats://127.0.0.1:14223 \
-  --jetstream --namespace sim.ios-test --scenario approach --duration 40
-```
-
-Select a dedicated test broker explicitly. Subjects are:
-
-```text
-sim.argos.rider1.gps.live
-sim.argos.rider1.uwb.range
-sim.argos.rider1.rear-radar.latest
-sim.argos.rider1.lora.received
-sim.argos.rider1.vision.counts
-```
-
-`--namespace` must start with `sim.`. `--rider-id 2` uses `rider2`. NATS receives
-the **data payload**, not the `run` envelope, with `Argos-Synthetic: true` and
-an idempotency header based on run/rider/sensor/sequence. Keep the same run ID
-only for intentional replay of identical input. GPS follows the Pi live JSON
-contract. The other four subjects are explicitly simulator JSON interfaces;
-the current Pi does not publish all five on NATS.
-
-Default output contains one `publish.ack` JSON line after each broker flush.
-This proves a broker roundtrip, not persistence or downstream ingestion.
-`--jetstream` waits for a PubAck and returns stream name/sequence/duplicate;
-a stream covering these simulator subjects must already exist. The CLI never
-creates, reconfigures or deletes streams. `ARGOS_SIM_NATS_TOKEN` supplies a
-test-broker token, if needed. Embedded credentials in URLs are rejected.
-The disposable broker command above enables JetStream but does not create a
-stream; the first publishing example works immediately using core NATS.
+Each reading carries a `subject` label, `sim.argos.rider1.<suffix>` by default
+(`gps.live`, `uwb.range`, `rear-radar.latest`, `lora.received`,
+`vision.counts`). `--namespace` changes the prefix and must start with `sim.`;
+`--rider-id 2` uses `rider2`. The label is only a name: the `publish` command
+and its NATS client were removed on 2026-10-12 because nothing subscribed to
+them. To test the Mac pipeline end to end use
+[sim-stack](../sim-stack/README.md), which runs the real `argos-sensor-stream`.
 
 This tool does not access serial ports/BLE, inject into GPSD, change live Pi
 databases, or use production credentials. GPS historical protobuf batching and
@@ -188,14 +153,11 @@ it makes no claim of radio transmission or peer acknowledgment.
 
 ```sh
 make test
-# With optional dependency and a disposable JetStream-enabled broker:
-ARGOS_SIM_TEST_NATS_URL=nats://127.0.0.1:14223 make test PYTHON=.venv/bin/python
 ```
 
 Tests cover deterministic replay, independent cadences, physically consistent
 GPS/UWB, the real Pi radar parser/thresholds, LoRa packet fields, count invariants,
 dropouts/recovery, JSON errors, real-time pacing, process termination, HTTP
-auth/control/leases, the phone feed's bodies, envelope and UDP delivery, and (when opted in) real NATS delivery, PubAck, deduplication
-and missing-stream failure. The opt-in tests create uniquely named short-lived
-`SIM_...` streams on the selected test broker and remove only those streams.
-See `VALIDATION.md` for the completed first-version checks.
+auth/control/leases, the phone feed's bodies, envelope and UDP delivery.
+The first-version checks (which included the removed NATS publisher) are in
+[../records/argos-sensor-sim/](../records/argos-sensor-sim/validation-20261012.md).

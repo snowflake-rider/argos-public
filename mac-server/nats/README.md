@@ -1,7 +1,20 @@
-# Argos primary messaging: NATS JetStream
+# Argos messaging: NATS JetStream
 
-JetStream is the primary message broker. Recordings use the persistent Docker
-volume `argos-recordings`.
+The Mac's message broker, container `argos-jetstream-broker`. Each Pi publishes
+its GPS to it through an SSH tunnel; the webcam recorder publishes clip events.
+`argos-ingest` ([../ingest/](../ingest/README.md)) reads both and writes PostgreSQL.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `compose.yaml` | The broker (`nats`) and the ingestion container (`ingest`, built from `../ingest`) |
+| `setup.py` | Generates credentials and the broker configuration, starts both containers, creates missing streams |
+| `verify.py` | Read-only permission check; writes its report to `validation.json` |
+| `validation.json` | Latest `verify.py` report |
+
+The 2026-10-10 SQLite-forwarder deployment notes and its recovery harness are
+history, in [../records/nats/](../records/nats/).
 
 ```text
 pi0805 / pi2304 GPSD → argos-sensor-stream (C, bounded RAM retry queue)
@@ -23,9 +36,9 @@ Pi webcam → C TCP publisher → same Tailscale/SSH tunnel → Mac MP4 recorder
 | Pi broker endpoint | Pi loopback `127.0.0.1:14222`, forwarded to the Mac |
 | Pi recorder endpoint | Pi loopback `127.0.0.1:18091`, forwarded to Mac `8091` |
 | Pi service | User service `argos-jetstream` |
-| Master tunnel | LaunchAgent `com.argos.mesh-ingest-tunnel` |
+| Tunnels | LaunchAgents `com.argos.tailscale-ingest-tunnel` (pi0805) and `com.argos.pi2304-ingest-tunnel` (pi2304) |
 | Live GPS streams | `ARGOS_RIDER1_GPS` / `ARGOS_RIDER2_GPS`, subjects `argos.rider1.gps.batch` / `argos.rider2.gps.batch` |
-| Telemetry/clip stream | `ARGOS_EVENTS` |
+| Clip event stream | `ARGOS_EVENTS` (`argos.video.segment.available` only) |
 | Central database | `argos` |
 
 The Mac opens SSH to the configured `pi0805` and `pi2304` Tailscale aliases
@@ -37,7 +50,7 @@ This is a single-master pilot, not a highly available cluster.
 
 ## View the data
 
-- GPS rows, telemetry and recording events: the `app` schema of
+- GPS rows and recording events: the `app` schema of
   database `argos`, using the read-only viewer login described in
   [db-viewer](../db-viewer/README.md).
 - MP4 objects: Docker volume `argos-recordings`, container path
@@ -55,7 +68,7 @@ conflicting event identities remain visible with an `error` field.
 From the Argos workspace, with the existing PostgreSQL container running:
 
 ```sh
-sh mac-server/start.sh
+mac-server/ingest/.venv/bin/python mac-server/nats/setup.py   # broker, credentials, streams, ingest
 python3 camera-stream/run-jetstream.py --check
 # Starts a bounded capture, not an always-on webcam service:
 python3 camera-stream/run-jetstream.py --seconds 600 --size 640x480 --fps 30
@@ -95,11 +108,13 @@ is outside this setup.
   acknowledges after PostgreSQL commit. Malformed/wrong-owner GPS messages are
   terminated but remain in the stream. No-fix rows are not proof of a GPS fix.
 - GPS streams use file storage, up to 1 GiB each, rejecting new messages when
-  full. The event stream caps at 256 MiB and seven days;
+  full (`setup.py` also gives a stream it creates a one-day age limit; existing
+  streams are left as they are). The event stream caps at 256 MiB and seven days;
   monitor capacity and retention before long pilots. All streams have one replica.
 - Video files stay in the Mac spool until durable local file storage **and** JetStream event
   acknowledgment. Active frames/unfinished clips still have the existing loss
   limits; JetStream events do not turn webcam capture into lossless recording.
+
 ## Streams
 
 The broker holds `ARGOS_RIDER1_GPS`, `ARGOS_RIDER2_GPS` and `ARGOS_EVENTS`, all
@@ -108,26 +123,18 @@ on disk. Since 2026-10-12 the Pis publish only GPS: `ARGOS_EVENTS` holds only
 their provisioning scripts were removed on 2026-10-12: map matching runs on the
 Mac without a channel, and current position is read from the database.
 
-## Validation
+## Check and test
 
 ```sh
 mac-server/ingest/.venv/bin/python mac-server/nats/verify.py
 ```
 
 This verifies anonymous rejection and that a rider credential cannot publish
-another rider's GPS, a telemetry subject, or read another inbox. It stores nothing.
-`validation.json` holds the latest report. Pi runtime code is native C under
-`argos-pi/src`; the installer no longer deploys the Python recovery
-harness. That historical test is archived on the master under
-`tests/archive/pi_recovery_harness.py`. New Pi-side tests must also use C;
-Python deployment/orchestration belongs on the master only.
-
-Verified on 2026-10-10: 14 ingestion tests, 17 recorder/storage tests, C outbox
-restart after a simulated connection outage, and sensor-event persistence. A physical webcam run saved 114 frames in two clips before the
-storage change. After the switch to filesystem storage, a labelled synthetic 30-frame recording
-was stored, decoded, checksum verified and found in PostgreSQL through JetStream.
-The final physical-camera probe found `/dev/video0` absent, so a new live webcam
-capture after the storage switch still needs the camera reconnected.
+another rider's GPS, a telemetry subject, or read another inbox. It stores
+nothing in the streams and rewrites `validation.json` with the latest report.
+This folder has no unit tests; the consumers are tested in
+[../ingest/tests](../ingest/README.md). Pi runtime code and its tests are native
+C under `argos-pi/`.
 
 Inspect runtime status:
 
@@ -136,33 +143,6 @@ docker compose -f mac-server/nats/compose.yaml ps
 docker compose -f mac-server/nats/compose.yaml logs --tail 20 ingest
 docker compose -f mac-server/video-ingest/compose.yaml exec -T video-recorder cat /spool/status.json
 ```
-
-## Shared two-Pi deployment (2026-10-10)
-
-Both devices use the same `argos-pi` repository and the same native C publisher
-binary. `ARGOS_RIDER_ID=1|2` selects a fixed user ID, session prefix, subject,
-stream, and inbox; arbitrary subjects/users are not accepted as profile options.
-Each durable outbox is bound to its rider and refuses a mismatched profile.
-Existing rider1 outboxes retain their checkpoint and pending payload.
-
-| Setting | pi0805 | pi2304 |
-| --- | --- | --- |
-| User | 1 | 2 |
-| Session prefix | r1- | r2- |
-| Source SQLite | `~/argos-pi/gps-sensor-c/gps.db` | `~/.local/state/argos-gps/gps.db` |
-| Subject | `argos.rider1.gps.batch` | `argos.rider2.gps.batch` |
-| Mac tunnel LaunchAgent | `com.argos.mesh-ingest-tunnel` | `com.argos.pi2304-ingest-tunnel` |
-
-This table describes the 2026-10-10 SQLite-forwarder deployment. Both Pis now
-run `argos-sensor-stream` from `argos-pi` `main` with no SQLite or outbox; see
-[RASPI.md](../../RASPI.md) for the current services.
-
-The native C tests passed for both user/profile encodings and durable pending
-bytes. At 20:24 KST, pi2304's first 60 new GPS samples reached PostgreSQL as
-user 2; pi0805 resumed ingestion as user 1 and began draining its backlog.
-Both recorder binaries and both publisher binaries have matching SHA-256 hashes.
-First deployment tails new committed rows; pi2304's older local history was not
-backfilled. GPS data arriving without a fix proves transport, not valid location.
 
 ## Direct sensor stream (both Pis)
 

@@ -123,8 +123,8 @@ The STM32 may add `t10` (tenths of a degree Celsius, -400 to 800), `rh`
 values are inserted into `argos.app.environment`; anything else returns 400.
 If `db.env` is absent the values are accepted and dropped, and a database
 failure is logged without affecting the location response. The installer
-creates the login and needs migration
-`mac-server/postgres/migrations/20261012_018_environment.sql` applied first.
+creates the login and needs the `app.environment` table, which
+`mac-server/postgres/sql/schema.sql` includes.
 While the feed is stopped with `stm32ctl stop`, the installer deploys code but
 cannot start the disabled LaunchAgent; run `stm32ctl start`.
 

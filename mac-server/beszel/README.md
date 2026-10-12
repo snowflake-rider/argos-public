@@ -95,25 +95,16 @@ For a hub recovery backup, stop its LaunchAgent and copy the complete private
 the LaunchAgent again. The database and its SSH identity must be preserved
 together so existing agent registrations remain valid.
 
-## Grafana Alloy transition
+## Grafana Alloy (retired)
 
-After both Pis delivered fresh samples, pi0805's `alloy.service` was stopped and
-disabled. pi2304 had no Alloy service. The installed Alloy package, private
-configuration and local state are retained for rollback. A verified root-only
-configuration archive is on pi0805 at:
-
-```text
-/var/backups/argos-alloy/beszel-migration-20261011-224430-v9Xm8B/config.tar.gz
-```
-
-`retire-alloy.sh` documents that transition and must only be run after verifying
-replacement collection. To restore the old collection, `sudo systemctl enable
---now alloy.service` reuses the retained settings. Historical Grafana Cloud data
-and tokens were not removed or revoked.
-
-The Mac's Grafana Cloud PDC service supports separate PostgreSQL receipt
-dashboards; those remain in service. This migration covers
-Pi infrastructure monitoring.
+Beszel replaced Grafana Alloy on pi0805 on 2026-10-11 (pi2304 never had it).
+`alloy.service` is stopped and disabled; its package and settings remain, and a
+root-only copy of the configuration is on pi0805 at
+`/var/backups/argos-alloy/beszel-migration-20261011-224430-v9Xm8B/config.tar.gz`.
+`sudo systemctl enable --now alloy.service` would bring the old collection back.
+The one-time script that did this is kept in
+[../records/beszel/](../records/beszel/retire-alloy-20261011.sh); do not rerun it.
+The Mac's Grafana Cloud PDC service is separate and still in use.
 
 ## Verification
 
@@ -122,7 +113,8 @@ with CPU, memory, disk, network and temperature measurements. The dashboard logi
 and both node cards were checked in the browser. Agents were enabled and active,
 with no automatic service restarts reported. Recent system-service journal
 entries were successfully read through Beszel for both Pis. Existing GPS
-recording/publishing and LoRa activity continued. See `validation.json` for the
+recording/publishing and LoRa activity continued. See
+[validation-20261011.json](../records/beszel/validation-20261011.json) for the
 final checks and existing sensor-state limitations.
 
 On 2026-10-12 pi2305 was added with the same pinned agent and systemd unit.
@@ -132,7 +124,9 @@ agent was enabled and active with zero automatic restarts; its sample included
 CPU, memory, disk, network and CPU temperature (46.3 °C).
 The Mac hub and existing agents were left running. The new Pi's Argos GPSD and
 stream user services remain disabled because no sensors or rider identity are
-configured. See `validation-pi2305.json` for the enrollment and metric checks.
+configured. See
+[validation-pi2305-20261012.json](../records/beszel/validation-pi2305-20261012.json)
+for the enrollment and metric checks.
 
 Sources: [Beszel guide](https://beszel.dev/guide/what-is-beszel),
 [system services](https://beszel.dev/guide/systemd),

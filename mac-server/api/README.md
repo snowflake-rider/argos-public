@@ -1,29 +1,67 @@
-# Argos API for iOS sessions and internal GPS readers
+# Argos central API
 
-The native app in `argos-ios` controls one ride with
-**Start → Pause → Resume → Finish**. The Mac API writes `argos.app.sessions`.
-Pi collection keeps running in every state. All sensor samples remain stored;
-only samples inside an active recording interval receive the ride's session ID.
+One small Flask service on the Mac (`argos_api/`, served by waitress). It is the
+only thing the iPhone app and the Mac helper services talk to for stored data:
 
-## iOS authentication and session contract
+- the iOS app controls a ride (**Start → Pause → Resume → Finish**), uploads the
+  phone's GPS, and reads ride history, the other rider's position and the room reading;
+- Mac services read each rider's latest GPS position.
 
-`GET /v1/session` and `POST /v1/session` require a **Google ID token** in
-`Authorization: Bearer …`. The server checks Google's signature, issuer, expiry,
-the native iOS client audience, verified email, and the active user/Pi assignment.
-The app refreshes its token through GoogleSignIn. No shared server credential is
-embedded in the app. The internal reader token cannot control sessions.
+It reads and writes PostgreSQL (`argos`, schema `app`) and nothing else. **It does
+not call OSRM**: map matching is done by `argos-ingest`, and the API only reads
+the matched rows. It holds no state, so either replica can answer any request.
+The Pis never call it. The machine-readable contract is [openapi.json](openapi.json).
 
-Configure `ARGOS_IOS_GOOGLE_CLIENT_ID` in the private
-`~/.config/argos/api/api.env` to match the app's `GOOGLE_CLIENT_ID`.
-Configure `ARGOS_SESSION_API_URL` in the iOS xcconfig. The deployed HTTPS address
-is `https://argos-web-api.example-tailnet.ts.net`; this is the existing API service identity.
+## Authentication
 
-A GET returns `{"session": null}` or the latest owned session. A session has
-`id`, `device`, `revision`, `status` (`recording`, `paused`, `finished`),
-`started_at_ms`, nullable `paused_at_ms` and nullable `stopped_at_ms`.
-All timestamps are UTC Unix milliseconds.
+Both families send `Authorization: Bearer …`; the path decides which one applies
+(`authenticate()` in `argos_api/app.py`).
 
-Commands:
+| Family | Credential | Used by | Methods |
+|---|---|---|---|
+| Rider | Google ID token of the native iOS client | iOS app | GET, POST |
+| Internal | shared `ARGOS_API_TOKEN` | Mac services | GET/HEAD only |
+
+- **Rider:** the server checks Google's signature, issuer, expiry, the iOS client
+  audience (`ARGOS_IOS_GOOGLE_CLIENT_ID`) and the verified email, then requires an
+  active `app.users` row whose `userid` is that email and whose Pi is the one
+  assigned to that rider (1 → `pi0805`, 2 → `pi2304`). Every read and write is
+  scoped to that rider; no `user_id` is accepted from the caller. Failures: 401
+  (token), 403 (not an active rider), 503 (sign-in not configured or Google unreachable).
+- **Internal:** `user_id` is a filter, not an authorization. The token cannot
+  reach the rider endpoints, and a Google token cannot reach the internal ones.
+- `/health` needs no credential.
+
+Both secrets and the database password live in `~/.config/argos/api/api.env`
+(mode 0600, created by `setup.py`), never in the repository.
+
+## Endpoints
+
+| Path | Method | Auth | Caller |
+|---|---|---|---|
+| `/health` | GET | none | Caddy and container health checks |
+| `/v1/session` | GET, POST | rider | iOS `Sources/RideSession.swift` |
+| `/v1/session/points` | POST | rider | iOS `Sources/PhoneGPSUpload.swift` |
+| `/v1/history` | GET | rider | iOS `Sources/RideHistory.swift` |
+| `/v1/history/{session_id}/points` | GET | rider | iOS `Sources/RideHistory.swift` |
+| `/v1/commentary` | POST | rider | iOS `Sources/RideCommentary.swift` |
+| `/v1/environment/latest` | GET | rider | iOS `Sources/RoomEnvironment.swift` |
+| `/v1/gps/latest?user_id=N` | GET | internal | `mac-server/light/argos_light.py`; STM32 feed `argos-reverse-geocoding/argos_reverse/clients.py` |
+| `/v1/users` | GET | internal | none (deprecated) |
+| `/v1/gps/sessions` | GET | internal | none (deprecated) |
+| `/v1/gps/points` | GET | internal | none (deprecated) |
+
+The three deprecated routes have no known caller and are planned for removal.
+Errors are always `{"error": {"code", "message"}}`; unknown or repeated query
+parameters return 400; a database failure returns 503 with `Retry-After: 5`.
+Every response carries `Cache-Control: no-store`.
+
+### Ride session: `/v1/session`
+
+GET returns `{"session": null}` or the rider's latest session: `id`, `device`,
+`revision`, `status` (`recording`, `paused`, `finished`), `started_at_ms`,
+nullable `paused_at_ms` and `stopped_at_ms` (UTC Unix milliseconds). POST takes
+one command:
 
 ```json
 {"action":"start","request_id":"a-client-generated-retry-uuid"}
@@ -32,24 +70,16 @@ Commands:
 {"action":"finish","session_id":"the-server-returned-uuid","revision":2}
 ```
 
-PostgreSQL generates `session_id`. The Start request ID only prevents duplicates
-if a reply is lost, including across an app restart. A user can have one active
-session; a different Start key returns 409 until it is resumed or finished. Pause and Resume retain the same session ID. Finish also works while
-recording. Revision checks reject stale commands with 409; another user's
-session returns 404. Repeating the immediately preceding command returns its
-committed result. Sessions expire after 12 hours.
+PostgreSQL generates the session ID (`app.sessions`). `request_id` only makes
+Start safe to repeat after a lost reply. A rider has one unfinished session; a
+second Start returns 409. Each change increases `revision`; a command carrying an
+old revision returns 409, another rider's session 404, and repeating the command
+that was just applied returns its result. An unfinished session is closed
+automatically 12 hours after its start. Pi collection never stops: after each
+change the API re-links the rider's GPS points and telemetry to the ride that
+contains their time, so samples from a pause or outside a ride have no `session_id`.
 
-The iOS controls change their displayed state after server confirmation. If a
-request fails, the app displays an error and can retry; it never displays an
-unconfirmed write as saved. A session is restored from the API on app activation.
-Starting or resuming requires a fresh iPhone GPS fix. Phone route/metric snapshots
-remain local per Google account; the phone also uploads recorded GPS through the
-points endpoint below.
-
-## iPhone ride GPS
-
-`POST /v1/session/points` (Google ID token) appends the phone's GPS for one of
-the rider's own sessions:
+### iPhone GPS: `POST /v1/session/points`
 
 ```json
 {"session_id":"the-server-returned-uuid","points":[
@@ -57,117 +87,130 @@ the rider's own sessions:
    "altitude_m":20,"speed_mps":5,"course_deg":90}]}
 ```
 
-1 to 200 points; `altitude_m`, `speed_mps` and `course_deg` are optional; times
+1 to 200 points; `altitude_m`, `speed_mps` and `course_deg` are optional; a time
 may be up to seven days old and at most two minutes ahead. The reply is
-`{"stored": n}`; another rider's or an unknown session returns 404. Rows go to
-`app.gps_points` as `device='iphone08'` for a `pi0805` ride or `device='iphone23'`
-for a `pi2304` ride, `is_raw=true`, with
-`source_session_id='iphone-<session id>'`; the insert trigger links each point
-to the ride containing its time, so a point from a pause or before Start has a
-NULL `session_id`. Storage is append-only: an upload repeated after a lost reply
-is stored twice. `/v1/gps/latest` does not filter by device, so the newest raw
-point can be the Pi's or the iPhone's.
+`{"stored": n}`; an unknown or other rider's session returns 404. Rows go to
+`app.gps_points` with `is_raw=true`, `horizontal_accuracy_m`,
+`source_session_id='iphone-<session id>'` and the ride's paired phone label
+(`iphone08` for a `pi0805` ride, `iphone23` for `pi2304`), taken from the ride,
+never from the caller. Storage is append-only: a repeated upload is stored twice.
 
-The server derives the phone name from the authenticated user's requested ride,
-not a caller-supplied device or the user's current Pi assignment. These are paired
-rider labels, not hardware identifiers. History uses the matching named phone but
-keeps its existing `source='iphone'` API category and pagination contract.
+### History: `/v1/history`, `/v1/history/{session_id}/points`
 
-## iOS History (read-only)
-
-Both endpoints require the same Google ID token as native sessions and always
-scope reads to the authenticated rider. The shared internal reader token is
-rejected. Only sessions with both `started_at` and `stopped_at` appear; recording
-and paused sessions are excluded.
+Read-only; only finished sessions of the signed-in rider.
 
 | Endpoint | Query | Response |
 |---|---|---|
 | `GET /v1/history` | `limit` (default 30, max 100), `cursor` | `sessions`, `next_cursor`, `more` |
-| `GET /v1/history/{session_id}/points` | `limit` (default/max 2000), `cursor` | `session`, `source`, `pauses`, `snapshot_at_ms`, `points`, `next_cursor`, `more` |
+| `GET /v1/history/{session_id}/points` | `limit` (default and max 2000), `cursor` | `session`, `source`, `pauses`, `snapshot_at_ms`, `points`, `next_cursor`, `more` |
 
-Sessions use the native session fields plus `synthetic`, ordered by start time
-descending. Points contain `id` (decimal string), `time_ms`, `lat`, `lon`, nullable
-`speed_kmh` and `synthetic`, ordered by measurement time then point ID. Times are
-UTC Unix milliseconds. `pauses` contains `[start_ms, end_ms)` intervals.
+Sessions are the session fields plus `synthetic`, newest first. Points are `id`
+(decimal string), `time_ms`, `lat`, `lon`, nullable `speed_kmh`, `synthetic` and
+`matched`, ordered by measurement time. A route uses both GPS sources: the paired
+phone is preferred and the Pi fills the times where the phone has no usable fix
+within 5 seconds. Road-matched points (`matched=true`) replace the measured fixes
+they were inferred from; fixes no match covers are returned as measured. `source`
+is `iphone` when the ride has a usable phone fix, otherwise the Pi name. The
+cursor keeps a receipt cutoff, so points arriving later do not enter a route that
+is being paged; follow `next_cursor` while `more` is true. `pauses` are
+`[start_ms, end_ms)` intervals. An unfinished, missing or other rider's ride returns 404.
 
-A route selects usable raw iPhone points from the ride's paired phone, or its
-Pi if no phone points are available. `source` is `iphone`, `pi0805` or `pi2304`.
-Pagination retains this source and a receipt cutoff so newly arriving samples
-do not enter an already-open route. Refreshing loads a new snapshot. Follow
-`next_cursor` while `more` is true; cursors are scoped to the rider and endpoint.
-The iOS app interpolates the marker by time and breaks trails across pauses,
-missing fixes and implausible jumps. No session or point is written by History.
+### Other rider: `POST /v1/commentary`
 
-An unfinished, missing or other rider's session returns 404; invalid query or
-cursor returns 400, expired/invalid Google credentials 401. An empty completed
-session returns an empty point list. All responses use `Cache-Control: no-store`.
-
-## Where the other rider is
-
-`POST /v1/commentary` (Google ID token) returns one Korean sentence for the
-phone to speak about the other active rider: which side they are on, how far,
-and both speeds. The phone calls it about every 30 seconds while recording.
-The body is `{}` or `{"uwb_m": 12.4}`; a UWB distance replaces the GPS gap.
+Body `{}` or `{"uwb_m": 12.4}` (a UWB distance replaces the GPS gap). Returns one
+Korean sentence for the phone to speak, plus the facts behind it:
 
 ```json
 {"line":"KHS, 앞쪽 40미터, 시속 14킬로미터. 나는 시속 22킬로미터.",
  "facts":{"gap_m":40,"where":"ahead","my_speed_kmh":22,"other_speed_kmh":14}}
 ```
 
-Both are null unless each rider has a usable raw fix (Pi or phone) from the
-last 15 seconds. `where` is `ahead`, `behind` or `beside` relative to the
-caller's travel over the last 20 seconds, or a compass side (`N`, `NE`, …)
-while the caller is not moving. Speeds are null when unknown.
+Both are null unless each rider has a usable raw fix (Pi or phone, in a ride or
+not) from the last 15 seconds. `where` is `ahead`, `behind` or `beside` relative
+to the caller's travel over the last 20 seconds, or a compass side while the
+caller is not moving. No language model, no stored state. Both riders always see
+each other; this is independent of Pi team sharing.
 
-Both riders always see each other; this is independent of Pi team sharing.
-The sentence is built here from `app.gps_points`, with no language model and no
-stored state, so either replica can answer.
+### Room reading: `GET /v1/environment/latest`
 
-## STM32 room reading
-
-`GET /v1/environment/latest` uses the same Google ID token as sessions and
-returns `{"environment": null}` or the newest `app.environment` row from the
+`{"environment": null}` or the newest STM32 row of `app.environment` from the
 last day: `device`, `temperature_c`, `humidity_pct`, nullable `light_pct`
-(relative, not lux), `received_at_ms` and server-computed `age_seconds`. It is
-read-only and shared by all active riders; the reading is the board's room.
+(relative, not lux), `received_at_ms`, `age_seconds`. Shared by all riders.
 
-## Internal read endpoints
+### Latest position: `GET /v1/gps/latest?user_id=N`
 
-Existing trusted device services retain their private `ARGOS_API_TOKEN`:
-
-| Endpoint | Query | Purpose |
-|---|---|---|
-| `/health` | none; no authentication | DB connectivity/schema health |
-| `/v1/users` | cursor, limit | Registered users |
-| `/v1/gps/latest` | user_id | Latest raw GPS, including outside sessions |
-| `/v1/gps/sessions` | user_id, cursor, limit | User rides |
-| `/v1/gps/points` | session_id, cursor, limit | Raw points within a ride |
-
-These endpoints support GET/HEAD only. The shared reader token is intended for
-trusted services; user_id is a filter, not per-user authorization. Missing GPS
-values are NULL, unknown/future timestamps are stale, and a successful DB read
-does not prove a valid position fix. Large point identifiers are decimal strings.
-See [OpenAPI](openapi.json) and [STM32 integration](STM32.md).
-
-## Deploy and verify
-
-The two API replicas share the existing read/write-limited database role.
-Caddy distributes requests on port 8767; the existing Tailscale HTTPS sidecar
-provides the phone's endpoint. Private credentials remain outside the repository.
-
-```sh
-python3 mac-server/api/setup.py
-docker compose -f mac-server/api/compose.yaml -f mac-server/api/compose.tailscale.yaml build api
-docker compose -f mac-server/api/compose.yaml -f mac-server/api/compose.tailscale.yaml up -d --no-deps api
+```json
+{"user_id":1,"point":{"session_id":null,"batch_id":"84851","point_index":0,
+ "recorded_at":"…Z","received_at":"…Z","latitude_deg":37.5,"longitude_deg":126.9,
+ "speed_kmh":14.2,"…":"…"},"has_fix":true,"age_seconds":1.2,"stale":false}
 ```
 
-For a fresh DB use `mac-server/postgres/sql/schema.sql`. Existing DBs at the
-previous session schema use migrations 016 and 017 after a backup. Do not run
-bootstrap against a populated DB. [Database contract](../postgres/README.md).
+The newest raw point of the rider by measurement time, **including points outside
+a ride** and from either the Pi or the phone. Use the position as current only
+when `has_fix` is true and `stale` is false: a point 10 seconds old or more, or
+with a missing or future measurement time, is stale. A known rider without points
+returns 200 with `point: null`; an unknown `user_id` returns 404. `batch_id` is a
+decimal string. Both callers read it on Mac loopback (`http://127.0.0.1:8767`).
+The STM32 board itself does not call this API; it polls the Mac feed described in
+the workspace [STM32 guide](../../STM32.md).
 
-API tests use `ARGOS_TEST_ADMIN_DSN` to create and remove disposable databases.
-Set PYTHONPATH to `mac-server/api:mac-server/ingest`,
-then run `python -m unittest discover -s mac-server/api/tests -v`.
-Use the API and ingestion test requirements on the Mac. No Python is added to Pi.
+## Deployment
 
-Authentication follows Google's [native backend guidance](https://developers.google.com/identity/sign-in/ios/backend-auth).
+`compose.yaml` runs two `api` replicas (read-only containers, user `nobody`)
+behind one Caddy load balancer ([Caddyfile](Caddyfile), round robin), published
+on `127.0.0.1:8767`. The replicas reach the database as `postgres:5432` on the
+`argos-postgres_default` network with the login `argos_api_reader`.
+
+`compose.tailscale.yaml` adds a Tailscale sidecar in Caddy's network namespace
+(profile `tailscale`, node `argos-web-api`). `tailscale/serve.json` serves
+`https://argos-web-api.example-tailnet.ts.net` and proxies it to port 8767; this is
+the address in the iOS app's `ARGOS_SESSION_API_URL`. Funnel is enabled there, so
+the address is also reachable from outside the tailnet; set `AllowFunnel` to
+false to stop that. The node identity is in the `tailscale-state` volume: keep it.
+
+```sh
+cd mac-server/api
+python3 setup.py     # first install only: creates api.env and the database role
+docker compose -f compose.yaml -f compose.tailscale.yaml build api
+docker compose -f compose.yaml -f compose.tailscale.yaml up -d --no-deps api
+docker compose -f compose.yaml -f compose.tailscale.yaml --profile tailscale exec tailscale tailscale funnel status
+curl --fail https://argos-web-api.example-tailnet.ts.net/health
+```
+
+Before rebuilding, check that the running containers match the source: other
+work may have left undeployed edits here. If Caddy is recreated, recreate the
+sidecar too (`--profile tailscale up -d --no-deps --force-recreate tailscale`).
+
+### Database role
+
+`sql/reader.sql` creates the login `argos_api_reader` and gives it every right on
+schema `app` (tables, views, sequences, functions, and objects the owner creates
+later). The name is historical: the role also writes sessions and phone GPS. It
+is applied by `setup.py` (live) and by `sim-stack/simctl` (simulation), each of
+which wraps it in one transaction and sets the password. The schema itself comes
+from [`../postgres/sql/schema.sql`](../postgres/sql/schema.sql) for a new
+database; the numbered migrations that brought the live database to that state
+are kept as records in `mac-server/records/postgres/migrations/` and are not rerun.
+See the [database notes](../postgres/README.md).
+
+## Tests
+
+```sh
+cd mac-server/api
+env -u ARGOS_TEST_ADMIN_DSN PYTHONPATH=.:../ingest .venv/bin/python -m unittest discover -s tests
+```
+
+This runs the tests that need no database (stub stores; the rest are skipped).
+`PYTHONPATH` must include `../ingest` because two test modules import the ingest
+code.
+
+- `ARGOS_TEST_ADMIN_DSN` enables the database tests. They create a new database
+  from `schema.sql`, use it and drop it, so the DSN needs a login that may create
+  databases. **Never give it the live server (port 5432).** Use the simulation's
+  PostgreSQL on `127.0.0.1:25432` (`../sim-stack/simctl start`; credentials in
+  `~/.config/argos/sim/postgres.env`).
+- To try the HTTP API by hand, use the simulation's API on
+  `http://127.0.0.1:28767` (token in `~/.config/argos/sim/api.env`), not port 8767.
+  See [sim-stack](../sim-stack/README.md).
+
+Earlier validation reports are in [`../records/api/VALIDATION.md`](../records/api/VALIDATION.md).

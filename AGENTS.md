@@ -9,11 +9,18 @@
   and duplicate data stores.
 - Check the source and configuration used by running services. Preserve live
   data and the sensor-to-database flow; verify the affected workflow afterward.
+- Split work that does not overlap across subagents and run them in parallel:
+  one per component or folder, each with its own files, so no two edit the same
+  path. Keep shared files (this file, the root docs) and the final check with
+  the main session.
 - Write new Pi runtime code in C under `argos-pi/`; follow
   [argos-pi/AGENTS.md](argos-pi/AGENTS.md).
 
 ## Read before working
 
+- [README.md](README.md): the system map, data flow and where each component's
+  code is. [mac-server/README.md](mac-server/README.md) lists every Mac service
+  with its start, stop and status command.
 - [RASPI.md](RASPI.md): Pi sensors, services, device paths, radio settings, and
   data flows. Keep it current when these change.
 - [GPIO.md](GPIO.md): GPIO, wiring, and UART mappings for the Pis and ESP32-C3.
@@ -40,7 +47,7 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
 | `argos-ingest` | One process: rider 1 and 2 GPS, `ARGOS_EVENTS` (video clip references), and map matching | `mac-server/ingest/` |
 | `argos-postgres-postgres-1` | Database `argos` | `mac-server/postgres/` |
 | `argos-api-caddy-1`, `argos-api-api-1/2`, `argos-api-tailscale-1` | Central API behind a Caddy load balancer, published over Tailscale | `mac-server/api/` |
-| `argos-osrm-osrm-1` | Bicycle routing engine on Mac port 15000; used only by `argos-ingest` and the API | `argos-osrm/` |
+| `argos-osrm-osrm-1` | Bicycle routing engine on Mac port 15000; used only by `argos-ingest` | `argos-osrm/` |
 | `argos-recording-video-recorder-1` | Webcam recorder | `mac-server/video-ingest/` |
 | `argos-grafana-cloud-pdc-1` | Private tunnel for the Grafana Cloud dashboard | `mac-server/grafana-cloud/` |
 
@@ -143,8 +150,11 @@ The user requested retaining these credentials here:
   Pi at the live broker. See [mac-server/sim-stack/README.md](mac-server/sim-stack/README.md).
 - Generate synthetic readings with `mac-server/argos-sensor-sim/argos-sensor-sim`:
   `schema`, `sample`, `run`, or `serve` for the iOS HTTP contract. Build simulator
-  apps on this CLI. Preserve synthetic labels and publish tests only on isolated
-  `sim.*` NATS subjects.
+  apps on this CLI and preserve synthetic labels. It has no NATS publisher; test
+  the pipeline with `sim-stack`.
+- One-time deployment, validation and migration records are in
+  `mac-server/records/` and `docs/history/`; nothing there is run. Recovery
+  backups are in `mac-server/backups/`.
 
 ## Database
 
@@ -169,7 +179,7 @@ The user requested retaining these credentials here:
   removed; received_at remains necessary for ingestion and freshness. Samples keep user_id independently and nullable
   session_id outside recording. Do not create sessions from incoming Pi IDs.
   Latest-location/receipt checks must query samples by user_id, including NULL
-  session_id rows. See mac-server/postgres/ios-sessions-verification.md.
+  session_id rows. See mac-server/records/postgres/ios-sessions-verification.md.
 - Detection counts and video references live in `app.telemetry`; use `kind`
   to filter. Its UWB, radar and LoRa rows and columns were removed on 2026-10-12, when the
   Pis stopped sending them to the Mac (backup in `mac-server/postgres/backups/`). Keep original JSON/bytes and unknown values.
