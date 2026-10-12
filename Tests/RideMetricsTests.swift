@@ -171,7 +171,7 @@ final class PhoneRideTrackerTests: XCTestCase {
         phone.authorize(.denied)
         tracker.start()
         XCTAssertEqual(tracker.state, .ready)
-        XCTAssertTrue(tracker.status(at: now).contains("Settings"))
+        XCTAssertEqual(tracker.status(at: now)?.contains("Settings"), true)
         phone.authorize(.authorizedWhenInUse)
         phone.onLocations?([fix(-20, meters: 0)])
         tracker.start()

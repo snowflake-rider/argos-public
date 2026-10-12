@@ -228,13 +228,15 @@ struct RidingView: View {
                 : AnyLayout(VStackLayout(alignment: .trailing, spacing: 8))
             layout {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(tracker.status(at: context.date))
-                        .font(.footnote)
-                        .lineLimit(2)
-                        .padding(8)
-                        .background(ArgosStyle.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 10))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.trailing, shortMap ? 0 : 48)
+                    if let status = tracker.status(at: context.date) {
+                        Text(status)
+                            .font(.footnote)
+                            .lineLimit(2)
+                            .padding(8)
+                            .background(ArgosStyle.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 10))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.trailing, shortMap ? 0 : 48)
+                    }
                 }
                 .frame(width: shortMap ? min(280, geometry.size.width * 0.4) : nil, alignment: .leading)
                 if let notice = narration.notice ?? voice.notice {

@@ -143,6 +143,9 @@ final class PiRideTracker: ObservableObject {
                     allRides = updated
                     totalsStore?.save(updated)
                 }
+            } else {
+                // Outside a ride the other rider still sees this phone's position.
+                phoneGPS?.share(location)
             }
             phoneLocation = location
             phoneNotice = nil
@@ -371,7 +374,8 @@ final class PiRideTracker: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = state == .recording
     }
 
-    func status(at date: Date) -> String {
+    /// The Navigation banner; nil hides it.
+    func status(at date: Date) -> String? {
         if sessionBusy { return "Saving session…" }
         if let sessionNotice { return sessionNotice }
         if let routeNotice { return routeNotice }
@@ -379,7 +383,7 @@ final class PiRideTracker: ObservableObject {
             return "iPhone location access is off · enable it in Settings"
         }
         if state == .paused { return "iPhone GPS · ride paused" }
-        if state == .finished { return "iPhone GPS · ride complete" }
+        if state == .finished { return nil }
         if let phoneNotice { return phoneNotice }
         guard currentPhoneLocation(at: date) != nil else { return "iPhone GPS · waiting for a fresh location" }
         return state == .recording ? "iPhone GPS · recording ride" : "iPhone GPS · ready to start"

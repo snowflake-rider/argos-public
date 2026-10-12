@@ -35,6 +35,19 @@ final class PhoneGPSUploadTests: XCTestCase {
         XCTAssertNil(unknown?["course_deg"])
     }
 
+    func testOutsideARideSharesTheNewestPositionEveryThreeSecondsWithoutQueueing() async {
+        var shared: [Int64] = []
+        let queue = PhoneGPSUploader(file: nil, now: { self.clock }, share: { shared.append($0.timeMs) }) { _, _ in }
+        queue.share(location(0))
+        clock += 2
+        queue.share(location(0))
+        clock += 1
+        queue.share(location(0))
+        await settle()
+        XCTAssertEqual(shared, [1_791_700_000_000, 1_791_700_003_000])
+        XCTAssertTrue(queue.pending.isEmpty)
+    }
+
     func testUploadsEachSecondAndKeepsSessionsApart() async {
         let queue = uploader()
         queue.add(location(0), sessionID: "a")
