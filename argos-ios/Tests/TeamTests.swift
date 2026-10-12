@@ -1,0 +1,110 @@
+import XCTest
+@testable import Argos
+
+final class TeamTests: XCTestCase {
+    func testOnlyFreshValidTeamCoordinatesAppear() {
+        let received = Date()
+        let live = TeamMember(id: "rider2", name: "Rider 2", status: "live",
+                              position: .init(lat: 37.5, lon: 127), sampleAgeS: 1)
+        XCTAssertNotNil(live.coordinate(receivedAt: received, now: received))
+        XCTAssertNil(live.coordinate(receivedAt: received, now: received.addingTimeInterval(2.1)))
+        for status in ["not_sharing", "unavailable", "waiting_for_gps"] {
+            let hidden = TeamMember(id: "rider2", name: "Rider 2", status: status,
+                                    position: live.position, sampleAgeS: 0)
+            XCTAssertNil(hidden.coordinate(receivedAt: received, now: received))
+        }
+        for (lat, age) in [(91.0, 0.0), (Double.nan, 0), (37, -1), (37, Double.infinity)] {
+            let invalid = TeamMember(id: "rider2", name: "Rider 2", status: "live",
+                                     position: .init(lat: lat, lon: 127), sampleAgeS: age)
+            XCTAssertNil(invalid.coordinate(receivedAt: received, now: received))
+        }
+    }
+
+    @MainActor
+    func testMacPositionFillsInOnlyWherePiHasNone() {
+        let now = Date()
+        let uwb = TeamUWBRange(status: "live", distanceM: 4, sampleAgeS: 0)
+        let waiting = TeamMember(id: "rider2", name: "Rider 2", status: "waiting_for_gps",
+                                 position: nil, sampleAgeS: nil, uwb: uwb)
+        let mac = TeamMember(id: "rider2", name: "KHS", status: "live",
+                             position: .init(lat: 37.6, lon: 127), sampleAgeS: 6, positionLimit: 15)
+        func merged(_ pi: [TeamMember], centralAgo: Double = 2) -> [TeamMember] {
+            TeamModel.merge(pi: pi, piAt: now, central: [mac], centralAt: now.addingTimeInterval(-centralAgo), now: now)
+        }
+        let filled = merged([waiting])[0]
+        XCTAssertEqual(filled.name, "Rider 2")
+        XCTAssertEqual(filled.coordinate(receivedAt: now, now: now)?.latitude, 37.6)
+        XCTAssertEqual(filled.sampleAgeS, 8)
+        XCTAssertEqual(filled.uwb?.distanceM, 4)
+        XCTAssertNil(filled.coordinate(receivedAt: now, now: now.addingTimeInterval(8)))
+        let live = TeamMember(id: "rider2", name: "Rider 2", status: "live",
+                              position: .init(lat: 37.5, lon: 127), sampleAgeS: 1)
+        XCTAssertEqual(merged([live])[0].position?.lat, 37.5)
+        XCTAssertEqual(merged([])[0].name, "KHS")
+        XCTAssertNil(merged([waiting], centralAgo: 10)[0].position)
+        XCTAssertTrue(merged([], centralAgo: 10).isEmpty)
+    }
+
+    @MainActor
+    func testLoRaPositionFillsInLastAndStandsAloneWithoutInternet() throws {
+        let now = TelemetryFixture.now
+        let sent = TelemetryFixture.sent
+        // Rider 2's Pi heard rider 1 over LoRa one second ago.
+        let heard = try TelemetryFixture.feed(device: "pi2305", bodies: ["lora": [
+            "connected": true, "received_at_ms": sent - 600, "fix_valid": true,
+            "latitude": 37.61, "longitude": 127.01, "fix_at_ms": sent - 1000]])
+        let lora = try XCTUnwrap(heard.teamLoRa(at: now))
+        XCTAssertEqual(lora.name, "Rider 1")
+        XCTAssertEqual(lora.coordinate(receivedAt: now, now: now)?.latitude, 37.61)
+        XCTAssertNil(lora.coordinate(receivedAt: now, now: now.addingTimeInterval(15)))
+        // No peer fix, a silent peer and rider 1's own send-only body give no position.
+        XCTAssertNil(try TelemetryFixture.feed(device: "pi2305").teamLoRa(at: now))
+        XCTAssertNil(try TelemetryFixture.feed(bodies: ["lora": [
+            "connected": false, "received_at_ms": NSNull(), "transmitted_at_ms": sent - 1000]]).teamLoRa(at: now))
+
+        let waiting = TeamMember(id: "peer", name: "KHS", status: "waiting_for_gps", position: nil, sampleAgeS: nil)
+        let live = TeamMember(id: "peer", name: "KHS", status: "live", position: .init(lat: 37.5, lon: 127), sampleAgeS: 1)
+        XCTAssertEqual(TeamModel.withLoRa([], lora: lora, now: now).map(\.name), ["Rider 1"])
+        let filled = TeamModel.withLoRa([waiting], lora: lora, now: now)[0]
+        XCTAssertEqual(filled.name, "KHS")
+        XCTAssertEqual(filled.coordinate(receivedAt: now, now: now)?.latitude, 37.61)
+        XCTAssertEqual(TeamModel.withLoRa([live], lora: lora, now: now)[0].position?.lat, 37.5)
+        XCTAssertTrue(TeamModel.withLoRa([], lora: nil, now: now).isEmpty)
+    }
+
+    @MainActor
+    func testSuspensionClearsMembersAndSharingCanStartAgain() {
+        let model = TeamModel()
+        model.activate()
+        defer { model.suspend() }
+        model.suspend()
+        XCTAssertFalse(model.connected)
+        XCTAssertTrue(model.members.isEmpty)
+        model.activate()
+        model.changedPi()
+        XCTAssertFalse(model.connected)
+        XCTAssertTrue(model.members.isEmpty)
+    }
+}
+
+final class TeamUWBTests: XCTestCase {
+    func testUWBExpiresIndependentlyOfGPSAndPreservesMeasuredZero() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let member = try decoder.decode(TeamMember.self, from: Data("""
+        {"id":"rider2","name":"Rider 2","status":"waiting_for_gps","position":null,"sample_age_s":null,
+         "uwb":{"status":"live","distance_m":0,"sample_age_s":2}}
+        """.utf8))
+        let received = Date()
+        XCTAssertNil(member.coordinate(receivedAt: received, now: received))
+        XCTAssertEqual(member.uwb?.distance(receivedAt: received, now: received), 0)
+        XCTAssertNil(member.uwb?.distance(receivedAt: received, now: received.addingTimeInterval(6.1)))
+        XCTAssertEqual(member.distanceText(receivedAt: received, now: received.addingTimeInterval(7)), "No recent UWB data")
+        for reading in [TeamUWBRange(status: "stale", distanceM: 4, sampleAgeS: 0),
+                        TeamUWBRange(status: "live", distanceM: -1, sampleAgeS: 0),
+                        TeamUWBRange(status: "live", distanceM: .infinity, sampleAgeS: 0),
+                        TeamUWBRange(status: "live", distanceM: 1, sampleAgeS: -1)] {
+            XCTAssertNil(reading.distance(receivedAt: received, now: received))
+        }
+    }
+}

@@ -1,0 +1,112 @@
+name: Argos
+options:
+  deploymentTarget:
+    iOS: '17.0'
+packages:
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    exactVersion: 10.0.0
+  MediaPipeTasks:
+    url: https://github.com/google-ai-edge/mediapipe.git
+    revision: 88295bb98b7e53007763ba8a66b6f416dbbce99d
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    TARGETED_DEVICE_FAMILY: '1'
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Argos:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    configFiles:
+      Debug: Configuration/App.xcconfig
+      Release: Configuration/App.xcconfig
+    dependencies:
+      - package: GoogleSignIn
+        product: GoogleSignIn
+      - package: MediaPipeTasks
+        product: MediaPipeTasksDecision
+    postBuildScripts:
+      - name: Bundle voice command model
+        basedOnDependencyAnalysis: false
+        script: |
+          # Optional: Configuration/Local.xcconfig names the EmbeddingGemma 2 LiteRT model on machines that have it.
+          destination="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/voice-model.litertlm"
+          if [ -n "$ARGOS_VOICE_MODEL" ] && [ -f "$ARGOS_VOICE_MODEL" ]; then
+            cmp -s "$ARGOS_VOICE_MODEL" "$destination" || cp -f "$ARGOS_VOICE_MODEL" "$destination"
+          else
+            rm -f "$destination"
+          fi
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: Argos
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        GIDClientID: $(GOOGLE_CLIENT_ID)
+        ArgosSessionAPIURL: $(ARGOS_SESSION_API_URL)
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLSchemes: [$(GOOGLE_REVERSED_CLIENT_ID)]
+        NSLocationWhenInUseUsageDescription: Argos uses your iPhone GPS to record your ride, speed and distance, including while an active ride continues with the screen locked, and to follow your location and heading on the map.
+        NSMicrophoneUsageDescription: Argos listens for "아르고스" ride commands on Navigation while voice commands are turned on.
+        NSSpeechRecognitionUsageDescription: Argos converts spoken ride commands to text to start, pause or finish your ride.
+        NSLocalNetworkUsageDescription: Argos connects to your Raspberry Pi to display supplementary GPS points and receive rear radar data.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            ts.net:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
+            100.64.0.0/10:
+              NSExceptionAllowsInsecureHTTPLoads: true
+            fd7a:115c:a1e0::/48:
+              NSExceptionAllowsInsecureHTTPLoads: true
+            10.0.0.0/8:
+              NSExceptionAllowsInsecureHTTPLoads: true
+            172.16.0.0/12:
+              NSExceptionAllowsInsecureHTTPLoads: true
+            192.168.0.0/16:
+              NSExceptionAllowsInsecureHTTPLoads: true
+            fc00::/7:
+              NSExceptionAllowsInsecureHTTPLoads: true
+        UIBackgroundModes: [location]
+        UIAppFonts: [JetBrainsMono-Regular.ttf]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(ARGOS_BUNDLE_ID)
+        MARKETING_VERSION: '1.0'
+        CURRENT_PROJECT_VERSION: '1'
+        GENERATE_INFOPLIST_FILE: false
+        ENABLE_USER_SCRIPT_SANDBOXING: false
+  ArgosTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Argos
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.argos.ride.tests
+        GENERATE_INFOPLIST_FILE: true
+  ArgosUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Argos
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.argos.ride.uitests
+        GENERATE_INFOPLIST_FILE: true
+schemes:
+  Argos:
+    build:
+      targets:
+        Argos: all
+    test:
+      targets: [ArgosTests, ArgosUITests]
+      gatherCoverageData: true

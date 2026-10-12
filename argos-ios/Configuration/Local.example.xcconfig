@@ -1,0 +1,9 @@
+ARGOS_BUNDLE_ID = com.yourcompany.argos
+DEVELOPMENT_TEAM = YOUR_APPLE_TEAM_ID
+GOOGLE_CLIENT_ID = YOUR_IOS_CLIENT_ID.apps.googleusercontent.com
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.YOUR_IOS_CLIENT_ID
+
+// Optional voice commands ("아르고스 출발 / 정지 / 끝").
+// Needs the EmbeddingGemma 2 LiteRT model (litert-community/embeddinggemma-2-text-270m-litert-lm);
+// without it the mic button is hidden.
+// ARGOS_VOICE_MODEL = /path/to/embeddinggemma-2-text-270m.litertlm

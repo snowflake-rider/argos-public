@@ -1,0 +1,388 @@
+import SwiftUI
+import Combine
+import CoreLocation
+import OSLog
+
+/// Owns the iPhone ride: its state and server session, the phone's GPS, and the saved route.
+/// The supplementary Pi position is `PiPositionPoller`'s; the views reach it through this type.
+@MainActor
+final class PiRideTracker: ObservableObject {
+    private static let logger = Logger(subsystem: "com.argos.ride", category: "PiConnection")
+    enum State { case ready, recording, paused, finished }
+    @Published private(set) var state: State = .ready
+    @Published private(set) var metrics = RideMetrics()
+    @Published private(set) var allRides: RideTotals
+    @Published private(set) var phoneLocation: CLLocation?
+    @Published private(set) var authorization: CLAuthorizationStatus
+    @Published private(set) var phoneNotice: String?
+    @Published private(set) var routeNotice: String?
+    @Published private(set) var sessionBusy = false
+    @Published private(set) var sessionNotice: String?
+    @Published private(set) var serverSession: ServerRideSession?
+    private let sessionService: (any RideSessionService)?
+    private let sessionStore: RideSessionStore?
+    private let phoneGPS: PhoneGPSUploader?
+    private let commentary: RideCommentator?
+    private let narrationService: (any RideNarrationService)?
+    private var sessionTask: Task<Void, Never>?
+    private var startRequestID: String?
+    private var recordedSessionID: String?
+    private let phone: any PhoneLocationSource
+    private let now: () -> Date
+    private let totalsStore: RideTotalsStore?
+    private let routeStore: RideRouteStore?
+    private var lastRouteSave: Date?
+    private let pi: PiPositionPoller
+    private var piChanges: AnyCancellable?
+    private var recordingSince: Date?
+    private var foreground = true
+    private var phoneRequested = false
+    private var running = true
+
+    init(phone: (any PhoneLocationSource)? = nil, now: @escaping () -> Date = Date.init,
+         totalsStore: RideTotalsStore? = nil, routeStore: RideRouteStore? = nil,
+         fetchPiState: ((PiConfiguration) async throws -> PiState)? = nil,
+         sessionService: (any RideSessionService)? = nil, sessionStore: RideSessionStore? = nil,
+         phoneGPS: PhoneGPSUploader? = nil, commentary: RideCommentator? = nil,
+         narrationService: (any RideNarrationService)? = nil) {
+        self.sessionService = sessionService
+        self.phoneGPS = phoneGPS
+        self.commentary = commentary
+        self.narrationService = narrationService
+        self.sessionStore = sessionStore
+        startRequestID = sessionStore?.pendingStartID
+        let locationSource = phone ?? PhoneMapLocation()
+        self.phone = locationSource
+        self.now = now
+        self.totalsStore = totalsStore
+        self.routeStore = routeStore
+        allRides = totalsStore?.load() ?? RideTotals()
+        if let ride = routeStore?.load(), !ride.segments.isEmpty {
+            metrics = RideMetrics(recordedRide: ride)
+            state = ride.finished ? .finished : .paused
+            recordedSessionID = ride.sessionID
+        }
+        pi = PiPositionPoller(now: now, fetch: fetchPiState)
+        authorization = locationSource.authorization
+        locationSource.onLocations = { [weak self] in self?.receivePhoneLocations($0) }
+        locationSource.onAuthorization = { [weak self] status in
+            guard let self else { return }
+            self.authorization = status
+            if !self.phoneAuthorized {
+                self.phoneLocation = nil
+                self.metrics.breakContinuity()
+            }
+            self.updatePhoneCapture()
+        }
+        locationSource.onFailure = { [weak self] in
+            guard let self, self.running else { return }
+            self.phoneLocation = nil
+            self.metrics.breakContinuity()
+            self.phoneNotice = "iPhone GPS unavailable · waiting for a fresh location"
+        }
+        // The views observe this type, so the Pi's changes are announced as its own.
+        piChanges = pi.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        commentary?.start(isRecording: { [weak self] in self?.state == .recording },
+                          uwb: { [weak self] in
+                              RideCommentator.uwbDistance(PiFeed.shared.state(device: PiFeed.device(for: self?.address ?? "")))
+                          })
+    }
+
+    var phoneAuthorized: Bool {
+        authorization == .authorizedWhenInUse || authorization == .authorizedAlways
+    }
+
+    func requestPhoneAccess() {
+        phoneRequested = true
+        authorization = phone.authorization
+        phone.requestAccess()
+        updatePhoneCapture()
+    }
+
+    private func updatePhoneCapture() {
+        guard running, phoneRequested, phoneAuthorized, foreground || state == .recording else {
+            phone.stop()
+            return
+        }
+        phone.start(background: state == .recording)
+    }
+
+    func currentPhoneLocation(at date: Date) -> CLLocation? {
+        guard phoneAuthorized, let phoneLocation, RideMetrics.isUsable(phoneLocation, now: date) else { return nil }
+        return phoneLocation
+    }
+
+    private func receivePhoneLocations(_ locations: [CLLocation]) {
+        guard running, phoneRequested, phoneAuthorized, foreground || state == .recording else { return }
+        let date = now()
+        for location in locations.sorted(by: { $0.timestamp < $1.timestamp }) {
+            // Delayed callbacks must never include travel before Start or Resume.
+            if state == .recording, let recordingSince, location.timestamp < recordingSince { continue }
+            if let previous = phoneLocation, location.timestamp <= previous.timestamp { continue }
+            guard RideMetrics.isUsable(location, now: date) else {
+                phoneLocation = nil
+                metrics.breakContinuity()
+                continue
+            }
+            if state == .recording {
+                let previousDistance = metrics.distanceMeters
+                let previousMovingTime = metrics.movingSeconds
+                guard metrics.ingest(location, now: date) else {
+                    phoneLocation = nil
+                    continue
+                }
+                // The same points that count toward the ride are stored on the server.
+                if let session = serverSession, session.status == "recording" {
+                    phoneGPS?.add(location, sessionID: session.id)
+                }
+                var updated = allRides
+                updated.add(distance: metrics.distanceMeters - previousDistance,
+                            movingTime: metrics.movingSeconds - previousMovingTime,
+                            maximumSpeed: metrics.maximumSpeedMetersPerSecond)
+                if updated != allRides {
+                    allRides = updated
+                    totalsStore?.save(updated)
+                }
+            } else {
+                // Outside a ride the other rider still sees this phone's position.
+                phoneGPS?.share(location)
+            }
+            phoneLocation = location
+            phoneNotice = nil
+        }
+        if state == .recording { saveRoute() }
+    }
+
+    private func saveRoute(force: Bool = false) {
+        guard let routeStore else { return }
+        let date = now()
+        guard force || lastRouteSave == nil || date.timeIntervalSince(lastRouteSave!) >= 5 else { return }
+        do {
+            try routeStore.save(RecordedRide(metrics: metrics, finished: state == .finished, sessionID: recordedSessionID))
+            lastRouteSave = date
+            routeNotice = nil
+        } catch {
+            routeNotice = "Could not save this route on your iPhone."
+            Self.logger.error("Route save failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    func currentSpeed(at date: Date) -> Double? {
+        guard state == .recording, currentPhoneLocation(at: date) != nil else { return nil }
+        return metrics.currentKilometersPerHour(at: date)
+    }
+
+    func narrationSnapshot(at date: Date = .now) throws -> RideNarrationBody {
+        guard state == .recording || state == .paused, let session = serverSession,
+              session.status == "recording" || session.status == "paused",
+              let id = UUID(uuidString: session.id) else { throw RideNarrationError.noRide }
+        return try RideNarrationBody(sessionID: id, distanceMeters: metrics.distanceMeters,
+            movingSeconds: metrics.movingSeconds, currentSpeedKmh: currentSpeed(at: date),
+            maximumSpeedKmh: metrics.maximumKilometersPerHour ?? 0)
+    }
+
+    func narrate(_ body: RideNarrationBody) async throws -> RideNarrationReply {
+        guard let narrationService else { throw RideNarrationError.configuration }
+        return try await narrationService.narrate(body)
+    }
+
+    func setNarrationActive(_ active: Bool) { commentary?.setNarrationActive(active) }
+
+    // MARK: Pi position (see PiPositionPoller)
+
+    var connected: Bool { pi.connected }
+    var address: String { pi.address }
+    /// Optional Pi marker only. Never contributes to the iPhone ride totals.
+    func currentPoint(at date: Date) -> PiPoint? { pi.currentPoint(at: date) }
+    func piStatus(at date: Date) -> String { pi.status(at: date) }
+
+    func activateMap() {
+        refreshSession()
+        foreground = true
+        running = true
+        updatePhoneCapture()
+        pi.start()
+    }
+
+    func suspendMap() {
+        saveRoute(force: true)
+        foreground = false
+        pi.stop()
+        // An active iPhone ride continues with background location updates.
+        updatePhoneCapture()
+    }
+
+    func shutDown() {
+        sessionTask?.cancel()
+        commentary?.stop()
+        running = false
+        suspendMap()
+        phoneLocation = nil
+        metrics.breakContinuity()
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    func configure(address: String, token: String) throws {
+        guard state != .recording, state != .paused else { return }
+        try PiConfiguration(address: address, token: token).save()
+        suspendMap()
+        pi.forget()
+        activateMap()
+    }
+
+    /// Persist only after the selected Pi authenticates and returns valid state.
+    func connect(address: String, token: String) async throws {
+        let config = PiConfiguration(address: address, token: token.trimmingCharacters(in: .whitespacesAndNewlines))
+        let state = try await pi.fetch(config)
+        try Task.checkCancellation()
+        guard self.state != .recording, self.state != .paused else { return }
+        try configure(address: address, token: config.token)
+        pi.accept(state)
+    }
+
+    func start() {
+        guard running, foreground, state != .recording, !sessionBusy else { return }
+        requestPhoneAccess()
+        guard phoneAuthorized else {
+            phoneNotice = "Allow iPhone location access to record a ride."
+            return
+        }
+        let date = now()
+        guard currentPhoneLocation(at: date) != nil else {
+            phoneNotice = "Start needs a fresh iPhone GPS fix. Wait for a location, then tap Start or Resume."
+            return
+        }
+        if sessionService != nil {
+            changeSession(serverSession?.status == "paused" ? "resume" : "start")
+            return
+        }
+        if state != .paused { metrics = RideMetrics() }
+        metrics.breakContinuity()
+        recordingSince = date
+        state = .recording
+        lastRouteSave = nil
+        saveRoute(force: true)
+        lastRouteSave = nil
+        phoneNotice = nil
+        updatePhoneCapture()
+        UIApplication.shared.isIdleTimerDisabled = true
+    }
+
+    func pause() {
+        guard state == .recording, !sessionBusy else { return }
+        if sessionService != nil { changeSession("pause"); return }
+        state = .paused
+        recordingSince = nil
+        metrics.breakContinuity()
+        saveRoute(force: true)
+        updatePhoneCapture()
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    func finish() {
+        guard !sessionBusy else { return }
+        if sessionService != nil { changeSession("finish"); return }
+        state = .finished
+        recordingSince = nil
+        phoneNotice = nil
+        metrics.breakContinuity()
+        saveRoute(force: true)
+        updatePhoneCapture()
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    func refreshSession() {
+        guard let service = sessionService, !sessionBusy else { return }
+        sessionBusy = true
+        sessionTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.sessionBusy = false }
+            do {
+                if let session = try await service.current() {
+                    try Task.checkCancellation()
+                    self.acceptSession(session)
+                }
+                self.sessionNotice = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.sessionNotice = "Could not confirm the saved session. Try again when connected."
+            }
+        }
+    }
+
+    private func changeSession(_ action: String) {
+        guard let service = sessionService, !sessionBusy else { return }
+        let command: RideSessionCommand
+        if action == "start" {
+            if startRequestID == nil { startRequestID = UUID().uuidString.lowercased() }
+            sessionStore?.saveStart(startRequestID)
+            command = RideSessionCommand(action: action, requestID: startRequestID)
+        } else {
+            guard let current = serverSession else {
+                sessionNotice = "No saved session is available. Connect and try again."
+                refreshSession()
+                return
+            }
+            command = RideSessionCommand(action: action, sessionID: current.id, revision: current.revision)
+        }
+        sessionBusy = true
+        sessionNotice = nil
+        sessionTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.sessionBusy = false }
+            do {
+                let session = try await service.send(command)
+                try Task.checkCancellation()
+                self.acceptSession(session)
+                self.startRequestID = nil
+                self.sessionStore?.saveStart(nil)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.sessionNotice = error.localizedDescription
+                if case RideSessionError.conflict = error,
+                   let latest = try? await service.current() {
+                    self.acceptSession(latest)
+                }
+            }
+        }
+    }
+
+    private func acceptSession(_ session: ServerRideSession) {
+        let next: State
+        switch session.status {
+        case "recording": next = .recording
+        case "paused": next = .paused
+        case "finished": next = .finished
+        default: sessionNotice = "The server returned an unknown session state."; return
+        }
+        let changedRide = recordedSessionID != session.id
+        if changedRide { metrics = RideMetrics() }
+        if changedRide || state != next {
+            metrics.breakContinuity()
+            recordingSince = next == .recording ? now() : nil
+        }
+        recordedSessionID = session.id
+        startRequestID = nil
+        sessionStore?.saveStart(nil)
+        if next == .recording { requestPhoneAccess() }
+        serverSession = session
+        state = next
+        phoneGPS?.flush(force: true)
+        phoneNotice = nil
+        saveRoute(force: true)
+        updatePhoneCapture()
+        UIApplication.shared.isIdleTimerDisabled = state == .recording
+    }
+
+    /// The Navigation banner; nil hides it.
+    func status(at date: Date) -> String? {
+        if sessionBusy { return "Saving session…" }
+        if let sessionNotice { return sessionNotice }
+        if let routeNotice { return routeNotice }
+        if authorization == .denied || authorization == .restricted {
+            return "iPhone location access is off · enable it in Settings"
+        }
+        if state == .paused || state == .finished { return nil }
+        return phoneNotice
+    }
+}

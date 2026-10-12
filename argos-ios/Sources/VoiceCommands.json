@@ -1,0 +1,8 @@
+{
+  "start": "Start or resume the ride. 출발, 주행 시작, 다시 출발",
+  "pause": "Pause the ride for a break. 정지, 일시정지, 잠깐 멈춤",
+  "finish": "Finish and save the ride. 끝, 주행 종료, 주행 마침",
+  "weather": "Ask the weather, temperature or humidity. 날씨, 온도, 습도",
+  "doraemon": "Call Doraemon to summarize the current ride. 도라에몽, 현재 주행 요약",
+  "none": "Anything else: unrelated talk, other requests. 그 밖의 말"
+}
