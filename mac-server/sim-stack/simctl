@@ -13,7 +13,7 @@ import time
 ROOT = Path(__file__).resolve().parent
 SECRETS = Path.home() / '.config/argos/sim'
 LIVE_POSTGRES = 'argos-postgres-postgres-1'
-SCENARIOS = ('healthy', 'approach', 'gps-loss', 'uwb-loss', 'radar-stale', 'lora-loss')
+SCENARIOS = ('healthy', 'approach', 'gps-loss', 'uwb-loss', 'radar-stale')
 PSQL = 'exec psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d argos'
 USER_COLUMNS = 'user_id,username,userid,userpi,tailnet_magicdns,tailnet_ipv4,tailnet_ipv6,user_created,user_active'
 
@@ -120,8 +120,7 @@ def status():
     print(f"pi0805 stream (not stored on the Mac): broker {publishing['state']}, gps acked {publishing['gps_acked']}, "
           f"queued {publishing['queued_messages']}")
     print(f"  uwb: {uwb.get('distance_m', 'no range')} m")
-    print(f"  lora: connected {lora.get('connected')}, peer fix {lora.get('fix_valid')}, "
-          f"sent {lora.get('sent_count')}, received {lora.get('received_count')}")
+    print(f"  lora: sent {lora.get('sent_count')} (one-way: rider 1 only sends)")
     print(f"  radar: {radar.get('status')}, {radar.get('warning')}, targets {radar.get('target_count')}")
     print(f"  phone feed: {publishing['phone_push']}, sent {publishing['phone_push_sent']}, "
           f"failed {publishing['phone_push_failed']}")

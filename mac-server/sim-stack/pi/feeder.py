@@ -35,7 +35,7 @@ NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 NUS_TX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 SCENARIO_FILE = Path(os.environ.get("SIM_SCENARIO_FILE", "/run/sim/scenario"))
 SPEED_KMH = float(os.environ.get("SIM_SPEED_KMH", "18"))
-SCENARIOS = ("healthy", "approach", "gps-loss", "uwb-loss", "radar-stale", "lora-loss")
+SCENARIOS = ("healthy", "approach", "gps-loss", "uwb-loss", "radar-stale")
 EARTH = 6_371_008.8
 started = time.monotonic()
 stopping = threading.Event()
@@ -47,10 +47,6 @@ def scenario():
     except OSError:
         return "healthy"
     return name if name in SCENARIOS else "healthy"
-
-
-def now_ms():
-    return int(time.time() * 1000)
 
 
 def meters(a, b):
@@ -168,37 +164,26 @@ def uwb(master):
 
 
 def lora(master):
-    """The REYAX module with its paired settings, and the other rider on the air behind it:
-    the module accepts each position the stream sends, and the peer's position arrives every 5 s."""
-    peer, noise = 3 - RIDER, random.Random(RIDER + 20)
+    """The REYAX module with its paired settings. The link is one-way: rider 1 only sends, so
+    the module accepts each position the stream sends and nothing arrives from the air."""
     settings = {"ADDRESS": str(200 + RIDER), "NETWORKID": "6", "BAND": "920900000", "PARAMETER": "9,7,1,4", "MODE": "0"}
-    session, sequence, pending, due = secrets.token_hex(8), 0, b"", time.monotonic() + 2.5
-
-    def receive(payload):
-        send(master, f"+RCV={200 + peer},{len(payload)},{payload},{round(-71 + 2 * noise.uniform(-1, 1))},9\r\n")
-
+    pending = b""
     while not stopping.is_set():
-        if select.select([master], [], [], max(0, due - time.monotonic()))[0]:
-            try:
-                pending += os.read(master, 1024)
-            except OSError:
-                stopping.wait(0.05)
-            *lines, pending = pending.split(b"\n")
-            for line in lines:
-                command = line.strip().decode("ascii", "replace")
-                if command == "AT" or command.startswith(("AT+SEND=", "AT+CPIN=")):
-                    send(master, "+OK\r\n")
-                elif command.endswith("?") and command[3:-1] in settings:
-                    send(master, f"+{command[3:-1]}={settings[command[3:-1]]}\r\n")
-                else:
-                    send(master, "+ERR=4\r\n")
+        if not select.select([master], [], [], 0.2)[0]:
             continue
-        due += 5
-        if scenario() == "lora-loss":
-            continue
-        sequence, now = sequence + 1, now_ms()
-        lat, lon, _, _ = rider_state(peer, time.monotonic() - started)
-        receive(f"AG1,G,{peer},{session},{sequence},{now},{now - 400},{lat:.6f},{lon:.6f}")
+        try:
+            pending += os.read(master, 1024)
+        except OSError:
+            stopping.wait(0.05)
+        *lines, pending = pending.split(b"\n")
+        for line in lines:
+            command = line.strip().decode("ascii", "replace")
+            if command == "AT" or command.startswith(("AT+SEND=", "AT+CPIN=")):
+                send(master, "+OK\r\n")
+            elif command.endswith("?") and command[3:-1] in settings:
+                send(master, f"+{command[3:-1]}={settings[command[3:-1]]}\r\n")
+            else:
+                send(master, "+ERR=4\r\n")
 
 
 def radar_frame(sequence):

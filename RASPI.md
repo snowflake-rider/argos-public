@@ -132,7 +132,7 @@ go to the rider's phone over UDP twice a second and to the status snapshot;
 see [the receiver reference](argos-pi/docs/REAR-RADAR.md) and
 [BLE bindings](argos-pi/docs/BLE-DEVICE-LINKS.md).
 
-## LoRa GPS exchange
+## LoRa GPS link (rider 1 to rider 2)
 
 The Pi-to-Pi REYAX link also runs inside `argos-sensor-stream`; the separate
 `argos-lora.service` is retired and its unit file was removed from both Pis on
@@ -140,19 +140,21 @@ The Pi-to-Pi REYAX link also runs inside `argos-sensor-stream`; the separate
 baud, 8N1**, network `6`, band `920900000` Hz, parameters `9,7,1,4`, mode `0`,
 and preserved power `CRFOP=15`.
 
-Every **5 seconds**, each Pi sends its current GPS fix or an explicit no-fix
-message. Never substitute stale or synthetic coordinates. Keep clocks
-synchronized; the receiver validates peer identity, session, sequence, and
-timestamps. Peer reports expire after **15 seconds**. Nothing is acknowledged
-over the air (removed 2026-10-12).
+The link is one-way since 2026-10-12: every **5 seconds** pi0805 (rider 1)
+sends its current GPS fix or an explicit no-fix message, and pi2304 (rider 2)
+only listens. Rider 1 therefore never shows a LoRa peer. Never substitute stale
+or synthetic coordinates. Keep clocks synchronized; the receiver validates peer
+identity, session, sequence, and timestamps. Reports expire after
+**15 seconds**. Nothing is acknowledged over the air. LoRa is optional: the
+stream never stops for it.
 
 Status is the `lora` section of `/run/user/1000/argos-stream/status.json`
 (`argosctl sensors latest lora`), a volatile snapshot:
 
-- `sent_count`: local module acceptance, not proof of delivery.
-- Increasing `received_count`: incoming peer packets.
-- Delivery of this Pi's packets shows as `received_count` increasing on the other Pi.
-- `connected: true` with `fix_valid: false`: communication without a GPS fix.
+- `sent_count` (pi0805 only): local module acceptance, not proof of delivery.
+- Increasing `received_count` on pi2304: delivery of rider 1's packets.
+- pi0805 stays at `connected: false` and `received_count` 0; pi2304 at `sent_count` 0.
+- On pi2304, `connected: true` with `fix_valid: false`: communication without a GPS fix.
 
 The iOS Telemetry screen is filled from the Pi's UDP phone feed
 ([STREAM.md](argos-pi/docs/STREAM.md#phone-feed-udp)), not from the Pi API. The

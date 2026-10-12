@@ -33,7 +33,7 @@ older rows of those kinds.
 
 `start` is safe to repeat. Scenarios: `healthy`, `approach` (a vehicle closes
 from behind through CAUTION/WARNING/DANGER every 40 s), `gps-loss`, `uwb-loss`,
-`radar-stale`, `lora-loss`. A scenario lasts until changed or the Pi container
+`radar-stale`. A scenario lasts until changed or the Pi container
 restarts.
 
 | Service | Mac address | Live counterpart |
@@ -57,7 +57,7 @@ and only reads the fake UWB module.
 | --- | --- | --- |
 | GPS | GPSD on TCP 2947 | Fake GPSD: TPV and SKY at 1 Hz along `pi/route.json` |
 | UWB | Serial module (`UWB_DEVICE`) | Pseudo-terminal: range lines at 2 Hz to a virtual rider 2 about 32 m ahead |
-| LoRa | REYAX serial module (`LORA_PORT`) | Pseudo-terminal: answers the AT configuration commands, accepts each position sent, and delivers rider 2's position every 5 s |
+| LoRa | REYAX serial module (`LORA_PORT`) | Pseudo-terminal: answers the AT configuration commands and accepts each position sent. The link is one-way (rider 1 sends, rider 2 listens), so the simulated rider 1 receives nothing |
 | Rear radar | ESP32-C3 bridge over BlueZ (`RADAR_ADDRESS`) | A private D-Bus (`pi/bus.conf`, `DBUS_SYSTEM_BUS_ADDRESS`) with a fake `org.bluez`: one connected device whose Nordic UART characteristic notifies a radar frame at 5 Hz |
 
 `radar_receiver.c` has no test or loopback input, so the radar is fed through
