@@ -223,5 +223,9 @@ The user requested retaining these credentials here:
 - Before removing or consolidating objects, check runtime usage/dependencies,
   preserve a recovery backup, then verify ingestion and readers. Cleanup does
   not authorize unrelated data deletion.
+- Database logins are defined once each in `mac-server/postgres/sql/roles/<role>.sql`
+  and applied by `mac-server/postgres/roles.py` from the service's setup script;
+  `schema.sql` holds no grants. Change a login's rights in its role file, then
+  rerun that setup script. Do not add grants elsewhere.
 - Leave PostgreSQL, PostGIS, and TimescaleDB internals system-managed, including
   `spatial_ref_sys` and `timescaledb_experimental`.

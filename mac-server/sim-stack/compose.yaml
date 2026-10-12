@@ -21,7 +21,6 @@ services:
       - "127.0.0.1:25432:5432"
     volumes:
       - postgres-data:/home/postgres/pgdata/data
-      - ./roles.sql:/docker-entrypoint-initdb.d/050_roles.sql:ro
       - ../postgres/sql/schema.sql:/docker-entrypoint-initdb.d/100_schema.sql:ro
     shm_size: 128mb
     healthcheck:

@@ -138,10 +138,21 @@ UPDATE app.users SET userid='<rider Google email>' WHERE user_id=1;  -- and user
 ```
 
 The simulation stack copies the live `app.users` rows over these two
-(`database()` in `../sim-stack/simctl`). The service login roles are created by their own setup scripts
-(`../api/setup.py`, `../ingest/setup-matched-role.py`, `../db-viewer/setup.py`).
-They are being moved one at a time to a single definition per role in
-`sql/roles/<role>.sql`, applied by `roles.py`; all five are moved.
+(`database()` in `../sim-stack/simctl`). The schema holds no logins or grants. Each of the five service logins is defined
+once, in `sql/roles/<role>.sql` (attributes, settings and grants, no password),
+and applied by `roles.py` from the service's own setup script, which keeps the
+password file:
+
+| Login | Setup script |
+| --- | --- |
+| `argos_matched_ingest` | `../ingest/setup-matched-role.py` |
+| `argos_api_reader` | `../api/setup.py` |
+| `argos_environment_writer` | `../reverse-geocoding/tools/install.py` |
+| `grafana_reader` | `../grafana-cloud/setup-db-role.py` |
+| `argos_viewer` | `../db-viewer/setup.py` |
+
+The scripts are safe to repeat. After loading the schema into a new database,
+run them again so the logins receive their grants on the new tables.
 
 ## Changing the live schema
 

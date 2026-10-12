@@ -40,7 +40,9 @@ class JourneyTests(unittest.TestCase):
         self.addCleanup(self.cleanup)
         self.dsn=make_conninfo(os.environ['ARGOS_TEST_ADMIN_DSN'],dbname=self.name)
         with psycopg.connect(self.dsn) as db:
-            db.execute((Path(__file__).resolve().parents[2]/'postgres/sql/schema.sql').read_text())
+            sql=Path(__file__).resolve().parents[2]/'postgres/sql'
+            db.execute((sql/'schema.sql').read_text())
+            db.execute((sql/'roles/argos_api_reader.sql').read_text())
             db.execute("UPDATE app.users SET userpi='pi0805',userid='rider1@example.com' WHERE user_id=1")
             db.execute("UPDATE app.users SET userpi='pi2304',userid='rider2@example.com' WHERE user_id=2")
         self.store=ApiRoleStore(self.dsn)

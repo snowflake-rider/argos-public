@@ -5,8 +5,8 @@ DO $$ BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'argos_matched_ingest') THEN
         CREATE ROLE argos_matched_ingest LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
     END IF;
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO argos_matched_ingest', current_database());
 END $$;
-GRANT CONNECT ON DATABASE argos TO argos_matched_ingest;
 GRANT USAGE ON SCHEMA app TO argos_matched_ingest;
 GRANT ALL ON ALL TABLES IN SCHEMA app TO argos_matched_ingest;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA app TO argos_matched_ingest;

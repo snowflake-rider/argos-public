@@ -14,12 +14,12 @@ DO $$ BEGIN
     -- New GPS points take their point_id from this sequence.
     EXECUTE format('GRANT USAGE ON SEQUENCE %s TO argos_api_reader',
                    pg_get_serial_sequence('app.gps_points', 'point_id'));
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO argos_api_reader', current_database());
 END $$;
 -- Sessions are read-only unless the API opens a write transaction (store.connection(write=True)).
 ALTER ROLE argos_api_reader SET default_transaction_read_only = on;
 ALTER ROLE argos_api_reader SET statement_timeout = '5s';
 ALTER ROLE argos_api_reader SET idle_in_transaction_session_timeout = '15s';
-GRANT CONNECT ON DATABASE argos TO argos_api_reader;
 GRANT USAGE ON SCHEMA app TO argos_api_reader;
 GRANT SELECT ON app.users, app.gps_points, app.telemetry, app.environment TO argos_api_reader;
 GRANT SELECT, INSERT, UPDATE ON app.sessions TO argos_api_reader;      -- Start, Pause, Resume, Finish

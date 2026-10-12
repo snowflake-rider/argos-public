@@ -181,29 +181,8 @@ COMMENT ON TABLE app.environment IS 'Fixed-device room readings (STM32 DHT11 and
 COMMENT ON COLUMN app.environment.received_at IS 'Mac receipt time; the board has no clock. Readings are at most a few seconds older.';
 COMMENT ON COLUMN app.environment.light_pct IS 'Relative CDS brightness, 0 dark to 100 bright; not lux. NULL when the ADC read failed.';
 
-DO $$ BEGIN
- IF EXISTS (SELECT FROM pg_roles WHERE rolname='argos_viewer') THEN
-  GRANT USAGE ON SCHEMA app TO argos_viewer;
-  GRANT SELECT ON ALL TABLES IN SCHEMA app TO argos_viewer;
- END IF;
- IF EXISTS (SELECT FROM pg_roles WHERE rolname='grafana_reader') THEN
-  GRANT USAGE ON SCHEMA app TO grafana_reader;
-  GRANT SELECT ON app.users,app.sessions,app.gps_points,app.rides,app.telemetry,app.environment TO grafana_reader;
- END IF;
- IF EXISTS (SELECT FROM pg_roles WHERE rolname='argos_api_reader') THEN
-  GRANT USAGE ON SCHEMA app TO argos_api_reader;
-  GRANT SELECT ON app.users,app.sessions,app.gps_points TO argos_api_reader;
-  GRANT SELECT,INSERT,UPDATE ON app.sessions TO argos_api_reader;
-  GRANT INSERT ON app.gps_points TO argos_api_reader;
-  EXECUTE format('GRANT USAGE ON SEQUENCE %s TO argos_api_reader',pg_get_serial_sequence('app.gps_points','point_id'));
-  GRANT SELECT ON app.telemetry,app.environment TO argos_api_reader;
-  GRANT UPDATE(session_id) ON app.gps_points,app.telemetry TO argos_api_reader;
- END IF;
- IF EXISTS (SELECT FROM pg_roles WHERE rolname='argos_environment_writer') THEN
-  GRANT USAGE ON SCHEMA app TO argos_environment_writer;
-  GRANT INSERT ON app.environment TO argos_environment_writer;
- END IF;
-END $$;
+-- Database logins and their grants are not part of the schema: each is defined in
+-- roles/<role>.sql and applied by ../roles.py (see ../README.md).
 
 -- Shared by fresh installs and the journey-session migration.
 CREATE OR REPLACE FUNCTION app.session_at(owner integer, device_name text, sampled_at timestamptz)
@@ -259,14 +238,3 @@ COMMENT ON COLUMN app.gps_points.session_id IS 'User ride containing measurement
 COMMENT ON COLUMN app.gps_points.source_session_id IS 'Original Pi collection/process session ID, preserved independently of the user ride.';
 COMMENT ON COLUMN app.telemetry.session_id IS 'User ride containing sample_time (received_at if unknown); NULL outside a ride or when ownership is unknown.';
 COMMENT ON COLUMN app.telemetry.source_session_id IS 'Collection process identity where known. Original source identifiers also remain in payload.';
-
--- The ingest role (the one login of argos-ingest): full rights on the application
--- schema, nothing outside it. Same statements as ../../ingest/setup-matched-role.py.
-DO $$ BEGIN
- IF EXISTS (SELECT FROM pg_roles WHERE rolname='argos_matched_ingest') THEN
-  GRANT USAGE ON SCHEMA app TO argos_matched_ingest;
-  GRANT ALL ON ALL TABLES IN SCHEMA app TO argos_matched_ingest;
-  GRANT ALL ON ALL SEQUENCES IN SCHEMA app TO argos_matched_ingest;
-  GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA app TO argos_matched_ingest;
- END IF;
-END $$;
