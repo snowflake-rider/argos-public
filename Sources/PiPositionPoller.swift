@@ -22,7 +22,7 @@ final class PiPositionPoller: ObservableObject {
         self.fetch = fetch ?? { @MainActor configuration in
             guard PiConfiguration.usesFeed else { return try await PiClient(configuration: configuration).get("v1/state") }
             // The Pi pushes its position; wait briefly for the first datagram after the listener starts.
-            let listening = PiFeed.shared.subscribe { _ in }
+            let listening = PiFeed.shared.subscribe(address: configuration.address) { _ in }
             defer { PiFeed.shared.unsubscribe(listening) }
             let device = PiFeed.device(for: configuration.address)
             for attempt in 0..<4 {

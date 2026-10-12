@@ -79,14 +79,18 @@ enum PiFeedError: LocalizedError {
     }
 }
 
-/// Listens for the selected Pi's datagrams. Tailscale carries them, so only
-/// tailnet senders are accepted; the listener never replies.
+/// Receives the selected Pi's datagrams over Tailscale. A small outbound packet
+/// opens the UDP return path when the Pi is shared from another tailnet.
 @MainActor
 final class PiFeed {
     static let shared = PiFeed()
     static let port: UInt16 = 8770
+    static let piPort: UInt16 = 8771
 
     private var listener: NWListener?
+    private var returnPath: NWConnection?
+    private var returnPathDevice: String?
+    private var keepalive: Task<Void, Never>?
     private var states: [String: PiFeedState] = [:]
     private var handlers: [UUID: (PiDatagram) -> Void] = [:]
 
@@ -114,14 +118,52 @@ final class PiFeed {
 
     func state(device: String?) -> PiFeedState? { device.flatMap { states[$0] } }
 
-    func subscribe(_ handler: @escaping (PiDatagram) -> Void) -> UUID {
+    func subscribe(address: String? = nil, _ handler: @escaping (PiDatagram) -> Void) -> UUID {
         let id = UUID()
         handlers[id] = handler
         start()
+        if PiConfiguration.usesFeed {
+            openReturnPath(address: address ?? PiConfiguration.load().address)
+        }
         return id
     }
 
     func unsubscribe(_ id: UUID) { handlers[id] = nil }
+
+    private func openReturnPath(address: String) {
+        guard let device = Self.device(for: address), let rider = Rider.with(device: device) else { return }
+        guard returnPathDevice != device || returnPath == nil else { return }
+        keepalive?.cancel()
+        returnPath?.cancel()
+        returnPathDevice = device
+        let connection = Self.returnConnection(host: NWEndpoint.Host(rider.piIPv4))
+        returnPath = connection
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            guard case .failed = state else { return }
+            connection?.cancel()
+            Task { @MainActor in
+                guard self?.returnPath === connection else { return }
+                self?.returnPath = nil
+                self?.keepalive?.cancel()
+            }
+        }
+        connection.start(queue: .main)
+        Self.read(connection)
+        keepalive = Task { [weak self, weak connection] in
+            while !Task.isCancelled {
+                guard let self, let connection, self.returnPath === connection else { return }
+                // Keep the return path open between the position poller's short
+                // subscriptions. The Pi accepts the port only from its configured phone IP.
+                connection.send(content: Data([0]), completion: .contentProcessed { _ in })
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            }
+        }
+    }
+
+    nonisolated static func returnConnection(host: NWEndpoint.Host) -> NWConnection {
+        let parameters = NWParameters.udp
+        return NWConnection(host: host, port: NWEndpoint.Port(rawValue: Self.piPort)!, using: parameters)
+    }
 
     func receive(_ data: Data, at date: Date = .now) {
         guard let datagram = PiDatagram.decode(data, receivedAt: date),

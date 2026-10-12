@@ -130,8 +130,8 @@ final class RideCommentaryTests: XCTestCase {
         XCTAssertNil(RideCommentator.uwbDistance(state(peer: "AA02", distance: 12.5, age: 9), now: now))
         XCTAssertNil(RideCommentator.uwbDistance(state(peer: "AA01", distance: 12.5, age: 1), now: now))
         // Rider 2's Pi ranges against rider 1's module.
-        XCTAssertEqual(RideCommentator.uwbDistance(state(device: "pi2304", peer: "AA01", distance: 7, age: 1), now: now), 7)
-        XCTAssertNil(RideCommentator.uwbDistance(state(device: "pi2304", peer: "AA02", distance: 7, age: 1), now: now))
+        XCTAssertEqual(RideCommentator.uwbDistance(state(device: "pi2305", peer: "AA01", distance: 7, age: 1), now: now), 7)
+        XCTAssertNil(RideCommentator.uwbDistance(state(device: "pi2305", peer: "AA02", distance: 7, age: 1), now: now))
         XCTAssertNil(RideCommentator.uwbDistance(nil, now: now))
     }
 }

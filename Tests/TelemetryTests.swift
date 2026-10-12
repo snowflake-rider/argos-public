@@ -70,7 +70,7 @@ final class TelemetryTests: XCTestCase {
     }
 
     func testZeroTargetsAndLoRaNoGPSFixAreValidLiveDataForBothPis() throws {
-        for device in ["pi0805", "pi2304"] {
+        for device in ["pi0805", "pi2305"] {
             let model = TelemetryModel()
             model.receive(try TelemetryFixture.feed(device: device))
             XCTAssertEqual(model.row(for: .radar, at: now).value, "0 targets")
@@ -97,7 +97,7 @@ final class TelemetryTests: XCTestCase {
         XCTAssertNotEqual(sender.row(for: .lora, at: now.addingTimeInterval(15)).dataState, "Live")
         // Rider 2's Pi listens: unchanged.
         let listener = TelemetryModel()
-        listener.receive(try TelemetryFixture.feed(device: "pi2304"))
+        listener.receive(try TelemetryFixture.feed(device: "pi2305"))
         XCTAssertEqual(listener.row(for: .lora, at: now).value, "Peer connected")
     }
 
@@ -158,7 +158,7 @@ final class TelemetryTests: XCTestCase {
         XCTAssertEqual(model.row(for: .radar, at: now).receivedAt, date)
         XCTAssertEqual(model.row(for: .radar, at: now).deviceTone, .unknown)
         // Another Pi's feed never inherits these readings.
-        model.receive(try TelemetryFixture.feed(device: "pi2304", bodies: ["radar": nil]))
+        model.receive(try TelemetryFixture.feed(device: "pi2305", bodies: ["radar": nil]))
         XCTAssertNil(model.row(for: .radar, at: now).receivedAt)
         XCTAssertEqual(model.row(for: .radar, at: now).dataState, "Waiting")
         XCTAssertEqual(model.row(for: .radar, at: now).value, "No readings yet")

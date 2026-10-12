@@ -43,34 +43,36 @@ To test without sensor hardware, run the workspace's `argos-sensor-sim`
 
 ## Raspberry Pi connection
 
-The app requires the Argos GPS API on each Pi (the separate workspace component
-`gps-api/`). Team additionally requires the paired Team/UWB API deployment:
+The app reads each Pi's UDP sensor feed. Team position sharing additionally
+uses the small authenticated `gps-api/` service on that Pi.
 
 In **Settings → Raspberry Pi**, enter a Tailscale **MagicDNS name, IPv4 or
-IPv6 address**, then tap **Connect Pi**. A short name such as `pi2304` expands
-to `pi2304.example-tailnet.ts.net`. Full MagicDNS names from other shared tailnets
+IPv6 address**, then tap **Connect Pi**. A short name such as `pi2305` expands
+to `pi2305.example-tailnet.ts.net`. Full MagicDNS names from other shared tailnets
 are accepted. Enter IP addresses without a port; IPv6 brackets are optional.
 Argos uses API port 8766 automatically.
 
 The connection indicator is gray when disconnected, amber while checking,
-and green only after the selected Pi returns an authenticated, decoded API
-response. An invalid address, token or failed request cannot be confirmed.
-A successful connection saves the Pi selection for the signed-in Google account;
-changing the input removes the previous confirmation. Continued polling clears
-the connected state if the Pi stops responding. Green indicates API access,
-not a live GPS fix, active camera publisher or fresh radar readings.
+and green after a fresh GPS datagram arrives from the selected Pi. A GPS fix
+is not required. The API token authenticates team-sharing requests; it is not
+part of the UDP feed. A successful connection saves the Pi selection for the
+signed-in Google account. Continued silence clears the connected state.
 
 Initial defaults for the two registered riders:
 
 | Google account | Default MagicDNS |
 | --- | --- |
 | `rider1@example.com` | `pi0805.example-tailnet.ts.net` |
-| `rider2@example.com` | `pi2304.example-tailnet.ts.net` |
+| `rider2@example.com` | `pi2305.example-tailnet.ts.net` |
 
 These are editable connection defaults, not server authorization rules. Other
 Google accounts must select a Pi explicitly; they never inherit the previous
 account's selection. Tailscale sharing/grants and per-Pi API credentials enforce
-access. Keep Tailscale connected on the phone and Pi.
+access. Keep Tailscale connected on the phone and Pi. For a Pi shared from another tailnet, the app initiates a UDP connection
+to Pi port 8771 and keeps it open with one-byte packets. The Pi accepts a new
+return port only from its configured phone IP and replies with the existing
+sensor datagrams. Both the app and the Pi need this transport update; the
+original push listener on phone port 8770 remains for older same-tailnet Pis.
 
 The Pi API token is stored at `~/.config/argos-gps/api-token` on its Pi and in the
 iPhone Keychain. Tokens do not follow edits to an unrelated Pi address. Existing
@@ -81,7 +83,7 @@ provisioning; signing in does not download secrets.
 HTTP exceptions are limited to Tailscale `ts.net` hostnames, its IPv4/IPv6 ranges
 and private LAN ranges; no global arbitrary-load exception is enabled. Public
 numeric IPs are not an intended connection path for this private prototype.
-The Pi must run its GPS API and a logger for fresh GPS data. The app continues
+The Pi must run `argos-sensor-stream` and GPSD for fresh sensor data. The app continues
 to report missing/stale feeds explicitly.
 
 Argos reads the Pi's position about once per second: from its UDP feed, or from
@@ -95,7 +97,9 @@ waiting/connection message. Its camera center is not presented as your location.
 The installed development app also supports one-time USB provisioning: place
 `PiConnection.json` (`address` and `token`) in its Documents container with
 `devicectl device copy to`. On opening the riding screen it saves the token in
-Keychain and deletes the provisioning file. Never bundle or commit this file.
+Keychain, saves the Pi address for the signed-in account, and deletes the
+provisioning file. Provision pi2305 with its own token; pi2304 credentials are
+not reused for the replacement device. Never bundle or commit this file.
 The connected iPhone is provisioned this way so no API token is embedded in the app.
 
 ## Telemetry
@@ -164,21 +168,20 @@ colors, and distance scale until another valid frame arrives. The panel has no
 “No targets” or “Unavailable” text tags. Before the first valid reading, it
 shows only the lane and rider.
 
-Argos polls the authenticated `/v1/rear-radar` endpoint on the existing Pi GPS
-API at port 8766 twice per second while the radar panel is shown on active
-Navigation. Telemetry reads the radar frame from the Pi's UDP feed instead. Both use **Settings → Pi connection** and the existing Keychain
-token; no new credentials or Bluetooth
-pairing are needed on the iPhone. The Pi remains the ESP32's only BLE consumer.
-The underlying radar receiver stays on loopback port 8768.
+On hardware, Navigation and Telemetry both read the Pi's radar UDP feed,
+selected by **Settings → Raspberry Pi**. The Pi is the ESP32's BLE consumer;
+the iPhone needs no Bluetooth pairing. The old HTTP radar receiver and port
+8768 are retired. In simulation mode only, Navigation polls the simulator's
+`/v1/rear-radar` endpoint.
 
 Only validated, connected readings younger than two seconds can replace the
 displayed frame. This limit includes server sample age, network transit and
 time since the request. A dropout does not refresh the retained frame's age.
 The small dot is green for fresh data and gray for stale or missing data;
-VoiceOver identifies a retained reading as stale. Minimizing keeps polling
+VoiceOver identifies a retained reading as stale. Minimizing keeps the feed subscription
 active and retains the same radar icon and last warning color.
-Hiding the panel, leaving Navigation, or backgrounding stops polling and clears
-the retained frame. Changing Pi also clears it before polling the new selection.
+Hiding the panel, leaving Navigation, or backgrounding stops listening and clears
+the retained frame. Changing Pi also clears it before listening to the new selection.
 Fresh zero-target frames clear old targets normally. Approach warning levels
 retain the receiver's documented prototype thresholds; they are not validated
 collision predictions.

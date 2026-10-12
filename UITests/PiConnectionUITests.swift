@@ -23,6 +23,17 @@ final class PiConnectionUITests: XCTestCase {
         screenshot.name = "Pi settings connected"
         screenshot.lifetime = .keepAlways
         add(screenshot)
+        app.tabBars.buttons["Navigation"].tap()
+        let radarToggle = app.buttons["toggleRearRadar"]
+        XCTAssertTrue(radarToggle.waitForExistence(timeout: 5))
+        if radarToggle.value as? String == "Off" { radarToggle.tap() }
+        XCTAssertEqual(radarToggle.value as? String, "On")
+        let radar = app.descendants(matching: .any).matching(identifier: "rearRadarPIP").firstMatch
+        XCTAssertTrue(radar.waitForExistence(timeout: 5))
+        let navigation = XCTAttachment(screenshot: app.screenshot())
+        navigation.name = "Paired Pi with rear radar visible"
+        navigation.lifetime = .keepAlways
+        add(navigation)
         #endif
     }
 }

@@ -169,12 +169,12 @@ final class TelemetryModel: ObservableObject {
         generation = id
         message = "Connecting to Pi…"
         let expected = configuration.feedDevice
-        subscription = PiFeed.shared.subscribe { _ in }
+        subscription = PiFeed.shared.subscribe(address: configuration.address) { _ in }
         task = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self, self.generation == id else { return }
                 self.receive(PiFeed.shared.state(device: expected))
-                if expected == nil { self.message = "Choose pi0805 or pi2304 in Settings to receive its data." }
+                if expected == nil { self.message = "Choose pi0805 or pi2305 in Settings to receive its data." }
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             }
         }

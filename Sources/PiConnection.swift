@@ -106,7 +106,7 @@ struct PiConfiguration: Codable {
             .appendingPathComponent("PiConnection.json")
         guard FileManager.default.fileExists(atPath: file.path) else { return }
         let config = try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
-        try PiTokenStore.save(config.token, address: try Self.baseURL(config.address).absoluteString)
+        try config.save()
         try FileManager.default.removeItem(at: file)
     }
 }

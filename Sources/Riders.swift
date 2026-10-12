@@ -19,8 +19,8 @@ struct Rider: Equatable {
         Rider(id: 1, emails: ["rider1@example.com"], pi: "pi0805",
               piIPv4: "100.64.10.1", piIPv6: "fd7a:115c:a1e0::a01",
               uwbAddress: "AA01", peerUWBAddress: "AA02"),
-        Rider(id: 2, emails: ["rider2@example.com"], pi: "pi2304",
-              piIPv4: "100.64.10.2", piIPv6: "fd7a:115c:a1e0::a03",
+        Rider(id: 2, emails: ["rider2@example.com"], pi: "pi2305",
+              piIPv4: "100.64.10.3", piIPv6: "fd7a:115c:a1e0::a02",
               uwbAddress: "AA02", peerUWBAddress: "AA01"),
     ]
 

@@ -50,7 +50,7 @@ final class TeamTests: XCTestCase {
         let now = TelemetryFixture.now
         let sent = TelemetryFixture.sent
         // Rider 2's Pi heard rider 1 over LoRa one second ago.
-        let heard = try TelemetryFixture.feed(device: "pi2304", bodies: ["lora": [
+        let heard = try TelemetryFixture.feed(device: "pi2305", bodies: ["lora": [
             "connected": true, "received_at_ms": sent - 600, "fix_valid": true,
             "latitude": 37.61, "longitude": 127.01, "fix_at_ms": sent - 1000]])
         let lora = try XCTUnwrap(heard.teamLoRa(at: now))
@@ -58,7 +58,7 @@ final class TeamTests: XCTestCase {
         XCTAssertEqual(lora.coordinate(receivedAt: now, now: now)?.latitude, 37.61)
         XCTAssertNil(lora.coordinate(receivedAt: now, now: now.addingTimeInterval(15)))
         // No peer fix, a silent peer and rider 1's own send-only body give no position.
-        XCTAssertNil(try TelemetryFixture.feed(device: "pi2304").teamLoRa(at: now))
+        XCTAssertNil(try TelemetryFixture.feed(device: "pi2305").teamLoRa(at: now))
         XCTAssertNil(try TelemetryFixture.feed(bodies: ["lora": [
             "connected": false, "received_at_ms": NSNull(), "transmitted_at_ms": sent - 1000]]).teamLoRa(at: now))
 

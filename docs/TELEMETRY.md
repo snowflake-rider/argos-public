@@ -40,7 +40,7 @@ for each Pi, and `TelemetryModel` reads the body fields directly:
 | Kind | Fields used |
 | --- | --- |
 | `gps` | `fix_valid`, `received_at_ms`, `latitude`, `longitude`, `satellites_used`, `receiver_reporting` |
-| `uwb` | `received_at_ms`, `distance_m`, `peer_address` (`AA02` from pi0805, `AA01` from pi2304) |
+| `uwb` | `received_at_ms`, `distance_m`, `peer_address` (`AA02` from pi0805, `AA01` from pi2305) |
 | `radar` | `status`, `connected`, `stale`, `radar_present`, `received_at_ms`, `age_seconds`, `target_count`, `targets` |
 | `lora` | `connected`, `received_at_ms`, `transmitted_at_ms` |
 

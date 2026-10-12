@@ -8,6 +8,35 @@ final class PiFeedTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_700_000_000)
     private var sent: Double { now.timeIntervalSince1970 * 1000 }
 
+    func testSharedPiReplyUsesThePhoneInitiatedUDPSocket() async throws {
+        // Keep the ordinary push listener active as on a real phone. The return
+        // packet must still reach the connection that opened the shared Pi path.
+        PiFeed.shared.start()
+        let pi = try NWListener(using: .udp, on: NWEndpoint.Port(rawValue: PiFeed.piPort)!)
+        let received = expectation(description: "Reply on phone-initiated UDP connection")
+        let payload = Data("synthetic-pi-reply".utf8)
+        pi.newConnectionHandler = { connection in
+            connection.start(queue: .main)
+            connection.receiveMessage { data, _, _, error in
+                XCTAssertNil(error)
+                XCTAssertEqual(data, Data([0]))
+                if case .hostPort(_, let port) = connection.endpoint { XCTAssertNotEqual(port.rawValue, 0) }
+                connection.send(content: payload, completion: .contentProcessed { _ in })
+            }
+        }
+        pi.start(queue: .main)
+        let phone = PiFeed.returnConnection(host: "127.0.0.1")
+        defer { phone.cancel(); pi.cancel() }
+        phone.start(queue: .main)
+        phone.receiveMessage { data, _, _, error in
+            XCTAssertNil(error)
+            XCTAssertEqual(data, payload)
+            received.fulfill()
+        }
+        phone.send(content: Data([0]), completion: .contentProcessed { _ in })
+        await fulfillment(of: [received], timeout: 5)
+    }
+
     private func datagram(_ kind: String, seq: Int = 1, device: String = "pi0805", rider: Int = 1,
                           session: String = "a", sentAt: Double? = nil, body: [String: Any]) throws -> Data {
         try JSONSerialization.data(withJSONObject: ["v": 1, "kind": kind, "device": device, "rider_id": rider,
@@ -22,6 +51,9 @@ final class PiFeedTests: XCTestCase {
 
     func testRejectsMalformedMismatchedAndOversizedDatagrams() throws {
         XCTAssertNotNil(PiDatagram.decode(try datagram("radar", body: radar), receivedAt: now))
+        XCTAssertNotNil(PiDatagram.decode(try datagram("radar", device: "pi2305", rider: 2, body: radar), receivedAt: now))
+        XCTAssertNil(PiDatagram.decode(try datagram("radar", device: "pi2304", rider: 2, body: radar), receivedAt: now))
+        XCTAssertNil(PiDatagram.decode(try datagram("radar", device: "pi2305", rider: 1, body: radar), receivedAt: now))
         XCTAssertNil(PiDatagram.decode(Data("not json".utf8), receivedAt: now))
         XCTAssertNil(PiDatagram.decode(try datagram("camera", body: [:]), receivedAt: now))
         XCTAssertNil(PiDatagram.decode(try datagram("gps", device: "pi0805", rider: 2, body: [:]), receivedAt: now))
@@ -38,7 +70,8 @@ final class PiFeedTests: XCTestCase {
         XCTAssertFalse(PiFeed.trusted(endpoint("192.168.1.20")))
         XCTAssertFalse(PiFeed.trusted(endpoint("100.128.0.1")))
         XCTAssertFalse(PiFeed.trusted(endpoint("8.8.8.8")))
-        XCTAssertEqual(PiFeed.device(for: "http://100.64.10.2:8766"), "pi2304")
+        XCTAssertEqual(PiFeed.device(for: "http://100.64.10.3:8766"), "pi2305")
+        XCTAssertNil(PiFeed.device(for: "http://100.64.10.2:8766"))
         XCTAssertEqual(PiFeed.device(for: "http://pi0805.example-tailnet.ts.net:8766"), "pi0805")
         XCTAssertNil(PiFeed.device(for: "http://other.example-tailnet.ts.net:8766"))
     }
