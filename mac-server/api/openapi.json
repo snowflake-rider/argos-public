@@ -3,7 +3,7 @@
   "info": {
     "title": "Argos central API",
     "version": "2.0.0",
-    "description": "Argos central API on the Mac. Two credential families, both sent as Authorization: Bearer: a Google ID token for the iOS rider endpoints (session, session points, history, commentary, environment) and the shared ARGOS_API_TOKEN for the internal GET-only reader /v1/gps/latest (default security). /health needs no credential. The API reads and writes PostgreSQL only; it does not call OSRM."
+    "description": "Argos central API on the Mac. Two credential families, both sent as Authorization: Bearer: a Google ID token for the iOS rider endpoints (session, session points, history, commentary, team, environment) and the shared ARGOS_API_TOKEN for the internal GET-only reader /v1/gps/latest (default security). /health needs no credential. The API reads and writes PostgreSQL only; it does not call OSRM."
   },
   "servers": [
     {
@@ -822,6 +822,70 @@
           },
           "503": {
             "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/v1/team": {
+      "get": {
+        "summary": "Newest position of the other riders, from the Pi or the phone",
+        "security": [
+          {
+            "googleIDToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every other active rider; position and sample_age_s are null without a usable raw fix from the last 15 seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "members"
+                  ],
+                  "properties": {
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "position",
+                          "sample_age_s"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "example": "rider2"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "position": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "lat": {
+                                "type": "number"
+                              },
+                              "lon": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "sample_age_s": {
+                            "type": "number",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

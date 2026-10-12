@@ -60,6 +60,7 @@ Both secrets and the database password live in `~/.config/argos/api/api.env`
 | `/v1/history` | GET | rider | iOS `Sources/RideHistory.swift` |
 | `/v1/history/{session_id}/points` | GET | rider | iOS `Sources/RideHistory.swift` |
 | `/v1/commentary` | POST | rider | iOS `Sources/RideCommentary.swift` |
+| `/v1/team` | GET | rider | iOS `Sources/TeamView.swift` |
 | `/v1/environment/latest` | GET | rider | iOS `Sources/RoomEnvironment.swift` |
 | `/v1/gps/latest?user_id=N` | GET | internal | `mac-server/light/argos_light.py`; STM32 feed `argos-reverse-geocoding/argos_reverse/clients.py` |
 
@@ -142,6 +143,14 @@ not) from the last 15 seconds. `where` is `ahead`, `behind` or `beside` relative
 to the caller's travel over the last 20 seconds, or a compass side while the
 caller is not moving. No language model, no stored state. Both riders always see
 each other; this is independent of Pi team sharing.
+
+### Other riders' position: `GET /v1/team`
+
+`{"members":[{"id":"rider2","name":"KHS","position":{"lat":37.5,"lon":127.0},"sample_age_s":2.4}]}`:
+every other active rider with the newest usable raw fix from the last 15 seconds,
+from the Pi or the paired phone, in a ride or not. `position` and `sample_age_s`
+are null without one. The iOS map uses it when the Pi-to-Pi position is missing.
+Riders always see each other; independent of Pi team sharing.
 
 ### Room reading: `GET /v1/environment/latest`
 

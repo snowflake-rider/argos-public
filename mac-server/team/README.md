@@ -19,9 +19,10 @@ discover or enroll others.
 - Owner token: GET `/v1/team`; POST `/v1/team` with JSON `enabled` boolean,
   `session` string and increasing `sequence` integer.
 - Dedicated peer token: GET `/v1/team/position` only; no owner API access.
-- Sharing defaults off after an API restart and expires after 15 seconds without
-  a renewal. Sequence checks prevent delayed requests from undoing a newer off.
-- Both Pis must be sharing before a peer is returned to the phone. No stale,
+- A phone's viewing lease defaults off after an API restart and expires after 15
+  seconds without a renewal. Sequence checks prevent delayed requests from undoing a newer off.
+- Since 2026-10-12 each Pi always gives its fix to the paired Pi, with no phone
+  open; the lease only gates what a Pi returns to its own phone. No stale,
   missing or invalid GPS is published. No coordinates are logged or stored by
   this feature. Responses use `Cache-Control: no-store`.
 

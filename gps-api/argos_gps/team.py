@@ -1,4 +1,4 @@
-"""Opt-in, short-lived GPS sharing between explicitly paired Tailscale Pis."""
+"""GPS sharing between explicitly paired Tailscale Pis; a phone lease only gates its own view."""
 import hmac
 import json
 import math
@@ -7,7 +7,6 @@ from datetime import datetime
 import threading
 import time
 from pathlib import Path
-from .uwb import range_snapshot
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 
 
@@ -56,17 +55,13 @@ class Team:
         return dict(enabled=self.enabled(), lease_seconds=self.lease_seconds)
 
     def position(self):
-        result = dict(sharing=self.enabled(), position=None, sample_age_s=None)
-        if not result['sharing']:
-            return result
+        """This Pi's fix for the paired Pi. Riders always share; no phone needs to be open."""
+        result = dict(sharing=True, position=None, sample_age_s=None)
         state = gpsd_state()
         p, age = state.get('position'), state.get('sample_age_s')
         if (not state.get('stale', True) and state.get('fix_valid')
                 and p and self.valid_position(p, age)):
             result.update(position=dict(lat=p['lat'], lon=p['lon']), sample_age_s=age)
-        # A concurrent off must not publish a position fetched before it.
-        if not self.enabled():
-            return dict(sharing=False, position=None, sample_age_s=None)
         return result
 
     @staticmethod
@@ -102,7 +97,6 @@ class Team:
                 member['status'] = 'not_sharing'
         except (OSError, ValueError, TypeError, AttributeError):
             pass
-        member['uwb'] = range_snapshot(self.config.get('uwb_db'), self.config.get('peer_uwb_address'))
         result['enabled'] = self.enabled()
         if result['enabled']:
             result['members'] = [member]

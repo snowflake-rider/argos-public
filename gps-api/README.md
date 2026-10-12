@@ -1,6 +1,6 @@
 # Argos Pi API for the rider's phone
 
-A small Python 3.10+ service on each Pi for the native iPhone app: opt-in team
+A small Python 3.10+ service on each Pi for the native iPhone app: team
 position sharing and the rear-radar snapshot. Uses only the Python standard
 library. It stores nothing: since 2026-10-12 it has no database, file import,
 ride history, routing or matching. GPS history lives in Mac PostgreSQL and the
@@ -62,9 +62,9 @@ JSON with `Cache-Control: no-store`. No CORS is enabled. Mutations return 405.
 
 | Endpoint | Response |
 |---|---|
-| `GET /v1/team` | Team sharing state and the peer's position and UWB range while both riders share |
-| `POST /v1/team` | Sharing lease `{session, sequence, enabled}` |
-| `GET /v1/team/position` | This rider's position for the paired Pi; needs the team credential |
+| `GET /v1/team` | Team sharing state and the peer's position while this phone holds a lease (no UWB: the phone reads it from the UDP feed) |
+| `POST /v1/team` | This phone's viewing lease `{session, sequence, enabled}` |
+| `GET /v1/team/position` | This rider's position for the paired Pi, always shared (no phone needed); needs the team credential |
 | `GET /v1/rear-radar` | The local radar receiver snapshot (see below) |
 
 ## Tests

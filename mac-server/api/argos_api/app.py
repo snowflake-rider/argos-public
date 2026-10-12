@@ -39,6 +39,7 @@ RIDER_PATHS = {
     '/v1/session': True,
     '/v1/session/points': True,
     '/v1/commentary': True,
+    '/v1/team': False,
     '/v1/environment/latest': False,
     '/v1/history': False,
 }
@@ -361,6 +362,23 @@ def create_app(store, token, google_auth=None):
         if not found:
             return jsonify(line=None, facts=None)
         return jsonify(line=commentary.line(other['name'], found), facts=found)
+
+    @app.get('/v1/team')
+    def team():
+        """Where the other riders are now, from the Pi or the phone, whichever is newer.
+        Like the commentary, riders always see each other here."""
+        args(set())
+        now = datetime.now(timezone.utc)
+        newest = {}
+        # Rows are oldest first, so the last row of a rider is the newest fix.
+        for row in store.recent_fixes(commentary.FRESH_SECONDS):
+            if row['user_id'] != g.rider['user_id']:
+                newest[row['user_id']] = row
+        return jsonify(members=[
+            dict(id=f'rider{user_id}', name=row['username'],
+                 position=dict(lat=row['lat'], lon=row['lon']) if row['t'] is not None else None,
+                 sample_age_s=max(0.0, (now - row['t']).total_seconds()) if row['t'] is not None else None)
+            for user_id, row in sorted(newest.items())])
 
     @app.get('/v1/history')
     def ride_history():

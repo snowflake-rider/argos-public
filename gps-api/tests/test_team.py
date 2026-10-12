@@ -23,13 +23,13 @@ class TeamTests(unittest.TestCase):
     def update(self, enabled, sequence):
         return self.team.update(dict(enabled=enabled, sequence=sequence, session='test-session'))
 
-    def test_off_by_default_no_location_read_and_expiry(self):
-        self.assertIsNone(self.team.position()['position'])
-        self.gps.assert_not_called()
+    def test_position_is_shared_without_a_phone_lease(self):
+        self.assertFalse(self.team.enabled())
+        self.assertEqual(self.team.position(), dict(sharing=True, position=dict(lat=37.5, lon=126.9), sample_age_s=1))
         self.update(True, 1)
-        self.assertIsNotNone(self.team.position()['position'])
         self.now += 15
-        self.assertIsNone(self.team.position()['position'])
+        self.assertFalse(self.team.enabled())
+        self.assertIsNotNone(self.team.position()['position'])
 
     def test_late_enable_cannot_undo_off(self):
         self.update(False, 2)
@@ -48,7 +48,7 @@ class TeamTests(unittest.TestCase):
             self.assertIsNone(self.team.position()['position'])
             self.gps.return_value = original
 
-    def test_both_participants_must_share_and_peer_age_includes_request_time(self):
+    def test_viewer_needs_a_lease_and_peer_age_includes_request_time(self):
         self.team.opener = Mock()
         self.assertEqual(self.team.snapshot()['members'], [])
         self.team.opener.open.assert_not_called()

@@ -66,6 +66,19 @@ class RouteTests(unittest.TestCase):
         self.store.rider_for_email.return_value = {'user_id': 2, 'userpi': 'pi2304'}
         self.assertEqual(self.post({}).json['line'], 'LJH, 뒤쪽 40미터, 시속 22킬로미터. 나는 시속 14킬로미터.')
 
+    def test_team_gives_the_other_riders_newest_fix(self):
+        with patch('argos_api.app.datetime', Mock(now=Mock(return_value=NOW))):
+            reply = self.client.get('/v1/team', headers={'Authorization': 'Bearer google-token'})
+        newest = ride(100, 190, 14)[-1]
+        self.assertEqual(reply.json, {'members': [{'id': 'rider2', 'name': 'KHS',
+            'position': {'lat': newest['lat'], 'lon': newest['lon']},
+            'sample_age_s': (NOW - newest['t']).total_seconds()}]})
+        self.store.recent_fixes.return_value = [
+            dict(fix(1, 0), user_id=1, username='LJH'),
+            dict(user_id=2, username='KHS', t=None, lat=None, lon=None, speed_kmh=None)]
+        reply = self.client.get('/v1/team', headers={'Authorization': 'Bearer google-token'})
+        self.assertEqual(reply.json['members'], [{'id': 'rider2', 'name': 'KHS', 'position': None, 'sample_age_s': None}])
+
     def test_no_position_for_the_other_rider(self):
         # The outer join yields a row of NULLs for a rider without recent fixes.
         self.store.recent_fixes.return_value = [
