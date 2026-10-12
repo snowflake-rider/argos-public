@@ -48,7 +48,7 @@ Mac 의 컨테이너 하나(`timescale/timescaledb-ha:pg18`)에 있는 데이터
 | [postgres/verify_gps_points.sql](../../mac-server/postgres/verify_gps_points.sql) | 46 | 읽기 전용 점검: 폐기 객체 부재, 역할 권한 |
 | [postgres/verify_telemetry.sql](../../mac-server/postgres/verify_telemetry.sql) | 37 | 읽기 전용 점검: 이벤트 중복 없음, 하이퍼테이블 차원 |
 | [postgres/README.md](../../mac-server/postgres/README.md), [SCHEMA_REVIEW.md](../../mac-server/postgres/SCHEMA_REVIEW.md) | 158, 16 | 계약 설명 |
-| `postgres/backups/*.csv.gz` | 2개 | 주행 밖 GPS 행, UWB/radar/LoRa telemetry 행의 복구 사본(내용은 분석하지 않음) |
+| `backups/postgres-rows-20261012/*.csv.gz` | 2개 | 주행 밖 GPS 행, UWB/radar/LoRa telemetry 행의 복구 사본(내용은 분석하지 않음) |
 | [ingest/argos_ingest/db.py](../../mac-server/ingest/argos_ingest/db.py) | 47 | ingest 의 로그인과 advisory lock 번호 |
 | [ingest/argos_ingest/store.py](../../mac-server/ingest/argos_ingest/store.py) | 68 | raw GPS 배치 INSERT |
 | [ingest/argos_ingest/match_store.py](../../mac-server/ingest/argos_ingest/match_store.py) | 159 | 매칭 점 검증과 INSERT(`is_raw=false`) |

@@ -33,7 +33,7 @@ Mac 에서 도는 상태 없는 Flask 서비스 2개가 Caddy 라운드로빈 �
 | 나감 | PostgreSQL `argos` | psycopg 풀, 로그인 `argos_api_reader` ([compose.yaml:41-44](../../mac-server/api/compose.yaml#L41)) |
 | 나감 | Google 인증서 엔드포인트 | ID 토큰 서명 검증용 공개키 조회, 타임아웃 5초 ([google_auth.py:31-35](../../mac-server/api/argos_api/google_auth.py#L31)) |
 
-`mac-server/team/` 은 이 API 를 부르지 않는다. 그 스크립트는 Pi 의 `gps-api`(포트 8766)를 다룬다 ([deploy.py:23](../../mac-server/team/deploy.py#L23)).
+`gps-api/deploy/deploy.py`(이전 위치 `mac-server/team/`)는 이 API 를 부르지 않는다. 그 스크립트는 Pi 의 `gps-api`(포트 8766)를 다룬다 ([deploy.py:23](../../gps-api/deploy/deploy.py#L23)).
 
 ## 파일 지도
 
@@ -283,7 +283,7 @@ Flask 에 등록된 라우트는 아래 9개(경로 8개)가 전부다. `test_ro
 - AGENTS.md 는 API 가 "Tailscale 로 공개된다"고만 적는다. 코드는 Funnel 을 허용해 tailnet 밖에서도 닿는다. API README 는 이를 적고 있다.
 - `schema.sql` 이 `argos_api_reader` 에 주는 권한은 좁다(`sessions` 에 SELECT/INSERT/UPDATE, `gps_points` 에 INSERT 와 `session_id` UPDATE; [schema.sql:193-201](../../mac-server/postgres/sql/schema.sql#L193)). `reader.sql` 은 같은 역할에 `GRANT ALL` 을 준다. 실제 DB 에 어느 쪽이 적용돼 있는지는 DB 에 접속하지 않아 확인하지 못했다.
 - `store.py` 머리말은 "모든 쿼리가 파라미터화되어 있다"고 한다. 값은 모두 바인딩되지만 `_relink` 는 테이블·컬럼 이름을 f-string 으로 넣는다. 그 이름은 코드 안의 고정 목록에서만 온다 ([sessions.py:54-56](../../mac-server/api/argos_api/sessions.py#L54)).
-- 과제 지시는 `mac-server/team/` 을 API 호출자로 봤지만 코드상 호출하지 않는다. `team/README.md` 는 `deploy.py` 가 낡아 실행하지 말라고 적는다.
+- 과제 지시는 `mac-server/team/`(현재 `gps-api/deploy/`)을 API 호출자로 봤지만 코드상 호출하지 않는다. 분석 당시 `team/README.md` 는 `deploy.py` 가 낡아 실행하지 말라고 적었으나, 이후 스크립트가 고쳐졌고 그 설명은 `gps-api/README.md` 로 합쳐졌다.
 
 ## 예상 질문과 답변
 
