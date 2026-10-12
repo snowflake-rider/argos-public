@@ -10,7 +10,7 @@ login. See the workspace [STM32 operations guide](../../STM32.md).
 ```text
 PostgreSQL → existing GPS API (127.0.0.1:8767)
                      ↓
-        argos-reverse-geocoding (172.30.1.50:8768)
+        argos-reverse-geocoding (172.30.1.55:8768)
                      ↔ NAVER Reverse Geocoding over HTTPS
                      ↓ HTTP + binary Protobuf, every 10 seconds
         ESP-01 Wi-Fi → STM32 nanopb decoder → Korean TFT
@@ -33,11 +33,11 @@ The nationwide Juso/administrative-boundary import is not used by this service.
 
 | Request | URL |
 | --- | --- |
-| Both users, STM32 binary | `http://172.30.1.50:8768/v1/locations/latest?format=protobuf` |
-| User 1, JSON | `http://172.30.1.50:8768/v1/locations/latest?user_id=1` |
-| User 2, JSON | `http://172.30.1.50:8768/v1/locations/latest?user_id=2` |
-| Both users, JSON | `http://172.30.1.50:8768/v1/locations/latest` |
-| Health | `http://172.30.1.50:8768/health` |
+| Both users, STM32 binary | `http://172.30.1.55:8768/v1/locations/latest?format=protobuf` |
+| User 1, JSON | `http://172.30.1.55:8768/v1/locations/latest?user_id=1` |
+| User 2, JSON | `http://172.30.1.55:8768/v1/locations/latest?user_id=2` |
+| Both users, JSON | `http://172.30.1.55:8768/v1/locations/latest` |
+| Health | `http://172.30.1.55:8768/health` |
 
 All location requests require `Authorization: Bearer <ARGOS_REVERSE_TOKEN>`.
 The installer provisions this dedicated token into a private STM32 header.
@@ -86,7 +86,7 @@ Prerequisites: `uv`, Python 3.13, the existing Argos GPS API on localhost:8767,
 and its `ARGOS_API_TOKEN` in `~/.config/argos/api/api.env`.
 
 ```sh
-python3 tools/install.py --bind 172.30.1.50
+python3 tools/install.py --bind 172.30.1.55
 ```
 
 The installer preserves existing keys, installs a private Python environment,

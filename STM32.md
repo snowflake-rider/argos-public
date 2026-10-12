@@ -67,7 +67,7 @@ returned the latest row. The iOS spoken command was not exercised end to end.
 ```text
 Rider 1 / Rider 2 GPS → Mac PostgreSQL
     → GPS read API (127.0.0.1:8767)
-    → reverse-geocoding API (172.30.1.50:8768) ↔ NAVER
+    → reverse-geocoding API (172.30.1.55:8768) ↔ NAVER
     → ESP-01 Wi-Fi → STM32 nanopb decoder → TFT
 ```
 
@@ -113,8 +113,11 @@ NAVER address failures are reported independently from GPS availability.
 ## Service and hardware reference
 
 - Mac and STM32 must be on the same reachable LAN. Keep the Mac awake and
-  Docker/GPS API running. The current Mac listener is `172.30.1.50:8768`;
+  Docker/GPS API running. The current Mac listener is `172.30.1.55:8768`;
   `stm32ctl` reads its address from the installed LaunchAgent configuration.
+  The Mac's address is not reserved in the router: on 2026-10-12 it moved from
+  `172.30.1.50` to `.55` and the feed stopped for 16 hours. After such a change
+  rerun the installer with the new `--bind`, then rebuild and flash the firmware.
 - Service definition: `~/Library/LaunchAgents/com.argos.reverse-geocoding.plist`.
 - Deployed Python code: `~/.local/share/argos/reverse-geocoding-service/`.
   Confirm this deployed copy when diagnosing runtime behavior; editing the
