@@ -10,5 +10,8 @@
                 }
             ]
         }
-    }
+    },
+    "terminal.integrated.stickyScroll.enabled": false,
+    "clangd.enable": false,
+    "C_Cpp.intelliSenseEngine": "default"
 }
