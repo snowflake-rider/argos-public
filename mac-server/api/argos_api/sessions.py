@@ -178,7 +178,8 @@ class Sessions:
             (stamp, stamp, session_id)).fetchone()
 
     def add_phone_points(self, rider, session_id, rows):
-        """Append iPhone GPS for one of the rider's own rides.
+        """Append iPhone GPS for one of the rider's own rides, or outside a ride
+        when session_id is None, so the other rider still sees this one.
 
         Returns the number of stored rows, or None when the ride is not the rider's.
         Append-only like Pi GPS: an upload repeated after a lost reply is stored again.
@@ -187,17 +188,21 @@ class Sessions:
         user = rider['user_id']
         with self.store.connection(write=True) as conn:
             self._lock(conn, user)
-            ride = conn.execute(
-                'SELECT device FROM app.sessions WHERE user_id=%s AND session_id=%s',
-                (user, session_id)).fetchone()
-            if ride is None:
-                return None
-            # Use the owned ride's assignment, never a caller-supplied device name.
-            device = PHONE_DEVICE_BY_PI[ride['device']]
+            if session_id is None:
+                pi, source = rider['userpi'], 'iphone'
+            else:
+                ride = conn.execute(
+                    'SELECT device FROM app.sessions WHERE user_id=%s AND session_id=%s',
+                    (user, session_id)).fetchone()
+                if ride is None:
+                    return None
+                pi, source = ride['device'], 'iphone-' + session_id
+            # Use the owned ride's or the rider's assignment, never a caller-supplied device name.
+            device = PHONE_DEVICE_BY_PI[pi]
             with conn.cursor() as cursor:
                 cursor.executemany(
                     """INSERT INTO app.gps_points (source_session_id,user_id,device,is_raw,point_time,lat,lon,
                            altitude_m,ground_speed_kmh,course_deg,horizontal_accuracy_m,details)
                        VALUES (%s,%s,%s,true,%s,%s,%s,%s,%s,%s,%s,'{"source":"iphone"}')""",
-                    [('iphone-' + session_id, user, device, *row) for row in rows])
+                    [(source, user, device, *row) for row in rows])
             return len(rows)

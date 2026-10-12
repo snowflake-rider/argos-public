@@ -346,8 +346,8 @@
     "/v1/session/points": {
       "post": {
         "operationId": "postSessionPoints",
-        "summary": "Append iPhone GPS points to one of the rider's own rides",
-        "description": "Append-only: an upload repeated after a lost reply is stored again. Rows are stored in app.gps_points as raw points of the ride's paired phone (iphone08 for a pi0805 ride, iphone23 for pi2305 or historical pi2304); the device is taken from the owned ride, never from the caller. Each point is linked to the ride containing its time, so a point from a pause or before Start is stored without a ride. speed_mps is stored as km/h. Body limit 65536 bytes; no query parameters.",
+        "summary": "Append iPhone GPS points to one of the rider's own rides, or outside a ride",
+        "description": "Append-only: an upload repeated after a lost reply is stored again. Rows are stored in app.gps_points as raw points of the ride's paired phone (iphone08 for a pi0805 ride, iphone23 for pi2305 or historical pi2304); the device is taken from the owned ride, never from the caller. Each point is linked to the ride containing its time, so a point from a pause or before Start is stored without a ride. Without session_id the points are the rider's position outside a ride: stored with the phone label of the rider's current Pi and source_session_id iphone, so the other rider still sees this one. speed_mps is stored as km/h. Body limit 65536 bytes; no query parameters.",
         "security": [
           {
             "googleIDToken": []
@@ -1529,14 +1529,13 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "session_id",
           "points"
         ],
         "properties": {
           "session_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Canonical lower-case UUID returned by /v1/session."
+            "description": "Canonical lower-case UUID returned by /v1/session. Leave it out for a position outside a ride."
           },
           "points": {
             "type": "array",

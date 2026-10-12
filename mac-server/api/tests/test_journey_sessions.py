@@ -132,6 +132,20 @@ class JourneyTests(unittest.TestCase):
             db.execute("""INSERT INTO app.gps_points(source_session_id,user_id,device,is_raw,point_time,lat,lon)
                 VALUES ('x',1,'pi0805',true,now(),1,1)""")
 
+    def test_phone_gps_outside_a_ride_is_stored_without_a_session_and_shown_to_the_team(self):
+        now = int(datetime.now(timezone.utc).timestamp()*1000)
+        body = dict(points=[dict(t_ms=now, lat=37.5, lon=126.9, accuracy_m=5)])
+        result = self.client.post('/v1/session/points', headers=self.headers, json=body)
+        self.assertEqual((result.status_code, result.json), (200, {'stored': 1}), result.text)
+        with psycopg.connect(self.dsn) as db:
+            rows = db.execute('SELECT user_id,device,session_id,source_session_id,is_raw FROM app.gps_points').fetchall()
+        self.assertEqual(rows, [(1, 'iphone08', None, 'iphone', True)])
+        team = self.client.get('/v1/team', headers={'Authorization': 'Bearer google-two'}).json
+        self.assertEqual(team['members'][0]['position'], {'lat': 37.5, 'lon': 126.9})
+        # A null session_id is not the same as leaving it out.
+        result = self.client.post('/v1/session/points', headers=self.headers, json={**body, 'session_id': None})
+        self.assertEqual(result.status_code, 400)
+
     def test_phone_names_follow_each_owned_ride_and_retries_append(self):
         rides = []
         for token, user, pi, device in [('google-one', 1, 'pi0805', 'iphone08'),

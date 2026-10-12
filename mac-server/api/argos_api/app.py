@@ -132,10 +132,10 @@ def phone_point(point, now):
 
 
 def phone_points(data, now):
-    """The session ID and validated rows of a POST /v1/session/points body."""
-    if not isinstance(data, dict) or set(data) != {"session_id", "points"}:
-        raise InvalidRequest("Expected session_id and points.")
-    session_id = canonical_uuid(data["session_id"])
+    """The session ID (None outside a ride) and validated rows of a POST /v1/session/points body."""
+    if not isinstance(data, dict) or "points" not in data or set(data) - {"session_id", "points"}:
+        raise InvalidRequest("Expected points and an optional session_id.")
+    session_id = canonical_uuid(data["session_id"]) if "session_id" in data else None
     points = data["points"]
     if not isinstance(points, list) or not 1 <= len(points) <= PHONE_POINT_LIMIT:
         raise InvalidRequest(f"points must hold 1 to {PHONE_POINT_LIMIT} items.")
@@ -320,7 +320,8 @@ def create_app(store, token, google_auth=None):
 
     @app.post('/v1/session/points')
     def session_points():
-        """Store a batch of phone GPS points for one of the rider's rides."""
+        """Store a batch of phone GPS points: for one of the rider's rides, or
+        without session_id the rider's position outside a ride."""
         args(set())
         # A batch of GPS points is larger than a session command.
         request.max_content_length = PHONE_POINTS_BODY_LIMIT_BYTES

@@ -110,6 +110,11 @@ may be up to seven days old and at most two minutes ahead. The reply is
 (`iphone08` for a `pi0805` ride, `iphone23` for `pi2305` or a historical `pi2304` ride), taken from the ride,
 never from the caller. Storage is append-only: a repeated upload is stored twice.
 
+Without `session_id` the points are the rider's position outside a ride, which
+the iOS app sends every 3 seconds while it is open so the other rider still sees
+this one (`GET /v1/team`). They are stored with the phone label of the rider's
+current Pi, `source_session_id='iphone'` and no `session_id`.
+
 ### Current ride voice: `POST /v1/session/narration`
 
 The iPhone's EmbeddingGemma 2 classifier recognizes “아르고스 도라에몽” and

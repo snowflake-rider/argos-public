@@ -23,6 +23,6 @@ ALTER ROLE argos_api_reader SET idle_in_transaction_session_timeout = '15s';
 GRANT USAGE ON SCHEMA app TO argos_api_reader;
 GRANT SELECT ON app.users, app.gps_points, app.telemetry, app.environment TO argos_api_reader;
 GRANT SELECT, INSERT, UPDATE ON app.sessions TO argos_api_reader;      -- Start, Pause, Resume, Finish
-GRANT INSERT ON app.gps_points TO argos_api_reader;                    -- iPhone GPS during a ride
+GRANT INSERT ON app.gps_points TO argos_api_reader;                    -- iPhone GPS, in a ride or not
 -- Re-linking a rider's rows to the ride that contains their time.
 GRANT UPDATE (session_id) ON app.gps_points, app.telemetry TO argos_api_reader;
