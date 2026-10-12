@@ -71,6 +71,20 @@ Rider 1 / Rider 2 GPS → Mac PostgreSQL
     → ESP-01 Wi-Fi → STM32 nanopb decoder → TFT
 ```
 
+The feed also subscribes to the Mac broker as `stm32-subscriber`
+(`argos.*.phone.gps`): the Mac API announces each rider's newest iPhone fix
+there as it stores it. For each rider the feed answers with whichever is newer,
+that fix or the stored point. Fixes are held in memory only, so after a restart
+the feed shows the stored point until the next upload. `/health` reports
+`phone_subscriber` as `connected`, `disconnected` or `disabled` (no credential
+file `~/.config/argos/jetstream/stm32-subscriber.json`); the board still polls
+and needs no firmware change.
+
+```text
+iPhone → Mac API (POST /v1/session/points) → PostgreSQL
+                    └→ broker argos.riderN.phone.gps → reverse-geocoding API (stm32-subscriber)
+```
+
 The board requests both users in one Protobuf response:
 `GET /v1/locations/latest?format=protobuf`, normally every **10 seconds**.
 It requests immediately after a successful connection. It does **not** wait

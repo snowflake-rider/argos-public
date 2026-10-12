@@ -200,7 +200,7 @@ def json_row(row):
 
 # ---- The application --------------------------------------------------------
 
-def create_app(store, token, google_auth=None):
+def create_app(store, token, google_auth=None, phone_feed=None):
     if not isinstance(token, str) or len(token) < 32 or not token.isascii() or any(c.isspace() for c in token):
         raise ValueError("ARGOS_API_TOKEN must be at least 32 ASCII characters without whitespace")
     app = Flask(__name__)
@@ -329,6 +329,9 @@ def create_app(store, token, google_auth=None):
         stored = journeys.add_phone_points(g.rider, session_id, rows)
         if stored is None:
             return error('not_found', 'Session not found.', 404)
+        if phone_feed:
+            # Subscribers show a current position: the newest point of the batch is enough.
+            phone_feed.publish(g.rider['user_id'], session_id, max(rows, key=lambda row: row[0]))
         return jsonify(stored=stored)
 
     @app.get('/v1/environment/latest')

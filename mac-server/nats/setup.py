@@ -14,12 +14,14 @@ from nats.js.errors import NotFoundError
 
 ROOT = Path(__file__).resolve().parent
 SECRETS = Path.home() / '.config/argos/jetstream'
+# Each rider's newest iPhone fix, as argos.riderN.phone.gps: plain messages, no stream.
+PHONE_GPS = 'argos.*.phone.gps'
 
 
 def credentials():
     SECRETS.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(SECRETS, 0o700)
-    roles = ('admin', 'ingest', 'rider1', 'rider2')
+    roles = ('admin', 'ingest', 'rider1', 'rider2', 'api', 'stm32-subscriber')
     users = []
     for role in roles:
         path = SECRETS / (role + '.json')
@@ -30,10 +32,16 @@ def credentials():
         os.chmod(path, 0o644)
         value = json.loads(path.read_text())
         if role in ('admin', 'ingest'):
-            pub, sub = ['>'], ['>']
+            publish, subscribe = {'allow': ['>']}, {'allow': ['>']}
         elif role in ('rider1', 'rider2'):
-            pub, sub = [f'argos.{role}.gps.batch'], [f'_INBOX.{role}.>']
-        users.append(dict(value, permissions={'publish': {'allow': pub}, 'subscribe': {'allow': sub}}))
+            publish, subscribe = {'allow': [f'argos.{role}.gps.batch']}, {'allow': [f'_INBOX.{role}.>']}
+        elif role == 'api':
+            # The Mac API only announces phone fixes; it reads nothing from the broker.
+            publish, subscribe = {'allow': [PHONE_GPS]}, {'deny': ['>']}
+        else:
+            # stm32-subscriber: the STM32 feed only listens for phone fixes.
+            publish, subscribe = {'deny': ['>']}, {'allow': [PHONE_GPS]}
+        users.append(dict(value, permissions={'publish': publish, 'subscribe': subscribe}))
     config = {'server_name': 'argos-mac', 'port': 4222, 'max_payload': 1048576,
               'jetstream': {'store_dir': '/data', 'max_file_store': 4 * 1024**3},
               'authorization': {'users': users}}

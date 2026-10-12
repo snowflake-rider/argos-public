@@ -1,8 +1,9 @@
+import json
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import uuid
 
 import psycopg
@@ -181,6 +182,33 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual(client.get("/v1/environment/latest", headers=google).status_code, 403)
         # The shared reader token is not an iOS identity.
         self.assertEqual(self.client.get("/v1/environment/latest", headers=AUTH).status_code, 503)
+
+    def test_newest_stored_phone_point_is_announced_to_subscribers(self):
+        from argos_api.phone_feed import message
+        identity, feed = Mock(), Mock()
+        identity.verify.return_value = "rider@example.com"
+        self.store.rider_for_email.return_value = {"user_id": 2, "userpi": "pi2305"}
+        client = create_app(self.store, TOKEN, identity, feed).test_client()
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        points = [{"t_ms": now_ms - offset, "lat": 37.5, "lon": 126.9 + offset / 1e6, "accuracy_m": 5,
+                   "speed_mps": 5} for offset in (2000, 0, 1000)]
+        with patch("argos_api.app.Sessions.add_phone_points", return_value=3):
+            self.assertEqual(client.post("/v1/session/points", headers={"Authorization": "Bearer google-token"},
+                                         json={"points": points}).json, {"stored": 3})
+        (user_id, session_id, row), _ = feed.publish.call_args
+        self.assertEqual((user_id, session_id, row[2]), (2, None, 126.9))
+        subject, body = message(user_id, session_id, row)
+        self.assertEqual(subject, "argos.rider2.phone.gps")
+        self.assertEqual(json.loads(body), {
+            "user_id": 2, "session_id": None, "recorded_at": row[0].isoformat().replace("+00:00", "Z"),
+            "latitude_deg": 37.5, "longitude_deg": 126.9, "altitude_m": None, "speed_kmh": 18.0,
+            "course_deg": None, "horizontal_accuracy_m": 5.0})
+        # A ride that is not the rider's stores and announces nothing.
+        feed.reset_mock()
+        with patch("argos_api.app.Sessions.add_phone_points", return_value=None):
+            self.assertEqual(client.post("/v1/session/points", headers={"Authorization": "Bearer google-token"},
+                                         json={"points": points}).status_code, 404)
+        feed.publish.assert_not_called()
 
     def test_phone_points_are_validated_before_storage(self):
         identity = Mock()

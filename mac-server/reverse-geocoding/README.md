@@ -16,6 +16,15 @@ PostgreSQL → existing GPS API (127.0.0.1:8767)
         ESP-01 Wi-Fi → STM32 nanopb decoder → Korean TFT
 ```
 
+The service also subscribes to the Mac broker (`127.0.0.1:4222`) as
+`stm32-subscriber` and holds each rider's newest iPhone fix from
+`argos.riderN.phone.gps` in memory ([argos_reverse/phone.py](argos_reverse/phone.py)).
+A location is built from that fix when it was measured after the point the GPS
+API returned. The GPS API is still asked on every poll. The subscription starts
+only when `~/.config/argos/jetstream/stm32-subscriber.json` exists
+(`mac-server/nats/setup.py` creates it) and reconnects by itself; `/health`
+shows `phone_subscriber`.
+
 Nanopb decodes **binary Protobuf**, not JSON. This API exposes both encodings
 of [the same schema](proto/location.proto); the STM32 requests Protobuf.
 The nationwide Juso/administrative-boundary import is not used by this service.

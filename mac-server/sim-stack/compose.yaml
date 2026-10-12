@@ -73,9 +73,15 @@ services:
       PGUSER: argos_api_reader
       ARGOS_API_HOST: 0.0.0.0
       ARGOS_API_PORT: "8767"
+      NATS_URL: nats://nats:4222
+      NATS_AUTH_FILE: /run/secrets/nats.json
+    volumes:
+      - ${HOME}/.config/argos/sim/jetstream/api.json:/run/secrets/nats.json:ro
     ports:
       - "${ARGOS_SIM_API_BIND_IP:-127.0.0.1}:28767:8767"
     depends_on:
+      nats:
+        condition: service_started
       postgres:
         condition: service_healthy
     read_only: true

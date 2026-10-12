@@ -108,6 +108,20 @@ deleted that day with the webcam recorder. The `ARGOS_GPS`, `ARGOS_GPS_MATCHED` 
 their provisioning scripts were removed on 2026-10-12: map matching runs on the
 Mac without a channel, and current position is read from the database.
 
+## iPhone fixes for the STM32 feed
+
+Besides the two streams, the broker carries plain messages (no stream, nothing
+kept) on `argos.rider1.phone.gps` and `argos.rider2.phone.gps`: the newest
+point of each iPhone upload, as JSON in the field names of `GET /v1/gps/latest`.
+
+| Login | File | Rights |
+|---|---|---|
+| `api` | `api.json`, mounted into the API replicas | Publish `argos.*.phone.gps`; no subscriptions |
+| `stm32-subscriber` | `stm32-subscriber.json`, read by the STM32 feed | Subscribe `argos.*.phone.gps`; no publishing |
+
+`setup.py` creates both. A message sent while nobody listens is lost; the
+database row written by the API is the record.
+
 ## Check and test
 
 ```sh

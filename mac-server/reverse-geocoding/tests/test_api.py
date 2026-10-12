@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from argos_reverse import location_pb2 as pb
 from argos_reverse.app import create_app
 from argos_reverse.clients import NaverClient, UpstreamError
 from argos_reverse.model import location_from_gps, parse_address
+from argos_reverse.phone import newer, payload_from_fix
 from fixtures import gps, naver_payload, naver_result
 
 
@@ -178,6 +180,58 @@ class MappingTests(unittest.TestCase):
         sample["point"]["latitude_deg"] = float("nan")
         with self.assertRaises(UpstreamError):
             location_from_gps(1, sample, now)
+
+
+class PhoneSubscriberTests(unittest.TestCase):
+    """The broker's iPhone fixes; no broker is contacted."""
+
+    def setUp(self):
+        self.now = datetime.now(timezone.utc)
+
+    def fix(self, seconds_ago=0, user=1, **changes):
+        stamp = (self.now - timedelta(seconds=seconds_ago)).isoformat().replace("+00:00", "Z")
+        return json.dumps({"user_id": user, "session_id": None, "recorded_at": stamp, "latitude_deg": 37.6,
+                           "longitude_deg": 126.8, "altitude_m": None, "speed_kmh": 18.0, "course_deg": None,
+                           "horizontal_accuracy_m": 5.0, **changes}).encode()
+
+    def test_only_a_valid_fix_on_its_own_riders_subject_is_accepted(self):
+        payload = payload_from_fix("argos.rider1.phone.gps", self.fix(), self.now)
+        self.assertEqual((payload["user_id"], payload["point"]["latitude_deg"]), (1, 37.6))
+        self.assertTrue(location_from_gps(1, payload, self.now).has_fix)
+        for subject, data in (("argos.rider2.phone.gps", self.fix()), ("argos.rider1.gps.batch", self.fix()),
+                              ("argos.rider1.phone.gps", self.fix(latitude_deg=91)),
+                              ("argos.rider1.phone.gps", self.fix(latitude_deg=None)),
+                              ("argos.rider1.phone.gps", self.fix(speed_kmh="fast")),
+                              ("argos.rider1.phone.gps", self.fix(recorded_at="yesterday")),
+                              ("argos.rider1.phone.gps", b"[]"), ("argos.rider1.phone.gps", b"\xff"),
+                              ("argos.rider1.phone.gps", self.fix() + b" " * 4096)):
+            with self.subTest(subject=subject, data=data[:60]):
+                self.assertIsNone(payload_from_fix(subject, data, self.now))
+
+    def test_the_newer_of_the_stored_point_and_the_phone_fix_is_shown(self):
+        old = (self.now - timedelta(seconds=30)).isoformat().replace("+00:00", "Z")
+        held = payload_from_fix("argos.rider1.phone.gps", self.fix(seconds_ago=2), self.now)
+        phone = Mock()
+        phone.latest.side_effect = lambda user, payload: newer(payload, held if user == 1 else None)
+        gps_api, naver = Mock(), Mock()
+        gps_api.latest.side_effect = lambda user: gps(user, timestamp=old)
+        naver.reverse.return_value = (pb.OK, naver_payload())
+        client = create_app(gps_api, naver, "a" * 64, minimum_interval=0, phone=phone).test_client()
+        first, second = client.get("/v1/locations/latest", headers=AUTH).json["locations"]
+        self.assertEqual((first["point"]["latitude_deg"], first["state"]), (37.6, "LIVE"))
+        self.assertEqual((second["point"]["latitude_deg"], second["state"]), (37.5, "STALE"))
+        # A stored point measured later wins, and so does anything over no held fix.
+        fresh = gps(1)
+        self.assertIs(newer(fresh, held), fresh)
+        self.assertIs(newer(gps(1, timestamp=old), held), held)
+        self.assertIs(newer({"user_id": 1, "has_fix": False, "stale": True, "point": None}, held), held)
+        self.assertIs(newer(fresh, None), fresh)
+
+    def test_health_reports_the_subscription(self):
+        phone = Mock(connected=False)
+        for subscriber, expected in ((None, "disabled"), (phone, "disconnected")):
+            client = create_app(Mock(), Mock(), "a" * 64, phone=subscriber).test_client()
+            self.assertEqual(client.get("/health").json["phone_subscriber"], expected)
 
 
 class NaverClientTests(unittest.TestCase):

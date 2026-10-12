@@ -44,9 +44,16 @@ services:
       PGUSER: argos_api_reader
       ARGOS_API_HOST: 0.0.0.0
       ARGOS_API_PORT: "8767"
+      # Phone fixes are announced on the broker for the STM32 feed (argos_api/phone_feed.py).
+      NATS_URL: nats://nats:4222
+      NATS_AUTH_FILE: /run/secrets/nats.json
+    volumes:
+      # Created by mac-server/nats/setup.py; run it before starting the API.
+      - ${HOME}/.config/argos/jetstream/api.json:/run/secrets/nats.json:ro
     networks:
       - edge
       - postgres
+      - broker
     read_only: true
     tmpfs:
       - /tmp
@@ -65,3 +72,6 @@ networks:
   postgres:
     external: true
     name: argos-postgres_default
+  broker:
+    external: true
+    name: argos-nats_default

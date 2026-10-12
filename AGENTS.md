@@ -84,6 +84,11 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
 - The broker has two streams: `ARGOS_RIDER1_GPS` and `ARGOS_RIDER2_GPS`, both
   on disk. The `gps.live` channel was removed; current
   position is read from the database.
+- The Mac API also announces each rider's newest iPhone fix on
+  `argos.riderN.phone.gps` (broker login `api`, publish only) as it stores it.
+  These are plain messages, not a stream. The STM32 feed listens as
+  `stm32-subscriber` (subscribe only) and shows that fix when it is newer than
+  the stored point. The database insert stays the record; see [STM32.md](STM32.md).
 - Check that deployed code matches the source before rebuilding a container:
   other sessions may have undeployed edits in the same folder.
 - The iOS app is the standalone Git repository `argos-ios/` (branch

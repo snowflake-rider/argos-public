@@ -31,7 +31,7 @@ def reading(args):
     return Decimal(values["t10"]) / 10, values["rh"], values["light"]
 
 
-def create_app(gps, naver, token, minimum_interval=1.0, environment=None):
+def create_app(gps, naver, token, minimum_interval=1.0, environment=None, phone=None):
     if not token or len(token) < 32 or not token.isascii() or any(c.isspace() for c in token):
         raise ValueError("dedicated API token required")
     app = Flask(__name__)
@@ -68,7 +68,8 @@ def create_app(gps, naver, token, minimum_interval=1.0, environment=None):
 
     @app.get("/health")
     def health():
-        return jsonify(status="ok", naver_configured=naver.credentials() is not None)
+        return jsonify(status="ok", naver_configured=naver.credentials() is not None,
+                       phone_subscriber=("connected" if phone.connected else "disconnected") if phone else "disabled")
 
     @app.get("/v1/locations/latest")
     def latest():
@@ -101,7 +102,10 @@ def create_app(gps, naver, token, minimum_interval=1.0, environment=None):
             now = datetime.now(timezone.utc)
             users = (int(user),) if user else (1, 2)
             def fetch(user_id):
-                return enrich(location_from_gps(user_id, gps.latest(user_id), now), naver)
+                payload = gps.latest(user_id)
+                if phone:
+                    payload = phone.latest(user_id, payload)
+                return enrich(location_from_gps(user_id, payload, now), naver)
             futures = [pool.submit(fetch, user_id) for user_id in users]
             locations, failed = [], False
             for future in futures:

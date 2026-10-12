@@ -226,6 +226,12 @@ behind one Caddy load balancer ([Caddyfile](Caddyfile), round robin), published
 on `127.0.0.1:8767`. The replicas reach the database as `postgres:5432` on the
 `argos-postgres_default` network with the login `argos_api_reader`.
 
+The replicas also join `argos-nats_default` and, as the broker login `api`,
+announce the newest point of each stored `POST /v1/session/points` batch on
+`argos.riderN.phone.gps` for the STM32 feed ([argos_api/phone_feed.py](argos_api/phone_feed.py)).
+This is best effort and never delays or fails an upload. Run
+`mac-server/nats/setup.py` first: it creates `~/.config/argos/jetstream/api.json`.
+
 `compose.tailscale.yaml` adds a Tailscale sidecar in Caddy's network namespace
 (profile `tailscale`, node `argos-web-api`). `tailscale/serve.json` serves
 `https://argos-web-api.example-tailnet.ts.net` and proxies it to port 8767; this is

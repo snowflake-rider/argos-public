@@ -8,6 +8,7 @@ from waitress import serve
 from .app import create_app
 from .clients import EnvironmentStore, GpsClient, NaverClient
 from .config import PRIVATE_DIR, read_env
+from .phone import PhoneSubscriber
 
 
 def main():
@@ -21,9 +22,12 @@ def main():
     settings = read_env(args.config_dir / "server.env")
     source = read_env(Path.home() / ".config/argos/api/api.env")
     database = args.config_dir / "db.env"
+    # Created by mac-server/nats/setup.py; without it the feed reads the database only.
+    broker = Path.home() / ".config/argos/jetstream/stm32-subscriber.json"
     app = create_app(GpsClient(source["ARGOS_API_TOKEN"]), NaverClient(args.config_dir / "naver.env"),
                      settings["ARGOS_REVERSE_TOKEN"],
-                     environment=EnvironmentStore(database) if database.exists() else None)
+                     environment=EnvironmentStore(database) if database.exists() else None,
+                     phone=PhoneSubscriber("nats://127.0.0.1:4222", broker) if broker.exists() else None)
     logging.basicConfig(level=logging.WARNING)
     print(f"Argos reverse geocoding API listening on {args.bind}:{args.port}", flush=True)
     serve(app, host=args.bind, port=args.port, threads=4, channel_timeout=60,
