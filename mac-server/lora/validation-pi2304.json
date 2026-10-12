@@ -1,0 +1,154 @@
+{
+  "device": "pi2304",
+  "checked_at_utc": "2026-10-11T11:05:42.339582+00:00",
+  "method": "Read-only SSH, argosctl, status snapshots 10 seconds apart; no direct UART access.",
+  "service": {
+    "name": "argos-lora.service",
+    "scope": "user",
+    "before": {
+      "MainPID": "5719",
+      "NRestarts": "1",
+      "ActiveState": "active",
+      "UnitFileState": "enabled"
+    },
+    "after": {
+      "MainPID": "5719",
+      "NRestarts": "1",
+      "ActiveState": "active",
+      "UnitFileState": "enabled"
+    }
+  },
+  "lora": {
+    "status_path": "/run/user/1000/argos-lora/status.json",
+    "uart_alias": "/dev/serial0",
+    "uart_device": "/dev/ttyS0",
+    "snapshots": [
+      {
+        "schema_version": 1,
+        "rider_id": 2,
+        "peer_rider_id": 1,
+        "observed_at_ms": 1791716728512,
+        "transport": "lora",
+        "connected": true,
+        "sent_count": 18,
+        "received_count": 17,
+        "ack_count": 16,
+        "delivery_confirmed": true,
+        "last_ack_ms": 1791716723614,
+        "received_at_ms": 1791716725848,
+        "age_ms": 2665,
+        "sent_at_ms": 1791716725443,
+        "rssi_dbm": -38,
+        "snr_reported": 51,
+        "fix_valid": false
+      },
+      {
+        "schema_version": 1,
+        "rider_id": 2,
+        "peer_rider_id": 1,
+        "observed_at_ms": 1791716739832,
+        "transport": "lora",
+        "connected": true,
+        "sent_count": 20,
+        "received_count": 19,
+        "ack_count": 19,
+        "delivery_confirmed": true,
+        "last_ack_ms": 1791716738679,
+        "received_at_ms": 1791716735891,
+        "age_ms": 3940,
+        "sent_at_ms": 1791716735486,
+        "rssi_dbm": -36,
+        "snr_reported": 41,
+        "fix_valid": false
+      }
+    ],
+    "counter_delta": {
+      "sent_count": 2,
+      "received_count": 2,
+      "ack_count": 3
+    },
+    "valid_coordinates_verified": false,
+    "limitation": "Peer GPS has no fix. Address-checked no-fix messages and delivery acknowledgments are verified; real position delivery requires a GPS fix."
+  },
+  "existing_workflows": {
+    "services": {
+      "gpsd": {
+        "active_state": "active",
+        "sub_state": "running",
+        "unit_file_state": "disabled"
+      },
+      "gps": {
+        "active_state": "active",
+        "sub_state": "running",
+        "unit_file_state": "enabled"
+      },
+      "publisher": {
+        "active_state": "active",
+        "sub_state": "running",
+        "unit_file_state": "enabled"
+      },
+      "radar": {
+        "active_state": "active",
+        "sub_state": "running",
+        "unit_file_state": "enabled"
+      },
+      "lora": {
+        "active_state": "active",
+        "sub_state": "running",
+        "unit_file_state": "enabled"
+      }
+    },
+    "sensors": {
+      "gps": {
+        "state": "no_fix",
+        "stale_after_ms": 5000,
+        "age_ms": 438,
+        "freshness": "fresh",
+        "fix_valid": 0,
+        "satellites_used": 0
+      },
+      "uwb": {
+        "state": "available",
+        "stale_after_ms": 15000,
+        "age_ms": 661,
+        "freshness": "fresh",
+        "distance_m": 0.17
+      },
+      "radar": {
+        "state": "ok",
+        "stale_after_ms": 2000,
+        "age_ms": 841,
+        "freshness": "fresh",
+        "target_count": 0
+      }
+    },
+    "publishing": {
+      "state": "available",
+      "mode": "direct-jetstream",
+      "queued_messages": 0,
+      "dropped_messages": 0,
+      "gps_acked": 419,
+      "uwb_forwarding": "disabled",
+      "downstream_commit": "not_checked"
+    }
+  },
+  "diagnostic_limitation": "argosctl pi2304 inventory still labels LoRa not expected; systemd and LoRa status show it is active.",
+  "uart_ownership": {
+    "/dev/ttyS0": {
+      "process": "argos-lora",
+      "pid": 5719
+    },
+    "/dev/ttyAMA3": {
+      "process": "gpsd",
+      "pid": 1747
+    }
+  },
+  "journal_check": {
+    "unit": "argos-lora.service",
+    "scope": "user",
+    "since": "5 minutes ago",
+    "limit": 30,
+    "lines_returned": 0,
+    "interpretation": "No messages returned by bounded journal query; service stability is verified separately by unchanged PID and restart count."
+  }
+}

@@ -1,0 +1,1 @@
+"""Argos central read API."""

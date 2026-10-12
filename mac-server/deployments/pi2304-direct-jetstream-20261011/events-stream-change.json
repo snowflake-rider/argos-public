@@ -1,0 +1,72 @@
+{
+  "before": {
+    "name": "ARGOS_EVENTS",
+    "subjects": [
+      "argos.rider1.telemetry.>",
+      "argos.video.segment.available"
+    ],
+    "retention": "limits",
+    "max_consumers": -1,
+    "max_msgs": -1,
+    "max_bytes": 268435456,
+    "discard": "new",
+    "discard_new_per_subject": false,
+    "max_age": 604800000000000,
+    "max_msgs_per_subject": -1,
+    "max_msg_size": 1048576,
+    "storage": "file",
+    "num_replicas": 1,
+    "no_ack": false,
+    "duplicate_window": 1200000000000,
+    "sealed": false,
+    "deny_delete": false,
+    "deny_purge": false,
+    "allow_rollup_hdrs": false,
+    "allow_direct": false,
+    "mirror_direct": false,
+    "compression": "none",
+    "allow_msg_ttl": false,
+    "metadata": {
+      "_nats.level": "3",
+      "_nats.req.level": "0",
+      "_nats.ver": "2.12.15"
+    },
+    "consumer_limits": {}
+  },
+  "after": {
+    "name": "ARGOS_EVENTS",
+    "subjects": [
+      "argos.rider1.telemetry.>",
+      "argos.video.segment.available",
+      "argos.rider2.telemetry.>"
+    ],
+    "retention": "limits",
+    "max_consumers": -1,
+    "max_msgs": -1,
+    "max_bytes": 268435456,
+    "discard": "new",
+    "discard_new_per_subject": false,
+    "max_age": 604800000000000,
+    "max_msgs_per_subject": -1,
+    "max_msg_size": 1048576,
+    "storage": "file",
+    "num_replicas": 1,
+    "no_ack": false,
+    "duplicate_window": 1200000000000,
+    "sealed": false,
+    "deny_delete": false,
+    "deny_purge": false,
+    "allow_rollup_hdrs": false,
+    "allow_direct": false,
+    "mirror_direct": false,
+    "compression": "none",
+    "allow_msg_ttl": false,
+    "metadata": {
+      "_nats.level": "3",
+      "_nats.req.level": "0",
+      "_nats.ver": "2.12.15"
+    },
+    "consumer_limits": {}
+  },
+  "messages_retained": 4
+}

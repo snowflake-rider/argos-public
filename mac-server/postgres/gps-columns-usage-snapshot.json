@@ -1,0 +1,175 @@
+{
+  "summary": {
+    "checked_at": "2026-10-11 17:53:30.882254+00:00",
+    "rows": 9788,
+    "raw": 9788,
+    "matched": 0,
+    "phone": 0,
+    "synthetic": 3561,
+    "altitude_m": 0,
+    "course_deg": 3561,
+    "satellites_used": 9788,
+    "horizontal_accuracy_m": 0,
+    "location": 3561,
+    "legacy_metadata": 0
+  },
+  "columns": [
+    {
+      "column_name": "point_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "column_name": "source_session_id",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "column_name": "point_time",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "received_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "column_name": "is_raw",
+      "data_type": "boolean",
+      "is_nullable": "NO"
+    },
+    {
+      "column_name": "lat",
+      "data_type": "double precision",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "lon",
+      "data_type": "double precision",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "altitude_m",
+      "data_type": "double precision",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "ground_speed_kmh",
+      "data_type": "double precision",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "course_deg",
+      "data_type": "double precision",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "satellites_used",
+      "data_type": "integer",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "fix_quality",
+      "data_type": "integer",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "hdop",
+      "data_type": "double precision",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "details",
+      "data_type": "jsonb",
+      "is_nullable": "NO"
+    },
+    {
+      "column_name": "location",
+      "data_type": "USER-DEFINED",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "user_id",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "column_name": "device",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "session_id",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "column_name": "horizontal_accuracy_m",
+      "data_type": "double precision",
+      "is_nullable": "YES"
+    }
+  ],
+  "geometry_indexes": [
+    {
+      "schemaname": "app",
+      "relname": "gps_points",
+      "indexrelname": "gps_points_unified_geometry",
+      "idx_scan": 0
+    },
+    {
+      "schemaname": "_timescaledb_internal",
+      "relname": "_hyper_4_5_chunk",
+      "indexrelname": "_hyper_4_5_chunk_gps_points_unified_geometry",
+      "idx_scan": 0
+    },
+    {
+      "schemaname": "_timescaledb_internal",
+      "relname": "_hyper_4_6_chunk",
+      "indexrelname": "_hyper_4_6_chunk_gps_points_unified_geometry",
+      "idx_scan": 0
+    }
+  ],
+  "details_keys": [
+    {
+      "k": "altitude_unknown",
+      "count": 3561
+    },
+    {
+      "k": "dataset",
+      "count": 3561
+    },
+    {
+      "k": "generator",
+      "count": 3561
+    },
+    {
+      "k": "is_demo",
+      "count": 3561
+    },
+    {
+      "k": "route",
+      "count": 3561
+    },
+    {
+      "k": "sample_index",
+      "count": 3561
+    },
+    {
+      "k": "simulation_kind",
+      "count": 3561
+    },
+    {
+      "k": "synthetic",
+      "count": 3561
+    },
+    {
+      "k": "synthetic_fix_fields",
+      "count": 3561
+    },
+    {
+      "k": "utc",
+      "count": 9788
+    }
+  ]
+}

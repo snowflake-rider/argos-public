@@ -1,0 +1,53 @@
+{
+  "device": "pi0805",
+  "backup": "/home/pi/.local/state/argos-gps/ios-telemetry-details-20261011-230331",
+  "sensor_pids_before": {
+    "argos-lora.service": "1077",
+    "argos-gpsd.service": "1075",
+    "argos-rear-radar.service": "1078",
+    "gps-sensor-gpsd.service": "156676"
+  },
+  "status": "applied",
+  "sensor_pids_after": {
+    "argos-lora.service": "1077",
+    "argos-gpsd.service": "1075",
+    "argos-rear-radar.service": "1078",
+    "gps-sensor-gpsd.service": "156676"
+  },
+  "telemetry_http": 200,
+  "unauthenticated_http": 401,
+  "gps_http": 200,
+  "radar_http": 200,
+  "inventory": {
+    "gps": "found",
+    "uwb": "found",
+    "lora": "configured"
+  },
+  "sensors": {
+    "gps": {
+      "state": "no_fix",
+      "freshness": "fresh",
+      "age_ms": 33
+    },
+    "uwb": {
+      "state": "available",
+      "freshness": "fresh",
+      "age_ms": 5245
+    },
+    "radar": {
+      "state": "ok",
+      "freshness": "fresh",
+      "age_ms": 969
+    },
+    "lora": {
+      "state": "available",
+      "freshness": "fresh",
+      "age_ms": 2054
+    }
+  },
+  "lora_http": 200,
+  "source_sha256": {
+    "server.py": "c70071dceccfec6ebbcc2c0bbeeaa0a6f6423ba1de581fbb4837ef21ec562f50",
+    "telemetry.py": "08a7ca9cee8288f0f252be32f13425bc98c65b596ad9b63569b7844c21ece694"
+  }
+}

@@ -1,0 +1,74 @@
+"""Decode the source proto2 contract without inventing missing values."""
+
+import math
+from datetime import date
+
+from google.protobuf.message import DecodeError
+
+from .gps_pb2 import GpsBatch
+
+MAX_PAYLOAD_BYTES = 1024 * 1024
+MAX_POINTS = 10000
+
+
+class InvalidBatch(ValueError):
+    pass
+
+
+def decode(payload: bytes) -> GpsBatch:
+    if not payload or len(payload) > MAX_PAYLOAD_BYTES:
+        raise InvalidBatch("payload must contain 1 to 1048576 bytes")
+    batch = GpsBatch()
+    try:
+        batch.ParseFromString(payload)
+    except DecodeError as exc:
+        raise InvalidBatch("malformed protobuf") from exc
+    if not batch.IsInitialized():
+        raise InvalidBatch("missing required fields: " + ", ".join(batch.FindInitializationErrors()[:10]))
+    if batch.schema_version != 1:
+        raise InvalidBatch("unsupported schema_version; expected 1")
+    if not batch.session_id.strip() or "\x00" in batch.session_id or len(batch.session_id.encode()) > 512:
+        raise InvalidBatch("session_id must be nonblank, NUL-free and at most 512 UTF-8 bytes")
+    if batch.user_id <= 0:
+        raise InvalidBatch("user_id must be positive")
+    if len(batch.points) > MAX_POINTS:
+        raise InvalidBatch("batch exceeds 10000 points")
+    for index, point in enumerate(batch.points):
+        try:
+            validate_point(point)
+        except ValueError as exc:
+            raise InvalidBatch(f"points[{index}]: {exc}") from exc
+    return batch
+
+
+def validate_point(point):
+    if point.HasField("position"):
+        if not -90 <= point.position.latitude_deg <= 90:
+            raise ValueError("latitude_deg out of range")
+        if not -180 <= point.position.longitude_deg <= 180:
+            raise ValueError("longitude_deg out of range")
+    for name in ("altitude_m", "speed_kmh", "course_deg", "hdop"):
+        if point.HasField(name) and not math.isfinite(getattr(point, name)):
+            raise ValueError(f"{name} must be finite")
+    if point.HasField("datetime_utc"):
+        dt = point.datetime_utc
+        date(dt.year, dt.month, dt.day)
+        # Preserve a leap-second reading as supplied, including its fraction.
+        if not (0 <= dt.hour < 24 and 0 <= dt.minute < 60 and 0 <= dt.second < 61):
+            raise ValueError("invalid UTC time components")
+
+
+def point_values(point):
+    """SQL values: None for absence; explicit zero remains zero."""
+    position = point.position if point.HasField("position") else None
+    dt = point.datetime_utc if point.HasField("datetime_utc") else None
+    return (
+        position.latitude_deg if position is not None else None,
+        position.longitude_deg if position is not None else None,
+        *(getattr(point, name) if point.HasField(name) else None
+          for name in ("altitude_m", "speed_kmh", "course_deg")),
+        *(getattr(dt, name) if dt is not None else None
+          for name in ("year", "month", "day", "hour", "minute", "second")),
+        point.satellites_used, point.fix_quality,
+        point.hdop if point.HasField("hdop") else None,
+    )

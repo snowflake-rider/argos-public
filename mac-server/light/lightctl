@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Start, stop, or inspect the Mac service that switches the bulb while riders ride."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+
+LABEL = "com.argos.light"
+DOMAIN = f"gui/{os.getuid()}"
+TARGET = f"{DOMAIN}/{LABEL}"
+PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
+LOG = Path.home() / "Library/Logs/Argos/light.log"
+STATUS = Path.home() / ".local/state/argos/light/status.json"
+SERVICE = Path(__file__).resolve().parent / "argos_light.py"
+
+
+class ControlError(Exception):
+    pass
+
+
+def launchctl(*args, allow_missing=False):
+    try:
+        result = subprocess.run(
+            ["/bin/launchctl", *args], capture_output=True, text=True,
+            stdin=subprocess.DEVNULL, timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ControlError("Could not run launchctl; use this command in your Mac login session.") from error
+    # launchctl print returns 113 when this service is not loaded.
+    if result.returncode and not (allow_missing and result.returncode == 113):
+        raise ControlError(f"launchctl {args[0]} failed (exit {result.returncode}). Check {LOG}.")
+    return result
+
+
+def job_state():
+    result = launchctl("print", TARGET, allow_missing=True)
+    pid = re.search(r"^\s*pid = (\d+)\s*$", result.stdout, re.MULTILINE)
+    return {"loaded": result.returncode == 0, "pid": int(pid[1]) if pid else None}
+
+
+def install():
+    # Prefer Homebrew's stable links; version-specific paths break on upgrade.
+    node = next((path for path in ("/opt/homebrew/bin/node", shutil.which("node")) if path and Path(path).exists()), None)
+    python = next((path for path in ("/opt/homebrew/bin/python3", sys.executable) if Path(path).exists()), None)
+    if not node:
+        raise ControlError("Node.js was not found; the Matter controller needs it.")
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    config = {
+        "Label": LABEL,
+        "ProgramArguments": [python, str(SERVICE)],
+        "EnvironmentVariables": {"ARGOS_LIGHT_NODE": node},
+        "RunAtLoad": True,
+        "KeepAlive": True,
+        "ThrottleInterval": 10,
+        "StandardOutPath": str(LOG),
+        "StandardErrorPath": str(LOG),
+    }
+    with PLIST.open("wb") as target:
+        plistlib.dump(config, target)
+
+
+def start():
+    install()
+    launchctl("enable", TARGET)
+    if job_state()["loaded"]:
+        launchctl("bootout", TARGET)
+        time.sleep(1)
+    launchctl("bootstrap", DOMAIN, str(PLIST))
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if job_state()["pid"]:
+            return
+        time.sleep(0.25)
+    raise ControlError(f"Service enabled, but it did not start. Check {LOG}.")
+
+
+def stop():
+    # Persist the pause across login/reboot and prevent KeepAlive from restarting it.
+    launchctl("disable", TARGET)
+    if job_state()["loaded"]:
+        launchctl("bootout", TARGET)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if not job_state()["loaded"]:
+            return
+        time.sleep(0.25)
+    raise ControlError("Service disabled, but it is still loaded; run lightctl status before retrying.")
+
+
+def snapshot():
+    job = job_state()
+    disabled = launchctl("print-disabled", DOMAIN).stdout
+    enabled = PLIST.exists() and re.search(
+        r'"' + re.escape(LABEL) + r'"\s*=>\s*(disabled|true)', disabled) is None
+    try:
+        detail = json.loads(STATUS.read_text()) if job["pid"] else {}
+    except (OSError, ValueError):
+        detail = {}
+    return dict(state="running" if job["pid"] else "stopped", enabled=enabled, **job, **detail)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("start", "stop", "status"))
+    parser.add_argument("--json", action="store_true", help="print machine-readable service status")
+    args = parser.parse_args()
+    try:
+        if sys.platform != "darwin":
+            raise ControlError("lightctl runs on the Mac server (macOS only).")
+        if args.command == "start":
+            start()
+        elif args.command == "stop":
+            stop()
+        state = snapshot()
+        if args.json:
+            print(json.dumps(state))
+        else:
+            print(f"Ride light: {state['state'].upper()}")
+            print(f"Start at login: {'enabled' if state['enabled'] else 'disabled'}")
+            if state["state"] == "running":
+                riding = [rider for rider, value in state.get("riding", {}).items() if value]
+                print(f"Bulb reachable: {'yes' if state.get('bulb_reachable') else 'no'}")
+                print(f"Riding now: {', '.join('rider ' + r for r in riding) if riding else 'nobody'}")
+                print(f"Light switched on by Argos: {'yes' if state.get('light_on_by_argos') else 'no'}")
+                if state.get("last_error"):
+                    print(f"Last error: {state['last_error']}")
+            else:
+                print("The bulb is not controlled; use its switch or app. Start with: lightctl start")
+        return 0
+    except ControlError as error:
+        if args.json:
+            print(json.dumps({"error": str(error)}))
+        else:
+            print(f"lightctl: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

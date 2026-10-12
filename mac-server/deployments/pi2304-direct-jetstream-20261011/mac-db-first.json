@@ -1,0 +1,44 @@
+{
+  "checked_at": "2026-10-11T10:33:29.791496+00:00",
+  "session": "ae912369d0bc43ec85c6e3dae7387ef2",
+  "gps_batches": 28,
+  "gps_points": 28,
+  "valid_coordinates": 0,
+  "gps_first_sequence": 1,
+  "gps_last_sequence": 28,
+  "gps_contiguous": true,
+  "latest_gps": {
+    "batch_id": 110134,
+    "session_id": "r2-ae912369d0bc43ec85c6e3dae7387ef2",
+    "received_at": "2026-10-11 10:33:29.265471+00:00"
+  },
+  "uwb_events": 57,
+  "uwb_first_sequence": 1,
+  "uwb_last_sequence": 57,
+  "uwb_contiguous": true,
+  "latest_uwb": {
+    "sequence": 61,
+    "event_id": "r2:ae912369d0bc43ec85c6e3dae7387ef2:uwb:57",
+    "received_at": "2026-10-11 10:33:29.578409+00:00",
+    "payload": {
+      "port": "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259220-if00",
+      "slot": -1,
+      "type": "uwb.range",
+      "snr_db": null,
+      "session": "ae912369d0bc43ec85c6e3dae7387ef2",
+      "event_id": "r2:ae912369d0bc43ec85c6e3dae7387ef2:uwb:57",
+      "inferred": false,
+      "rider_id": 2,
+      "sequence": 57,
+      "synthetic": false,
+      "distance_m": 0.67,
+      "sleep_mode": false,
+      "peer_address": "AA01",
+      "wire_address": "01AA",
+      "received_at_ms": 1791714809537,
+      "schema_version": 1
+    },
+    "error": null
+  },
+  "matched_events": []
+}

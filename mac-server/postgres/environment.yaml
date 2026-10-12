@@ -1,0 +1,6 @@
+# environment.yaml -- machine specific setting (later connect to pi)
+services:
+  postgres:
+    ports:
+      # host IP: host port : container port
+      - "127.0.0.1:5432:5432"

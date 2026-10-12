@@ -1,0 +1,13 @@
+{
+  "device": "pi2304",
+  "rider_id": 2,
+  "git_commit": "92e2e4e692330c4f20b4ea48872c3d5a89ff8761",
+  "uwb_forwarding": false,
+  "uwb_local_status": true,
+  "pi_sqlite_recording": false,
+  "osrm_engine": "Mac Docker argos-osrm-osrm-1",
+  "pi_role": "HTTP matching client, validation and JetStream publication",
+  "session": "17e5dab815cd48d2a5ffa38987cb8b5f",
+  "mac_db_verified": true,
+  "verified_at_kst": "2026-10-11 19:47:00"
+}

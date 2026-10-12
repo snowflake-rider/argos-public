@@ -1,0 +1,11 @@
+{
+  "release_id": "paired-20261011-ec13bad8fe19",
+  "created_at_utc": "2026-10-11T13:12:46.043974+00:00",
+  "source_manifest_sha256": "ec13bad8fe195d0e694c324ebe74dd9eae3a82aecc34c252fa0cc236fb2860fb",
+  "source_archive_sha256": "19a54a0acfd59e40648427b91fd47695003417f9a6ccb51e8c593400c6487cf3",
+  "source_file_count": 136,
+  "compiled_source_manifest": "source.sha256",
+  "build_host": "pi0805",
+  "target_architecture": "aarch64",
+  "policy": "Common source and native binaries; per-device live config and ingestion modes preserved; no service activation."
+}

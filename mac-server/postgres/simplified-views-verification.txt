@@ -1,0 +1,72 @@
+Argos simplified views — 2026-10-11 (Asia/Seoul)
+BEGIN
+SET
+SET
+SET
+CREATE SCHEMA
+COMMENT
+CREATE VIEW
+COMMENT
+COMMENT
+CREATE VIEW
+COMMENT
+COMMENT
+CREATE VIEW
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+CREATE VIEW
+COMMENT
+COMMENT
+COMMENT
+GRANT
+GRANT
+GRANT
+SET
+SET
+DO
+CREATE TABLE AS
+CREATE TABLE AS
+INSERT 0 1
+INSERT 0 12
+DO
+DO
+DROP VIEW
+DROP TABLE
+SET
+    reader    | users | sessions | gps_with_recorded_at | telemetry 
+--------------+-------+----------+----------------------+-----------
+ argos_viewer |     2 |       81 |                 1695 |         0
+(1 row)
+
+RESET
+SET
+     reader     | users | sessions | gps_with_recorded_at | telemetry 
+----------------+-------+----------+----------------------+-----------
+ grafana_reader |     2 |       81 |                 1695 |         0
+(1 row)
+
+RESET
+SET
+      reader      | users | sessions | gps_with_recorded_at 
+------------------+-------+----------+----------------------
+ argos_api_reader |     2 |       81 |                 1695
+(1 row)
+
+RESET
+   view_name    | rows  
+----------------+-------
+ app.users      |     2
+ app.sessions   |    81
+ app.gps_points | 81625
+ app.telemetry  |     0
+(4 rows)
+
+                                         verification                                          
+-----------------------------------------------------------------------------------------------
+ Row coverage, relationships, reader permissions, and 12 timestamp/coordinate fixtures passed.
+(1 row)
+
+COMMIT

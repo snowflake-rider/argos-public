@@ -1,0 +1,2 @@
+Closed the dedicated test SSH tunnel.
+Removed disposable JetStream container after tests deleted SIM_DIRECT streams.

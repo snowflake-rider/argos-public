@@ -1,0 +1,20 @@
+/home/pi/.local/state/argos-gps/gps.db: OK
+/home/pi/.local/share/argos-jetstream/outbox.sqlite3: OK
+/home/pi/.local/share/argos-gps-matcher/matches.sqlite3: OK
+[{"gps_records":17265,"uwb_records":16107,"last_gps_row":17265}]
+{"schema_version":1,"mode":"direct-jetstream","session":"ae912369d0bc43ec85c6e3dae7387ef2","observed_at_ms":1791714852742,"gps":{"schema_version":1,"type":"gps.live","event_id":"r2:ae912369d0bc43ec85c6e3dae7387ef2:gps:71","rider_id":2,"device":"/dev/ttyAMA3","source":"gpsd-direct","session":"ae912369d0bc43ec85c6e3dae7387ef2","row_id":"71","sequence":71,"synthetic":false,"inferred":false,"fix_valid":0,"received_at_ms":1791714852203,"recorded_at_ms":1791714852203,"ts_ms":null,"latitude":null,"longitude":null,"satellites_used":0,"fix_quality":0},"uwb":{"schema_version":1,"type":"uwb.range","event_id":"r2:ae912369d0bc43ec85c6e3dae7387ef2:uwb:142","rider_id":2,"session":"ae912369d0bc43ec85c6e3dae7387ef2","sequence":142,"synthetic":false,"inferred":false,"port":"/dev/serial/by-id/usb-1a86_USB_Single_Serial_5CDB259220-if00","peer_address":"AA01","wire_address":"01AA","received_at_ms":1791714852537,"distance_m":0.84,"snr_db":null,"sleep_mode":false,"slot":-1},"publishing":{"state":"available","mode":"direct-jetstream","buffer":"memory","queued_messages":0,"queued_bytes":0,"dropped_messages":0,"gps_acked":71,"uwb_acked":142,"matched_acked":0,"last_ack_ms":1791714852642,"match_pending":0,"match_dropped":0,"match_deferred":0,"downstream_commit":"not_checked","delivery_verified":false}}/dev/null
+socket:[194740]
+socket:[194740]
+/dev/ttyACM0
+socket:[192433]
+socket:[194742]
+	linux-vdso.so.1 (0x0000007f85f3c000)
+	libm.so.6 => /lib/aarch64-linux-gnu/libm.so.6 (0x0000007f85d30000)
+	libgps.so.30 => /home/pi/.local/share/argos-gps/gpsd/runtime/usr/lib/aarch64-linux-gnu/libgps.so.30 (0x0000007f85cf0000)
+	libc.so.6 => /lib/aarch64-linux-gnu/libc.so.6 (0x0000007f85b30000)
+	/lib/ld-linux-aarch64.so.1 (0x0000007f85f00000)
+	libdbus-1.so.3 => /lib/aarch64-linux-gnu/libdbus-1.so.3 (0x0000007f85ab0000)
+	libstdc++.so.6 => /lib/aarch64-linux-gnu/libstdc++.so.6 (0x0000007f85840000)
+	libsystemd.so.0 => /lib/aarch64-linux-gnu/libsystemd.so.0 (0x0000007f85710000)
+	libgcc_s.so.1 => /lib/aarch64-linux-gnu/libgcc_s.so.1 (0x0000007f856d0000)
+	libcap.so.2 => /lib/aarch64-linux-gnu/libcap.so.2 (0x0000007f856a0000)

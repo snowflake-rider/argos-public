@@ -1,0 +1,21 @@
+{
+  "checked_at": "2026-10-11T10:46:31.930610+00:00",
+  "session": "17e5dab815cd48d2a5ffa38987cb8b5f",
+  "gps_batches": 15,
+  "gps_points": 15,
+  "valid_coordinates": 0,
+  "gps_first_sequence": 1,
+  "gps_last_sequence": 15,
+  "gps_contiguous": true,
+  "latest_gps": {
+    "batch_id": 111695,
+    "session_id": "r2-17e5dab815cd48d2a5ffa38987cb8b5f",
+    "received_at": "2026-10-11 10:46:31.852355+00:00"
+  },
+  "uwb_events": 0,
+  "uwb_first_sequence": null,
+  "uwb_last_sequence": null,
+  "uwb_contiguous": false,
+  "latest_uwb": null,
+  "matched_events": []
+}

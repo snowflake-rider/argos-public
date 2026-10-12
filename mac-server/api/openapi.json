@@ -1,0 +1,1573 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Argos central API",
+    "version": "2.0.0",
+    "description": "Native iOS ride sessions and internal PostgreSQL GPS reads."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8767"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/users": {
+      "get": {
+        "operationId": "getUsers",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque cursor from a previous response using the same filters."
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Read-only API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/gps/sessions": {
+      "get": {
+        "operationId": "getSessions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque cursor from a previous response using the same filters."
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_id",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Read-only API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/gps/points": {
+      "get": {
+        "operationId": "getPoints",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque cursor from a previous response using the same filters."
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 500
+            }
+          },
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Opaque session ID, at most 512 UTF-8 bytes; no NUL."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PointPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Read-only API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Read-only API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/gps/latest": {
+      "get": {
+        "operationId": "getLatestGPS",
+        "description": "Newest sample across the user sessions, ordered by recorded_at (received_at if missing), then received_at, batch_id, point_index descending. Uses the same shared read token.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest GPS point for a registered user, or point=null when no samples exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestGPS"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Read-only API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/session": {
+      "get": {
+        "summary": "Restore the signed-in rider session",
+        "security": [
+          {
+            "googleIDToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest or committed owned session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "session": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/NativeSession"
+                        }
+                      ],
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid command"
+          },
+          "401": {
+            "description": "Invalid Google token"
+          },
+          "403": {
+            "description": "Inactive/unregistered rider"
+          },
+          "404": {
+            "description": "Session not owned or absent"
+          },
+          "409": {
+            "description": "Stale session revision"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      },
+      "post": {
+        "summary": "Start, pause, resume or finish an iOS ride",
+        "security": [
+          {
+            "googleIDToken": []
+          }
+        ],
+        "description": "PostgreSQL generates the session ID. Start request_id is an idempotency key; other commands include the last acknowledged revision.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "action",
+                      "request_id"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "start"
+                        ]
+                      },
+                      "request_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "action",
+                      "session_id",
+                      "revision"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "pause",
+                          "resume",
+                          "finish"
+                        ]
+                      },
+                      "session_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Latest or committed owned session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "session": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/NativeSession"
+                        }
+                      ],
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid command"
+          },
+          "401": {
+            "description": "Invalid Google token"
+          },
+          "403": {
+            "description": "Inactive/unregistered rider"
+          },
+          "404": {
+            "description": "Session not owned or absent"
+          },
+          "409": {
+            "description": "Stale session revision"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/v1/history": {
+      "get": {
+        "operationId": "getRideHistory",
+        "summary": "List the signed-in rider’s completed sessions",
+        "description": "Read-only Google-authenticated history. Only sessions with both start and end timestamps are returned. No caller-supplied user_id is accepted. Ordered by started_at descending, then session ID descending.",
+        "security": [
+          {
+            "googleIDToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque cursor from the previous page, scoped to this rider and endpoint."
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid Google ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Inactive or unregistered rider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/history/{session_id}/points": {
+      "get": {
+        "operationId": "getRideHistoryPoints",
+        "summary": "Read a completed ride’s route by measurement time",
+        "description": "Read-only Google-authenticated history. Only sessions with both start and end timestamps are returned. No caller-supplied user_id is accepted. Uses usable raw iPhone points if present, otherwise the ride’s Pi; never mixes sources. Cursor retains source and receipt cutoff. Follow next_cursor while more is true. Missing, unfinished or other-owned rides return 404; an empty finished ride returns points: [].",
+        "security": [
+          {
+            "googleIDToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque cursor from the previous page, scoped to this rider and endpoint."
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000,
+              "default": 2000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryRoutePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid Google ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Inactive or unregistered rider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ride absent, unfinished or not owned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commentary": {
+      "post": {
+        "summary": "Spoken sentence about where the other rider is",
+        "security": [
+          {
+            "googleIDToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "uwb_m": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sentence and facts; both null without fresh fixes from both riders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "line": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "facts": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "gap_m": {
+                          "type": "integer"
+                        },
+                        "where": {
+                          "type": "string",
+                          "enum": [
+                            "ahead",
+                            "behind",
+                            "beside",
+                            "N",
+                            "NE",
+                            "E",
+                            "SE",
+                            "S",
+                            "SW",
+                            "W",
+                            "NW"
+                          ]
+                        },
+                        "my_speed_kmh": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "other_speed_kmh": {
+                          "type": "integer",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body"
+          },
+          "401": {
+            "description": "Invalid Google token"
+          },
+          "403": {
+            "description": "Inactive/unregistered rider"
+          },
+          "503": {
+            "description": "Service temporarily unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "googleIDToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Google ID JWT",
+        "description": "Native iOS Google client audience, signature, issuer, expiry and verified registered email are checked."
+      }
+    },
+    "schemas": {
+      "User": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "username"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "user_id",
+          "first_received_at"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "integer"
+          },
+          "first_received_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "device": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stopped_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "description": "One user Start/Stop ride. Original Pi collection IDs remain on points as source_session_id."
+      },
+      "Point": {
+        "type": "object",
+        "required": [
+          "batch_id",
+          "point_index",
+          "received_at",
+          "latitude_deg",
+          "longitude_deg",
+          "altitude_m",
+          "speed_kmh",
+          "course_deg",
+          "hdop",
+          "utc_second",
+          "utc_year",
+          "utc_month",
+          "utc_day",
+          "utc_hour",
+          "utc_minute",
+          "satellites_used",
+          "fix_quality"
+        ],
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "point_index": {
+            "type": "integer"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latitude_deg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "longitude_deg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "altitude_m": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "speed_kmh": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "course_deg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "hdop": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "utc_second": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "utc_year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "utc_month": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "utc_day": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "utc_hour": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "utc_minute": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "satellites_used": {
+            "type": "integer"
+          },
+          "fix_quality": {
+            "type": "integer"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "ok",
+            "type": "string"
+          }
+        }
+      },
+      "UserPage": {
+        "type": "object",
+        "required": [
+          "users",
+          "next_cursor",
+          "more"
+        ],
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/User"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SessionPage": {
+        "type": "object",
+        "required": [
+          "sessions",
+          "next_cursor",
+          "more"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Session"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PointPage": {
+        "type": "object",
+        "required": [
+          "points",
+          "next_cursor",
+          "more"
+        ],
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LatestGPS": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "point",
+          "has_fix",
+          "age_seconds",
+          "stale"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "integer"
+          },
+          "point": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LatestPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_fix": {
+            "type": "boolean",
+            "description": "Both coordinates are present; zero coordinates are valid."
+          },
+          "age_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Server time minus receiver time, rounded to milliseconds. Null if no receiver time; negative for future time."
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "True if there is no point, receiver time is missing/future, or the unrounded age is at least 10 seconds. A current usable position also requires has_fix=true."
+          }
+        }
+      },
+      "LatestPoint": {
+        "type": "object",
+        "required": [
+          "batch_id",
+          "point_index",
+          "received_at",
+          "latitude_deg",
+          "longitude_deg",
+          "altitude_m",
+          "speed_kmh",
+          "course_deg",
+          "hdop",
+          "satellites_used",
+          "fix_quality",
+          "session_id",
+          "recorded_at"
+        ],
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "point_index": {
+            "type": "integer"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latitude_deg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "longitude_deg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "altitude_m": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "speed_kmh": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "course_deg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "hdop": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "satellites_used": {
+            "type": "integer"
+          },
+          "fix_quality": {
+            "type": "integer"
+          },
+          "session_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "recorded_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Receiver measurement time in UTC; null if missing/invalid. Receipt time is not substituted."
+          },
+          "source_session_id": {
+            "type": "string",
+            "description": "Original collection process identity"
+          }
+        }
+      },
+      "NativeSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "device",
+          "revision",
+          "status",
+          "started_at_ms"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "recording",
+              "paused",
+              "finished"
+            ]
+          },
+          "started_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stopped_at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "paused_at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        }
+      },
+      "HistorySession": {
+        "type": "object",
+        "required": [
+          "id",
+          "device",
+          "revision",
+          "status",
+          "started_at_ms",
+          "stopped_at_ms",
+          "paused_at_ms",
+          "synthetic"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device": {
+            "type": "string",
+            "enum": [
+              "pi0805",
+              "pi2304"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "const": "finished"
+          },
+          "started_at_ms": {
+            "type": "number",
+            "description": "UTC Unix milliseconds"
+          },
+          "stopped_at_ms": {
+            "type": "number",
+            "description": "UTC Unix milliseconds"
+          },
+          "paused_at_ms": {
+            "type": "null"
+          },
+          "synthetic": {
+            "type": "boolean"
+          }
+        },
+        "description": "Completed, rider-owned native session; both start and end must be present."
+      },
+      "HistoryPoint": {
+        "type": "object",
+        "required": [
+          "id",
+          "time_ms",
+          "lat",
+          "lon",
+          "speed_kmh",
+          "synthetic"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "time_ms": {
+            "type": "number",
+            "description": "UTC Unix milliseconds"
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lon": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "speed_kmh": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "synthetic": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HistoryPage": {
+        "type": "object",
+        "required": [
+          "sessions",
+          "next_cursor",
+          "more"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySession"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HistoryRoutePage": {
+        "type": "object",
+        "required": [
+          "session",
+          "source",
+          "pauses",
+          "snapshot_at_ms",
+          "points",
+          "next_cursor",
+          "more"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/HistorySession"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "iphone",
+              "pi0805",
+              "pi2304"
+            ]
+          },
+          "pauses": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "description": "UTC Unix milliseconds"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "Half-open [start_ms,end_ms) intervals."
+          },
+          "snapshot_at_ms": {
+            "type": "number",
+            "description": "UTC Unix milliseconds"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryPoint"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "services": [
+    {
+      "unit": "gps-sensor-gpsd.service",
+      "main_pid": 40876,
+      "active_state": "active",
+      "executable": "/home/pi/argos-pi/src/build/linux/arm64/release/gps-recorder",
+      "running_sha256": "214e6900aa200d5b1552dbfbdd27971fadcde490fbb7105cdd778fd2d14bcae4",
+      "installed_sha256": "214e6900aa200d5b1552dbfbdd27971fadcde490fbb7105cdd778fd2d14bcae4",
+      "running_matches_installed": true
+    },
+    {
+      "unit": "argos-gps-jetstream.service",
+      "main_pid": 2305,
+      "active_state": "active",
+      "executable": "/home/pi/argos-pi/jetstream/build/argos-gps-jetstream",
+      "running_sha256": "a861d9a06707578058999c2d5adb7c8ccd5abf74d52586d37b83086591d806e1",
+      "installed_sha256": "a861d9a06707578058999c2d5adb7c8ccd5abf74d52586d37b83086591d806e1",
+      "running_matches_installed": true
+    },
+    {
+      "unit": "argos-gps-live.service",
+      "main_pid": 1076,
+      "active_state": "active",
+      "executable": "/home/pi/argos-pi/jetstream/build/argos-gps-live",
+      "running_sha256": "305f3ff6e5ba699ec5897b553b70756a2b8dbe28dfb08d3a582e3365ce406a74",
+      "installed_sha256": "305f3ff6e5ba699ec5897b553b70756a2b8dbe28dfb08d3a582e3365ce406a74",
+      "running_matches_installed": true
+    },
+    {
+      "unit": "argos-gps-matcher.service",
+      "main_pid": 1099,
+      "active_state": "active",
+      "executable": "/home/pi/argos-pi/jetstream/build/argos-gps-matcher",
+      "running_sha256": "dd3ef47d8501e9f5652165baa9359f97b9933f5bcc5d1725458345199278d30d",
+      "installed_sha256": "dd3ef47d8501e9f5652165baa9359f97b9933f5bcc5d1725458345199278d30d",
+      "running_matches_installed": true
+    },
+    {
+      "unit": "argos-lora.service",
+      "main_pid": 1077,
+      "active_state": "active",
+      "executable": "/home/pi/argos-pi/lora/build/argos-lora",
+      "running_sha256": "9d40ed2657a6b3d520245147cb6ff833b5d32fc486c0ddf09e17432dd415c4b5",
+      "installed_sha256": "9d40ed2657a6b3d520245147cb6ff833b5d32fc486c0ddf09e17432dd415c4b5",
+      "running_matches_installed": true
+    },
+    {
+      "unit": "argos-rear-radar.service",
+      "main_pid": 1078,
+      "active_state": "active",
+      "executable": "/home/pi/argos-pi/rear-radar/.venv/bin/python"
+    }
+  ],
+  "health": {
+    "observed_at_ms": 1791724601049,
+    "collection_exit": 0,
+    "health": "degraded",
+    "publishing": {
+      "state": "available",
+      "row_id_gap": "0",
+      "downstream_commit": "not_checked"
+    },
+    "sensors": {
+      "gps": {
+        "state": "no_fix",
+        "age_ms": 142,
+        "freshness": "fresh"
+      },
+      "uwb": {
+        "state": "available",
+        "age_ms": 3506345,
+        "freshness": "stale"
+      },
+      "radar": {
+        "state": "disconnected",
+        "age_ms": null,
+        "freshness": "unknown"
+      },
+      "lora": {
+        "state": "available",
+        "freshness": "fresh",
+        "age_ms": 1583
+      }
+    },
+    "errors": []
+  },
+  "live_unit_file_hashes": {
+    "/home/pi/.config/systemd/user/gps-sensor-gpsd.service": "67e13c1e6c6d34f5fba67701244a23dce36ac53ec2d90bbeb4d2dca2aab798f0",
+    "/home/pi/.config/systemd/user/gps-sensor-gpsd.service.d/20-uart2.conf": "d4013a39b0132204e3f23a174beb22c627d1d8d051f376f7b40489c6c8f27884",
+    "/home/pi/.config/systemd/user/gps-sensor-gpsd.service.d/30-module-discovery.conf": "f93ab410789e4c3381cb9f025438eddf72069db694874abd1a1d32142e6941e0",
+    "/home/pi/.config/systemd/user/gps-sensor-gpsd.service.d/90-sensors.conf": "04a62554c5d96e6840375295f4eb9c34713b4b947510f9cd3db18862f3c9b053",
+    "/home/pi/.config/systemd/user/argos-gps-jetstream.service": "58f4ed149696b6f9680fd84422b7f6e5100627556dafd88e70b93655953b1b90",
+    "/home/pi/.config/systemd/user/argos-gps-live.service": "aa5315fa7c6d5bd086d33ed0e24dc1aeabcf326d43d824851bd46cfa4490e510",
+    "/home/pi/.config/systemd/user/argos-gps-matcher.service": "e5b44bb142192dec093e66938c282ceb82b23f41f47a42227cc47618c9098124",
+    "/home/pi/.config/systemd/user/argos-lora.service": "5a25323f106dd7a983c7be4fcf7c8ce6e0ee0a462a4a98abaf3ae75e001e3d2e",
+    "/home/pi/.config/systemd/user/argos-rear-radar.service": "166b9e9ba8f19914c9635c1e334e93dcb87311dbbed4d4076e08e9e5ed62e9a5",
+    "/home/pi/.config/systemd/user/argos-rear-radar.service.d/20-device-link.conf": "ec992299e4c493ebaff2aa46ee3631dd01a5748da2553fec985561dc8ad9a826",
+    "/home/pi/.config/systemd/user/argos-rear-radar.service.d/20-device-link.conf.previous": "ae592568a55a0079959219a36be09df4079aa877a5fca8a5632775c523bde6bd",
+    "/home/pi/.config/systemd/user/argos-rear-radar.service.d/90-sensors.conf": "017d65c00202d45a2cc3bed83e94063c7ce06dc0568254c7496dd1625accf3f3",
+    "/home/pi/.config/systemd/user/argos-gpsd.service": "cccae63ff384b3f5c54d123c2d2b50212261040a53e234f95c88f215d6ba8a6e",
+    "/home/pi/.config/systemd/user/argos-gpsd.service.d/20-uart2.conf": "3575ed1a9c826d327d187f7bdec2fb2c46f52f4ff43105a80b8868906727426d",
+    "/home/pi/.config/systemd/user/argos-gpsd.service.d/90-sensors.conf": "3575ed1a9c826d327d187f7bdec2fb2c46f52f4ff43105a80b8868906727426d"
+  }
+}

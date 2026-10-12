@@ -1,0 +1,54 @@
+name: argos-nats
+services:
+  nats:
+    # The JetStream broker. Other containers still reach it by its service name, `nats`.
+    container_name: argos-jetstream-broker
+    image: nats:2.12-alpine@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6
+    restart: unless-stopped
+    # Local development. Set NATS_BIND_IP to the Mac's private LAN IP for the source.
+    ports:
+      - "${NATS_BIND_IP:-127.0.0.1}:4222:4222"
+    command: ["--config", "/etc/nats/argos.conf"]
+    volumes:
+      - nats-data:/data
+      - ${HOME}/.config/argos/jetstream/server.conf:/etc/nats/argos.conf:ro
+  ingest:
+    # Rider 1 and 2 GPS and telemetry consumers plus Mac map matching, one process.
+    container_name: argos-ingest
+    build: ../ingest
+    command: ["python", "-m", "argos_ingest.service"]
+    restart: unless-stopped
+    stop_grace_period: 45s
+    env_file:
+      - ../postgres/postgres.env
+      # PGPASSWORD for the restricted map-matching writer below.
+      - ${ARGOS_MATCH_SECRET_DIR:-${HOME}/.config/argos/matched-ingest}/ingest.env
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: argos
+      # Only the map matcher logs in as this role; GPS and telemetry pass their own.
+      PGUSER: argos_matched_ingest
+      ARGOS_OSRM_URL: "${ARGOS_OSRM_URL:-http://host.docker.internal:15000}"
+      NATS_URL: nats://nats:4222
+      NATS_AUTH_FILE: /run/secrets/nats.json
+    volumes:
+      - ${HOME}/.config/argos/jetstream/ingest.json:/run/secrets/nats.json:ro
+    depends_on:
+      - nats
+    networks:
+      - default
+      - postgres
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  nats-data:
+networks:
+  postgres:
+    external: true
+    name: argos-postgres_default

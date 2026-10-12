@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Start, stop and inspect the simulated Argos stack (see README.md)."""
+import asyncio
+import importlib.util
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parent
+SECRETS = Path.home() / '.config/argos/sim'
+LIVE_POSTGRES = 'argos-postgres-postgres-1'
+SCENARIOS = ('healthy', 'approach', 'gps-loss', 'uwb-loss', 'radar-stale', 'lora-loss')
+PSQL = 'exec psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d argos'
+USER_COLUMNS = 'user_id,username,userid,userpi,tailnet_magicdns,tailnet_ipv4,tailnet_ipv6,user_created,user_active'
+
+
+def compose(*args, **kwargs):
+    return subprocess.run(['docker', 'compose', '-f', str(ROOT / 'compose.yaml'), *args], **kwargs)
+
+
+def settings(path):
+    return dict(line.split('=', 1) for line in path.read_text().splitlines() if '=' in line)
+
+
+def private(path, text):
+    if not path.exists():
+        with open(path, 'x', opener=lambda name, flags: os.open(name, flags, 0o600)) as file:
+            file.write(text)
+
+
+def broker():
+    """The live broker's own setup module, pointed at the simulation's credentials."""
+    spec = importlib.util.spec_from_file_location('argos_nats_setup', ROOT.parent / 'nats/setup.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.SECRETS = SECRETS / 'jetstream'
+    return module
+
+
+def credentials():
+    SECRETS.mkdir(mode=0o700, parents=True, exist_ok=True)
+    live = settings(ROOT.parent / 'postgres/postgres.env')
+    private(SECRETS / 'postgres.env', f"POSTGRES_DB=argos\nPOSTGRES_USER={live['POSTGRES_USER']}\n"
+            f"POSTGRES_PASSWORD={secrets.token_hex(32)}\n")
+    private(SECRETS / 'matched-ingest.env', f"PGPASSWORD={secrets.token_hex(32)}\n")
+    # Sign-in uses the same Google client as the live API, so the same accounts work.
+    google = settings(Path.home() / '.config/argos/api/api.env').get('ARGOS_IOS_GOOGLE_CLIENT_ID', '')
+    private(SECRETS / 'api.env', f"PGPASSWORD={secrets.token_hex(32)}\nARGOS_API_TOKEN={secrets.token_hex(32)}\n"
+            f"ARGOS_IOS_GOOGLE_CLIENT_ID={google}\n")
+    module = broker()
+    module.credentials()
+    rider = json.loads((SECRETS / 'jetstream/rider1.json').read_text())
+    private(SECRETS / 'rider1.env', f"NATS_USER={rider['user']}\nNATS_PASSWORD={rider['password']}\n")
+    return module
+
+
+def database():
+    """Role passwords, and the live riders (accounts and assigned Pis) without any of their data."""
+    sql = 'BEGIN;\n' + (ROOT.parent / 'api/sql/reader.sql').read_text()
+    for role, file in (('argos_api_reader', 'api.env'), ('argos_matched_ingest', 'matched-ingest.env')):
+        sql += f"\nALTER ROLE {role} PASSWORD '{settings(SECRETS / file)['PGPASSWORD']}';"
+    users = subprocess.run(['docker', 'exec', LIVE_POSTGRES, 'sh', '-c',
+                            f'{PSQL} -c "COPY (SELECT {USER_COLUMNS} FROM app.users) TO STDOUT"'],
+                           text=True, capture_output=True)
+    if users.returncode == 0 and users.stdout:
+        sql += (f"\nCREATE TEMP TABLE live_users ON COMMIT DROP AS SELECT {USER_COLUMNS} FROM app.users LIMIT 0;"
+                f"\nCOPY live_users FROM STDIN;\n{users.stdout}\\.\n"
+                f"INSERT INTO app.users({USER_COLUMNS}) SELECT * FROM live_users ON CONFLICT (user_id) DO UPDATE SET "
+                + ','.join(f'{c}=EXCLUDED.{c}' for c in USER_COLUMNS.split(',')[1:]) + ';')
+    else:
+        print('Live database not reachable: riders were not copied, so iOS sign-in will be refused.', file=sys.stderr)
+    result = compose('exec', '-T', 'postgres', 'sh', '-c', PSQL, input=sql + '\nCOMMIT;\n', text=True, capture_output=True)
+    if result.returncode:
+        # psql can echo a failing statement; never print the password statements.
+        raise SystemExit('Simulation database setup failed.')
+
+
+def query(sql):
+    result = compose('exec', '-T', 'postgres', 'sh', '-c', PSQL + ' -At -F " | "', input=sql, text=True, capture_output=True)
+    return result.stdout.strip() if result.returncode == 0 else 'unavailable'
+
+
+def start():
+    module = credentials()
+    compose('up', '-d', '--wait', 'nats', 'postgres', check=True)
+    database()
+    for attempt in range(15):
+        try:
+            asyncio.run(module.provision('nats://127.0.0.1:24222'))
+            break
+        except OSError:
+            if attempt == 14:
+                raise
+            time.sleep(1)
+    compose('up', '-d', '--build', check=True)
+    print('Simulation running. API: http://127.0.0.1:28767 (token in ~/.config/argos/sim/api.env)')
+
+
+def status():
+    compose('ps', '--format', 'table {{.Service}}\t{{.State}}\t{{.Status}}')
+    print('scenario:', compose('exec', '-T', 'pi0805', 'cat', '/run/sim/scenario',
+                               text=True, capture_output=True).stdout.strip() or 'unavailable')
+    print('gps_points (source | device | rows | newest):')
+    print(query("SELECT CASE WHEN is_raw THEN 'raw' ELSE 'matched' END, device, count(*), "
+                "to_char(max(received_at),'HH24:MI:SS') FROM app.gps_points GROUP BY 1,2 ORDER BY 1 DESC,2;"))
+    # UWB, radar and LoRa go to the phone only, so they are read from the Pi's own snapshot.
+    snapshot = compose('exec', '-T', 'pi0805', 'cat', '/run/sim/argos-stream/status.json', text=True, capture_output=True)
+    try:
+        pi = json.loads(snapshot.stdout)
+    except ValueError:
+        print('pi0805 stream: unavailable')
+        return
+    uwb, lora, radar, publishing = pi.get('uwb') or {}, pi.get('lora') or {}, pi.get('radar') or {}, pi['publishing']
+    print(f"pi0805 stream (not stored on the Mac): broker {publishing['state']}, gps acked {publishing['gps_acked']}, "
+          f"queued {publishing['queued_messages']}")
+    print(f"  uwb: {uwb.get('distance_m', 'no range')} m, range {uwb.get('sequence', 0)}")
+    print(f"  lora: connected {lora.get('connected')}, peer fix {lora.get('fix_valid')}, "
+          f"received {lora.get('received_count')}, acked {lora.get('ack_count')}")
+    print(f"  radar: {radar.get('status')}, {radar.get('warning')}, targets {radar.get('target_count')}")
+    print(f"  phone feed: {publishing['phone_push']}, sent {publishing['phone_push_sent']}, "
+          f"failed {publishing['phone_push_failed']}")
+
+
+def main():
+    command = sys.argv[1] if len(sys.argv) > 1 else ''
+    if command == 'start' and len(sys.argv) == 2:
+        start()
+    elif command == 'stop' and len(sys.argv) == 2:
+        compose('stop', check=True)
+    elif command == 'status' and len(sys.argv) == 2:
+        status()
+    elif command == 'scenario' and len(sys.argv) == 3 and sys.argv[2] in SCENARIOS:
+        compose('exec', '-T', 'pi0805', 'sh', '-c', f'echo {sys.argv[2]} > /run/sim/scenario', check=True)
+    else:
+        print(f"Usage: simctl start | stop | status | scenario {'|'.join(SCENARIOS)}", file=sys.stderr)
+        raise SystemExit(2)
+
+
+if __name__ == '__main__':
+    try:
+        import nats  # noqa: F401  (needed by the broker setup module)
+    except ImportError:
+        python = ROOT.parent / 'ingest/.venv/bin/python'
+        if Path(sys.executable).resolve() == python.resolve() or not python.exists():
+            raise SystemExit('nats-py is required: create mac-server/ingest/.venv with its requirements.')
+        os.execv(python, [str(python), __file__, *sys.argv[1:]])
+    main()

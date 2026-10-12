@@ -1,0 +1,16 @@
+# Current PostgreSQL storage
+
+The live database is `argos`. Application storage is four physical tables in
+`app`: users, sessions, gps_points, telemetry. location and matched_gps_points
+are derived read views. GPS is append-only. User identity is independent of a
+ride; paused/out-of-session samples remain queryable.
+
+Only the native iOS app controls rides through the Mac session API. Session IDs
+are generated in PostgreSQL. The schema includes pause intervals and revisions
+for correct late delivery and command retry behavior.
+
+Leave PostgreSQL, PostGIS and TimescaleDB catalog/extension schemas system-managed,
+including spatial_ref_sys and timescaledb_experimental. Do not infer unused data
+from a schema name. Fresh database installation uses sql/schema.sql.
+
+See [current contract](README.md) and [verification](ios-sessions-verification.md).

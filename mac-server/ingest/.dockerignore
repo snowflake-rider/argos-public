@@ -1,0 +1,4 @@
+*
+!requirements.txt
+!argos_ingest/
+!argos_ingest/*.py

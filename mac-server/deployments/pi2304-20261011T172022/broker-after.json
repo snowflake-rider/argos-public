@@ -1,0 +1,45 @@
+{
+  "live_samples": [
+    {
+      "sequence": 67,
+      "received_at_ms": 1791707004287,
+      "fix_valid": false,
+      "receipt_to_mac_ms": 31.64
+    },
+    {
+      "sequence": 69,
+      "received_at_ms": 1791707004603,
+      "fix_valid": false,
+      "receipt_to_mac_ms": 1236.24
+    },
+    {
+      "sequence": 70,
+      "received_at_ms": 1791707005127,
+      "fix_valid": false,
+      "receipt_to_mac_ms": 1130.96
+    },
+    {
+      "sequence": 72,
+      "received_at_ms": 1791707005443,
+      "fix_valid": false,
+      "receipt_to_mac_ms": 820.09
+    },
+    {
+      "sequence": 73,
+      "received_at_ms": 1791707006131,
+      "fix_valid": false,
+      "receipt_to_mac_ms": 527.62
+    }
+  ],
+  "history_before": 6408,
+  "history_after": 6410,
+  "live_retained_messages": 2,
+  "history_consumers": [
+    {
+      "name": "rider2-postgres",
+      "pending": 449,
+      "ack_pending": 0
+    }
+  ],
+  "downstream_note": "Existing PostgreSQL history consumers were already stopped for the separate demo and remain stopped."
+}

@@ -1,0 +1,98 @@
+Isolated-copy rehearsal
+BEGIN
+SET
+SET
+LOCK TABLE
+LOCK TABLE
+DO
+SELECT 82116
+DROP VIEW
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+DROP TABLE
+DROP TABLE
+ALTER TABLE
+UPDATE 82116
+ALTER TABLE
+ALTER TABLE
+COMMENT
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ create_hypertable 
+-------------------
+ (3,t)
+(1 row)
+
+CREATE INDEX
+CREATE VIEW
+CREATE VIEW
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+GRANT
+DO
+        verification        | rows  
+----------------------------+-------
+ GPS rows preserved exactly | 82116
+(1 row)
+
+SET
+SET
+DO
+CREATE TABLE AS
+CREATE TABLE AS
+INSERT 0 1
+INSERT 0 12
+UPDATE 12
+DO
+DO
+DROP VIEW
+DROP TABLE
+SET
+    reader    | users | sessions | gps_with_recorded_at | telemetry 
+--------------+-------+----------+----------------------+-----------
+ argos_viewer |     2 |       81 |                 1695 |         0
+(1 row)
+
+RESET
+SET
+     reader     | users | sessions | gps_with_recorded_at | telemetry 
+----------------+-------+----------+----------------------+-----------
+ grafana_reader |     2 |       81 |                 1695 |         0
+(1 row)
+
+RESET
+SET
+      reader      | users | sessions | gps_with_recorded_at 
+------------------+-------+----------+----------------------
+ argos_api_reader |     2 |       81 |                 1695
+(1 row)
+
+RESET
+   view_name    | rows  
+----------------+-------
+ app.users      |     2
+ app.sessions   |    81
+ app.gps_points | 82116
+ app.telemetry  |     0
+(4 rows)
+
+                                         verification                                          
+-----------------------------------------------------------------------------------------------
+ Row coverage, relationships, reader permissions, and 12 timestamp/coordinate fixtures passed.
+(1 row)
+
+COMMIT
+
+Diagnostics:
+NOTICE:  migrating data to chunks
+DETAIL:  Migration might take a while depending on the amount of data.
+
+Elapsed seconds: 1.591

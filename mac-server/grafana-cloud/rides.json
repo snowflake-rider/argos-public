@@ -1,0 +1,833 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "liveNow": false,
+  "preload": false,
+  "refresh": "1m",
+  "schemaVersion": 42,
+  "tags": [
+    "argos",
+    "rides",
+    "gps",
+    "sessions"
+  ],
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "15s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "timezone": "Asia/Seoul",
+  "weekStart": "",
+  "id": null,
+  "uid": "argos-rides",
+  "title": "Argos rides",
+  "version": 0,
+  "description": "Recorded ride sessions and per-session GPS maps, queried directly from the app.rides view.",
+  "links": [
+    {
+      "title": "Rider stats",
+      "url": "/d/argos-rider-stats/argos-rider-stats",
+      "type": "link",
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "title": "Pi data flow",
+      "url": "/d/argos-pi-data-flow",
+      "type": "link",
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "",
+      "type": "text",
+      "pluginVersion": "13.3.0-37589216533",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Choose riders and sessions — All shows a separate map for every session.** The time range selects ride start dates; maps show the whole ride. GPS type and source change the maps; tables retain all stored points. Auto uses the phone when coordinates exist, otherwise the Pi."
+      }
+    },
+    {
+      "id": 2,
+      "title": "Selected rides",
+      "type": "stat",
+      "pluginVersion": "13.3.0-37589216533",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 2,
+        "w": 24,
+        "h": 4
+      },
+      "description": "Counts include all stored GPS rows for the selected sessions. GPS type and source selectors affect the maps and map-status columns, not these counts.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 0,
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name",
+        "wideLayout": false,
+        "text": {
+          "valueSize": 32,
+          "titleSize": 13
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH selected_rides AS (\n  SELECT * FROM app.rides\n  WHERE $__timeFilter(started_at)\n    AND username = ANY(ARRAY[${rider:sqlstring}]::text[])\n    AND session_id = ANY(ARRAY[${session:sqlstring}]::text[])\n)\nSELECT count(DISTINCT session_id) AS \"Sessions\",count(DISTINCT username) AS \"Riders\",\n count(*) FILTER(WHERE is_raw) AS \"Raw GPS points\",\n count(*) FILTER(WHERE NOT is_raw) AS \"Map-matched points\"\nFROM selected_rides",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Rides · one row per session",
+      "type": "table",
+      "pluginVersion": "13.3.0-37589216533",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 8
+      },
+      "description": "Select one or more sessions above, or click a Session value to open that ride alone. All rows in app.rides count here, including rows without coordinates. Map points and Map status reflect the GPS type and source selectors.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Started"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Finished"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rider"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 75
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Map status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 230
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Session"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open this session",
+                    "url": "/d/argos-rides/argos-rides?${__url_time_range}&var-rider=All&var-session=${__value.raw}&var-point_kind=${point_kind}&var-source=${source}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "enablePagination": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH selected_rides AS (\n  SELECT * FROM app.rides\n  WHERE $__timeFilter(started_at)\n    AND username = ANY(ARRAY[${rider:sqlstring}]::text[])\n    AND session_id = ANY(ARRAY[${session:sqlstring}]::text[])\n), candidates AS (\n  SELECT * FROM selected_rides\n  WHERE is_raw = (${point_kind:sqlstring} = 'raw')\n    AND point_time IS NOT NULL\n    AND lat BETWEEN -90 AND 90 AND lon BETWEEN -180 AND 180\n    AND (${source:sqlstring} = 'auto'\n      OR (${source:sqlstring} = 'phone' AND device LIKE 'iphone%')\n      OR (${source:sqlstring} = 'pi' AND device LIKE 'pi%'))\n), chosen AS (\n  SELECT session_id,device FROM (\n    SELECT session_id,device,row_number() OVER (\n      PARTITION BY session_id\n      ORDER BY (device LIKE 'iphone%') DESC,count(*) DESC,device\n    ) AS preference\n    FROM candidates GROUP BY session_id,device\n  ) sources WHERE preference=1\n), ordered AS (\n  SELECT p.*,lag(point_time) OVER w AS prev_time,lag(lat) OVER w AS prev_lat,\n    lag(lon) OVER w AS prev_lon,row_number() OVER w AS point_order,\n    count(*) OVER (PARTITION BY p.session_id) AS point_count\n  FROM candidates p JOIN chosen USING(session_id,device)\n  WINDOW w AS (PARTITION BY p.session_id ORDER BY point_time,lat,lon,ground_speed_kmh NULLS LAST)\n), segments AS (\n  SELECT *,extract(epoch FROM point_time-prev_time) AS dt,\n    CASE WHEN prev_time IS NOT NULL THEN\n      12742000*asin(sqrt(least(1,power(sin(radians(lat-prev_lat)/2),2)\n        +cos(radians(prev_lat))*cos(radians(lat))*power(sin(radians(lon-prev_lon)/2),2))))\n    END AS meters\n  FROM ordered\n), evaluated AS (\n  SELECT *,prev_time IS NOT NULL AND\n    (dt<=0 OR dt>10 OR meters/nullif(dt,0)>20) AS bad_segment,\n    CASE WHEN dt>0 AND dt<=10 AND meters/nullif(dt,0)<=20\n      THEN meters/dt*3.6 END AS speed_kmh\n  FROM segments\n), ride_summary AS (\n SELECT session_id,username,started_at,stopped_at,\n   count(*) FILTER(WHERE is_raw) AS raw_points,\n   count(*) FILTER(WHERE NOT is_raw) AS matched_points,\n   count(*) FILTER(WHERE lat IS NOT NULL AND point_time IS NOT NULL) AS positioned\n FROM selected_rides GROUP BY session_id,username,started_at,stopped_at\n), map_summary AS (\n SELECT session_id,max(device) AS device,count(*) AS n,\n   count(*) FILTER(WHERE bad_segment) AS breaks FROM evaluated GROUP BY session_id\n)\nSELECT r.username AS \"Rider\",r.session_id AS \"Session\",r.started_at AS \"Started\",r.stopped_at AS \"Finished\",\n CASE WHEN r.stopped_at IS NULL THEN 'Open' ELSE 'Finished' END AS \"Status\",\n r.raw_points AS \"Raw points\",r.matched_points AS \"Matched points\",\n coalesce(m.device,'—') AS \"Map source\",coalesce(m.n,0) AS \"Map points\",\n CASE WHEN coalesce(m.n,0)=0 THEN 'No coordinates for selection'\n      WHEN m.n<2 THEN 'One point'\n      WHEN m.breaks>0 THEN 'Points only · '||m.breaks||' gaps/jumps'\n      ELSE 'Route + points' END AS \"Map status\"\nFROM ride_summary r LEFT JOIN map_summary m USING(session_id)\nORDER BY r.started_at DESC,r.session_id",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "description": "Each map shows one complete session from the ride list. Auto source prefers the paired iPhone, otherwise the Pi, within the selected GPS type. Point color is coordinate-derived segment speed. The line is hidden when any interval is nonpositive, over 10 seconds, or faster than 72 km/h. The rides view has no accuracy fields, so points are not accuracy-filtered. START/FINISH mark the first/last stored coordinate.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-GrYlRd"
+          },
+          "custom": {
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Speed (km/h)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "velocitykmh"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 11
+      },
+      "id": 10,
+      "options": {
+        "basemap": {
+          "config": {},
+          "name": "OpenStreetMap",
+          "noRepeat": true,
+          "opacity": 1,
+          "type": "osm-standard"
+        },
+        "controls": {
+          "mouseWheelZoom": false,
+          "showAttribution": true,
+          "showDebug": false,
+          "showMeasure": false,
+          "showScale": true,
+          "showZoom": true
+        },
+        "layers": [
+          {
+            "config": {
+              "arrow": 1,
+              "style": {
+                "color": {
+                  "fixed": "#1F60C4"
+                },
+                "lineWidth": 6,
+                "opacity": 1,
+                "size": {
+                  "fixed": 6
+                }
+              }
+            },
+            "filterData": {
+              "id": "byRefId",
+              "options": "B"
+            },
+            "location": {
+              "latitude": "latitude",
+              "longitude": "longitude",
+              "mode": "coords"
+            },
+            "name": "Route",
+            "opacity": 1,
+            "tooltip": true,
+            "type": "route"
+          },
+          {
+            "config": {
+              "showLegend": true,
+              "style": {
+                "color": {
+                  "field": "Speed (km/h)",
+                  "fixed": "#73BF69"
+                },
+                "opacity": 0.9,
+                "size": {
+                  "fixed": 2,
+                  "max": 6,
+                  "min": 2
+                },
+                "symbol": {
+                  "fixed": "img/icons/marker/circle.svg",
+                  "mode": "fixed"
+                }
+              }
+            },
+            "filterData": {
+              "id": "byRefId",
+              "options": "A"
+            },
+            "layer-tooltip": true,
+            "location": {
+              "latitude": "latitude",
+              "longitude": "longitude",
+              "mode": "coords"
+            },
+            "name": "GPS points · speed",
+            "tooltip": true,
+            "type": "markers"
+          },
+          {
+            "config": {
+              "showLegend": false,
+              "style": {
+                "color": {
+                  "fixed": "#FF9830"
+                },
+                "opacity": 1,
+                "size": {
+                  "fixed": 9,
+                  "max": 12,
+                  "min": 8
+                },
+                "symbol": {
+                  "fixed": "img/icons/marker/circle.svg",
+                  "mode": "fixed"
+                },
+                "text": {
+                  "field": "Position",
+                  "mode": "field"
+                },
+                "textConfig": {
+                  "fontSize": 14,
+                  "offsetY": -16,
+                  "textAlign": "center",
+                  "textBaseline": "bottom"
+                }
+              }
+            },
+            "filterData": {
+              "id": "byRefId",
+              "options": "C"
+            },
+            "location": {
+              "latitude": "latitude",
+              "longitude": "longitude",
+              "mode": "coords"
+            },
+            "name": "Start · finish",
+            "tooltip": true,
+            "type": "markers"
+          }
+        ],
+        "tooltip": {
+          "mode": "details"
+        },
+        "view": {
+          "allLayers": true,
+          "dashboardVariable": false,
+          "id": "fit",
+          "lat": 0,
+          "lon": 0,
+          "maxZoom": 16,
+          "noRepeat": true,
+          "padding": 20,
+          "shared": false,
+          "zoom": 16
+        }
+      },
+      "pluginVersion": "13.3.0-37589216533",
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH selected_rides AS (\n  SELECT * FROM app.rides\n  WHERE $__timeFilter(started_at)\n    AND username = ANY(ARRAY[${rider:sqlstring}]::text[])\n    AND session_id = ANY(ARRAY[${session:sqlstring}]::text[])\n), candidates AS (\n  SELECT * FROM selected_rides\n  WHERE is_raw = (${point_kind:sqlstring} = 'raw')\n    AND point_time IS NOT NULL\n    AND lat BETWEEN -90 AND 90 AND lon BETWEEN -180 AND 180\n    AND (${source:sqlstring} = 'auto'\n      OR (${source:sqlstring} = 'phone' AND device LIKE 'iphone%')\n      OR (${source:sqlstring} = 'pi' AND device LIKE 'pi%'))\n), chosen AS (\n  SELECT session_id,device FROM (\n    SELECT session_id,device,row_number() OVER (\n      PARTITION BY session_id\n      ORDER BY (device LIKE 'iphone%') DESC,count(*) DESC,device\n    ) AS preference\n    FROM candidates GROUP BY session_id,device\n  ) sources WHERE preference=1\n), ordered AS (\n  SELECT p.*,lag(point_time) OVER w AS prev_time,lag(lat) OVER w AS prev_lat,\n    lag(lon) OVER w AS prev_lon,row_number() OVER w AS point_order,\n    count(*) OVER (PARTITION BY p.session_id) AS point_count\n  FROM candidates p JOIN chosen USING(session_id,device)\n  WINDOW w AS (PARTITION BY p.session_id ORDER BY point_time,lat,lon,ground_speed_kmh NULLS LAST)\n), segments AS (\n  SELECT *,extract(epoch FROM point_time-prev_time) AS dt,\n    CASE WHEN prev_time IS NOT NULL THEN\n      12742000*asin(sqrt(least(1,power(sin(radians(lat-prev_lat)/2),2)\n        +cos(radians(prev_lat))*cos(radians(lat))*power(sin(radians(lon-prev_lon)/2),2))))\n    END AS meters\n  FROM ordered\n), evaluated AS (\n  SELECT *,prev_time IS NOT NULL AND\n    (dt<=0 OR dt>10 OR meters/nullif(dt,0)>20) AS bad_segment,\n    CASE WHEN dt>0 AND dt<=10 AND meters/nullif(dt,0)<=20\n      THEN meters/dt*3.6 END AS speed_kmh\n  FROM segments\n)\nSELECT point_time AS time,lat AS latitude,lon AS longitude,\n  speed_kmh AS \"Speed (km/h)\",username AS \"Rider\",device AS \"GPS source\",\n  CASE WHEN is_raw THEN 'Raw' ELSE 'Map matched' END AS \"GPS type\",\n  point_order AS \"Point\"\nFROM evaluated ORDER BY point_time,point_order",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH selected_rides AS (\n  SELECT * FROM app.rides\n  WHERE $__timeFilter(started_at)\n    AND username = ANY(ARRAY[${rider:sqlstring}]::text[])\n    AND session_id = ANY(ARRAY[${session:sqlstring}]::text[])\n), candidates AS (\n  SELECT * FROM selected_rides\n  WHERE is_raw = (${point_kind:sqlstring} = 'raw')\n    AND point_time IS NOT NULL\n    AND lat BETWEEN -90 AND 90 AND lon BETWEEN -180 AND 180\n    AND (${source:sqlstring} = 'auto'\n      OR (${source:sqlstring} = 'phone' AND device LIKE 'iphone%')\n      OR (${source:sqlstring} = 'pi' AND device LIKE 'pi%'))\n), chosen AS (\n  SELECT session_id,device FROM (\n    SELECT session_id,device,row_number() OVER (\n      PARTITION BY session_id\n      ORDER BY (device LIKE 'iphone%') DESC,count(*) DESC,device\n    ) AS preference\n    FROM candidates GROUP BY session_id,device\n  ) sources WHERE preference=1\n), ordered AS (\n  SELECT p.*,lag(point_time) OVER w AS prev_time,lag(lat) OVER w AS prev_lat,\n    lag(lon) OVER w AS prev_lon,row_number() OVER w AS point_order,\n    count(*) OVER (PARTITION BY p.session_id) AS point_count\n  FROM candidates p JOIN chosen USING(session_id,device)\n  WINDOW w AS (PARTITION BY p.session_id ORDER BY point_time,lat,lon,ground_speed_kmh NULLS LAST)\n), segments AS (\n  SELECT *,extract(epoch FROM point_time-prev_time) AS dt,\n    CASE WHEN prev_time IS NOT NULL THEN\n      12742000*asin(sqrt(least(1,power(sin(radians(lat-prev_lat)/2),2)\n        +cos(radians(prev_lat))*cos(radians(lat))*power(sin(radians(lon-prev_lon)/2),2))))\n    END AS meters\n  FROM ordered\n), evaluated AS (\n  SELECT *,prev_time IS NOT NULL AND\n    (dt<=0 OR dt>10 OR meters/nullif(dt,0)>20) AS bad_segment,\n    CASE WHEN dt>0 AND dt<=10 AND meters/nullif(dt,0)<=20\n      THEN meters/dt*3.6 END AS speed_kmh\n  FROM segments\n)\nSELECT point_time AS time,lat AS latitude,lon AS longitude,\n  speed_kmh AS \"Speed (km/h)\",username AS \"Rider\",device AS \"GPS source\",\n  CASE WHEN is_raw THEN 'Raw' ELSE 'Map matched' END AS \"GPS type\",\n  point_order AS \"Point\"\nFROM evaluated\nWHERE (SELECT count(DISTINCT session_id) FROM evaluated)=1\n  AND NOT EXISTS (SELECT 1 FROM evaluated WHERE bad_segment)\nORDER BY point_time,point_order",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH selected_rides AS (\n  SELECT * FROM app.rides\n  WHERE $__timeFilter(started_at)\n    AND username = ANY(ARRAY[${rider:sqlstring}]::text[])\n    AND session_id = ANY(ARRAY[${session:sqlstring}]::text[])\n), candidates AS (\n  SELECT * FROM selected_rides\n  WHERE is_raw = (${point_kind:sqlstring} = 'raw')\n    AND point_time IS NOT NULL\n    AND lat BETWEEN -90 AND 90 AND lon BETWEEN -180 AND 180\n    AND (${source:sqlstring} = 'auto'\n      OR (${source:sqlstring} = 'phone' AND device LIKE 'iphone%')\n      OR (${source:sqlstring} = 'pi' AND device LIKE 'pi%'))\n), chosen AS (\n  SELECT session_id,device FROM (\n    SELECT session_id,device,row_number() OVER (\n      PARTITION BY session_id\n      ORDER BY (device LIKE 'iphone%') DESC,count(*) DESC,device\n    ) AS preference\n    FROM candidates GROUP BY session_id,device\n  ) sources WHERE preference=1\n), ordered AS (\n  SELECT p.*,lag(point_time) OVER w AS prev_time,lag(lat) OVER w AS prev_lat,\n    lag(lon) OVER w AS prev_lon,row_number() OVER w AS point_order,\n    count(*) OVER (PARTITION BY p.session_id) AS point_count\n  FROM candidates p JOIN chosen USING(session_id,device)\n  WINDOW w AS (PARTITION BY p.session_id ORDER BY point_time,lat,lon,ground_speed_kmh NULLS LAST)\n), segments AS (\n  SELECT *,extract(epoch FROM point_time-prev_time) AS dt,\n    CASE WHEN prev_time IS NOT NULL THEN\n      12742000*asin(sqrt(least(1,power(sin(radians(lat-prev_lat)/2),2)\n        +cos(radians(prev_lat))*cos(radians(lat))*power(sin(radians(lon-prev_lon)/2),2))))\n    END AS meters\n  FROM ordered\n), evaluated AS (\n  SELECT *,prev_time IS NOT NULL AND\n    (dt<=0 OR dt>10 OR meters/nullif(dt,0)>20) AS bad_segment,\n    CASE WHEN dt>0 AND dt<=10 AND meters/nullif(dt,0)<=20\n      THEN meters/dt*3.6 END AS speed_kmh\n  FROM segments\n)\nSELECT point_time AS time,lat AS latitude,lon AS longitude,\n  CASE WHEN point_count=1 THEN 'START / FINISH'\n       WHEN point_order=1 THEN 'START' ELSE 'FINISH' END AS \"Position\",\n  username AS \"Rider\",device AS \"GPS source\"\nFROM evaluated WHERE point_order=1 OR point_order=point_count\nORDER BY point_time,point_order",
+          "refId": "C"
+        }
+      ],
+      "title": "${session:text} · ${point_kind:text}",
+      "type": "geomap",
+      "repeat": "session",
+      "repeatDirection": "h",
+      "maxPerRow": 2
+    },
+    {
+      "id": 11,
+      "title": "Ride GPS points · rides view",
+      "type": "table",
+      "pluginVersion": "13.3.0-37589216533",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 10
+      },
+      "description": "The newest 5,000 rows from the selected sessions, including rows without coordinates and both raw and map-matched GPS. Source and GPS type selectors affect maps only. Null means unavailable, not zero.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Started"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Finished"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "GPS time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Latitude"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 6
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Longitude"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 6
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Altitude (m)"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Stored speed (km/h)"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Course (°)"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "enablePagination": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH selected_rides AS (\n  SELECT * FROM app.rides\n  WHERE $__timeFilter(started_at)\n    AND username = ANY(ARRAY[${rider:sqlstring}]::text[])\n    AND session_id = ANY(ARRAY[${session:sqlstring}]::text[])\n)\nSELECT username AS \"Rider\",session_id AS \"Session\",started_at AS \"Started\",stopped_at AS \"Finished\",\n point_time AS \"GPS time\",device AS \"Device\",is_raw AS \"Raw\",\n lat AS \"Latitude\",lon AS \"Longitude\",altitude_m AS \"Altitude (m)\",\n ground_speed_kmh AS \"Stored speed (km/h)\",course_deg AS \"Course (°)\"\nFROM selected_rides\nORDER BY point_time DESC NULLS LAST,session_id,device,is_raw,lat,lon\nLIMIT 5000",
+          "refId": "A"
+        }
+      ]
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "rider",
+        "label": "Rider",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "${DS_ARGOS_POSTGRES}"
+        },
+        "definition": "SELECT DISTINCT username AS __text,username AS __value FROM app.rides WHERE $__timeFilter(started_at) ORDER BY 1",
+        "query": {
+          "query": "SELECT DISTINCT username AS __text,username AS __value FROM app.rides WHERE $__timeFilter(started_at) ORDER BY 1",
+          "rawSql": "SELECT DISTINCT username AS __text,username AS __value FROM app.rides WHERE $__timeFilter(started_at) ORDER BY 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "refId": "SQLVariableQueryEditor-VariableQuery"
+        },
+        "multi": true,
+        "includeAll": true,
+        "allowCustomValue": false,
+        "refresh": 2,
+        "sort": 0,
+        "hide": 0,
+        "options": [],
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "session",
+        "label": "Session",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "${DS_ARGOS_POSTGRES}"
+        },
+        "definition": "SELECT __text,__value FROM (\nSELECT DISTINCT username || ' · ' || to_char(started_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD HH24:MI')\n || ' · ' || left(session_id,8) AS __text,session_id AS __value,started_at\nFROM app.rides WHERE $__timeFilter(started_at)\n AND username=ANY(ARRAY[${rider:sqlstring}]::text[])) options\nORDER BY started_at DESC,__value",
+        "query": {
+          "query": "SELECT __text,__value FROM (\nSELECT DISTINCT username || ' · ' || to_char(started_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD HH24:MI')\n || ' · ' || left(session_id,8) AS __text,session_id AS __value,started_at\nFROM app.rides WHERE $__timeFilter(started_at)\n AND username=ANY(ARRAY[${rider:sqlstring}]::text[])) options\nORDER BY started_at DESC,__value",
+          "rawSql": "SELECT __text,__value FROM (\nSELECT DISTINCT username || ' · ' || to_char(started_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD HH24:MI')\n || ' · ' || left(session_id,8) AS __text,session_id AS __value,started_at\nFROM app.rides WHERE $__timeFilter(started_at)\n AND username=ANY(ARRAY[${rider:sqlstring}]::text[])) options\nORDER BY started_at DESC,__value",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "refId": "SQLVariableQueryEditor-VariableQuery"
+        },
+        "multi": true,
+        "includeAll": true,
+        "allowCustomValue": false,
+        "refresh": 2,
+        "sort": 0,
+        "hide": 0,
+        "options": [],
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "point_kind",
+        "label": "GPS type",
+        "type": "custom",
+        "query": "Raw GPS : raw, Map matched : matched",
+        "multi": false,
+        "includeAll": false,
+        "allowCustomValue": false,
+        "hide": 0,
+        "options": [
+          {
+            "text": "Raw GPS",
+            "value": "raw",
+            "selected": true
+          },
+          {
+            "text": "Map matched",
+            "value": "matched",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "Raw GPS",
+          "value": "raw"
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "source",
+        "label": "GPS source",
+        "type": "custom",
+        "query": "Auto · phone then Pi : auto, Pi only : pi, iPhone only : phone",
+        "multi": false,
+        "includeAll": false,
+        "allowCustomValue": false,
+        "hide": 0,
+        "options": [
+          {
+            "text": "Auto · phone then Pi",
+            "value": "auto",
+            "selected": true
+          },
+          {
+            "text": "Pi only",
+            "value": "pi",
+            "selected": false
+          },
+          {
+            "text": "iPhone only",
+            "value": "phone",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "Auto · phone then Pi",
+          "value": "auto"
+        },
+        "skipUrlSync": false
+      }
+    ]
+  },
+  "__inputs": [
+    {
+      "name": "DS_ARGOS_POSTGRES",
+      "label": "Argos PostgreSQL",
+      "description": "Existing read-only Argos PostgreSQL data source",
+      "type": "datasource",
+      "pluginId": "grafana-postgresql-datasource",
+      "pluginName": "PostgreSQL"
+    }
+  ]
+}

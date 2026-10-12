@@ -1,0 +1,1 @@
+This snapshot was not installed. The native build completed, then test-find-module exposed the obsolete pi2304 LoRa MODULE_NOT_EXPECTED fixture. The fixture now checks missing UART followed by configured ttyS0 at 115200 baud. The corrected source receives a new release hash. No live service was changed.

@@ -1,0 +1,13 @@
+{
+  "device": "pi2304",
+  "rider_id": 2,
+  "git_commit": "14d4607",
+  "active_service": "argos-gps-jetstream.service",
+  "executable": "/home/pi/argos-pi/jetstream/build/argos-sensor-stream",
+  "session": "ae912369d0bc43ec85c6e3dae7387ef2",
+  "pi_sqlite_recording": false,
+  "mac_postgres_ingestion_verified": true,
+  "memory_retry_only": true,
+  "previous_databases_preserved": true,
+  "scope": "pi2304; pi0805 unchanged"
+}

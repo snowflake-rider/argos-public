@@ -1,0 +1,17 @@
+{
+  "checked_at": "2026-10-11T13:17:37.945986+00:00",
+  "riders": [
+    {
+      "user_id": 1,
+      "recent_batches": 119,
+      "last_batch_id": 128471,
+      "last_received_at": "2026-10-11 13:17:37.417284+00:00"
+    },
+    {
+      "user_id": 2,
+      "recent_batches": 120,
+      "last_batch_id": 128472,
+      "last_received_at": "2026-10-11 13:17:37.829778+00:00"
+    }
+  ]
+}

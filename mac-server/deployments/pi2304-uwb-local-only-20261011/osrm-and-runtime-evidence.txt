@@ -1,0 +1,6 @@
+running healthy ["osrm-routed","--algorithm","mld","--threads","4","--ip","0.0.0.0","--port","5000","--verbosity","WARNING","/data/south-korea.osrm"] {"5000/tcp":[{"HostIp":"127.0.0.1","HostPort":"15000"}]}
+
+Pi process/service check and bounded log:
+inactive
+-- No entries --
+No journal files were found.

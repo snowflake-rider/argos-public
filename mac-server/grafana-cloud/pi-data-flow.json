@@ -1,0 +1,309 @@
+{
+  "uid": "argos-pi-data-flow",
+  "title": "Argos \u00b7 Pi \u2192 Database",
+  "tags": [
+    "argos",
+    "mobile",
+    "data-flow"
+  ],
+  "timezone": "Asia/Seoul",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "15s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "15s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "pi0805 \u2192 PostgreSQL",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "rawSql": "SELECT CASE WHEN max(b.received_at) IS NULL THEN 'NO DATA' WHEN max(b.received_at)>=now()-interval '5 minutes' THEN 'FLOWING' ELSE 'STALE' END AS \"pi0805\" FROM app.gps_points b WHERE b.is_raw AND b.user_id=1 AND b.source_session_id NOT LIKE 'replay-%' AND b.source_session_id NOT LIKE '%validation%'",
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "FLOWING": {
+                  "text": "FLOWING",
+                  "color": "green"
+                },
+                "STALE": {
+                  "text": "STALE",
+                  "color": "red"
+                },
+                "NO DATA": {
+                  "text": "NO DATA",
+                  "color": "orange"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 2,
+      "title": "pi2304 \u2192 PostgreSQL",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "rawSql": "SELECT CASE WHEN max(b.received_at) IS NULL THEN 'NO DATA' WHEN max(b.received_at)>=now()-interval '5 minutes' THEN 'FLOWING' ELSE 'STALE' END AS \"pi2304\" FROM app.gps_points b WHERE b.is_raw AND b.user_id=2 AND b.source_session_id NOT LIKE 'replay-%' AND b.source_session_id NOT LIKE '%validation%'",
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "FLOWING": {
+                  "text": "FLOWING",
+                  "color": "green"
+                },
+                "STALE": {
+                  "text": "STALE",
+                  "color": "red"
+                },
+                "NO DATA": {
+                  "text": "NO DATA",
+                  "color": "orange"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 3,
+      "title": "Last database arrival per Pi",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "rawSql": "SELECT u.userpi AS \"Pi\", u.userid AS \"User\",\n CASE WHEN max(b.received_at) IS NULL THEN 'NO DATA'\n      WHEN max(b.received_at) >= now()-interval '5 minutes' THEN 'FLOWING' ELSE 'STALE' END AS \"Flow\",\n to_char(max(b.received_at) AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD HH24:MI:SS') AS \"Last received (KST)\",\n coalesce(count(b.point_id) FILTER (WHERE b.received_at>=now()-interval '15 minutes'),0) AS \"Points / 15m\"\nFROM app.users u LEFT JOIN app.gps_points b ON b.user_id=u.user_id AND b.is_raw AND b.source_session_id NOT LIKE 'replay-%' AND b.source_session_id NOT LIKE '%validation%'\nWHERE u.userpi IS NOT NULL GROUP BY u.user_id,u.userpi,u.userid ORDER BY u.userpi",
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "GPS points received per minute",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "rawSql": "SELECT date_trunc('minute',b.received_at) AS time, count(b.point_id)::double precision AS \"points\", u.userpi AS metric\nFROM app.gps_points b JOIN app.users u USING(user_id)\nWHERE b.is_raw AND $__timeFilter(b.received_at) AND b.source_session_id NOT LIKE 'replay-%' AND b.source_session_id NOT LIKE '%validation%' GROUP BY 1,u.userpi ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 65,
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Latest stored GPS points",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "rawSql": "SELECT u.userpi AS \"Pi\", to_char(b.received_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD HH24:MI:SS') AS \"Received (KST)\", b.point_id AS \"Point ID\", b.session_id AS \"Session\"\nFROM app.gps_points b JOIN app.users u USING(user_id)\nWHERE b.is_raw AND b.source_session_id NOT LIKE 'replay-%' AND b.source_session_id NOT LIKE '%validation%' ORDER BY b.received_at DESC LIMIT 20",
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 6,
+      "type": "text",
+      "title": "How to read this screen",
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 6
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**FLOWING:** a GPS batch reached PostgreSQL in the last 5 minutes. **STALE:** older data exists but no recent arrival. **NO DATA:** no matching GPS batches have reached the database. Refreshes every 15 seconds.\n\nThis checks **database receipt**, not Pi online status or a GPS satellite fix. Missing coordinates can still be valid evidence of data flowing. Replay and validation sessions are excluded.\n\n**UWB currently stays in SQLite on each Pi and is not sent to PostgreSQL.** This dashboard therefore measures GPS ingestion only. The Mac, Docker, and the private connection agent must remain running with Internet access. Open this Grafana Cloud dashboard on your phone; Tailscale is not required."
+      }
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": []
+  },
+  "id": null,
+  "__inputs": [
+    {
+      "name": "DS_ARGOS_POSTGRES",
+      "label": "Argos PostgreSQL",
+      "description": "Read-only PostgreSQL connection through PDC",
+      "type": "datasource",
+      "pluginId": "grafana-postgresql-datasource",
+      "pluginName": "PostgreSQL"
+    }
+  ]
+}

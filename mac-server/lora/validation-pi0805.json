@@ -1,0 +1,102 @@
+{
+  "device": "pi0805",
+  "checked_at_utc": "2026-10-11T11:04:39.348Z",
+  "scope": "Read-only live LoRa service and existing pipeline verification",
+  "lora_service": {
+    "manager": "user",
+    "active": true,
+    "enabled": true,
+    "main_pid": 113512,
+    "restarts": 0,
+    "exec_main_status": 0,
+    "uart": "/dev/ttyAMA0"
+  },
+  "snapshots": [
+    {
+      "schema_version": 1,
+      "rider_id": 1,
+      "peer_rider_id": 2,
+      "observed_at_ms": 1791716654743,
+      "transport": "lora",
+      "connected": true,
+      "sent_count": 5,
+      "received_count": 3,
+      "ack_count": 2,
+      "delivery_confirmed": true,
+      "last_ack_ms": 1791716650876,
+      "received_at_ms": 1791716652910,
+      "age_ms": 1832,
+      "sent_at_ms": 1791716652555,
+      "rssi_dbm": -34,
+      "snr_reported": 40,
+      "fix_valid": false
+    },
+    {
+      "schema_version": 1,
+      "rider_id": 1,
+      "peer_rider_id": 2,
+      "observed_at_ms": 1791716679348,
+      "transport": "lora",
+      "connected": true,
+      "sent_count": 10,
+      "received_count": 8,
+      "ack_count": 7,
+      "delivery_confirmed": true,
+      "last_ack_ms": 1791716675981,
+      "received_at_ms": 1791716678017,
+      "age_ms": 1331,
+      "sent_at_ms": 1791716677663,
+      "rssi_dbm": -35,
+      "snr_reported": 40,
+      "fix_valid": false
+    }
+  ],
+  "interval_ms": 24605,
+  "deltas": {
+    "sent_count": 5,
+    "received_count": 5,
+    "ack_count": 5
+  },
+  "result": {
+    "incoming_peer_rider2_packets_verified": true,
+    "outgoing_delivery_acknowledged": true,
+    "delivery_confirmed_both_snapshots": true,
+    "valid_gps_coordinates_verified": false,
+    "reason": "Both local GPS and received peer packets currently report no fix. Over-the-air no-fix GPS status packets and application acknowledgments are verified; a valid coordinate exchange awaits satellite fixes."
+  },
+  "existing_pipeline": {
+    "observed_at_ms": 1791716655032,
+    "gpsd": "active",
+    "gps": "active; fresh no_fix, satellites_used=0",
+    "publisher": "active; local checkpoint row_id_gap=0",
+    "uwb": "fresh; peer AA02 distance_m=0.39",
+    "radar": "active; fresh, connected, no targets",
+    "downstream_postgresql_commit": "not_checked",
+    "errors": []
+  },
+  "bounded_journal": {
+    "source": "argosctl logs lora --since 3m --limit 25 --json",
+    "observed_at_ms": 1791716692513,
+    "truncated": false,
+    "entries": [
+      {
+        "timestamp_us": "1791716625163114",
+        "priority": "6",
+        "message": "Started argos-lora.service - Argos paired LoRa GPS exchange."
+      },
+      {
+        "timestamp_us": "1791716625404780",
+        "priority": "6",
+        "message": "LoRa GPS exchange running for rider 1, peer 2"
+      },
+      {
+        "timestamp_us": "1791716625405166",
+        "priority": "6",
+        "message": "GPSD connected: localhost:2947 (/dev/ttyAMA2)"
+      }
+    ],
+    "raw_gps_or_keys_present": false,
+    "errors": []
+  },
+  "mutations_performed": []
+}

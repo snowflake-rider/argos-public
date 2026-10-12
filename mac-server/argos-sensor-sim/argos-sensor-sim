@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Host-side sensor simulator; resolve symlinks so installation needs no package."""
+import os
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parent
+runtime = ROOT / ".venv/bin/python"
+if runtime.exists() and Path(sys.prefix).resolve() != (ROOT / ".venv").resolve():
+    os.execv(str(runtime), [str(runtime), str(ROOT / "argos-sensor-sim"), *sys.argv[1:]])
+sys.path.insert(0, str(ROOT))
+from argos_sensor_sim.cli import main
+
+raise SystemExit(main())

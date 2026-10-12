@@ -1,0 +1,130 @@
+{
+  "verified_at": "2026-10-12T02:35:42.309975+00:00",
+  "version": "0.21.0",
+  "hub_url": "http://127.0.0.1:8090",
+  "added_system": "pi2305",
+  "transport": "Authenticated SSH over Tailscale",
+  "hub_pid": 46896,
+  "hub_pid_unchanged": true,
+  "pi0805_agent_pid_unchanged": true,
+  "pi2305_listener": "100.64.10.3:45876",
+  "pi2305_sensor_units": [
+    {
+      "Id": "argos-gpsd.service",
+      "ActiveState": "inactive",
+      "UnitFileState": "disabled"
+    },
+    {
+      "Id": "argos-jetstream.service",
+      "ActiveState": "inactive",
+      "UnitFileState": "disabled"
+    }
+  ],
+  "systems": [
+    {
+      "name": "pi2305",
+      "id": "0lmdsb673avqct0",
+      "status": "up",
+      "address": "100.64.10.3",
+      "port": "45876",
+      "agent_version": "0.21.0",
+      "latest_sample_at": "2026-10-12 02:34:46.276Z",
+      "previous_sample_at": "2026-10-12 02:33:46.188Z",
+      "sample_age_seconds": 56.0,
+      "cpu_percent": 1.34,
+      "memory_percent": 11.68,
+      "disk_percent": 10,
+      "cpu_temperature_c": 46.3,
+      "overview_temperature_c": 46.3,
+      "network_interfaces": [
+        "eth0",
+        "tailscale0",
+        "wlan0"
+      ],
+      "system_service_counts": [
+        67,
+        0
+      ],
+      "journal_available": true,
+      "service": {
+        "MainPID": "6572",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Mon 2026-10-12 11:33:40 KST",
+        "ActiveState": "active",
+        "SubState": "running",
+        "UnitFileState": "enabled"
+      }
+    },
+    {
+      "name": "pi0805",
+      "id": "1ud9eocj4wec3nu",
+      "status": "up",
+      "address": "100.64.10.1",
+      "port": "45876",
+      "agent_version": "0.21.0",
+      "latest_sample_at": "2026-10-12 02:35:32.848Z",
+      "previous_sample_at": "2026-10-12 02:34:32.384Z",
+      "sample_age_seconds": 9.5,
+      "cpu_percent": 0.66,
+      "memory_percent": 16.96,
+      "disk_percent": 34.53,
+      "cpu_temperature_c": 46.3,
+      "overview_temperature_c": 46.3,
+      "network_interfaces": [
+        "tailscale0",
+        "wlan0"
+      ],
+      "system_service_counts": [
+        60,
+        0
+      ],
+      "journal_available": true,
+      "service": {
+        "MainPID": "136935",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Sun 2026-10-11 22:46:37 KST",
+        "ActiveState": "active",
+        "SubState": "running",
+        "UnitFileState": "enabled"
+      }
+    },
+    {
+      "name": "pi2304",
+      "id": "8l6iorub2svzq6i",
+      "status": "up",
+      "address": "100.64.10.2",
+      "port": "45876",
+      "agent_version": "0.21.0",
+      "latest_sample_at": "2026-10-12 02:35:32.686Z",
+      "previous_sample_at": "2026-10-12 02:34:32.409Z",
+      "sample_age_seconds": 9.6,
+      "cpu_percent": 0.75,
+      "memory_percent": 35.93,
+      "disk_percent": 35.3,
+      "cpu_temperature_c": 55.5,
+      "overview_temperature_c": 55.504,
+      "network_interfaces": [
+        "tailscale0",
+        "wlan0"
+      ],
+      "system_service_counts": [
+        70,
+        0
+      ],
+      "journal_available": true,
+      "service": {
+        "MainPID": "1461",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Mon 2026-10-12 05:01:26 KST",
+        "ActiveState": "active",
+        "SubState": "running",
+        "UnitFileState": "enabled"
+      }
+    }
+  ],
+  "limitations": [
+    "Cold boot was not tested.",
+    "No sensors are attached to pi2305; system metrics do not imply sensor readiness.",
+    "External alert delivery is not configured."
+  ]
+}

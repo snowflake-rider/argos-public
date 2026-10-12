@@ -1,0 +1,30 @@
+{
+  "device": "pi0805",
+  "backup": "/home/pi/.local/state/argos-gps/ios-telemetry-lora-20261011-223138",
+  "sensor_pids_before": {
+    "argos-lora.service": "1077",
+    "argos-gpsd.service": "1075",
+    "argos-rear-radar.service": "1078",
+    "gps-sensor-gpsd.service": "78900"
+  },
+  "status": "applied",
+  "sensor_pids_after": {
+    "argos-lora.service": "1077",
+    "argos-gpsd.service": "1075",
+    "argos-rear-radar.service": "1078",
+    "gps-sensor-gpsd.service": "78900"
+  },
+  "lora_http": 200,
+  "unauthenticated_http": 401,
+  "gps_http": 200,
+  "radar_http": 200,
+  "lora_state": "available",
+  "lora_age_ms": 843,
+  "connected": true,
+  "delivery_confirmed": true,
+  "fix_valid": false,
+  "source_sha256": {
+    "server.py": "12d075ad7e42591af047093577eb51afc55e13826e663479bdcdfe52dcf14295",
+    "lora.py": "43dc5afa38821aedaebdd677e63a98c3b4c167b207fc296591c0396c7572e62e"
+  }
+}

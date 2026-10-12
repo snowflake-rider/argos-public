@@ -1,0 +1,31 @@
+{
+  "source_host": "pi0805",
+  "target_host": "pi2304",
+  "created_at": "2026-10-11T17:20:54.201772+09:00",
+  "source_revision": "0160a2acf93c0e815d143cd5fd27051a69b9612b",
+  "source_worktree": " M AGENTS.md\n M README.md\n M config/jetstream.env.example\n M config/sensors-package.files\n M docs/SENSORS-DEPLOY.md\n M jetstream/Makefile\n M jetstream/README.md\n M jetstream/src/gps_forwarder.c\n M src/src/osrm_client.c\n M src/src/osrm_client.h\n M src/src/recorder.c\n M src/src/recorder_db.c\n M src/tests/test_osrm_client.c\n M src/xmake.lua\n M tests/test_sensor_package.sh\n?? ARCHITECTURE.md\n?? SERVICES.md\n?? cli/\n?? config/systemd/argos-gps-live.service\n?? config/systemd/argos-gps-matcher.service\n?? config/systemd/argos-osrm.service\n?? docs/OSRM.md\n?? jetstream/fixtures/\n?? jetstream/src/gps_bus.c\n?? jetstream/src/gps_bus.h\n?? jetstream/src/gps_live.c\n?? jetstream/src/gps_match.c\n?? jetstream/src/gps_match.h\n?? jetstream/src/gps_matcher.c\n?? jetstream/tests/test_live.c\n?? jetstream/tests/test_match.c\n?? jetstream/tests/test_matcher.c\n?? jetstream/tests/test_pipeline.c\n?? src/tests/test_recorder_streaming.c\n",
+  "package_sha256": "65aa602a1918e31c6365762d41cdae1e43d9fc064686e7589c80373ae5f9bbf5",
+  "archive_bytes": 2370216,
+  "remote_stage": "/home/pi/.local/state/argos-deployments/pi2304-20261011T172022/candidate",
+  "remote_backup": "/home/pi/.local/share/argos-backups/pi2304-20261011T172022",
+  "map_matching": "Not activated: 2 GiB target, insufficient RAM for current South Korea graph",
+  "files": 139,
+  "verified_at": "2026-10-11T17:24:19.928618+09:00",
+  "status": "sensor_deployment_verified",
+  "validation": {
+    "native_suites_passed": 13,
+    "installed_files_checksum_verified": 139,
+    "fresh_uwb": true,
+    "fresh_gps_observations": true,
+    "gps_position_fix": false,
+    "rider2_live_and_history_received_by_broker": true,
+    "source_and_outbox_inodes_preserved": true,
+    "private_environment_unchanged": true,
+    "service_restarts_after_activation": 0
+  },
+  "limitations": [
+    "Country-wide OSRM routing and map matcher not activated: pi2304 has 2 GiB RAM; the graph alone used about 1.9 GiB on pi0805.",
+    "GPS no satellite fix; radar disconnected before and after deployment.",
+    "PostgreSQL history consumers were already paused for the demo and remain unchanged."
+  ]
+}

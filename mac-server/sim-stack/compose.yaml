@@ -1,0 +1,128 @@
+name: argos-sim
+# A second, isolated copy of the Mac pipeline fed by a simulated Pi. Same images,
+# source and schema as the live stack; own broker, database, credentials and ports.
+# Start it with ./simctl start, which creates the files under ~/.config/argos/sim.
+services:
+  nats:
+    image: nats:2.12-alpine@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:24222:4222"
+    command: ["--config", "/etc/nats/argos.conf"]
+    volumes:
+      - nats-data:/data
+      - ${HOME}/.config/argos/sim/jetstream/server.conf:/etc/nats/argos.conf:ro
+  postgres:
+    image: timescale/timescaledb-ha:pg18
+    restart: unless-stopped
+    env_file:
+      - ${HOME}/.config/argos/sim/postgres.env
+    ports:
+      - "127.0.0.1:25432:5432"
+    volumes:
+      - postgres-data:/home/postgres/pgdata/data
+      - ./roles.sql:/docker-entrypoint-initdb.d/050_roles.sql:ro
+      - ../postgres/sql/schema.sql:/docker-entrypoint-initdb.d/100_schema.sql:ro
+    shm_size: 128mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d argos"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+  ingest:
+    build: ../ingest
+    command: ["python", "-m", "argos_ingest.service"]
+    restart: unless-stopped
+    stop_grace_period: 45s
+    env_file:
+      - ${HOME}/.config/argos/sim/postgres.env
+      - ${HOME}/.config/argos/sim/matched-ingest.env
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: argos
+      PGUSER: argos_matched_ingest
+      # The live routing engine: stateless and read-only, so it is shared.
+      ARGOS_OSRM_URL: "${ARGOS_OSRM_URL:-http://host.docker.internal:15000}"
+      NATS_URL: nats://nats:4222
+      NATS_AUTH_FILE: /run/secrets/nats.json
+    volumes:
+      - ${HOME}/.config/argos/sim/jetstream/ingest.json:/run/secrets/nats.json:ro
+    depends_on:
+      nats:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+  api:
+    # One replica, published directly: the Caddy balancer is not part of the data path.
+    build: ../api
+    restart: unless-stopped
+    stop_grace_period: 20s
+    env_file:
+      - ${HOME}/.config/argos/sim/api.env
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: argos
+      PGUSER: argos_api_reader
+      ARGOS_API_HOST: 0.0.0.0
+      ARGOS_API_PORT: "8767"
+    ports:
+      - "${ARGOS_SIM_API_BIND_IP:-127.0.0.1}:28767:8767"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+  pi0805:
+    # argos-sensor-stream as on rider 1's Pi; the hostname is the device label it reports.
+    build:
+      context: ../../argos-pi
+      dockerfile: ../mac-server/sim-stack/pi/Dockerfile
+      additional_contexts:
+        sim: ./pi
+    hostname: pi0805
+    restart: unless-stopped
+    env_file:
+      - ${HOME}/.config/argos/sim/rider1.env
+    environment:
+      ARGOS_RIDER_ID: "1"
+      NATS_URL: nats://nats:4222
+      GPSD_DEVICE: /dev/sim-gps
+      GPSD_PORT: "2947"
+      UWB_DEVICE: /run/sim/uwb
+      LORA_PORT: /run/sim/lora
+      LORA_KEY_FILE: /run/sim/lora.key
+      # The radar thread finds this fake BlueZ device on the container's own bus.
+      RADAR_ADDRESS: "02:00:00:00:51:4D"
+      DBUS_SYSTEM_BUS_ADDRESS: unix:path=/run/sim/bus
+      ARGOS_STREAM_STATUS: /run/sim/argos-stream/status.json
+      # Optional phone feed, as on the Pi: <phone Tailscale IPv4>:8770. Empty disables it.
+      ARGOS_PHONE_UDP: "${ARGOS_SIM_PHONE_UDP:-}"
+      SIM_SCENARIO: "${SIM_SCENARIO:-healthy}"
+      SIM_SPEED_KMH: "${SIM_SPEED_KMH:-18}"
+    depends_on:
+      - nats
+    read_only: true
+    tmpfs:
+      - /run/sim:uid=65534,gid=65534
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  nats-data:
+  postgres-data:

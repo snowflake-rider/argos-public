@@ -1,0 +1,24 @@
+{
+  "release_id": "paired-20261011-0358ef7fe459",
+  "created_at_utc": "2026-10-11T13:13:42.613516+00:00",
+  "source_manifest_sha256": "0358ef7fe45945e6f0b9073c0f6c869dc32bdd2199055505efdae1ce532e078f",
+  "source_archive_sha256": "1131f86e5b40188537729b73637e9c0c13c550a7ab3ddb38b49db73348c41c38",
+  "source_file_count": 136,
+  "compiled_source_manifest": "source.sha256",
+  "build_host": "pi0805",
+  "target_architecture": "aarch64",
+  "policy": "Common source and native binaries; per-device live config and ingestion modes preserved; no service activation.",
+  "binary_archive_sha256": "fb789948dcc4279198431ea52b7e9fed1f3219a990f7fde09e89d43f362e1c98",
+  "binary_manifest_sha256": "33aabddb9e1a356a39af312a7e84187a8a09baa50339333ae4c3f1dcb6b26a1c",
+  "binary_count": 11,
+  "native_fixture_tests_passed_on": [
+    "pi0805",
+    "pi2304"
+  ],
+  "build_toolchain_and_dependency_hashes": [
+    "cc (Debian 14.2.0-19) 14.2.0",
+    "aarch64",
+    "1ea8d2199ab2e19907595522be82ee4531794201a4638252128b40cfcb4be848  /home/pi/.local/share/argos-stream-test/nats-build/lib/libnats_static.a",
+    "a11311c7d3c58394a1cf6a0a06d5b9c5fe8a8fef5bc64d229ef364d3ed22c678  /home/pi/.local/share/argos-gps/gpsd/runtime/usr/lib/aarch64-linux-gnu/libgps.so.30"
+  ]
+}

@@ -1,0 +1,22 @@
+# Components with their own Git repository
+/argos-ios/
+/argos-osrm/
+/argos-pi/
+/argos-stm32/
+
+# Not project code
+/commercial-style-video/
+/*.wav
+
+# Credentials stay on disk, never in history
+/config-files/
+*.env
+.secrets/
+
+# Generated
+.DS_Store
+.venv/
+__pycache__/
+*.py[cod]
+node_modules/
+build/

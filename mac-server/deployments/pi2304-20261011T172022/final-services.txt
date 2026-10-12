@@ -1,0 +1,31 @@
+NRestarts=0
+Id=gps-sensor-gpsd.service
+ActiveState=active
+UnitFileState=enabled
+
+NRestarts=0
+Id=argos-gps-jetstream.service
+ActiveState=active
+UnitFileState=enabled
+
+NRestarts=0
+Id=argos-gps-live.service
+ActiveState=active
+UnitFileState=enabled
+
+NRestarts=0
+Id=argos-gpsd.service
+ActiveState=active
+UnitFileState=disabled
+
+NRestarts=0
+Id=argos-rear-radar.service
+ActiveState=active
+UnitFileState=enabled
+214e6900aa200d5b1552dbfbdd27971fadcde490fbb7105cdd778fd2d14bcae4  /home/pi/argos-pi/src/build/linux/arm64/release/gps-recorder
+a861d9a06707578058999c2d5adb7c8ccd5abf74d52586d37b83086591d806e1  /home/pi/argos-pi/jetstream/build/argos-gps-jetstream
+305f3ff6e5ba699ec5897b553b70756a2b8dbe28dfb08d3a582e3365ce406a74  /home/pi/argos-pi/jetstream/build/argos-gps-live
+1079dbca529b682e7e86e5265f5db3248564a82f16d8fe61747d8e6a7c139c73  /home/pi/argos-pi/cli/build/argosctl
+               total        used        free      shared  buff/cache   available
+Mem:            1844         716         267          44         972        1128
+Swap:           1843           0        1843

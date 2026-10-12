@@ -1,0 +1,936 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "liveNow": false,
+  "panels": [
+    {
+      "gridPos": {
+        "h": 2,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 8,
+      "options": {
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        },
+        "content": "**세션을 선택하면 GPS 지도·시간별 속도·GPS 정보가 바뀝니다.** 아래 라이더 합계와 일별 비교는 선택 기간의 전체 주행 기준입니다.",
+        "mode": "markdown"
+      },
+      "pluginVersion": "13.3.0-37589216533",
+      "targets": [],
+      "title": "",
+      "type": "text"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "footer": {
+              "reducers": []
+            },
+            "inspect": false
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          }
+        }
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 24,
+        "x": 0,
+        "y": 2
+      },
+      "id": 1,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "zebraStriping": false
+      },
+      "pluginVersion": "13.3.0-37589216533",
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH pts AS (\n  SELECT p.session_id, p.device, p.point_time, p.lat, p.lon,\n         lag(p.lat) OVER w AS plat, lag(p.lon) OVER w AS plon, lag(p.point_time) OVER w AS ptime\n  FROM app.gps_points p\n  WHERE p.is_raw AND p.session_id IS NOT NULL AND p.lat IS NOT NULL AND p.lon IS NOT NULL\n    AND p.point_time IS NOT NULL AND $__timeFilter(p.point_time)\n    AND (p.fix_quality IS NULL OR p.fix_quality > 0)\n    AND (p.horizontal_accuracy_m IS NULL OR p.horizontal_accuracy_m <= 25)\n  WINDOW w AS (PARTITION BY p.session_id, p.device ORDER BY p.point_time, p.point_id)\n), seg AS (\n  SELECT session_id, device, extract(epoch FROM point_time - ptime) AS dt,\n         12742000 * asin(sqrt(least(1, power(sin(radians(lat - plat) / 2), 2)\n           + cos(radians(plat)) * cos(radians(lat)) * power(sin(radians(lon - plon) / 2), 2)))) AS m\n  FROM pts WHERE plat IS NOT NULL\n), per AS (\n  -- Ignore gaps over 10 s and jumps faster than 72 km/h; \"moving\" means 1.8 km/h or more.\n  SELECT session_id, device, count(*) AS n,\n         coalesce(sum(m) FILTER (WHERE dt > 0 AND dt <= 10 AND m / dt <= 20), 0) AS meters,\n         coalesce(sum(dt) FILTER (WHERE dt > 0 AND dt <= 10 AND m / dt <= 20 AND m / dt >= 0.5), 0) AS moving_s\n  FROM seg GROUP BY 1, 2\n), best AS (\n  -- One GPS source per ride: the paired phone when it has data, otherwise the Pi.\n  SELECT DISTINCT ON (session_id) * FROM per\n  ORDER BY session_id, (device LIKE 'iphone%' AND n >= 10) DESC, n DESC\n), ride AS (\n  SELECT s.session_id, u.username, s.started_at, s.stopped_at, b.device,\n         coalesce(b.meters, 0) / 1000 AS km, coalesce(b.moving_s, 0) AS moving_s\n  FROM app.sessions s JOIN app.users u USING (user_id) LEFT JOIN best b USING (session_id)\n  WHERE s.started_at IS NOT NULL AND s.stopped_at IS NOT NULL AND $__timeFilter(s.started_at)\n)\nSELECT username AS \"Rider\", count(*) AS \"Rides\", round(sum(km)::numeric, 2) AS \"Distance (km)\",\n       round((CASE WHEN sum(moving_s) > 0 THEN sum(km) / sum(moving_s) * 3600 END)::numeric, 1) AS \"Average moving speed (km/h)\",\n       round((sum(moving_s) / 60)::numeric, 1) AS \"Moving time (min)\"\nFROM ride GROUP BY username ORDER BY username",
+          "refId": "A"
+        }
+      ],
+      "title": "Totals per rider",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "description": "상단 세션 선택에 따라 한 주행의 원본 GPS 점을 시간순으로 표시합니다. 점 색은 연속 좌표로 계산한 구간 속도입니다. START/FINISH는 선택 기간 내 첫/마지막 점입니다. 10초 초과 끊김, 중복 시각 또는 72km/h 초과 점프가 있으면 잘못 연결하지 않도록 경로선은 숨기고 GPS 점을 표시합니다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-GrYlRd"
+          },
+          "custom": {
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Speed (km/h)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "velocitykmh"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 7
+      },
+      "id": 5,
+      "options": {
+        "basemap": {
+          "config": {},
+          "name": "OpenStreetMap",
+          "noRepeat": true,
+          "opacity": 1,
+          "type": "osm-standard"
+        },
+        "controls": {
+          "mouseWheelZoom": false,
+          "showAttribution": true,
+          "showDebug": false,
+          "showMeasure": false,
+          "showScale": true,
+          "showZoom": true
+        },
+        "layers": [
+          {
+            "config": {
+              "arrow": 1,
+              "style": {
+                "color": {
+                  "fixed": "#5794F2"
+                },
+                "lineWidth": 3,
+                "opacity": 0.6,
+                "size": {
+                  "fixed": 3
+                }
+              }
+            },
+            "filterData": {
+              "id": "byRefId",
+              "options": "B"
+            },
+            "location": {
+              "latitude": "latitude",
+              "longitude": "longitude",
+              "mode": "coords"
+            },
+            "name": "주행 경로",
+            "opacity": 1,
+            "tooltip": true,
+            "type": "route"
+          },
+          {
+            "config": {
+              "showLegend": true,
+              "style": {
+                "color": {
+                  "field": "Speed (km/h)",
+                  "fixed": "#73BF69"
+                },
+                "opacity": 0.9,
+                "size": {
+                  "fixed": 3,
+                  "max": 6,
+                  "min": 2
+                },
+                "symbol": {
+                  "fixed": "img/icons/marker/circle.svg",
+                  "mode": "fixed"
+                }
+              }
+            },
+            "filterData": {
+              "id": "byRefId",
+              "options": "A"
+            },
+            "layer-tooltip": true,
+            "location": {
+              "latitude": "latitude",
+              "longitude": "longitude",
+              "mode": "coords"
+            },
+            "name": "GPS 점 · 속도",
+            "tooltip": true,
+            "type": "markers"
+          },
+          {
+            "config": {
+              "showLegend": false,
+              "style": {
+                "color": {
+                  "fixed": "#FF9830"
+                },
+                "opacity": 1,
+                "size": {
+                  "fixed": 9,
+                  "max": 12,
+                  "min": 8
+                },
+                "symbol": {
+                  "fixed": "img/icons/marker/circle.svg",
+                  "mode": "fixed"
+                },
+                "text": {
+                  "field": "Position",
+                  "mode": "field"
+                },
+                "textConfig": {
+                  "fontSize": 14,
+                  "offsetY": -16,
+                  "textAlign": "center",
+                  "textBaseline": "bottom"
+                }
+              }
+            },
+            "filterData": {
+              "id": "byRefId",
+              "options": "C"
+            },
+            "location": {
+              "latitude": "latitude",
+              "longitude": "longitude",
+              "mode": "coords"
+            },
+            "name": "출발 · 도착",
+            "tooltip": true,
+            "type": "markers"
+          }
+        ],
+        "tooltip": {
+          "mode": "details"
+        },
+        "view": {
+          "allLayers": true,
+          "dashboardVariable": false,
+          "id": "fit",
+          "lat": 0,
+          "lon": 0,
+          "maxZoom": 16,
+          "noRepeat": true,
+          "padding": 15,
+          "shared": false,
+          "zoom": 16
+        }
+      },
+      "pluginVersion": "13.3.0-37589216533",
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH candidates AS (\n  SELECT p.*, u.username\n  FROM app.gps_points p JOIN app.sessions s USING (session_id)\n  JOIN app.users u ON u.user_id=s.user_id\n  WHERE p.session_id = ${session:sqlstring} AND s.stopped_at IS NOT NULL\n    AND p.is_raw AND p.lat BETWEEN -90 AND 90 AND p.lon BETWEEN -180 AND 180\n    AND $__timeFilter(p.point_time)\n    AND (p.fix_quality IS NULL OR p.fix_quality > 0)\n    AND (p.horizontal_accuracy_m IS NULL OR p.horizontal_accuracy_m <= 25)\n), chosen AS (\n  -- Same source preference as the ride totals: phone with at least 10 segments, else most points.\n  SELECT device FROM candidates GROUP BY device\n  ORDER BY (device LIKE 'iphone%' AND count(*) >= 11) DESC, count(*) DESC, device LIMIT 1\n), ordered AS (\n  SELECT p.*, lag(point_time) OVER w AS prev_time, lag(lat) OVER w AS prev_lat,\n         lag(lon) OVER w AS prev_lon,\n         row_number() OVER w AS point_order, count(*) OVER () AS point_count\n  FROM candidates p JOIN chosen USING (device)\n  WINDOW w AS (ORDER BY point_time, point_id)\n), segments AS (\n  SELECT *, extract(epoch FROM point_time-prev_time) AS dt,\n         CASE WHEN prev_time IS NOT NULL THEN\n           12742000 * asin(sqrt(least(1, power(sin(radians(lat-prev_lat)/2),2)\n             + cos(radians(prev_lat))*cos(radians(lat))*power(sin(radians(lon-prev_lon)/2),2))))\n         END AS meters\n  FROM ordered\n), evaluated AS (\n  SELECT *, prev_time IS NOT NULL AND\n      (dt <= 0 OR dt > 10 OR meters/nullif(dt,0) > 20) AS bad_segment,\n    CASE WHEN dt > 0 AND dt <= 10 AND meters/nullif(dt,0) <= 20\n         THEN meters/dt*3.6 END AS speed_kmh\n  FROM segments\n)\nSELECT point_time AS time, lat AS latitude, lon AS longitude,\n       speed_kmh AS \"Speed (km/h)\", username AS \"Rider\", device AS \"GPS source\",\n       point_order AS \"Point\", point_id AS \"Point ID\"\nFROM evaluated ORDER BY point_time, point_id",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH candidates AS (\n  SELECT p.*, u.username\n  FROM app.gps_points p JOIN app.sessions s USING (session_id)\n  JOIN app.users u ON u.user_id=s.user_id\n  WHERE p.session_id = ${session:sqlstring} AND s.stopped_at IS NOT NULL\n    AND p.is_raw AND p.lat BETWEEN -90 AND 90 AND p.lon BETWEEN -180 AND 180\n    AND $__timeFilter(p.point_time)\n    AND (p.fix_quality IS NULL OR p.fix_quality > 0)\n    AND (p.horizontal_accuracy_m IS NULL OR p.horizontal_accuracy_m <= 25)\n), chosen AS (\n  -- Same source preference as the ride totals: phone with at least 10 segments, else most points.\n  SELECT device FROM candidates GROUP BY device\n  ORDER BY (device LIKE 'iphone%' AND count(*) >= 11) DESC, count(*) DESC, device LIMIT 1\n), ordered AS (\n  SELECT p.*, lag(point_time) OVER w AS prev_time, lag(lat) OVER w AS prev_lat,\n         lag(lon) OVER w AS prev_lon,\n         row_number() OVER w AS point_order, count(*) OVER () AS point_count\n  FROM candidates p JOIN chosen USING (device)\n  WINDOW w AS (ORDER BY point_time, point_id)\n), segments AS (\n  SELECT *, extract(epoch FROM point_time-prev_time) AS dt,\n         CASE WHEN prev_time IS NOT NULL THEN\n           12742000 * asin(sqrt(least(1, power(sin(radians(lat-prev_lat)/2),2)\n             + cos(radians(prev_lat))*cos(radians(lat))*power(sin(radians(lon-prev_lon)/2),2))))\n         END AS meters\n  FROM ordered\n), evaluated AS (\n  SELECT *, prev_time IS NOT NULL AND\n      (dt <= 0 OR dt > 10 OR meters/nullif(dt,0) > 20) AS bad_segment,\n    CASE WHEN dt > 0 AND dt <= 10 AND meters/nullif(dt,0) <= 20\n         THEN meters/dt*3.6 END AS speed_kmh\n  FROM segments\n)\nSELECT point_time AS time, lat AS latitude, lon AS longitude,\n       speed_kmh AS \"Speed (km/h)\", username AS \"Rider\", device AS \"GPS source\",\n       point_order AS \"Point\", point_id AS \"Point ID\"\nFROM evaluated\n-- Grafana route joins all rows: suppress it if any gap/jump would create a false link.\nWHERE NOT EXISTS (SELECT 1 FROM evaluated WHERE bad_segment) ORDER BY point_time, point_id",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH candidates AS (\n  SELECT p.*, u.username\n  FROM app.gps_points p JOIN app.sessions s USING (session_id)\n  JOIN app.users u ON u.user_id=s.user_id\n  WHERE p.session_id = ${session:sqlstring} AND s.stopped_at IS NOT NULL\n    AND p.is_raw AND p.lat BETWEEN -90 AND 90 AND p.lon BETWEEN -180 AND 180\n    AND $__timeFilter(p.point_time)\n    AND (p.fix_quality IS NULL OR p.fix_quality > 0)\n    AND (p.horizontal_accuracy_m IS NULL OR p.horizontal_accuracy_m <= 25)\n), chosen AS (\n  -- Same source preference as the ride totals: phone with at least 10 segments, else most points.\n  SELECT device FROM candidates GROUP BY device\n  ORDER BY (device LIKE 'iphone%' AND count(*) >= 11) DESC, count(*) DESC, device LIMIT 1\n), ordered AS (\n  SELECT p.*, lag(point_time) OVER w AS prev_time, lag(lat) OVER w AS prev_lat,\n         lag(lon) OVER w AS prev_lon,\n         row_number() OVER w AS point_order, count(*) OVER () AS point_count\n  FROM candidates p JOIN chosen USING (device)\n  WINDOW w AS (ORDER BY point_time, point_id)\n), segments AS (\n  SELECT *, extract(epoch FROM point_time-prev_time) AS dt,\n         CASE WHEN prev_time IS NOT NULL THEN\n           12742000 * asin(sqrt(least(1, power(sin(radians(lat-prev_lat)/2),2)\n             + cos(radians(prev_lat))*cos(radians(lat))*power(sin(radians(lon-prev_lon)/2),2))))\n         END AS meters\n  FROM ordered\n), evaluated AS (\n  SELECT *, prev_time IS NOT NULL AND\n      (dt <= 0 OR dt > 10 OR meters/nullif(dt,0) > 20) AS bad_segment,\n    CASE WHEN dt > 0 AND dt <= 10 AND meters/nullif(dt,0) <= 20\n         THEN meters/dt*3.6 END AS speed_kmh\n  FROM segments\n)\nSELECT point_time AS time, lat AS latitude, lon AS longitude,\n       CASE WHEN point_order=1 THEN 'START' ELSE 'FINISH' END AS \"Position\",\n       username AS \"Rider\", device AS \"GPS source\"\nFROM evaluated WHERE point_order=1 OR point_order=point_count ORDER BY point_time, point_id",
+          "refId": "C"
+        }
+      ],
+      "title": "선택 세션 · GPS 경로",
+      "type": "geomap"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "description": "선택 세션의 연속 GPS 좌표와 시간 차로 계산합니다. 10초 초과 끊김과 72km/h 초과 점프는 빈 값으로 표시합니다. 평균 이동 속도와 달리 정지 구간도 포함합니다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "#5794F2",
+            "mode": "fixed"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "fillOpacity": 85,
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "pointShape": "circle",
+            "pointSize": {
+              "fixed": 3
+            },
+            "pointStrokeWidth": 1,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "show": "points"
+          },
+          "decimals": 1,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "경과 시간 (분)"
+            },
+            "properties": [
+              {
+                "id": "custom.axisLabel",
+                "value": "주행 경과 시간 (분)"
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "구간 속도"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "velocitykmh"
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "구간 속도 (km/h)"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 16,
+        "x": 0,
+        "y": 21
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "mapping": "manual",
+        "series": [
+          {
+            "frame": {
+              "matcher": {
+                "id": "byIndex",
+                "options": 0
+              }
+            },
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "경과 시간 (분)"
+              }
+            },
+            "y": {
+              "matcher": {
+                "id": "byType",
+                "options": "number"
+              }
+            }
+          }
+        ],
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "13.3.0-37589216533",
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH candidates AS (\n  SELECT p.*, u.username, s.started_at AS ride_started_at,\n         coalesce(p.details->>'synthetic'='true' OR p.details->>'is_demo'='true',false) AS demo\n  FROM app.gps_points p JOIN app.sessions s USING (session_id)\n  JOIN app.users u ON u.user_id=s.user_id\n  WHERE p.session_id = ${session:sqlstring} AND s.stopped_at IS NOT NULL\n    AND p.is_raw AND p.lat BETWEEN -90 AND 90 AND p.lon BETWEEN -180 AND 180\n    AND $__timeFilter(p.point_time)\n    AND (p.fix_quality IS NULL OR p.fix_quality > 0)\n    AND (p.horizontal_accuracy_m IS NULL OR p.horizontal_accuracy_m <= 25)\n), chosen AS (\n  -- Same source preference as the ride totals: phone with at least 10 segments, else most points.\n  SELECT device FROM candidates GROUP BY device\n  ORDER BY (device LIKE 'iphone%' AND count(*) >= 11) DESC, count(*) DESC, device LIMIT 1\n), ordered AS (\n  SELECT p.*, lag(point_time) OVER w AS prev_time, lag(lat) OVER w AS prev_lat,\n         lag(lon) OVER w AS prev_lon,\n         row_number() OVER w AS point_order, count(*) OVER () AS point_count\n  FROM candidates p JOIN chosen USING (device)\n  WINDOW w AS (ORDER BY point_time, point_id)\n), segments AS (\n  SELECT *, extract(epoch FROM point_time-prev_time) AS dt,\n         CASE WHEN prev_time IS NOT NULL THEN\n           12742000 * asin(sqrt(least(1, power(sin(radians(lat-prev_lat)/2),2)\n             + cos(radians(prev_lat))*cos(radians(lat))*power(sin(radians(lon-prev_lon)/2),2))))\n         END AS meters\n  FROM ordered\n), evaluated AS (\n  SELECT *, prev_time IS NOT NULL AND\n      (dt <= 0 OR dt > 10 OR meters/nullif(dt,0) > 20) AS bad_segment,\n    CASE WHEN dt > 0 AND dt <= 10 AND meters/nullif(dt,0) <= 20\n         THEN meters/dt*3.6 END AS speed_kmh\n  FROM segments\n)\nSELECT (extract(epoch FROM point_time-ride_started_at)/60)::double precision AS \"경과 시간 (분)\",\n       speed_kmh AS \"구간 속도\" FROM evaluated ORDER BY point_time, point_id",
+          "refId": "A"
+        }
+      ],
+      "title": "선택 세션 · 경과 시간별 속도",
+      "type": "xychart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false,
+            "footer": {
+              "reducers": []
+            },
+            "inspect": false
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "항목"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 21
+      },
+      "id": 7,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "zebraStriping": false
+      },
+      "pluginVersion": "13.3.0-37589216533",
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH candidates AS (\n  SELECT p.*, u.username\n  FROM app.gps_points p JOIN app.sessions s USING (session_id)\n  JOIN app.users u ON u.user_id=s.user_id\n  WHERE p.session_id = ${session:sqlstring} AND s.stopped_at IS NOT NULL\n    AND p.is_raw AND p.lat BETWEEN -90 AND 90 AND p.lon BETWEEN -180 AND 180\n    AND $__timeFilter(p.point_time)\n    AND (p.fix_quality IS NULL OR p.fix_quality > 0)\n    AND (p.horizontal_accuracy_m IS NULL OR p.horizontal_accuracy_m <= 25)\n), chosen AS (\n  -- Same source preference as the ride totals: phone with at least 10 segments, else most points.\n  SELECT device FROM candidates GROUP BY device\n  ORDER BY (device LIKE 'iphone%' AND count(*) >= 11) DESC, count(*) DESC, device LIMIT 1\n), ordered AS (\n  SELECT p.*, lag(point_time) OVER w AS prev_time, lag(lat) OVER w AS prev_lat,\n         lag(lon) OVER w AS prev_lon,\n         row_number() OVER w AS point_order, count(*) OVER () AS point_count\n  FROM candidates p JOIN chosen USING (device)\n  WINDOW w AS (ORDER BY point_time, point_id)\n), segments AS (\n  SELECT *, extract(epoch FROM point_time-prev_time) AS dt,\n         CASE WHEN prev_time IS NOT NULL THEN\n           12742000 * asin(sqrt(least(1, power(sin(radians(lat-prev_lat)/2),2)\n             + cos(radians(prev_lat))*cos(radians(lat))*power(sin(radians(lon-prev_lon)/2),2))))\n         END AS meters\n  FROM ordered\n), evaluated AS (\n  SELECT *, prev_time IS NOT NULL AND\n      (dt <= 0 OR dt > 10 OR meters/nullif(dt,0) > 20) AS bad_segment,\n    CASE WHEN dt > 0 AND dt <= 10 AND meters/nullif(dt,0) <= 20\n         THEN meters/dt*3.6 END AS speed_kmh\n  FROM segments\n)\n, stats AS (\n SELECT max(username) AS rider, max(device) AS device, count(*) AS n,\n        count(*) FILTER (WHERE bad_segment) AS breaks,\n        min(point_time) AS first_time, max(point_time) AS last_time FROM evaluated\n)\nSELECT v.label AS \"항목\", v.value AS \"값\"\nFROM stats CROSS JOIN LATERAL (VALUES\n (1, '라이더', coalesce(rider,'선택된 GPS 없음')),\n (2, 'GPS 출처', coalesce(device,'—')),\n (3, 'GPS 점 수', n::text),\n (5, 'GPS 시작 (KST)', coalesce(to_char(first_time AT TIME ZONE 'Asia/Seoul','HH24:MI:SS'),'—')),\n (6, 'GPS 종료 (KST)', coalesce(to_char(last_time AT TIME ZONE 'Asia/Seoul','HH24:MI:SS'),'—')),\n (7, '끊김·점프 구간', breaks::text),\n (8, '경로선', CASE WHEN n<2 THEN 'GPS 점 부족' WHEN breaks>0 THEN '숨김 — GPS 점으로 확인' ELSE '표시' END)\n) AS v(ord,label,value) ORDER BY v.ord",
+          "refId": "A"
+        }
+      ],
+      "title": "선택 세션 · GPS 정보",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineWidth": 1,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "lengthkm"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 30
+      },
+      "id": 2,
+      "options": {
+        "barRadius": 0,
+        "barWidth": 0.97,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "auto",
+        "showValue": "auto",
+        "stacking": "none",
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "single",
+          "sort": "none"
+        },
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "pluginVersion": "13.3.0-37589216533",
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH pts AS (\n  SELECT p.session_id, p.device, p.point_time, p.lat, p.lon,\n         lag(p.lat) OVER w AS plat, lag(p.lon) OVER w AS plon, lag(p.point_time) OVER w AS ptime\n  FROM app.gps_points p\n  WHERE p.is_raw AND p.session_id IS NOT NULL AND p.lat IS NOT NULL AND p.lon IS NOT NULL\n    AND p.point_time IS NOT NULL AND $__timeFilter(p.point_time)\n    AND (p.fix_quality IS NULL OR p.fix_quality > 0)\n    AND (p.horizontal_accuracy_m IS NULL OR p.horizontal_accuracy_m <= 25)\n  WINDOW w AS (PARTITION BY p.session_id, p.device ORDER BY p.point_time, p.point_id)\n), seg AS (\n  SELECT session_id, device, extract(epoch FROM point_time - ptime) AS dt,\n         12742000 * asin(sqrt(least(1, power(sin(radians(lat - plat) / 2), 2)\n           + cos(radians(plat)) * cos(radians(lat)) * power(sin(radians(lon - plon) / 2), 2)))) AS m\n  FROM pts WHERE plat IS NOT NULL\n), per AS (\n  -- Ignore gaps over 10 s and jumps faster than 72 km/h; \"moving\" means 1.8 km/h or more.\n  SELECT session_id, device, count(*) AS n,\n         coalesce(sum(m) FILTER (WHERE dt > 0 AND dt <= 10 AND m / dt <= 20), 0) AS meters,\n         coalesce(sum(dt) FILTER (WHERE dt > 0 AND dt <= 10 AND m / dt <= 20 AND m / dt >= 0.5), 0) AS moving_s\n  FROM seg GROUP BY 1, 2\n), best AS (\n  -- One GPS source per ride: the paired phone when it has data, otherwise the Pi.\n  SELECT DISTINCT ON (session_id) * FROM per\n  ORDER BY session_id, (device LIKE 'iphone%' AND n >= 10) DESC, n DESC\n), ride AS (\n  SELECT s.session_id, u.username, s.started_at, s.stopped_at, b.device,\n         coalesce(b.meters, 0) / 1000 AS km, coalesce(b.moving_s, 0) AS moving_s\n  FROM app.sessions s JOIN app.users u USING (user_id) LEFT JOIN best b USING (session_id)\n  WHERE s.started_at IS NOT NULL AND s.stopped_at IS NOT NULL AND $__timeFilter(s.started_at)\n)\nSELECT date_trunc('day', started_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time,\n       username AS metric, sum(km)::double precision AS value\nFROM ride GROUP BY 1, 2 ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "title": "Distance per day (km)",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "points",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 8,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "showValues": false,
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "velocitykmh"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 30
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "13.3.0-37589216533",
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH pts AS (\n  SELECT p.session_id, p.device, p.point_time, p.lat, p.lon,\n         lag(p.lat) OVER w AS plat, lag(p.lon) OVER w AS plon, lag(p.point_time) OVER w AS ptime\n  FROM app.gps_points p\n  WHERE p.is_raw AND p.session_id IS NOT NULL AND p.lat IS NOT NULL AND p.lon IS NOT NULL\n    AND p.point_time IS NOT NULL AND $__timeFilter(p.point_time)\n    AND (p.fix_quality IS NULL OR p.fix_quality > 0)\n    AND (p.horizontal_accuracy_m IS NULL OR p.horizontal_accuracy_m <= 25)\n  WINDOW w AS (PARTITION BY p.session_id, p.device ORDER BY p.point_time, p.point_id)\n), seg AS (\n  SELECT session_id, device, extract(epoch FROM point_time - ptime) AS dt,\n         12742000 * asin(sqrt(least(1, power(sin(radians(lat - plat) / 2), 2)\n           + cos(radians(plat)) * cos(radians(lat)) * power(sin(radians(lon - plon) / 2), 2)))) AS m\n  FROM pts WHERE plat IS NOT NULL\n), per AS (\n  -- Ignore gaps over 10 s and jumps faster than 72 km/h; \"moving\" means 1.8 km/h or more.\n  SELECT session_id, device, count(*) AS n,\n         coalesce(sum(m) FILTER (WHERE dt > 0 AND dt <= 10 AND m / dt <= 20), 0) AS meters,\n         coalesce(sum(dt) FILTER (WHERE dt > 0 AND dt <= 10 AND m / dt <= 20 AND m / dt >= 0.5), 0) AS moving_s\n  FROM seg GROUP BY 1, 2\n), best AS (\n  -- One GPS source per ride: the paired phone when it has data, otherwise the Pi.\n  SELECT DISTINCT ON (session_id) * FROM per\n  ORDER BY session_id, (device LIKE 'iphone%' AND n >= 10) DESC, n DESC\n), ride AS (\n  SELECT s.session_id, u.username, s.started_at, s.stopped_at, b.device,\n         coalesce(b.meters, 0) / 1000 AS km, coalesce(b.moving_s, 0) AS moving_s\n  FROM app.sessions s JOIN app.users u USING (user_id) LEFT JOIN best b USING (session_id)\n  WHERE s.started_at IS NOT NULL AND s.stopped_at IS NOT NULL AND $__timeFilter(s.started_at)\n)\nSELECT started_at AS time, username AS metric,\n       (km / moving_s * 3600)::double precision AS value\nFROM ride WHERE moving_s > 0 ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "title": "Average moving speed per ride (km/h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_ARGOS_POSTGRES}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "footer": {
+              "reducers": []
+            },
+            "inspect": false
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          }
+        }
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 38
+      },
+      "id": 4,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "zebraStriping": false
+      },
+      "pluginVersion": "13.3.0-37589216533",
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_ARGOS_POSTGRES}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH pts AS (\n  SELECT p.session_id, p.device, p.point_time, p.lat, p.lon,\n         lag(p.lat) OVER w AS plat, lag(p.lon) OVER w AS plon, lag(p.point_time) OVER w AS ptime\n  FROM app.gps_points p\n  WHERE p.is_raw AND p.session_id IS NOT NULL AND p.lat IS NOT NULL AND p.lon IS NOT NULL\n    AND p.point_time IS NOT NULL AND $__timeFilter(p.point_time)\n    AND (p.fix_quality IS NULL OR p.fix_quality > 0)\n    AND (p.horizontal_accuracy_m IS NULL OR p.horizontal_accuracy_m <= 25)\n  WINDOW w AS (PARTITION BY p.session_id, p.device ORDER BY p.point_time, p.point_id)\n), seg AS (\n  SELECT session_id, device, extract(epoch FROM point_time - ptime) AS dt,\n         12742000 * asin(sqrt(least(1, power(sin(radians(lat - plat) / 2), 2)\n           + cos(radians(plat)) * cos(radians(lat)) * power(sin(radians(lon - plon) / 2), 2)))) AS m\n  FROM pts WHERE plat IS NOT NULL\n), per AS (\n  -- Ignore gaps over 10 s and jumps faster than 72 km/h; \"moving\" means 1.8 km/h or more.\n  SELECT session_id, device, count(*) AS n,\n         coalesce(sum(m) FILTER (WHERE dt > 0 AND dt <= 10 AND m / dt <= 20), 0) AS meters,\n         coalesce(sum(dt) FILTER (WHERE dt > 0 AND dt <= 10 AND m / dt <= 20 AND m / dt >= 0.5), 0) AS moving_s\n  FROM seg GROUP BY 1, 2\n), best AS (\n  -- One GPS source per ride: the paired phone when it has data, otherwise the Pi.\n  SELECT DISTINCT ON (session_id) * FROM per\n  ORDER BY session_id, (device LIKE 'iphone%' AND n >= 10) DESC, n DESC\n), ride AS (\n  SELECT s.session_id, u.username, s.started_at, s.stopped_at, b.device,\n         coalesce(b.meters, 0) / 1000 AS km, coalesce(b.moving_s, 0) AS moving_s\n  FROM app.sessions s JOIN app.users u USING (user_id) LEFT JOIN best b USING (session_id)\n  WHERE s.started_at IS NOT NULL AND s.stopped_at IS NOT NULL AND $__timeFilter(s.started_at)\n)\nSELECT username AS \"Rider\", to_char(started_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI') AS \"Start (KST)\",\n       round((extract(epoch FROM stopped_at - started_at) / 60)::numeric, 1) AS \"Duration (min)\",\n       round(km::numeric, 2) AS \"Distance (km)\",\n       round((CASE WHEN moving_s > 0 THEN km / moving_s * 3600 END)::numeric, 1) AS \"Average moving speed (km/h)\",\n       coalesce(device, 'no GPS') AS \"GPS source\"\nFROM ride ORDER BY started_at DESC LIMIT 200",
+          "refId": "A"
+        }
+      ],
+      "title": "Rides",
+      "type": "table"
+    }
+  ],
+  "preload": false,
+  "refresh": "5m",
+  "schemaVersion": 42,
+  "tags": [
+    "argos",
+    "riders",
+    "gps",
+    "sessions"
+  ],
+  "templating": {
+    "list": [
+      {
+        "allowCustomValue": true,
+        "current": {
+          "text": "KHS · 2026-10-11 19:00 · 56d30691",
+          "value": "56d30691-849f-4125-a64e-9eb815320f5f"
+        },
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "${DS_ARGOS_POSTGRES}"
+        },
+        "definition": "SELECT u.username || ' · ' || to_char(s.started_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')\n       || ' · ' || left(s.session_id, 8) AS __text,\n       s.session_id AS __value\nFROM app.sessions s JOIN app.users u USING (user_id)\nWHERE s.stopped_at IS NOT NULL AND $__timeFilter(s.started_at)\nORDER BY s.started_at DESC, s.session_id",
+        "hide": 0,
+        "includeAll": false,
+        "label": "세션",
+        "multi": false,
+        "name": "session",
+        "options": [],
+        "query": {
+          "editorMode": "code",
+          "format": "table",
+          "query": "SELECT u.username || ' · ' || to_char(s.started_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')\n       || ' · ' || left(s.session_id, 8) AS __text,\n       s.session_id AS __value\nFROM app.sessions s JOIN app.users u USING (user_id)\nWHERE s.stopped_at IS NOT NULL AND $__timeFilter(s.started_at)\nORDER BY s.started_at DESC, s.session_id",
+          "rawQuery": true,
+          "rawSql": "SELECT u.username || ' · ' || to_char(s.started_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')\n       || ' · ' || left(s.session_id, 8) AS __text,\n       s.session_id AS __value\nFROM app.sessions s JOIN app.users u USING (user_id)\nWHERE s.stopped_at IS NOT NULL AND $__timeFilter(s.started_at)\nORDER BY s.started_at DESC, s.session_id",
+          "refId": "SQLVariableQueryEditor-VariableQuery",
+          "sql": {
+            "columns": [
+              {
+                "parameters": [],
+                "type": "function"
+              }
+            ],
+            "groupBy": [
+              {
+                "property": {
+                  "type": "string"
+                },
+                "type": "groupBy"
+              }
+            ],
+            "limit": 50
+          }
+        },
+        "refresh": 2,
+        "regex": "",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 0,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "15s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "timezone": "Asia/Seoul",
+  "title": "Argos rider stats",
+  "version": 0,
+  "uid": "argos-rider-stats",
+  "id": null,
+  "__inputs": [
+    {
+      "name": "DS_ARGOS_POSTGRES",
+      "label": "Argos PostgreSQL",
+      "description": "Existing read-only Argos PostgreSQL data source",
+      "type": "datasource",
+      "pluginId": "grafana-postgresql-datasource",
+      "pluginName": "PostgreSQL"
+    }
+  ],
+  "links": [
+    {
+      "title": "Rides · session maps",
+      "url": "/d/argos-rides/argos-rides",
+      "type": "link",
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ]
+}

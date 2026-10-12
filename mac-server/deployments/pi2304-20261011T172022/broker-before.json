@@ -1,0 +1,25 @@
+{
+  "ARGOS_RIDER2_GPS": {
+    "subjects": [
+      "argos.rider2.gps.batch"
+    ],
+    "messages": 6261,
+    "last_sequence": 6261
+  },
+  "ARGOS_GPS_LIVE": {
+    "subjects": [
+      "argos.rider1.gps.live",
+      "argos.rider2.gps.live"
+    ],
+    "messages": 1,
+    "last_sequence": 23917
+  },
+  "ARGOS_GPS_MATCHED": {
+    "subjects": [
+      "argos.rider1.gps.matched",
+      "argos.rider2.gps.matched"
+    ],
+    "messages": 0,
+    "last_sequence": 0
+  }
+}

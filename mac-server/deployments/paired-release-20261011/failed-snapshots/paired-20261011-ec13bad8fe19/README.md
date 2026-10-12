@@ -1,0 +1,1 @@
+This snapshot was not installed. The fixture update initially referenced an undeclared path variable; the compiler rejected it. The corrected fixture declares its expected UART path locally. No live service was changed.

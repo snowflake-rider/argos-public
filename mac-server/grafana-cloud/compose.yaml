@@ -1,0 +1,19 @@
+name: argos-grafana-cloud
+services:
+  pdc:
+    image: grafana/pdc-agent@sha256:768a5dba4d6472a5bcadd009860ac8f723a865e3562e388b402207164962e2ef
+    restart: unless-stopped
+    env_file:
+      - ${ARGOS_PDC_SECRET_DIR:-./.secrets}/pdc.env
+    environment:
+      GCLOUD_HOSTED_GRAFANA_ID: "1861261"
+      GCLOUD_PDC_CLUSTER: prod-ap-northeast-0
+    command:
+      - -ssh-flag=-o PermitRemoteOpen=postgres:5432
+      - -log.level=info
+    networks:
+      - postgres
+networks:
+  postgres:
+    external: true
+    name: argos-postgres_default

@@ -1,0 +1,29 @@
+[Unit]
+Description=Argos Beszel system monitoring agent
+Wants=network-online.target
+After=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+User=beszel
+SupplementaryGroups=systemd-journal
+EnvironmentFile=/etc/beszel-agent/agent.env
+ExecStart=/usr/local/bin/beszel-agent
+WorkingDirectory=/var/lib/beszel-agent
+StateDirectory=beszel-agent
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+KeyringMode=private
+LockPersonality=yes
+ProtectClock=yes
+ProtectHome=read-only
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectSystem=strict
+RemoveIPC=yes
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

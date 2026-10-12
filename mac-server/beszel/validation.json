@@ -1,0 +1,114 @@
+{
+  "verified_at": "2026-10-11T13:49:30.827229+00:00",
+  "version": "0.21.0",
+  "hub_url": "http://127.0.0.1:8090",
+  "dashboard_login_verified": true,
+  "password_file_mode": "0o600",
+  "hub_launchagent_loaded": true,
+  "systems": [
+    {
+      "name": "pi0805",
+      "id": "1ud9eocj4wec3nu",
+      "status": "up",
+      "agent_version": "0.21.0",
+      "latest_sample_at": "2026-10-11 13:48:34.240Z",
+      "previous_sample_at": "2026-10-11 13:47:34.319Z",
+      "sample_age_seconds": 56.6,
+      "cpu_percent": 10.96,
+      "memory_percent": 12.04,
+      "disk_percent": 42.68,
+      "cpu_temperature_c": 51.8,
+      "overview_temperature_c": 51.8,
+      "network_interfaces": [
+        "tailscale0",
+        "wlan0",
+        "wlan1"
+      ],
+      "system_journal_lines_read": 26,
+      "service": {
+        "NRestarts": "0",
+        "ActiveState": "active",
+        "SubState": "running",
+        "UnitFileState": "enabled"
+      }
+    },
+    {
+      "name": "pi2304",
+      "id": "8l6iorub2svzq6i",
+      "status": "up",
+      "agent_version": "0.21.0",
+      "latest_sample_at": "2026-10-11 13:48:34.257Z",
+      "previous_sample_at": "2026-10-11 13:47:34.356Z",
+      "sample_age_seconds": 56.8,
+      "cpu_percent": 14.71,
+      "memory_percent": 42.23,
+      "disk_percent": 35.14,
+      "cpu_temperature_c": 63.3,
+      "overview_temperature_c": 63.296,
+      "network_interfaces": [
+        "eth0",
+        "tailscale0",
+        "wlan0"
+      ],
+      "system_journal_lines_read": 26,
+      "service": {
+        "NRestarts": "0",
+        "ActiveState": "active",
+        "SubState": "running",
+        "UnitFileState": "enabled"
+      }
+    }
+  ],
+  "sensor_checks": {
+    "pi0805": {
+      "health": "degraded",
+      "services": {
+        "gpsd": "active",
+        "gps": "active",
+        "publisher": "active",
+        "radar": "active",
+        "lora": "active"
+      },
+      "gps_state": "no_fix",
+      "gps_freshness": "fresh",
+      "gps_row_id": "182004",
+      "uwb_freshness": "stale",
+      "radar_state": "ok",
+      "lora_connected": true,
+      "lora_ack_count": 704,
+      "publisher_state": "available",
+      "downstream_commit": "not_checked"
+    },
+    "pi2304": {
+      "health": "degraded",
+      "services": {
+        "gpsd": "active",
+        "gps": "active",
+        "publisher": "active",
+        "radar": "active",
+        "lora": "active"
+      },
+      "gps_state": "no_fix",
+      "gps_freshness": "fresh",
+      "gps_row_id": "10252",
+      "uwb_freshness": "stale",
+      "radar_state": "disconnected",
+      "lora_connected": true,
+      "lora_ack_count": 803,
+      "publisher_state": "available",
+      "downstream_commit": "not_checked"
+    }
+  },
+  "alloy_pi0805": {
+    "ActiveState": "inactive",
+    "UnitFileState": "disabled"
+  },
+  "alloy_backup_on_pi0805": "/var/backups/argos-alloy/beszel-migration-20261011-224430-v9Xm8B/config.tar.gz",
+  "limitations": [
+    "Both Pis still had no GPS fix and stale UWB. pi2304 radar remained disconnected; pi0805 radar reported ok at the final check.",
+    "Beszel system service collection does not include Argos user services.",
+    "PostgreSQL commit and cold boot were not verified.",
+    "External alert delivery is not configured.",
+    "Existing Grafana PostgreSQL receipt dashboards remain separate."
+  ]
+}
