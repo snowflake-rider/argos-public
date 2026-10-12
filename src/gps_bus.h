@@ -7,5 +7,5 @@ typedef struct {
     jsCtx *js;
 } gps_bus;
 int gps_bus_configure(gps_bus *bus);
-int gps_bus_connect(gps_bus *bus, int live);
+int gps_bus_connect(gps_bus *bus);
 void gps_bus_close(gps_bus *bus);

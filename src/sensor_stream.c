@@ -43,8 +43,11 @@
 #define SUBJECT_ROOT "argos"
 #define RAW_STREAM   "ARGOS_RIDER%d_GPS"
 #endif
-#define QUEUE_CAP   2048
-#define QUEUE_BYTES (4 * 1024 * 1024)
+/* Each rider's UWB module ranges to the other's. */
+#define UWB_ADDRESS_RIDER1 0xAA01
+#define UWB_ADDRESS_RIDER2 0xAA02
+#define QUEUE_CAP          2048
+#define QUEUE_BYTES        (4 * 1024 * 1024)
 typedef struct {
     char *bytes;
     size_t length;
@@ -245,7 +248,7 @@ static void *read_gps(void *arg) {
     stream_state *s = arg;
     uint64_t seq = 0;
     if (prepare_gpsd_reader(s->gpsd_port, s->device)) {
-        atomic_store(&stopping, true);
+        fail_fast("GPS", "GPSD reader could not be set up");
         return NULL;
     }
     while (!atomic_load(&stopping)) {
@@ -261,6 +264,9 @@ static void *read_gps(void *arg) {
         const char *id = cJSON_GetObjectItemCaseSensitive(j, "event_id")->valuestring;
         size_t length = 0;
         char *bytes = raw_payload(s, &p, seq, &length);
+        if (!bytes)
+            fprintf(stderr, "GPS reading %llu could not be encoded; not sent to the Mac\n",
+                    (unsigned long long)seq);
         enqueue(s, id, bytes, length);
         push(s, "gps", j);
         cJSON_ReplaceItemInObjectCaseSensitive(j, "fix_valid",
@@ -406,7 +412,7 @@ static void push_lora(stream_state *s) {
     cJSON_Delete(body);
 }
 /* The phone gets the radar twice a second and LoRa once a second. */
-static void *read_local(void *arg) {
+static void *push_phone_feed(void *arg) {
     stream_state *s = arg;
     for (unsigned tick = 0; !atomic_load(&stopping); tick++) {
         cJSON *radar = s->radar_address ? radar_receiver_snapshot() : NULL;
@@ -486,7 +492,7 @@ int main(void) {
         strcpy(s.host, "unknown");
     s.host[strcspn(s.host, ".")] = 0;
     s.rider = bus.rider;
-    s.peer = s.rider == 1 ? 0xAA02 : 0xAA01;
+    s.peer = s.rider == 1 ? UWB_ADDRESS_RIDER2 : UWB_ADDRESS_RIDER1;
     s.device = getenv("GPSD_DEVICE");
     s.uwb_port = getenv("UWB_DEVICE");
     s.gpsd_port = getenv("GPSD_PORT");
@@ -544,7 +550,7 @@ int main(void) {
         fail_fast("LoRa", reason);
         return 1;
     }
-    void *(*workers[])(void *) = {read_gps, read_uwb, read_lora, read_local, read_radar};
+    void *(*workers[])(void *) = {read_gps, read_uwb, read_lora, push_phone_feed, read_radar};
     size_t wanted = s.radar_address ? 5 : 4, started = 0;
     pthread_t threads[5];
     while (started < wanted && !pthread_create(&threads[started], NULL, workers[started], &s))
@@ -570,7 +576,7 @@ int main(void) {
     while (!atomic_load(&stopping)) {
         int64_t now = milliseconds();
         if (!bus.connection && now >= retry) {
-            gps_bus_connect(&bus, 0);
+            gps_bus_connect(&bus);
             retry = now + 2000;
         }
         pthread_mutex_lock(&s.mutex);

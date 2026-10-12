@@ -33,7 +33,7 @@ int lora_link_open(lora_link *link, const char *port, unsigned rider, const char
  * `measured_mono` is when the stream read `point`. Returns -1 once the module
  * reset or failed three commands in a row; it then needs reinitialisation. */
 int lora_link_step(lora_link *link, const gps_data_point *point, int64_t measured_mono);
-/* Snapshot of the link for the status file, phone and JetStream. */
+/* Snapshot of the link for the status file and the phone feed. */
 cJSON *lora_link_status(const lora_link *link);
 void lora_link_close(lora_link *link);
 

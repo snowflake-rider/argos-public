@@ -20,7 +20,7 @@ flowchart LR
   G -->|protobuf| Q[RAM queue] --> M[main loop] -->|JetStream publish, SSH tunnel 127.0.0.1:14222| MAC[(Mac broker)]
   G -->|latest fix| L
   G & U -->|JSON datagram| PH[Rider's phone, UDP over Tailscale]
-  L & R --> P[read_local thread] -->|JSON datagram| PH
+  L & R --> P[push_phone_feed thread] -->|JSON datagram| PH
   M -->|every second| ST[/run/user/UID/argos-stream/status.json/]
   ST --> CTL[argosctl] --> WD[argos-watchdog.timer]
 ```
@@ -31,7 +31,7 @@ flowchart LR
 | `read_uwb` | Range lines from the USB module, filtered to the peer rider's address (`AA02` for rider 1, `AA01` for rider 2) | Phone (`uwb`) |
 | `read_lora` | Exchanges this rider's latest GPS point with the peer Pi every 5 s | Shared state, then phone |
 | `read_radar` | Only when `RADAR_ADDRESS` is set: BLE notifications from the rear radar | Shared state, then phone |
-| `read_local` | Timer: pushes the radar snapshot twice a second and the LoRa peer state once a second | Phone (`radar`, `lora`) |
+| `push_phone_feed` | Timer: pushes the radar snapshot twice a second and the LoRa peer state once a second | Phone (`radar`, `lora`) |
 | main loop | Publishes the queue head to JetStream, reconnects, writes the status snapshot | Mac, status file |
 
 ### GPS to the Mac
