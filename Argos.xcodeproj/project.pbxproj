@@ -63,6 +63,7 @@
 		AF2155412AABF054D2A58ABA /* GoogleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93B4B6C1B76803F0E49DB365 /* GoogleSession.swift */; };
 		B74D8EDF212F797E1AAC04F4 /* ReferenceBikeRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0899D9F38BC331F26A66A8C /* ReferenceBikeRouteTests.swift */; };
 		C08EAAB84C11D6E21681C1B3 /* RearRadarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 107B6541D92876F1FBA50D6B /* RearRadarTests.swift */; };
+		C1E3E902E1D1C3FB6F5227A9 /* MacAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2892CDED7178628EB635576 /* MacAPITests.swift */; };
 		C3E7D108569545C1BD15AE3A /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28B8DEC5F8A2347A0819CFF6 /* MainTabView.swift */; };
 		C671A4B9BB58FF26BD041056 /* PiRideTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B55CB4E1009130FB8EE21C90 /* PiRideTracker.swift */; };
 		C9C21F8247DDAC5C3BC27799 /* TeamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 251F1ECA21BDEE72F4277D83 /* TeamView.swift */; };
@@ -177,6 +178,7 @@
 		DFD3ECA02043B7EDDC8256BD /* HistoryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryUITests.swift; sourceTree = "<group>"; };
 		E3C187F83222CB02AE7F2440 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		E8A5FA51BBF53D8EC37F1525 /* PhoneGPSUpload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneGPSUpload.swift; sourceTree = "<group>"; };
+		F2892CDED7178628EB635576 /* MacAPITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacAPITests.swift; sourceTree = "<group>"; };
 		F54F2797E24B6C92EEFBDA39 /* PiSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiSelectionTests.swift; sourceTree = "<group>"; };
 		F59063DC10CF2420A95B8D61 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		FA27236D95ED4CBEC246E3AA /* RearRadarUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RearRadarUITests.swift; sourceTree = "<group>"; };
@@ -225,6 +227,7 @@
 				3F475BB72DF529DB9FF96B2B /* GoogleConfigurationTests.swift */,
 				32E1FE5C0C15AFDD6CF23319 /* HistoryTests.swift */,
 				01B117627DFFDFE573CFEA9D /* LayoutTests.swift */,
+				F2892CDED7178628EB635576 /* MacAPITests.swift */,
 				1D09FFE4A510FC5EACF43FE7 /* PhoneGPSUploadTests.swift */,
 				63B6E6BB3B6B33DF32CD2061 /* PiFeedTests.swift */,
 				F54F2797E24B6C92EEFBDA39 /* PiSelectionTests.swift */,
@@ -567,6 +570,7 @@
 				59B4FC02E7258A6DBE7EF1BD /* GoogleConfigurationTests.swift in Sources */,
 				959FE5DE4034D67044FA27F8 /* HistoryTests.swift in Sources */,
 				00FDF048F6F5AC75BDDD8A95 /* LayoutTests.swift in Sources */,
+				C1E3E902E1D1C3FB6F5227A9 /* MacAPITests.swift in Sources */,
 				264A80E5F09479DEEEBE940B /* PhoneGPSUploadTests.swift in Sources */,
 				D82509B03C17ACFFE05A3CE7 /* PiFeedTests.swift in Sources */,
 				31CBF8994A93B67D7535276A /* PiSelectionTests.swift in Sources */,
