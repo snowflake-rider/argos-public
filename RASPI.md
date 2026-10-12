@@ -91,8 +91,8 @@ have no usable coordinates.
   (`gps-api`) no longer calculates routes, matches rides or stores GPS. It only
   serves team position sharing to the rider's phone.
 - The SQLite recorder, forwarder and matcher code was removed from `argos-pi`
-  on 2026-10-12. Their old database files and disabled units remain on the Pis
-  until the owner approves deleting them.
+  on 2026-10-12. Their old database files and disabled units are no longer on
+  the Pis (checked 2026-10-12).
 - The live PostgreSQL database is `argos`; browse through `app` and use
   `app.gps_points` for GPS readings (is_raw distinguishes measured/inferred). The five tables (users, sessions, gps_points, telemetry, environment) live in `app`; gps_points also holds iPhone ride GPS.
   iPhone sources are named iphone08 (paired with pi0805) and iphone23 (paired with

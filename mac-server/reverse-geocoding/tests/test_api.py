@@ -1,6 +1,5 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,7 +10,7 @@ from google.protobuf.json_format import ParseDict
 
 from argos_reverse import location_pb2 as pb
 from argos_reverse.app import create_app
-from argos_reverse.clients import GpsClient, NaverClient, UpstreamError
+from argos_reverse.clients import NaverClient, UpstreamError
 from argos_reverse.model import location_from_gps, parse_address
 from fixtures import gps, naver_payload, naver_result
 

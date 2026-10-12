@@ -1,4 +1,5 @@
--- Read-only checks after the telemetry consolidation.
+-- Read-only checks of app.telemetry. Nothing writes the table since 2026-10-12;
+-- these confirm it is still in the shape the schema describes.
 BEGIN READ ONLY;
 SET LOCAL statement_timeout='15s';
 DO $$ BEGIN
@@ -9,14 +10,6 @@ DO $$ BEGIN
  END IF;
  IF NOT has_table_privilege('argos_viewer','app.telemetry','SELECT') THEN
   RAISE EXCEPTION 'Viewer cannot read telemetry';
- END IF;
- IF EXISTS (SELECT 1 FROM app.telemetry WHERE stream IS NOT NULL
-    GROUP BY stream,sequence HAVING count(*)>1) THEN
-  RAISE EXCEPTION 'Repeated non-GPS delivery identity';
- END IF;
- IF EXISTS (SELECT 1 FROM app.telemetry WHERE event_id IS NOT NULL
-    GROUP BY subject,event_id HAVING count(*)>1) THEN
-  RAISE EXCEPTION 'Repeated non-GPS event identity';
  END IF;
  IF EXISTS (SELECT 1 FROM app.telemetry t LEFT JOIN app.sessions s USING(session_id)
     WHERE t.session_id IS NOT NULL AND s.session_id IS NULL) THEN

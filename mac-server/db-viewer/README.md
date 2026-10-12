@@ -23,10 +23,10 @@ Expand **app** and open **gps_points** for GPS readings. The five physical table
 and one derived view (`rides`) all belong to app. Hide Routines in the entity filter to
 avoid the many PostgreSQL/PostGIS/Timescale functions.
 
-Open **telemetry** for video references and detection counts. Sort
-**received_at descending** and filter **kind** (`video`, `detections`, or
-`other`). UWB, radar and LoRa rows were removed on 2026-10-12, when the Pis
-stopped sending them to the Mac. `events` has been retired.
+**telemetry** is empty and nothing writes it: its UWB, radar and LoRa rows were
+removed on 2026-10-12, when the Pis stopped sending them to the Mac, and its
+video clip consumer went with the webcam recorder the same day. `events` has
+been retired.
 
 For recent arrivals, run:
 

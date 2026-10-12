@@ -99,9 +99,8 @@ matching runs on the Mac (`mac-server/ingest/MATCHED.md`).
 `/v1/telemetry` and `/v1/lora` were removed the same day and return 404. The
 iOS Telemetry screen is filled only from the UDP phone feed that
 `argos-sensor-stream` pushes (`argos-pi/docs/STREAM.md`); sensor status for
-people is `argosctl status` on the Pi. Existing
-`~/.local/share/argos-gps/gps.sqlite3` files on the Pis are old data that
-nothing reads any more.
+people is `argosctl status` on the Pi. The old
+`~/.local/share/argos-gps/gps.sqlite3` files are no longer on the Pis.
 
 ## HTTP contract
 
