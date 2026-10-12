@@ -24,7 +24,7 @@
       "flash_mb": 4
     },
     {
-      "pi": "pi2304",
+      "pi": "pi2305",
       "device_id": "pi2304_radar",
       "transport": "ble",
       "address": "7C:E8:B1:D3:A6:AA",

@@ -2,7 +2,7 @@
 
 `src/lora_link.c` runs the Pi-to-Pi REYAX link on a thread of the sensor
 stream. It is one-way: pi0805 (rider 1) sends the stream's latest GPS fix, or
-an explicit no-fix message, every five seconds, and pi2304 (rider 2) only
+an explicit no-fix message, every five seconds, and pi2305 (rider 2) only
 listens. Rider 1 therefore never shows a LoRa peer. Nothing is acknowledged
 over the air. LoRa is optional: it never stops the stream.
 
@@ -12,10 +12,13 @@ modules use GPIO14/15, 3.3 V, and GND; UART device names differ between Pis.
 | Device | Rider | LoRa UART | Radio address | Peer address | GPSD device |
 | --- | --- | --- | --- | --- | --- |
 | `pi0805` | 1 | `/dev/ttyAMA0` | 201 | 202 | `/dev/ttyAMA2` |
-| `pi2304` | 2 | `/dev/serial0` → `/dev/ttyS0` | 202 | 201 | `/dev/ttyAMA3` |
+| `pi2305` | 2 | `/dev/ttyAMA0` | 202 | 201 | `/dev/ttyAMA2` |
 
-On pi0805, `/dev/serial0` is the separate debug UART; use `/dev/ttyAMA0` for
-LoRa. Both radios use UART 115200, network 6, band 920900000 Hz, parameters
+Both are Pi 5 boards: `/dev/serial0` is the separate debug UART; use
+`/dev/ttyAMA0` for LoRa. Rider 2's hardware moved from pi2304 on 2026-10-12;
+that Pi 4 used `/dev/serial0` → `/dev/ttyS0` for LoRa and `/dev/ttyAMA3` for GPS.
+The radio addresses, roles and shared pairing key stay with the transferred
+hardware. Both radios use UART 115200, network 6, band 920900000 Hz, parameters
 `9,7,1,4`, and mode 0. Radio power is left unchanged. The service holds an
 exclusive UART lock; do not run another reader or AT tool on that port.
 
@@ -44,7 +47,7 @@ strictly increasing send time. Keep both Pi clocks synchronized.
 
 REYAX `+OK` proves local command completion, not delivery. There is no
 acknowledgment: lost updates are superseded by the next five-second message,
-and delivery shows as `received_count` increasing on pi2304. Counters reset
+and delivery shows as `received_count` increasing on pi2305. Counters reset
 when the radio is opened again (stream restart or module reset).
 
 The application acknowledgment (`AG1,A,…`) was removed on 2026-10-12. Only
@@ -86,14 +89,14 @@ From the Mac workspace:
 
 ```bash
 mac-server/argosctl/argosctl --host pi0805 status --json
-mac-server/argosctl/argosctl --host pi2304 status --json
+mac-server/argosctl/argosctl --host pi2305 status --json
 mac-server/argosctl/argosctl --host pi0805 logs lora --since 3m --limit 25 --json
 ssh pi0805 'systemctl --user is-active argos-jetstream.service; cat /run/user/1000/argos-stream/status.json'
 ```
 
 Compare two status snapshots: `sent_count` increases on pi0805 and
-`received_count` on pi2304 (pi0805 stays at `connected=false`, `received_count`
-0, and pi2304 at `sent_count` 0). `connected=true` can accompany
+`received_count` on pi2305 (pi0805 stays at `connected=false`, `received_count`
+0, and pi2305 at `sent_count` 0). `connected=true` can accompany
 `fix_valid=false`: that proves exchange of no-fix GPS status, not delivery of
 valid coordinates. Coordinate delivery requires actual satellite fixes.
 
@@ -113,9 +116,11 @@ against a fake REYAX module in the same `make -C src test`.
 
 Per-device UART and rider stay in `~/.config/argos-lora/device.env` (`LORA_PORT`,
 `LORA_RIDER`); the stream unit reads that file. `LORA_GPS_DEVICE` is no longer
-used. The pairing key stays at `~/.config/argos-lora/pair.key`: generated or
-reused from the Mac's `~/.config/argos/lora-pair.key` and transferred through
-SSH standard input. Keep these files private. The key and raw GPS packets are
+used. The pairing key stays at `~/.config/argos-lora/pair.key`. For the pi2305
+replacement it was copied through SSH from the active key file selected by
+pi0805's running stream, preserving the existing pair. The Mac's private
+`~/.config/argos/lora-pair.key` is the original provisioning copy. Keep these
+files private. The key and raw GPS packets are
 not printed in service logs. The key is reapplied at each startup because REYAX
 clears it on reset.
 

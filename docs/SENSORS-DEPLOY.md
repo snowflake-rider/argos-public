@@ -119,6 +119,15 @@ override's executable to `/usr/sbin/gpsd` while retaining its UART2 arguments.
 Do not run system GPSD alongside user GPSD. The profile binds to the registered
 pi0805 radar address; another Pi needs its own hardware bindings and rider ID.
 
+The replacement Rider 2 pi2305 is also a Pi 5, so it uses the same GPIO/UART
+boot configuration and GPSD override, but **not** pi0805's radar drop-in or
+rider credentials. It uses UWB adapter `5CDB259220`, `ARGOS_RIDER_ID=2`, and
+LoRa `/dev/ttyAMA0` with `LORA_RIDER=2`. Install its transferred radar binding
+from `config/device-links.json` using the Mac installer with `--pi pi2305`.
+The direct-stream example now describes this Rider 2 hardware; set each
+device's actual values before starting collection. See the parent `RASPI.md`
+for the completed hardware transfer and activation status.
+
 After reviewing the effective units and configuration, start the complete
 sensor profile:
 
@@ -135,14 +144,15 @@ restarts any service.
 
 ## LoRa and state
 
-Both Pis run the paired GPS exchange described in
-[LoRa operation](LORA.md) inside the sensor stream. It uses the stream's GPS, sends a
-fresh fix or explicit no-fix report every five seconds, and checks peer replies
-and application acknowledgments. Device-specific UART paths and private radio
-keys are configured by the Mac deployment helper. Only this process owns the
-LoRa UART.
+The sensor stream runs the one-way link described in [LoRa operation](LORA.md):
+pi0805 sends its fresh GPS fix or an explicit no-fix report every five seconds;
+pi2305 only listens. There are no application acknowledgments. Device-specific
+UART paths and the existing shared radio key are private per-Pi configuration.
+Only this process owns the LoRa UART.
 
-Both radios have demonstrated bidirectional no-fix reports and acknowledgments.
+The historical pi0805/pi2304 pair demonstrated no-fix communication. After
+the Rider 2 transfer on 2026-10-12, pi2305 received fresh no-fix LoRa reports
+from pi0805 with increasing `received_count` and `sent_count=0`.
 Valid-coordinate delivery still needs a measured GPS fix. See the parent
 workspace’s `RASPI.md` for current wiring, runtime ownership and verification.
 

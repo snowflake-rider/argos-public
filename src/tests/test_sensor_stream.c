@@ -162,17 +162,18 @@ int main(void) {
     free(s.queue[0].bytes);
     /* Phone feed: only Tailscale or loopback targets, one self-describing datagram per reading. */
     static stream_state none = {.push_fd = -1};
-    assert(!push_configure(&none, NULL) && none.push_fd < 0);
+    assert(!push_configure(&none, NULL, 0) && none.push_fd < 0);
+    receive_phone_keepalives(&none);
     push(&none, "gps", NULL);
     push_radar(&none, NULL);
     push_lora(&none);
-    assert(push_configure(&none, "192.168.1.20:8770") == -1 &&
-           push_configure(&none, "8.8.8.8:8770") == -1);
-    assert(push_configure(&none, "100.64.10.5") == -1 &&
-           push_configure(&none, "100.64.10.5:0") == -1);
-    assert(push_configure(&none, "100.128.0.1:8770") == -1 &&
-           push_configure(&none, "phone.ts.net:8770") == -1);
-    assert(!push_configure(&none, "100.64.10.5:8770") && none.push_fd >= 0);
+    assert(push_configure(&none, "192.168.1.20:8770", 0) == -1 &&
+           push_configure(&none, "8.8.8.8:8770", 0) == -1);
+    assert(push_configure(&none, "100.64.10.5", 0) == -1 &&
+           push_configure(&none, "100.64.10.5:0", 0) == -1);
+    assert(push_configure(&none, "100.128.0.1:8770", 0) == -1 &&
+           push_configure(&none, "phone.ts.net:8770", 0) == -1);
+    assert(!push_configure(&none, "100.64.10.5:8770", 0) && none.push_fd >= 0);
     close(none.push_fd);
     int receiver = socket(AF_INET, SOCK_DGRAM, 0);
     assert(receiver >= 0);
@@ -184,7 +185,55 @@ int main(void) {
     setsockopt(receiver, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
     char target[32], datagram[2048];
     snprintf(target, sizeof target, "127.0.0.1:%u", ntohs(local.sin_port));
-    assert(!push_configure(&s, target));
+    assert(!push_configure(&s, target, 0));
+    struct sockaddr_in source;
+    socklen_t source_size = sizeof source;
+    assert(!getsockname(s.push_fd, (struct sockaddr *)&source, &source_size));
+    uint16_t source_port = ntohs(source.sin_port);
+    assert(source_port != 0);
+    static stream_state occupied;
+    assert(push_configure(&occupied, "127.0.0.1:8770", source_port) == -2 &&
+           occupied.push_fd == -1 && errno == EADDRINUSE);
+    source.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    /* A phone connection may use a different local port than the old listener. */
+    int phone = socket(AF_INET, SOCK_DGRAM, 0);
+    assert(phone >= 0);
+    struct sockaddr_in phone_address = {.sin_family = AF_INET,
+                                         .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    size = sizeof phone_address;
+    assert(!bind(phone, (struct sockaddr *)&phone_address, sizeof phone_address) &&
+           !getsockname(phone, (struct sockaddr *)&phone_address, &size));
+    setsockopt(phone, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
+    int foreign = socket(AF_INET, SOCK_DGRAM, 0);
+    assert(foreign >= 0);
+    struct sockaddr_in foreign_address = {.sin_family = AF_INET};
+    assert(inet_pton(AF_INET, "127.0.0.2", &foreign_address.sin_addr) == 1 &&
+           !bind(foreign, (struct sockaddr *)&foreign_address, sizeof foreign_address));
+    /* Empty, nonzero, overlong and unknown-IP packets cannot select a port,
+     * redirect the IP, alter identity, or cause an application response. */
+    assert(sendto(phone, "", 0, 0, (struct sockaddr *)&source, sizeof source) == 0);
+    assert(sendto(phone, "k", 1, 0, (struct sockaddr *)&source, sizeof source) == 1);
+    assert(sendto(phone, "\0\0", 2, 0, (struct sockaddr *)&source, sizeof source) == 2);
+    char untrusted[4096] = "{\"device\":\"foreign\",\"rider_id\":1,\"target\":\"8.8.8.8:8770\"}";
+    assert(sendto(phone, untrusted, sizeof untrusted, 0,
+                  (struct sockaddr *)&source, sizeof source) == sizeof untrusted);
+    assert(sendto(foreign, "\0", 1, 0, (struct sockaddr *)&source, sizeof source) == 1);
+    struct sockaddr_in destination = s.push_to;
+    receive_phone_keepalives(&s);
+    assert(atomic_load(&s.push_port) == local.sin_port &&
+           !memcmp(&s.push_to, &destination, sizeof destination) && s.rider == 2 &&
+           !strcmp(s.host, "pi2304") && !atomic_load(&s.push_sent));
+    assert(recv(phone, datagram, sizeof datagram, MSG_DONTWAIT) < 0 &&
+           (errno == EAGAIN || errno == EWOULDBLOCK));
+    assert(recv(s.push_fd, datagram, sizeof datagram, MSG_DONTWAIT) < 0 &&
+           (errno == EAGAIN || errno == EWOULDBLOCK));
+    /* A single drain cannot spend unbounded work on inbound traffic. */
+    for (unsigned n = 0; n <= PHONE_DRAIN_LIMIT; n++)
+        assert(sendto(receiver, "k", 1, 0, (struct sockaddr *)&source, sizeof source) == 1);
+    receive_phone_keepalives(&s);
+    assert(recv(s.push_fd, datagram, sizeof datagram, MSG_DONTWAIT) == 1);
+    assert(recv(s.push_fd, datagram, sizeof datagram, MSG_DONTWAIT) < 0 &&
+           (errno == EAGAIN || errno == EWOULDBLOCK));
     cJSON *frame = cJSON_Parse(
         "{\"schema_version\":1,\"source\":\"rear-radar\",\"status\":\"ok\",\"connected\":true,"
         "\"stale\":false,\"radar_present\":true,\"age_seconds\":0.1,\"sequence\":9,\"warning\":"
@@ -198,8 +247,18 @@ int main(void) {
                                          "\"direction\":1,\"snr\":120,\"ttc_seconds\":4.32}"));
     push_radar(&s, frame);
     cJSON_Delete(frame);
-    ssize_t got = recv(receiver, datagram, sizeof datagram - 1, 0);
+    struct sockaddr_in sender;
+    socklen_t sender_size = sizeof sender;
+    ssize_t got = recvfrom(receiver, datagram, sizeof datagram - 1, 0,
+                           (struct sockaddr *)&sender, &sender_size);
     assert(got > 0 && got <= 1252);
+    assert(sender.sin_addr.s_addr == htonl(INADDR_LOOPBACK) &&
+           ntohs(sender.sin_port) == source_port);
+    char unused[16];
+    assert(recv(foreign, unused, sizeof unused, MSG_DONTWAIT) < 0 &&
+           (errno == EAGAIN || errno == EWOULDBLOCK));
+    assert(recv(phone, unused, sizeof unused, MSG_DONTWAIT) < 0 &&
+           (errno == EAGAIN || errno == EWOULDBLOCK));
     datagram[got] = 0;
     assert(!strstr(datagram, "private") && !strstr(datagram, "AA:BB"));
     json = cJSON_Parse(datagram);
@@ -212,11 +271,30 @@ int main(void) {
     assert(cJSON_GetArraySize(cJSON_GetObjectItem(cJSON_GetObjectItem(json, "body"), "targets")) ==
            10);
     cJSON_Delete(json);
+    /* Before a keepalive, legacy listeners still get the configured port.
+     * A valid keepalive changes only the return port to this phone's socket. */
+    assert(sendto(phone, "\0", 1, 0, (struct sockaddr *)&source, sizeof source) == 1);
+    receive_phone_keepalives(&s);
+    assert(atomic_load(&s.push_port) == phone_address.sin_port &&
+           !memcmp(&s.push_to, &destination, sizeof destination) && s.rider == 2 &&
+           !strcmp(s.host, "pi2304") && atomic_load(&s.push_sent) == 1);
+    /* Neither a different IP nor an overlong zero-prefix packet can steal it. */
+    assert(sendto(foreign, "\0", 1, 0, (struct sockaddr *)&source, sizeof source) == 1);
+    assert(sendto(receiver, "\0\0", 2, 0, (struct sockaddr *)&source, sizeof source) == 2);
+    receive_phone_keepalives(&s);
+    assert(atomic_load(&s.push_port) == phone_address.sin_port);
     json = gps_payload(&s, &point, 4, 12345);
     push(&s, "gps", json);
     cJSON_Delete(json);
-    got = recv(receiver, datagram, sizeof datagram - 1, 0);
+    got = recvfrom(phone, datagram, sizeof datagram - 1, 0,
+                    (struct sockaddr *)&sender, &sender_size);
     assert(got > 0 && got <= 1200);
+    assert(sender.sin_addr.s_addr == htonl(INADDR_LOOPBACK) &&
+           ntohs(sender.sin_port) == source_port);
+    assert(recv(receiver, unused, sizeof unused, MSG_DONTWAIT) < 0 &&
+           (errno == EAGAIN || errno == EWOULDBLOCK));
+    assert(recv(foreign, unused, sizeof unused, MSG_DONTWAIT) < 0 &&
+           (errno == EAGAIN || errno == EWOULDBLOCK));
     datagram[got] = 0;
     json = cJSON_Parse(datagram);
     assert(cJSON_GetObjectItem(json, "seq")->valueint == 2 &&
@@ -265,7 +343,7 @@ int main(void) {
     cJSON_Delete(s.lora);
     s.lora = NULL;
     push_lora(&s);
-    got = recv(receiver, datagram, sizeof datagram - 1, 0);
+    got = recv(phone, datagram, sizeof datagram - 1, 0);
     assert(got > 0);
     datagram[got] = 0;
     json = cJSON_Parse(datagram);
@@ -276,6 +354,8 @@ int main(void) {
            cJSON_GetObjectItem(link, "latitude")->valuedouble == 37.65);
     assert(!cJSON_GetObjectItem(link, "sent_count") && !cJSON_GetObjectItem(link, "rssi_dbm"));
     cJSON_Delete(json);
+    close(foreign);
+    close(phone);
     close(receiver);
     close(s.push_fd);
     assert(atomic_load(&s.push_sent) == 3 && !atomic_load(&s.push_failed));

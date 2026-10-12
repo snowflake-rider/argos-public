@@ -4,6 +4,14 @@
 
 Both Pis send raw GPS to Mac JetStream with the native C `argos-sensor-stream` service. UWB ranges, rear-radar frames and the LoRa link state go only to the rider's phone. Nothing is recorded on the Pi; the SQLite recorder, forwarder and matcher code has been removed. Mac PostgreSQL retains GPS history. The Pis only send; since 2026-10-12 the Mac matches the stored raw GPS to the bicycle network itself (`mac-server/ingest`), so no Pi talks to OSRM. See [direct streaming and its RAM retry limits](docs/STREAM.md).
 
+Rider 1 is `pi0805`. Rider 2 is assigned to the Pi 5 `pi2305`, replacing the
+Pi 4 `pi2304` with the same GPS, UWB, LoRa and rear-radar hardware on
+2026-10-12. The old diagnostic profile and historical verification records
+remain for `pi2304`; current device ownership is in the parent `RASPI.md`.
+After activation, pi2305 reported fresh GPS no-fix messages, UWB ranges,
+received LoRa packets and rear-radar frames, with increasing GPS PubAcks.
+Its transferred ESP32 retains the firmware name `pi2304_radar`.
+
 New to the code? Read [ARCHITECTURE.md](ARCHITECTURE.md) first: the threads,
 the data flow and a file-by-file map of `src/`.
 
@@ -115,6 +123,4 @@ on the devices since.
   uninstalled from the devices; the receiver's counts database was not kept.
 - The token from the deleted `iphone-stream-ai/private.json` is still in Git
   history.
-- pi2304's radar reported `disconnected` (probably powered off; not
-  investigated).
 - pi0805 has no RTC: timestamps right after boot are wrong until time sync.

@@ -28,6 +28,8 @@ The daemon launcher `gps-logger/run-gpsd` uses the original u-blox USB path.
 pi0805 requires the versioned
 `config/pi0805/argos-gpsd.service.d/90-sensors.conf` override: read-only GPSD
 on `/dev/ttyAMA2`, 9600 baud, localhost port 2947.
+The Pi 5 replacement pi2305 uses the same GPSD UART override; its Rider 2
+identity, UWB adapter and radar binding remain separate from pi0805.
 
 There is no direct-serial fallback and no compile-time backend switch:
 GPSD/libgps is a required build dependency. `GPSD_ROOT` (for `make`) selects a user-local libgps installation when it is not
@@ -37,8 +39,9 @@ installed system-wide.
 
 `find-modules` prints the inventory without opening serial ports or sending
 radio commands. UWB USB identities are registered in `find_module.c` for
-pi0805 (serial `5CDB259119`, peer `AA02`) and pi2304 (serial `5CDB259220`,
-peer `AA01`). Missing/ambiguous UWB devices do not stop GPS. LoRa discovery
+pi0805 (serial `5CDB259119`, peer `AA02`) and pi2305 (serial `5CDB259220`,
+peer `AA01`). The retained pi2304 profile describes the previous Rider 2 Pi 4
+with that same USB adapter. Missing/ambiguous UWB devices do not stop GPS. LoRa discovery
 only reports its configured UART; it never enables a LoRa service.
 
 - The adapter returns one sample per second while continuously draining reports.

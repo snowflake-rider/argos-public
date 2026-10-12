@@ -1,5 +1,9 @@
 # pi0805 checklist: one-process sensor stream
 
+This is the historical migration checklist for the pi0805/pi2304 pair.
+Rider 2 moved to pi2305 on 2026-10-12. For current deployment instructions,
+use [SENSORS-DEPLOY.md](SENSORS-DEPLOY.md) and the parent workspace's `RASPI.md`.
+
 First on-device run of branch `refactor/sensor-stream-consolidation`, where GPS,
 UWB, LoRa and the rear radar run in one process (`argos-jetstream.service`).
 Written for a session **with the Mac server off**: nothing below needs the

@@ -6,12 +6,16 @@ On both Pis `argos-sensor-stream` reads UWB ranges, sends each one to the
 rider's phone ([phone feed](STREAM.md#phone-feed-udp)) and keeps the latest in a
 local RAM snapshot for `argosctl`. Since 2026-10-12 UWB is not sent to the Mac:
 it only lets the two riders see their distance on the phone. No UWB history is recorded on the Pi. pi0805 reads
-peer `AA02`; pi2304 reads peer `AA01`. The reader preserves existing radio
+peer `AA02`; pi2305 reads peer `AA01`. The reader preserves existing radio
 settings: it sends the module no commands and only reads. UWB is optional: a
 port that does not open, or a read error, is retried every second and never
 stops the stream (see [STREAM.md](STREAM.md)).
 Only matching, valid peer ranges are sent; no range means no event, not
 zero distance.
+
+Rider 2's USB adapter `5CDB259220` moved from pi2304 to pi2305 on 2026-10-12.
+The module retains its radio settings; the dated pi23/pi2304 measurements below
+are historical records of the same hardware on the previous host.
 
 See [the pi0805 profile](PI0805-SENSORS.md) for the complete single-Pi build,
 wiring, service installation, and current verification limits.
@@ -116,7 +120,7 @@ adapter moves to another Pi. Both modules run firmware `7530-0-11` on channel
 | Pi | Role | Address | Peer |
 | --- | --- | --- | --- |
 | rider1 / pi0805 | Initiator (`ROLE` 1) | `AA01` | `AA02` |
-| rider2 / pi2304 | Responder (`ROLE` 0) | `AA02` | `AA01` |
+| rider2 / pi2305 | Responder (`ROLE` 0) | `AA02` | `AA01` |
 
 A new module starts with role 0, channel 9, source `AA00`, peer `AA00` and a
 500 ms interval, and has to be paired before it ranges.

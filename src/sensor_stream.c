@@ -2,9 +2,10 @@
  * state. Each sensor has a thread; they share the latest readings in memory.
  * Only GPS goes to JetStream, retried until acknowledged. Map matching is done
  * on the Mac from the raw GPS it stores; this program only sends. The latest
- * reading of every sensor is pushed to the rider's phone as UDP datagrams;
- * nothing is received on that socket. UWB, radar and LoRa go to the phone
- * only.
+ * reading of every sensor is pushed to the configured phone as UDP datagrams.
+ * The configured phone may send a one-byte keepalive to the fixed source
+ * port to select its return port. Its IP address never changes. UWB, radar
+ * and LoRa go to the phone only.
  *
  * Only GPS is required. UWB, LoRa and the radar are optional: each opens its
  * own device, keeps retrying on its own and never stops the stream. No GPS fix
@@ -46,6 +47,8 @@
 #define UWB_ADDRESS_RIDER2 0xAA02
 #define QUEUE_CAP          2048
 #define QUEUE_BYTES        (4 * 1024 * 1024)
+#define PHONE_PUSH_PORT    8771
+#define PHONE_DRAIN_LIMIT  16
 typedef struct {
     char *bytes;
     size_t length;
@@ -70,6 +73,7 @@ typedef struct {
     lora_link radio;
     int push_fd;
     struct sockaddr_in push_to;
+    atomic_uint_fast16_t push_port;
     char host[64];
     atomic_uint_fast64_t push_seq, push_sent, push_failed;
 } stream_state;
@@ -136,7 +140,9 @@ static int enqueue(stream_state *s, const char *id, char *bytes, size_t length) 
 /* The phone feed is unauthenticated plaintext, so it may only leave through
  * Tailscale (100.64.0.0/10), which encrypts it and restricts who receives it.
  * Loopback is accepted for tests. */
-static int push_configure(stream_state *s, const char *target) {
+/* Production always uses PHONE_PUSH_PORT. Tests choose an isolated local port
+ * so they can run while the real stream is using 8771. */
+static int push_configure(stream_state *s, const char *target, uint16_t source_port) {
     s->push_fd = -1;
     if (!target || !*target)
         return 0;
@@ -151,8 +157,48 @@ static int push_configure(stream_state *s, const char *target) {
         return -1;
     s->push_to.sin_family = AF_INET;
     s->push_to.sin_port = htons((uint16_t)port);
+    atomic_init(&s->push_port, s->push_to.sin_port);
     s->push_fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
-    return s->push_fd < 0 ? -1 : 0;
+    if (s->push_fd < 0)
+        return -2;
+    struct sockaddr_in local = {.sin_family = AF_INET,
+                                 .sin_addr.s_addr = htonl(INADDR_ANY),
+                                 .sin_port = htons(source_port)};
+    int receive_bytes = 16 * 1024;
+    if (setsockopt(s->push_fd, SOL_SOCKET, SO_RCVBUF, &receive_bytes, sizeof receive_bytes) ||
+        bind(s->push_fd, (struct sockaddr *)&local, sizeof local)) {
+        int error = errno;
+        close(s->push_fd);
+        s->push_fd = -1;
+        errno = error;
+        return -2;
+    }
+    return 0;
+}
+/* Shared Tailscale devices may reply to a phone-initiated UDP flow. Only an
+ * exact one-byte zero from the configured phone IP selects its return port;
+ * no inbound packet can change the IP, identity or sensor state. The port is
+ * atomic because the sensor threads send concurrently. Bound work per tick. */
+static void receive_phone_keepalives(stream_state *s) {
+    if (s->push_fd < 0)
+        return;
+    for (unsigned n = 0; n < PHONE_DRAIN_LIMIT; n++) {
+        unsigned char bytes[2];
+        struct sockaddr_in sender;
+        socklen_t size = sizeof sender;
+        ssize_t length = recvfrom(s->push_fd, bytes, sizeof bytes, MSG_DONTWAIT | MSG_TRUNC,
+                                  (struct sockaddr *)&sender, &size);
+        if (length < 0)
+            break;
+        if (length != 1 || bytes[0] != 0 || size != sizeof sender ||
+            sender.sin_family != AF_INET || !sender.sin_port ||
+            sender.sin_addr.s_addr != s->push_to.sin_addr.s_addr)
+            continue;
+        uint_fast16_t previous =
+            atomic_exchange_explicit(&s->push_port, sender.sin_port, memory_order_relaxed);
+        if (previous != sender.sin_port)
+            fprintf(stderr, "Phone UDP return port: %u\n", ntohs(sender.sin_port));
+    }
 }
 /* One datagram per sensor reading. A lost or late datagram is superseded by
  * the next one; the sequence and send time let the phone detect a silent feed. */
@@ -171,9 +217,11 @@ static void push(stream_state *s, const char *kind, const cJSON *body) {
     char *bytes = cJSON_PrintUnformatted(j);
     cJSON_Delete(j);
     size_t length = bytes ? strlen(bytes) : 0;
+    struct sockaddr_in destination = s->push_to;
+    destination.sin_port = (in_port_t)atomic_load_explicit(&s->push_port, memory_order_relaxed);
     if (length &&
         sendto(s->push_fd, bytes, length, MSG_DONTWAIT | MSG_NOSIGNAL,
-               (const struct sockaddr *)&s->push_to, sizeof s->push_to) == (ssize_t)length)
+               (const struct sockaddr *)&destination, sizeof destination) == (ssize_t)length)
         atomic_fetch_add(&s->push_sent, 1);
     else
         atomic_fetch_add(&s->push_failed, 1);
@@ -407,6 +455,7 @@ static void push_lora(stream_state *s) {
 static void *push_phone_feed(void *arg) {
     stream_state *s = arg;
     for (unsigned tick = 0; !atomic_load(&stopping); tick++) {
+        receive_phone_keepalives(s);
         cJSON *radar = s->radar_address ? radar_receiver_snapshot() : NULL;
         push_radar(s, radar);
         cJSON_Delete(radar);
@@ -474,10 +523,14 @@ int main(void) {
     if (gps_bus_configure(&bus))
         return 2;
     static stream_state s = {.mutex = PTHREAD_MUTEX_INITIALIZER};
-    if (push_configure(&s, getenv("ARGOS_PHONE_UDP"))) {
-        fprintf(
-            stderr,
-            "ARGOS_PHONE_UDP must be a Tailscale IPv4 address and port, e.g. 100.64.0.1:8770\n");
+    int push_result = push_configure(&s, getenv("ARGOS_PHONE_UDP"), PHONE_PUSH_PORT);
+    if (push_result) {
+        if (push_result == -1)
+            fprintf(stderr,
+                    "ARGOS_PHONE_UDP must be a Tailscale IPv4 address and port, e.g. 100.64.0.1:8770\n");
+        else
+            fprintf(stderr, "Phone UDP socket on port %d failed: %s\n", PHONE_PUSH_PORT,
+                    strerror(errno));
         return 2;
     }
     if (gethostname(s.host, sizeof s.host - 1))

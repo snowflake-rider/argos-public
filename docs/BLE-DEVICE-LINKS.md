@@ -8,7 +8,14 @@ these BLE identities on 2026-10-10:
 | Pi | Advertised name | BLE address | Base MAC / USB serial |
 | --- | --- | --- | --- |
 | pi0805 | pi0805_radar | 7C:E8:B1:D3:8B:4E | 7C:E8:B1:D3:8B:4C |
-| pi2304 | pi2304_radar | 7C:E8:B1:D3:A6:AA | 7C:E8:B1:D3:A6:A8 |
+| pi2305 | pi2304_radar | 7C:E8:B1:D3:A6:AA | 7C:E8:B1:D3:A6:A8 |
+
+Rider 2's receiver assignment moved from pi2304 to pi2305 on 2026-10-12.
+The physical ESP32 was transferred, and its `pi2304_radar` advertisement and
+address were observed from pi2305. Its firmware, `device_id`, advertised name
+and desired name are unchanged; only the Pi that owns the connection changed.
+After stream activation, pi2305 connected and received fresh radar frames
+with `radar_present=true` and zero targets on 2026-10-12.
 
 The S3 boards are retired. Both C3 boards use LD2451 TX → GPIO4, RX → GPIO5,
 5V and common GND at 115200 baud. iPhone is outside this BLE link. Both Pis run
@@ -22,6 +29,8 @@ From the parent Argos workspace on the Mac:
 ```sh
 python3 mac-server/ble/install-device-link.py --pi pi0805
 python3 mac-server/ble/install-device-link.py --pi pi0805 --apply
+# Rider 2 (the transferred ESP32 keeps the name pi2304_radar):
+python3 mac-server/ble/install-device-link.py --pi pi2305 --apply
 ```
 
 The first command validates the entire registry and previews the systemd drop-in.

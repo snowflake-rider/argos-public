@@ -1,6 +1,6 @@
 # Direct sensor streaming
 
-Current flow on both Pis:
+Current flow for pi0805 (Rider 1) and pi2305 (Rider 2, replacing pi2304):
 
 `GPSD -> argos-sensor-stream (C) -> Mac JetStream -> Mac PostgreSQL`
 
@@ -137,7 +137,7 @@ measurements are absent. The fields of retired designs (`schema_version`,
 so a phone or `argosctl` build from before that date reads the new body, and
 current ones read the old.
 
-A UWB body has three fields. A LoRa body on the listener (pi2304) has at most
+A UWB body has three fields. A LoRa body on the listener (pi2305) has at most
 six (the last three only while the peer has a GPS fix); on the sender (pi0805) it
 is `connected: false`, `fix_valid: false` and `transmitted_at_ms`, the time of
 its last send:
