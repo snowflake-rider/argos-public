@@ -299,9 +299,16 @@ int TFT_DrawTextWrap(int x, int y, int w, int lineH, int maxLines, const char *s
 	{
 		while(*s == ' ')
 			s++;
+		if(*s == '\n')
+		{
+			TFT_FillRect(x, y + lines * lineH, w, FONT_H, bg);
+			lines++;
+			s++;
+			continue;
+		}
 		const char *p = s, *cut = NULL;
 		int px = 0, n;
-		while(*p)
+		while(*p && *p != '\n')
 		{
 			uint32_t code = utf8_next(p, &n);
 			int cw = char_width(code, 1);
@@ -312,7 +319,7 @@ int TFT_DrawTextWrap(int x, int y, int w, int lineH, int maxLines, const char *s
 			if(*p == ' ' || *p == 0)
 				cut = p;			// 여기까지는 단어가 안 잘림
 		}
-		const char *end = (*p && cut) ? cut : p;
+		const char *end = (*p && *p != '\n' && cut) ? cut : p;
 		if(end == s)
 			break;
 		char line[128];
@@ -323,6 +330,7 @@ int TFT_DrawTextWrap(int x, int y, int w, int lineH, int maxLines, const char *s
 		TFT_FillRect(x + drawn, y + lines * lineH, w - drawn, FONT_H, bg);	// 줄 끝 이전 글자 지움
 		lines++;
 		s = end;
+		if(*s == '\n') s++;
 	}
 	return lines;
 }

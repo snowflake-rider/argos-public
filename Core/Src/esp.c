@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include "esp.h"
 
-#define RX_BUF 2048
+#define RX_BUF 8192
 #define RETRY_MS 5000		// 접속 실패 후 다시 시도할 간격
 
 static UART_HandleTypeDef *esp_uart;
@@ -183,6 +183,10 @@ static void esp_connect(void)
 	{
 		esp_cmd("ATE0", 500);			// 명령 되돌려 보내기 끔
 		esp_cmd("AT+CWMODE=1", 1000);	// 스테이션 모드
+#ifdef ARGOS_REVERSE_API
+        /* The ESP can retain an old TCP connection across an STM32 reset. */
+        esp_cmd("AT+CIPCLOSE", 1000);
+#endif
 		esp_cmd("AT+CIPMUX=0", 1000);	// 연결 하나
 		state = ESP_NO_WIFI;
 	}
@@ -239,6 +243,13 @@ void ESP_Task(void)
 		esp_connect();
 		last_try = HAL_GetTick();
 	}
+}
+
+void ESP_Close(void)
+{
+    if(tcp_up) esp_cmd("AT+CIPCLOSE", 1000);
+    tcp_up = 0;
+    state = wifi_up ? ESP_NO_SERVER : ESP_NO_WIFI;
 }
 
 // ---------------- 진단용 ----------------

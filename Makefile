@@ -3,6 +3,8 @@ CROSS_COMPILE ?= arm-none-eabi-
 CONFIG_DIR ?= $(HOME)/.config/argos/stm32
 BUILD_DIR ?= $(CONFIG_DIR)/build
 TARGET := $(BUILD_DIR)/argos-stm32
+REVERSE_API ?= 1
+REVERSE_API_DIR ?= ../argos-reverse-geocoding
 CC := $(CROSS_COMPILE)gcc
 OBJCOPY := $(CROSS_COMPILE)objcopy
 SIZE := $(CROSS_COMPILE)size
@@ -22,6 +24,23 @@ HAL_NAMES := stm32f4xx_hal stm32f4xx_hal_spi stm32f4xx_hal_adc stm32f4xx_hal_adc
              stm32f4xx_hal_pwr_ex stm32f4xx_hal_rcc stm32f4xx_hal_rcc_ex stm32f4xx_hal_uart
 SOURCES := $(wildcard Core/Src/*.c) $(addprefix Drivers/STM32F4xx_HAL_Driver/Src/,$(addsuffix .c,$(HAL_NAMES)))
 OBJECTS := $(addprefix $(BUILD_DIR)/,$(SOURCES:.c=.o)) $(BUILD_DIR)/startup.o
+ifeq ($(REVERSE_API),1)
+CFLAGS += -DARGOS_REVERSE_API -I$(REVERSE_API_DIR)/firmware \
+          -I$(REVERSE_API_DIR)/firmware/generated -I$(REVERSE_API_DIR)/firmware/nanopb
+OBJECTS += $(BUILD_DIR)/reverse_http.o $(BUILD_DIR)/location.pb.o \
+           $(BUILD_DIR)/pb_common.o $(BUILD_DIR)/pb_decode.o
+$(BUILD_DIR)/reverse_http.o: $(REVERSE_API_DIR)/firmware/reverse_http.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/location.pb.o: $(REVERSE_API_DIR)/firmware/generated/location.pb.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/pb_%.o: $(REVERSE_API_DIR)/firmware/nanopb/pb_%.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/Core/Src/main.o $(BUILD_DIR)/Core/Src/esp.o: $(CONFIG_DIR)/argos_reverse_private.h
+endif
+.DEFAULT_GOAL := all
 
 .PHONY: all
 all: $(TARGET).bin

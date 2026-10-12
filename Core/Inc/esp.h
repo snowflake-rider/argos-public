@@ -12,6 +12,13 @@
 #include "main.h"
 
 #include "argos_private.h" /* Kept outside the source tree; see ARGOS.md. */
+#ifdef ARGOS_REVERSE_API
+#include "argos_reverse_private.h"
+#undef SERVER_IP
+#undef SERVER_PORT
+#define SERVER_IP REVERSE_API_HOST
+#define SERVER_PORT REVERSE_API_PORT
+#endif
 
 typedef enum
 {
@@ -24,6 +31,7 @@ typedef enum
 void ESP_Init(UART_HandleTypeDef *huart);
 void ESP_RxByte(uint8_t b);				// 수신 인터럽트에서 호출
 void ESP_Task(void);					// loop 에서 계속 호출 (끊기면 다시 접속)
+void ESP_Close(void);
 int ESP_Send(const char *data, int len);	// 0 = 성공
 esp_state_t ESP_State(void);
 const char *ESP_IP(void);

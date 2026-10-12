@@ -26,6 +26,10 @@
 #include <dht.h>
 #include "tft.h"
 #include "esp.h"
+#ifdef ARGOS_REVERSE_API
+#include "reverse_http.h"
+#include <math.h>
+#endif
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -87,6 +91,18 @@ char addrName[2][32] = {"User 1", "User 2"};	// 칸 제목
 volatile unsigned char addrNew = 0;	// 다시 그릴 칸 (비트 0 = 1번, 비트 1 = 2번)
 static uint32_t lastServerData;
 static uint8_t serverDataSeen;
+#ifdef ARGOS_REVERSE_API
+static rg_http_parser httpParser;
+static argos_reverse_LocationResponse reverseResponse;
+static uint32_t lastRequest, requestStarted, pollAfter = 10000, viewChanged;
+static uint8_t httpPending, httpFailed, showGps;
+static rg_environment environment;
+static uint32_t environmentAt;
+static uint8_t environmentSeen;
+static uint8_t liveUser[2];
+static double receivedAge[2];
+static char gpsText[2][96];
+#endif
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -108,6 +124,10 @@ void screen_Status(esp_state_t st);
 void set_Address(int who, const char *addr, const char *name);
 void screen_Address(int who);
 void screen_Sensor(int ok, int t10, int humi, int light);
+#ifdef ARGOS_REVERSE_API
+void reverse_Task(void);
+void reverse_Received(void);
+#endif
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -166,7 +186,13 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-      if(serverDataSeen && HAL_GetTick() - lastServerData >= 10000)
+      if(serverDataSeen && HAL_GetTick() - lastServerData >=
+#ifdef ARGOS_REVERSE_API
+          25000
+#else
+          10000
+#endif
+      )
       {
           gps_MarkOffline();
       }
@@ -176,6 +202,9 @@ int main(void)
 			rx2Tail = (rx2Tail + 1) % RX2_LINES;
 	  }
 	  ESP_Task();			// WiFi/서버가 끊겨 있으면 다시 접속 (접속 중에는 몇 초 멈출 수 있음)
+#ifdef ARGOS_REVERSE_API
+      reverse_Task();
+#endif
 	  if(ESP_State() != shownState)
 	  {
 			shownState = ESP_State();
@@ -190,7 +219,11 @@ int main(void)
 				screen_Address(i);
 			}
 	  }
-	  if(HAL_GetTick() - lastSensor >= SENSOR_INTERVAL)
+	  if(HAL_GetTick() - lastSensor >= SENSOR_INTERVAL
+#ifdef ARGOS_REVERSE_API
+         && !httpPending
+#endif
+      )
 	  {
 			lastSensor = HAL_GetTick();
 			sensor_Event();
@@ -520,22 +553,56 @@ void gps_MarkOffline(void)
 
 void ESP_OnConnected(void)
 {
+#ifdef ARGOS_REVERSE_API
+    rg_http_reset(&httpParser);
+    httpPending = httpFailed = 0;
+    lastRequest = HAL_GetTick() - pollAfter;
+#else
 	ESP_Send(SERVER_LOGIN, strlen(SERVER_LOGIN));
+#endif
 }
 
 void sensor_Send(int t10, int humi, int light)
 {
+#ifdef ARGOS_REVERSE_API
+    /* Sent with the next location poll; see reverse_Task(). */
+    environment.t10 = t10; environment.humidity = humi; environment.light = light;
+    environmentAt = HAL_GetTick(); environmentSeen = 1;
+#else
 	char buf[64];
 	if(ESP_State() != ESP_ONLINE)
 		return;
 	int len = snprintf(buf, sizeof(buf), "[%s]DHT@%d.%d@%d@%d\n", SQL_ID, t10 / 10, t10 % 10, humi, light);
 	if(ESP_Send(buf, len) == 0)
 		printf("send : %s", buf);
+#endif
 }
 
 // 서버 데이터는 조각으로 올 수 있어서 줄('\n') 단위로 모음
 void ESP_OnData(const char *data, int len)
 {
+#ifdef ARGOS_REVERSE_API
+    if(!httpPending || len <= 0) return;
+    int result = rg_http_feed(&httpParser, (const uint8_t *)data, (size_t)len, &reverseResponse);
+    if(result == RG_READY)
+    {
+        httpPending = 0;
+        reverse_Received();
+    }
+    else if(result == RG_RETRY)
+    {
+        httpPending = 0;
+        lastRequest = HAL_GetTick();
+        pollAfter = 2000;
+        printf("reverse : server busy; retry in 2 seconds\r\n");
+    }
+    else if(result == RG_ERROR)
+    {
+        httpPending = 0;
+        httpFailed = 1;
+        printf("reverse : invalid HTTP/protobuf response\r\n");
+    }
+#else
 	for(int i = 0; i < len; i++)
 	{
 		if(data[i] == '\n' || data[i] == '\r')
@@ -550,7 +617,98 @@ void ESP_OnData(const char *data, int len)
 		else if(srvLen < (int)sizeof(srvLine) - 1)
 			srvLine[srvLen++] = data[i];
 	}
+#endif
 }
+
+#ifdef ARGOS_REVERSE_API
+static void coordinate_Text(char *output, size_t capacity, double value)
+{
+    int32_t scaled = (int32_t)(value * 1000); /* Truncate toward zero for display. */
+    long magnitude = scaled < 0 ? -(long)scaled : (long)scaled;
+    snprintf(output, capacity, "%s%ld.%03ld", value < 0 ? "-" : "", magnitude/1000, magnitude%1000);
+}
+
+void reverse_Received(void)
+{
+    static const char *states[] = {"NO DATA", "NO FIX", "LIVE", "STALE"};
+    static const char *addressErrors[] = {"주소 조회 대기", "", "주소 결과 없음",
+        "NAVER 키 설정 필요", "NAVER 인증 오류", "주소 요청 한도 초과", "주소 조회 일시 오류"};
+    lastServerData = HAL_GetTick();
+    serverDataSeen = 1;
+    pollAfter = reverseResponse.poll_after_ms;
+    for(unsigned i=0; i<reverseResponse.locations_count; ++i)
+    {
+        const argos_reverse_Location *loc = &reverseResponse.locations[i];
+        int who = (int)loc->user_id-1;
+        char title[32];
+        snprintf(title,sizeof(title),"User %d (%s)",who+1,states[loc->state]);
+        const char *display = loc->has_fix && loc->address.status != argos_reverse_AddressStatus_OK
+            ? addressErrors[loc->address.status] : loc->display_text;
+        set_Address(who,display,title);
+        liveUser[who] = loc->state == argos_reverse_GpsState_LIVE;
+        receivedAge[who] = loc->has_age_seconds ? loc->age_seconds : -1;
+        if(loc->has_fix)
+        {
+            char latitude[20], longitude[20], speed[24] = "속도 정보 없음";
+            coordinate_Text(latitude,sizeof(latitude),loc->point.latitude_deg);
+            coordinate_Text(longitude,sizeof(longitude),loc->point.longitude_deg);
+            if(loc->point.has_speed_kmh && isfinite(loc->point.speed_kmh) &&
+               loc->point.speed_kmh >= 0 && loc->point.speed_kmh < 10000)
+            {
+                unsigned v = (unsigned)(loc->point.speed_kmh*10+0.5);
+                snprintf(speed,sizeof(speed),"속도 %u.%u km/h",v/10,v%10);
+            }
+            snprintf(gpsText[who],sizeof(gpsText[who]),"위도%s 경도%s\n%s",latitude,longitude,speed);
+        }
+        else snprintf(gpsText[who],sizeof(gpsText[who]),"%s",
+                      loc->state == argos_reverse_GpsState_NO_DATA ? "GPS 데이터 없음" : "GPS 위치 미확인");
+        /* Verify decoding without recording Naver's returned address text. */
+        printf("reverse : user=%u state=%u address=%u kind=%u gps=%u text_bytes=%u\r\n",
+            (unsigned)loc->user_id,(unsigned)loc->state,(unsigned)loc->address.status,
+            (unsigned)loc->address.selected_kind,(unsigned)loc->has_fix,(unsigned)strlen(loc->display_text));
+    }
+}
+
+void reverse_Task(void)
+{
+    uint32_t now = HAL_GetTick();
+    if(now-viewChanged >= 5000)
+    {
+        viewChanged=now; showGps=!showGps; addrNew |= 3;
+    }
+    for(int i=0; i<2; ++i)
+    {
+        if(serverDataSeen && liveUser[i] && receivedAge[i]+(now-lastServerData)/1000.0 >= 10)
+        {
+            char title[32];
+            liveUser[i]=0;
+            snprintf(title,sizeof(title),"User %d (STALE)",i+1);
+            set_Address(i,NULL,title);
+        }
+    }
+    if(ESP_State()!=ESP_ONLINE) { httpPending=0; return; }
+    if(httpFailed || (httpPending && now-requestStarted >= 15000))
+    {
+        httpPending=httpFailed=0;
+        gps_MarkOffline();
+        ESP_Close();
+        return;
+    }
+    if(!httpPending && now-lastRequest >= pollAfter)
+    {
+        char request[512];
+        /* A reading older than 30 seconds (DHT11 failing) is not reported as current. */
+        int length = rg_http_request(request,sizeof(request),SERVER_IP,SERVER_PORT,REVERSE_API_TOKEN,
+            environmentSeen && now-environmentAt < 30000 ? &environment : NULL);
+        rg_http_reset(&httpParser);
+        requestStarted=lastRequest=now; httpPending=1;
+        if(length<0 || ESP_Send(request,length)!=0)
+        {
+            httpPending=0; httpFailed=1;
+        }
+    }
+}
+#endif
 
 // [보낸ID]명령@값 한 줄 처리 (ESP 수신 처리 중에 불리므로 여기서 서버로 보내지 말 것)
 void server_Line(char *line)
@@ -586,9 +744,13 @@ void debug_Command(char *cmd)
 		set_Address(cmd[4] - '1', NULL, cmd + 6);
 	else if(!strncmp(cmd, "send ", 5))
 	{
+#ifdef ARGOS_REVERSE_API
+        printf("HTTP mode: automatic latest-location requests enabled\r\n");
+#else
 		char buf[220];
 		int len = snprintf(buf, sizeof(buf), "%s\n", cmd + 5);
 		printf("send %s\r\n", ESP_Send(buf, len) == 0 ? "ok" : "failed (not online)");
+#endif
 	}
 	else if(!strcmp(cmd, "status"))
 	{
@@ -687,8 +849,12 @@ void screen_Address(int who)
 	TFT_FillRect(0, y, TFT_W, HALF_H - 2, SCR_BG);
 	TFT_FillRect(10, y + 8, 10, 10, whoColor[who]);
 	TFT_DrawText(28, y + 1, addrName[who], whoColor[who], SCR_BG, 1);
-	if(addrText[who][0])
-		TFT_DrawTextWrap(10, y + 28, TFT_W - 20, ADDR_LINE, ADDR_LINES, addrText[who], TFT_WHITE, SCR_BG);
+    const char *text = addrText[who];
+#ifdef ARGOS_REVERSE_API
+    if(showGps && gpsText[who][0]) text=gpsText[who];
+#endif
+	if(text[0])
+		TFT_DrawTextWrap(10, y + 28, TFT_W - 20, ADDR_LINE, ADDR_LINES, text, TFT_WHITE, SCR_BG);
 	else
 		TFT_DrawText(10, y + 28, "주소 수신 대기", TFT_GRAY, SCR_BG, 1);
 }

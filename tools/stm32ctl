@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Start, stop, or inspect the existing Mac service feeding the STM32."""
+
+import argparse
+import ipaddress
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+
+
+LABEL = "com.argos.reverse-geocoding"
+DOMAIN = f"gui/{os.getuid()}"
+TARGET = f"{DOMAIN}/{LABEL}"
+PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
+LOG = Path.home() / ".config/argos/reverse-geocoding/server.log"
+GPS_HEALTH = "http://127.0.0.1:8767/health"
+
+
+class ControlError(Exception):
+    pass
+
+
+def launchctl(*args, allow_missing=False):
+    try:
+        result = subprocess.run(
+            ["/bin/launchctl", *args], capture_output=True, text=True,
+            stdin=subprocess.DEVNULL, timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ControlError("Could not run launchctl; use this command in your Mac login session.") from error
+    # launchctl print returns 113 when this service is not loaded.
+    if result.returncode and not (allow_missing and result.returncode == 113):
+        raise ControlError(f"launchctl {args[0]} failed (exit {result.returncode}). Check {LOG}.")
+    return result
+
+
+def job_state():
+    result = launchctl("print", TARGET, allow_missing=True)
+    pid = re.search(r"^\s*pid = (\d+)\s*$", result.stdout, re.MULTILINE)
+    state = re.search(r"^\s*state = (.+)$", result.stdout, re.MULTILINE)
+    return {
+        "loaded": result.returncode == 0,
+        "pid": int(pid[1]) if pid else None,
+        "launchd_state": state[1].strip() if state else None,
+    }
+
+
+def endpoint():
+    try:
+        with PLIST.open("rb") as source:
+            config = plistlib.load(source)
+        if config["Label"] != LABEL:
+            raise ValueError("wrong service")
+        arguments = config["ProgramArguments"]
+        host, port = "127.0.0.1", 8768
+        for index, argument in enumerate(arguments):
+            if argument == "--bind":
+                host = arguments[index + 1]
+            elif argument == "--port":
+                port = int(arguments[index + 1])
+        address = ipaddress.ip_address(host)
+        if not address.is_private or address.is_unspecified or not 1 <= port <= 65535:
+            raise ValueError("invalid listener")
+        host = f"[{address}]" if address.version == 6 else str(address)
+        return f"http://{host}:{port}"
+    except FileNotFoundError as error:
+        raise ControlError("STM32 service is not installed. See STM32.md for setup.") from error
+    except (OSError, ValueError, KeyError, IndexError, TypeError, plistlib.InvalidFileException) as error:
+        raise ControlError(f"Cannot read the STM32 service configuration: {PLIST}") from error
+
+
+def healthy(url):
+    try:
+        # Probe only local health endpoints; no credentials or NAVER calls.
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(url, timeout=1) as response:
+            body = json.loads(response.read(4096))
+            return response.status == 200 and isinstance(body, dict) and body.get("status") == "ok"
+    except (OSError, ValueError):
+        return False
+
+
+def snapshot(url):
+    job = job_state()
+    disabled = launchctl("print-disabled", DOMAIN).stdout
+    enabled = re.search(r'"' + re.escape(LABEL) + r'"\s*=>\s*(disabled|true)', disabled) is None
+    service_ok = healthy(url + "/health") if job["loaded"] else False
+    gps_ok = healthy(GPS_HEALTH)
+    state = "stopped" if not job["loaded"] else (
+        "running" if job["pid"] and service_ok and gps_ok else "unhealthy"
+    )
+    return dict(state=state, enabled=enabled, endpoint=url, service_healthy=service_ok,
+                gps_api_healthy=gps_ok, **job)
+
+
+def start(url):
+    launchctl("enable", TARGET)
+    job = job_state()
+    if not job["loaded"]:
+        launchctl("bootstrap", DOMAIN, str(PLIST))
+    elif not job["pid"]:
+        launchctl("kickstart", TARGET)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if job_state()["pid"] and healthy(url + "/health"):
+            return
+        time.sleep(0.25)
+    raise ControlError(f"Service enabled, but its health check failed. Check {LOG} and the Mac's LAN address.")
+
+
+def stop():
+    # Persist the pause across login/reboot and prevent KeepAlive from restarting it.
+    launchctl("disable", TARGET)
+    if job_state()["loaded"]:
+        launchctl("bootout", TARGET)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if not job_state()["loaded"]:
+            return
+        time.sleep(0.25)
+    raise ControlError("Service disabled, but it is still loaded; run stm32ctl status before retrying.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("start", "stop", "status"))
+    parser.add_argument("--json", action="store_true", help="print machine-readable service status")
+    args = parser.parse_args()
+    try:
+        if sys.platform != "darwin":
+            raise ControlError("stm32ctl runs on the Mac server (macOS only).")
+        url = endpoint()
+        if args.command == "start":
+            start(url)
+        elif args.command == "stop":
+            stop()
+        state = snapshot(url)
+        if args.json:
+            print(json.dumps(state))
+        else:
+            print(f"STM32 feed: {state['state'].upper()}")
+            print(f"Start at login: {'enabled' if state['enabled'] else 'disabled'}")
+            print(f"Mac feed: {url} ({'healthy' if state['service_healthy'] else 'unavailable'})")
+            print(f"GPS API: {'healthy' if state['gps_api_healthy'] else 'unavailable'}")
+            if state["state"] == "running":
+                print("The connected board polls both users every 10 seconds. This does not confirm a GPS fix or board connection.")
+            elif state["state"] == "stopped":
+                print("Updates are paused; the board may retry and show OFFLINE.")
+        return 1 if state["state"] == "unhealthy" or (
+            args.command == "start" and state["state"] != "running"
+        ) else 0
+    except ControlError as error:
+        if args.json:
+            print(json.dumps({"error": str(error)}))
+        else:
+            print(f"stm32ctl: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
