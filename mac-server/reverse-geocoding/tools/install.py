@@ -16,7 +16,9 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT.parent / "postgres"))
 from argos_reverse.config import PRIVATE_DIR, read_env
+import roles
 
 
 def private_write(path, value):
@@ -28,27 +30,12 @@ def private_write(path, value):
 
 def provision_database(path):
     """Insert-only login for app.environment; the password stays in the private directory."""
-    def sql(database, statement):
-        result = subprocess.run(
-            ["docker", "exec", "-i", "argos-postgres-postgres-1", "sh", "-c",
-             'exec psql -X -q -t -A -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1"', "sh", database],
-            input=statement, text=True, capture_output=True)
-        if result.returncode:
-            # SQL errors may include a password literal; do not print diagnostics.
-            raise SystemExit("Environment database provisioning failed; apply "
-                             "mac-server/postgres/sql/schema.sql first.")
-        return result.stdout.strip()
-
-    exists = sql("postgres", "SELECT 1 FROM pg_roles WHERE rolname='argos_environment_writer';") == "1"
     if not path.exists():
-        password = secrets.token_hex(32)
-        sql("postgres", ("ALTER" if exists else "CREATE") + " ROLE argos_environment_writer LOGIN NOSUPERUSER "
-            "NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '" + password + "';")
-        private_write(path, "ARGOS_ENVIRONMENT_DB_PASSWORD=" + password + "\n")
+        private_write(path, "ARGOS_ENVIRONMENT_DB_PASSWORD=" + secrets.token_hex(32) + "\n")
     path.chmod(0o600)
-    sql("argos", "GRANT CONNECT ON DATABASE argos TO argos_environment_writer;\n"
-        "GRANT USAGE ON SCHEMA app TO argos_environment_writer;\n"
-        "GRANT INSERT ON app.environment TO argos_environment_writer;")
+    if not roles.ensure("argos_environment_writer", read_env(path)["ARGOS_ENVIRONMENT_DB_PASSWORD"]):
+        raise SystemExit("Environment database provisioning failed; apply "
+                         "mac-server/postgres/sql/schema.sql first.")
 
 
 def main():
