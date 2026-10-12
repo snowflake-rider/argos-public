@@ -1,4 +1,5 @@
 """Pi-compatible HTTP projection, phone feed and process-local simulator controls."""
+from dataclasses import replace
 import hmac
 import ipaddress
 import json
@@ -8,7 +9,8 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from .model import FEED_KINDS, SCENARIOS
+from .model import FEED_KINDS, SCENARIOS, Simulation
+from .route import ROUTE
 
 DEFAULT_TOKEN = "argos-simulation-only"
 
@@ -80,17 +82,27 @@ class SimulatorServer(ThreadingHTTPServer):
             phase, _ = self.simulation.phase(self.scenario, elapsed)
             sharing = self._sharing(now)
             if method == "GET" and path == "/sim/status":
+                config = self.simulation.config
                 return 200, {"schema_version": 1, "synthetic": True, "ok": True,
-                             "run_id": self.simulation.config.run_id, "elapsed_s": round(elapsed, 3),
+                             "run_id": config.run_id, "elapsed_s": round(elapsed, 3),
                              "scenario": self.scenario, "active_scenario": phase, "sharing": sharing,
+                             "route": ROUTE.name, "distance_m": round(ROUTE.length, 1),
+                             "speed_kmh": config.speed_kmh, "loop": config.loop,
                              "requests": dict(self.requests)}
+            if method == "POST" and path == "/sim/restart":
+                # Back to the start of the route. Timestamps carry on from where they were,
+                # so the app sees fresh readings; finish any recording before calling this.
+                config = self.simulation.config
+                self.simulation = Simulation(replace(config, epoch_ms=config.epoch_ms + round(elapsed * 1000)))
+                self.started = now
+                return 200, {"ok": True, "synthetic": True, "elapsed_s": 0}
             if method == "POST" and path == "/sim/control":
                 if set(body) != {"scenario"} or not isinstance(body["scenario"], str) or body["scenario"] not in SCENARIOS:
                     return 400, {"ok": False, "error": "Expected one supported scenario"}
                 self.scenario = body["scenario"]
                 return 200, {"ok": True, "synthetic": True, "scenario": self.scenario}
             # Limit counters to known endpoints; arbitrary requests do not grow state.
-            paths = ("/v1/state", "/v1/rear-radar", "/v1/team", "/sim/sensors", "/sim/uwb", "/sim/lora", "/sim/vision")
+            paths = ("/v1/state", "/v1/rear-radar", "/v1/team", "/sim/phone", "/sim/sensors", "/sim/uwb", "/sim/lora", "/sim/vision")
             if path not in paths:
                 return 404, {"ok": False, "error": "Unknown endpoint"}
             key = f"{method} {path}"

@@ -1,6 +1,6 @@
 """One deterministic timeline shared by the stdout and HTTP adapters.
 
-The route is a synthetic oval near Ilsan Lake Park, not a road-routed track.
+Both riders follow the recorded bicycle route in route.py at a constant speed.
 Hardware fields follow the Pi GPS live, UWB recorder, radar, LoRa and counts
 contracts. Synthetic metadata is additive; it must never be stripped.
 """
@@ -10,6 +10,8 @@ import hashlib
 import heapq
 import math
 import re
+
+from .route import ROUTE, bearing, distance
 
 
 SENSORS = {
@@ -22,14 +24,17 @@ SENSORS = {
 SCENARIOS = {
     "healthy": "Two cyclists, steady traffic behind, valid readings from every sensor.",
     "approach": "A rear vehicle approaches, crosses warning thresholds, passes, then leaves range.",
+    "radar-danger": "A rear vehicle stays 8 m behind and closing: a steady DANGER warning.",
     "radar-empty": "Fresh radar frames with zero targets (SAFE).",
     "radar-stale": "Radar stops delivering frames; warning becomes UNKNOWN.",
     "gps-loss": "Local receiver remains connected but has no valid position fix.",
     "peer-gps-loss": "Peer GPS is unavailable while UWB remains available.",
     "uwb-loss": "UWB ranges are unavailable while both GPS receivers work.",
+    "offscreen": "The peer is 1.4 km north of the local rider, beyond UWB range.",
+    "phone-gps-loss": "The simulated iPhone (/sim/phone) has no fix; every Pi sensor is healthy.",
     "lora-loss": "No LoRa environmental packets received.",
     "vision-loss": "No fresh Nano counts received.",
-    "offline": "Pi sensor APIs return 503; simulator controls remain available.",
+    "offline": "Pi sensor APIs return 503 and the phone feed is silent; simulator controls and /sim/phone remain available.",
     "cycle": "Cycle through the above scenarios, 15 seconds each, with recovery.",
 }
 CYCLE = tuple(name for name in SCENARIOS if name != "cycle")
@@ -45,10 +50,7 @@ def finite(value, low, high, name):
 
 
 def separation(a, b):
-    lat1, lat2 = math.radians(a["lat"]), math.radians(b["lat"])
-    dlat, dlon = lat2 - lat1, math.radians(b["lon"] - a["lon"])
-    h = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
-    return 6_371_008.8 * 2 * math.asin(min(1, math.sqrt(h)))
+    return distance((a["lat"], a["lon"]), (b["lat"], b["lon"]))
 
 
 def assess(targets):
@@ -72,6 +74,8 @@ class Config:
     rider_id: int = 1
     run_id: str = "sample"
     namespace: str = "sim.argos"
+    # False stops the riders at the end of the route instead of riding it out and back.
+    loop: bool = True
 
     def __post_init__(self):
         finite(self.speed_kmh, 0, 60, "speed_kmh")
@@ -103,23 +107,24 @@ class Simulation:
             return CYCLE[int(elapsed // 15) % len(CYCLE)], elapsed % 15
         return scenario, elapsed
 
-    def position(self, seconds, rider_id):
-        # A circular path in local meters gives continuous position and heading.
-        # Integrated speed ensures reported velocity and traveled distance agree.
-        speed = self.config.speed_kmh / 3.6
-        meters = speed * (seconds + 1.2 * (1 - math.cos(seconds / 12)))
-        angle = (meters + (32 if rider_id == 2 else 0)) / 260
-        north, east = 260 * math.sin(angle), 260 * math.cos(angle)
-        return {"lat": 37.6555 + math.degrees(north / 6_371_008.8),
-                "lon": 126.765 + math.degrees(east / (6_371_008.8 * math.cos(math.radians(37.6555)))),
-                "speed_kmh": speed * 3.6 * (1 + .1 * math.sin(seconds / 12)),
-                "course_deg": math.degrees(-angle) % 360}
+    def position(self, seconds, rider_id, phase="healthy"):
+        # Rider 2 rides 32 m ahead of rider 1 along the same route.
+        loop = self.config.loop
+        meters = self.config.speed_kmh / 3.6 * seconds + (32 if rider_id == 2 else 0)
+        here, ahead = ROUTE.at(meters, loop), ROUTE.at(meters + 1, loop)
+        if phase == "offscreen" and rider_id != self.config.rider_id:
+            # Far outside the phone's map view, wherever the local rider is.
+            local = self.position(seconds, self.config.rider_id)
+            here = (local["lat"] + math.degrees(1400 / 6_371_008.8), local["lon"])
+        return {"lat": here[0], "lon": here[1],
+                "speed_kmh": self.config.speed_kmh if loop or meters < ROUTE.length else 0,
+                "course_deg": bearing(here, ahead) if here != ahead else 0}
 
     def _gps(self, elapsed, phase, rider_id):
         tick = int(elapsed)
         timestamp = self.config.epoch_ms + tick * 1000
         valid = phase != "offline" and phase != ("gps-loss" if rider_id == self.config.rider_id else "peer-gps-loss")
-        point = self.position(tick, rider_id)
+        point = self.position(tick, rider_id, phase)
         return {"event_id": f"sim:{self.config.run_id}:{rider_id}:{tick + 1}",
                 "rider_id": rider_id, "device": f"sim-pi{rider_id}", "session": self.config.run_id,
                 "sequence": tick + 1, "synthetic": True, "fix_valid": valid,
@@ -145,7 +150,7 @@ class Simulation:
         if sensor == "gps":
             data = self._gps(elapsed, phase, self.config.rider_id)
         elif sensor == "uwb":
-            valid = phase not in ("uwb-loss", "offline")
+            valid = phase not in ("uwb-loss", "offscreen", "offline")
             local = self.position(sample_time, self.config.rider_id)
             peer = self.position(sample_time, 3 - self.config.rider_id)
             measured = round(max(0, separation(local, peer) + .15 * self.noise("uwb", tick)), 2)
@@ -163,19 +168,21 @@ class Simulation:
             if phase != "radar-empty" and not stale:
                 # A following vehicle gently varies its gap. Match relative
                 # speed/direction to the derivative, quantized like LD2451.
-                distance = round(65 + 8 * math.sin(sample_time / 8))
+                gap = round(65 + 8 * math.sin(sample_time / 8))
                 direction = int(math.cos(sample_time / 8) < 0)
                 speed = round(abs(math.cos(sample_time / 8)) * 3.6)
                 if phase == "approach":
                     passing_time = sample_time % 40
-                    distance = round(90 - passing_time * 14 / 3.6)
+                    gap = round(90 - passing_time * 14 / 3.6)
                     direction, speed = 1, 14
                     if passing_time >= 30:
-                        distance, direction, speed = round(10 + (passing_time - 30) * 3), 0, 11
-                    elif distance <= 0:
-                        distance = None
-                if distance is not None:
-                    targets.append({"angle_deg": -8, "distance_m": distance, "direction": direction,
+                        gap, direction, speed = round(10 + (passing_time - 30) * 3), 0, 11
+                    elif gap <= 0:
+                        gap = None
+                elif phase == "radar-danger":
+                    gap, direction, speed = 8, 1, 18
+                if gap is not None:
+                    targets.append({"angle_deg": -8, "distance_m": gap, "direction": direction,
                                     "speed_kmh": speed, "snr": 18})
             warning = "UNKNOWN" if stale else assess(targets)
             data = {**common, "source": "rear-radar", "sensor": "LD2451",
@@ -243,8 +250,15 @@ class Simulation:
                   "position": {"lat": peer["latitude"], "lon": peer["longitude"]} if peer["fix_valid"] else None,
                   "sample_age_s": age if peer["fix_valid"] else None,
                   "uwb": {key: uwb[key] for key in ("status", "distance_m", "sample_age_s")}}
+        # The fake iPhone GPS that the iOS app's simulation mode reads instead of CoreLocation.
+        # It rides with the local rider and has its own outage, independent of the Pi.
+        here = self.position(int(elapsed), self.config.rider_id)
+        phone = {"synthetic": True, "timestamp": gps["ts_ms"] / 1000, "fix_valid": phase != "phone-gps-loss",
+                 "lat": here["lat"], "lon": here["lon"], "speed_mps": here["speed_kmh"] / 3.6,
+                 "horizontal_accuracy": 3, "course_deg": here["course_deg"]}
         return {"/v1/state": state, "/v1/rear-radar": values["radar"],
                 "/v1/team": {"synthetic": True, "configured": True, "enabled": sharing, "members": [member] if sharing else []},
+                "/sim/phone": phone,
                 "/sim/vision": values["vision"], "/sim/lora": values["lora"], "/sim/uwb": uwb}
 
     def feed(self, elapsed=0, scenario="healthy"):

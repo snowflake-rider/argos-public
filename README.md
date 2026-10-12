@@ -65,7 +65,7 @@ Tools for checking and testing without hardware:
 | --- | --- |
 | [mac-server/argosctl/](mac-server/argosctl/) | Inspect a Pi read-only: `argosctl --host pi0805 status --json` |
 | [mac-server/sim-stack/](mac-server/sim-stack/) | Run the whole Mac pipeline in isolation, fed by the real Pi program on synthetic sensors |
-| [mac-server/argos-sensor-sim/](mac-server/argos-sensor-sim/) | Generate synthetic readings and serve the phone's Pi contract |
+| [mac-server/argos-sensor-sim/](mac-server/argos-sensor-sim/) | Simulate a Pi for the phone: synthetic readings on the Ilsan route, the Pi's HTTP and UDP feeds, and the iOS simulation tests |
 
 `argos-ios`, `argos-osrm`, `argos-pi` and `argos-stm32` are separate Git
 repositories. Everything else is tracked by the repository at this root.

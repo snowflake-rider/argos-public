@@ -4,6 +4,10 @@ Host-side CLI for synthetic Argos Pi readings. One deterministic sensor model
 feeds JSON stdout, authenticated HTTP endpoints that match the iOS
 interfaces, and the Pi's UDP phone feed. This is the CLI layer for a future simulator app.
 
+It is the only simulator in the workspace. The iOS app's simulation mode, its
+unit tests and its UI tests run against `argos-sensor-sim serve`; see
+`argos-ios/docs/SIMULATION.md`.
+
 ## Start here
 
 From this directory, run `make install` to link `argos-sensor-sim` into
@@ -41,19 +45,30 @@ Schema, units, transport semantics and endpoint list.
 | LoRa | Every 5 seconds | STM32 temperature, humidity and brightness packet, sender, RSSI and reported SNR |
 | Vision | 2 Hz | Nano humans, cars, bicycles, motorcycles, combined bikes and inference metadata |
 
-The two riders move around a synthetic circle near Ilsan Lake Park at a
-baseline 18 km/h, varying smoothly within 10 percent. Rider 2 is about 32 m ahead;
-UWB is derived from their actual separation with 15 cm of noise, rounded to centimeters. This
-circle is a test trajectory, not a road-routed cycling course. `--speed-kmh 0`
-keeps both riders stopped. `--rider-id 2` swaps the local and peer roles.
+The two riders follow a recorded bicycle route through Ilsan Lake Park at a
+constant 18 km/h. `argos_sensor_sim/ilsan.geojson` holds the 76 points an OSRM
+bike router returned for the 1.19 km path from 37.650984, 126.770795 to
+37.657503, 126.766874 (the request, source and retrieval date are in the file);
+`route.py` interpolates along them and nothing is routed at run time. At the end
+the riders turn round and ride the same path back, about 3 minutes 58 seconds
+each way; the two ends are never joined by a straight line. `--once` stops them
+at the last point instead. Rider 2 is 32 m ahead along the road; UWB is derived
+from their actual separation with 15 cm of noise, rounded to centimeters.
+`--speed-kmh 0` keeps both riders stopped. `--rider-id 2` swaps the local and
+peer roles. The route data is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+under ODbL; routing by [OSRM / FOSSGIS](https://map.project-osrm.org/about.html).
 
 `healthy` provides valid readings. `approach` moves a rear vehicle toward the
 cyclists, through CAUTION/WARNING/DANGER, past them, out of range, and then away.
-The warning and TTC calculation uses the Pi receiver's thresholds. `radar-empty`
+The warning and TTC calculation uses the Pi receiver's thresholds. `radar-danger`
+holds one vehicle 8 m behind and closing, a steady DANGER. `radar-empty`
 has fresh SAFE frames with zero targets. `radar-stale`, `gps-loss`,
 `peer-gps-loss`, `uwb-loss`, `lora-loss`, `vision-loss`, and `offline` exercise
-unavailable readings. `cycle` runs each scenario for 15 seconds before recovering
-to healthy. Missing values are null, never invented zero measurements.
+unavailable readings. `offscreen` puts the peer 1.4 km north of the local rider,
+beyond UWB range, for the phone's off-map marker. `phone-gps-loss` takes the fix
+away from the simulated iPhone only. `cycle` runs each scenario for 15 seconds
+before recovering to healthy. Missing values are null, never invented zero
+measurements. `argos-sensor-sim scenarios` lists them all.
 
 Snapshots use a fixed default epoch; streams and servers default to current
 UTC time. Repeat a stream exactly by fixing the seed, epoch and run ID:
@@ -79,15 +94,18 @@ argos-sensor-sim serve --scenario healthy
 argos-sensor-sim status
 argos-sensor-sim scenario radar-stale
 argos-sensor-sim scenario healthy
+argos-sensor-sim restart                          # riders back to the start of the route
 ```
 
-The default is `http://127.0.0.1:28766`, distinct from the existing iOS tools
-prototype on 18766 and the Pi API on 8766. `serve --port 0` allocates a free port;
+The default is `http://127.0.0.1:28766`, distinct from the Pi API on 8766. `serve --port 0` allocates a free port;
 its first stdout line is `server.ready` with the actual host, port and run ID.
 The server remains in the foreground. A native app should spawn this executable,
 read that line, run `status` / `scenario NAME --url URL`, and stop the child with
 SIGTERM. For charts, it can consume `run` NDJSON or GET `/sim/sensors`. No daemon
 or PID file is involved. `scenario` preserves elapsed time and rider motion.
+`restart` puts the riders back at the start of the route while timestamps carry
+on, so readings stay fresh; finish any ride being recorded first, or the jump
+enters it.
 
 Requests require `Authorization: Bearer <token>`. The local default token is
 `argos-simulation-only`. `ARGOS_SIM_TOKEN` overrides it for both server and
@@ -101,14 +119,24 @@ Mac address, port and simulator token in a development iOS configuration.
 | `GET /v1/rear-radar` | iOS `RearRadarSnapshot` |
 | `GET /v1/team` | iOS `TeamSnapshot`, with peer GPS and scalar UWB range |
 | `POST /v1/team` | Sharing lease `{session, sequence, enabled}`; 15-second lifetime |
+| `GET /sim/phone` | iOS `SimulatedPhoneLocation`: a fake iPhone GPS fix at the local rider's position |
 | `GET /sim/sensors` | All sensor payloads for the future simulator app |
 | `GET /sim/uwb`, `/sim/lora`, `/sim/vision` | Individual additional payloads |
-| `GET /sim/status`, `POST /sim/control` | CLI status and scenario controls |
+| `GET /sim/status` | Run ID, elapsed time, scenario, route length, speed, `loop` and request counts |
+| `POST /sim/control` | Body `{"scenario": NAME}`; the `scenario` command |
+| `POST /sim/restart` | Riders back to the start of the route; the `restart` command |
 
 The iOS team client renews its sharing lease; before a lease, `/v1/team` returns
 no members. Sequence numbers prevent delayed requests from undoing a disable.
-During `offline`, Pi endpoints return 503 while simulator controls remain
-reachable.
+During `offline`, the Pi endpoints (`/v1/...`) return 503 while simulator
+controls and `/sim/phone` remain reachable: the outage is the Pi's, not the
+phone's.
+
+`/sim/phone` returns `synthetic`, `timestamp` (Unix seconds), `fix_valid`, `lat`,
+`lon`, `speed_mps`, `horizontal_accuracy` (3 m) and `course_deg`, once a second.
+In simulation mode the iOS app records its ride from this instead of
+CoreLocation, so the phone and the Pi report the same road. Only the
+`phone-gps-loss` scenario clears its `fix_valid`.
 
 ### Phone feed (UDP)
 
@@ -131,8 +159,8 @@ range, the radar frame without receiver diagnostics, and a LoRa body with
 `connected`, `received_at_ms` and the peer's fix. A lost UWB range sends no
 datagram and `offline` sends none at all. The app's simulation mode reads
 `pi0805`, so use the default rider 1 for it. The HTTP adapter is for live telemetry; it does not implement stored
-ride pagination. iPhone CoreLocation and ride metrics remain separate from the
-Pi sensor feed; this CLI does not move the phone's location or bypass sign-in.
+ride pagination. This CLI does not touch CoreLocation or bypass sign-in: the
+app's Debug simulation mode chooses to read `/sim/phone`.
 
 ## Subject labels
 
@@ -160,6 +188,7 @@ make test
 Tests cover deterministic replay, independent cadences, physically consistent
 GPS/UWB, the real Pi radar parser/thresholds, LoRa packet fields, count invariants,
 dropouts/recovery, JSON errors, real-time pacing, process termination, HTTP
-auth/control/leases, the phone feed's bodies, envelope and UDP delivery.
+auth/control/leases/restart, the recorded route and both ways of ending it, the
+simulated iPhone fix, the phone feed's bodies, envelope and UDP delivery.
 The first-version checks (which included the removed NATS publisher) are in
 [../records/argos-sensor-sim/](../records/argos-sensor-sim/validation-20261012.md).

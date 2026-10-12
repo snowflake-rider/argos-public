@@ -62,14 +62,16 @@ def parser():
                             ("run", "Stream newline-delimited JSON sensor readings"),
                             ("serve", "Serve authenticated Pi-compatible HTTP endpoints"),
                             ("status", "Inspect a running HTTP simulator"),
-                            ("scenario", "Set a running HTTP simulator's scenario")):
+                            ("scenario", "Set a running HTTP simulator's scenario"),
+                            ("restart", "Return a running HTTP simulator's riders to the start of the route")):
         command = commands.add_parser(name, help=help_text, description=help_text)
         command.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
         if name in ("sample", "run", "serve"):
             command.add_argument("--seed", type=int, default=1)
             command.add_argument("--epoch-ms", type=int, help="Fixed start time; sample defaults to 1700000000000, other modes to now")
             command.add_argument("--run-id", help="Stable replay ID; defaults to sample or a fresh UUID")
-            command.add_argument("--speed-kmh", type=float, default=18, help="Baseline speed, 0..60; varies gently by 10%%")
+            command.add_argument("--speed-kmh", type=float, default=18, help="Constant riding speed, 0..60")
+            command.add_argument("--once", action="store_true", help="Stop at the end of the route instead of riding it out and back")
             command.add_argument("--rider-id", type=int, choices=(1, 2), default=1)
             command.add_argument("--scenario", choices=list(SCENARIOS), default="healthy")
             command.add_argument("--namespace", default="sim.argos", help="Prefix of each reading's subject label, must start with sim.")
@@ -86,7 +88,7 @@ def parser():
             command.add_argument("--port", type=int, default=28766, help="HTTP port (0 chooses a free port)")
             command.add_argument("--phone-udp", type=phone_target, metavar="IPV4:PORT",
                                  help="Also send the Pi's phone feed as UDP datagrams, e.g. 127.0.0.1:8770 for the iOS Simulator")
-        if name in ("status", "scenario"):
+        if name in ("status", "scenario", "restart"):
             command.add_argument("--url", default="http://127.0.0.1:28766")
         if name == "scenario":
             command.add_argument("name", choices=list(SCENARIOS))
@@ -98,14 +100,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def control(url, scenario=None):
+def control(url, command, scenario=None):
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password or parts.path not in ("", "/") or parts.query or parts.fragment:
         raise ValueError("Use an http:// or https:// host:port URL without credentials or a path")
     _ = parts.port
     token = validate_token(os.environ.get("ARGOS_SIM_TOKEN", DEFAULT_TOKEN))
-    path = "/sim/status" if scenario is None else "/sim/control"
-    body = None if scenario is None else json.dumps({"scenario": scenario}).encode()
+    path = {"status": "/sim/status", "scenario": "/sim/control", "restart": "/sim/restart"}[command]
+    body = None if command == "status" else json.dumps({"scenario": scenario} if scenario else {}).encode()
     request = urllib.request.Request(url.rstrip("/") + path, data=body,
                                      headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
     # No redirects or ambient proxy: keep the simulator token on the selected host.
@@ -130,12 +132,13 @@ def run(args):
     if args.command == "scenarios":
         emit({"schema_version": 1, "scenarios": SCENARIOS})
         return
-    if args.command in ("status", "scenario"):
-        emit(control(args.url, args.name if args.command == "scenario" else None))
+    if args.command in ("status", "scenario", "restart"):
+        emit(control(args.url, args.command, args.name if args.command == "scenario" else None))
         return
     epoch_ms = args.epoch_ms if args.epoch_ms is not None else (1_700_000_000_000 if args.command == "sample" else time.time_ns() // 1_000_000)
     config = Config(seed=args.seed, epoch_ms=epoch_ms, speed_kmh=args.speed_kmh, rider_id=args.rider_id,
-                    run_id=args.run_id or ("sample" if args.command == "sample" else uuid.uuid4().hex), namespace=args.namespace)
+                    run_id=args.run_id or ("sample" if args.command == "sample" else uuid.uuid4().hex), namespace=args.namespace,
+                    loop=not args.once)
     simulation = Simulation(config)
     if args.command == "sample":
         finite(args.at, 0, 86400, "at seconds")

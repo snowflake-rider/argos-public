@@ -153,10 +153,14 @@ The user requested retaining these credentials here:
   fake `org.bluez` on a private D-Bus (`DBUS_SYSTEM_BUS_ADDRESS`); it uses no
   real Bluetooth. It shares only the live OSRM engine. Never point the simulated
   Pi at the live broker. See [mac-server/sim-stack/README.md](mac-server/sim-stack/README.md).
-- Generate synthetic readings with `mac-server/argos-sensor-sim/argos-sensor-sim`:
-  `schema`, `sample`, `run`, or `serve` for the iOS HTTP contract. Build simulator
-  apps on this CLI and preserve synthetic labels. It has no NATS publisher; test
-  the pipeline with `sim-stack`.
+- `mac-server/argos-sensor-sim/argos-sensor-sim` is the only simulator of the
+  Pi's readings: `schema`, `sample`, `run`, and `serve` (port 28766), which
+  answers the phone's Pi requests (`/v1/state`, `/v1/team`, `/v1/rear-radar`), a
+  fake iPhone fix (`/sim/phone`) and, with `--phone-udp`, the Pi's UDP phone
+  feed. The riders follow the recorded Ilsan bicycle route. The iOS app's
+  simulation mode and tests run against it (`argos-ios/docs/SIMULATION.md`);
+  `argos-ios` has no simulator of its own. Preserve synthetic labels. It has no
+  NATS client; test the pipeline with `sim-stack`.
 - One-time deployment, validation and migration records are in
   `mac-server/records/` and `docs/history/`; nothing there is run. Recovery
   backups are in `mac-server/backups/`.

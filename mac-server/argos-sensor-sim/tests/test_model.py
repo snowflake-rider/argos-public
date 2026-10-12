@@ -11,6 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from argos_sensor_sim.model import Config, CYCLE, SCENARIOS, SENSORS, Simulation, separation
+from argos_sensor_sim.route import ROUTE, distance
 
 
 # Mirrors struct radar_target and struct radar_frame in argos-pi/src/radar_protocol.h.
@@ -53,17 +54,68 @@ class ModelTests(unittest.TestCase):
             gps, member = api["/v1/state"]["position"], api["/v1/team"]["members"][0]
             measured = separation(gps, member["position"])
             self.assertAlmostEqual(measured, member["uwb"]["distance_m"], delta=.155)
-            self.assertTrue(28 <= measured <= 34)
-            self.assertTrue(16.2 <= gps["speed_kmh"] <= 19.8)
+            # 32 m apart along the road: closer in a straight line round a bend or at the turn.
+            self.assertLessEqual(measured, 32.01)
+            self.assertEqual(gps["speed_kmh"], 18)
+            self.assertEqual(api["/sim/phone"]["speed_mps"], 5)
+            self.assertEqual((api["/sim/phone"]["lat"], api["/sim/phone"]["lon"]), (gps["lat"], gps["lon"]))
+            self.assertEqual(api["/sim/phone"]["timestamp"], gps["timestamp"])
             if previous:
-                traveled = separation(previous, gps)
-                self.assertLess(traveled, 5.51)
-                self.assertAlmostEqual(traveled, gps["speed_kmh"] / 3.6, delta=.025)
+                # Five meters of road a second; no fix can teleport.
+                self.assertLessEqual(separation(previous, gps), 5.01)
             previous = gps
         first, second = Simulation(), Simulation(Config(rider_id=2))
         self.assertEqual(first.api(8)["/v1/team"]["members"][0]["position"]["lat"], second.api(8)["/v1/state"]["position"]["lat"])
         uwb = second.snapshot()["sensors"]["uwb"]
         self.assertEqual((uwb["peer_address"], uwb["wire_address"]), ("AA01", "01AA"))
+
+    def test_route_is_the_recorded_bicycle_path(self):
+        # The same numbers argos-ios checks on its copy (Tests/ilsan.geojson).
+        self.assertEqual(len(ROUTE.points), 76)
+        self.assertLess(distance(ROUTE.points[0], (37.650984, 126.770795)), 1)
+        self.assertLess(distance(ROUTE.points[-1], (37.657503, 126.766874)), 1)
+        self.assertAlmostEqual(ROUTE.length, 1189.4, delta=2)
+        self.assertGreater(ROUTE.length, distance(ROUTE.points[0], ROUTE.points[-1]) * 1.4)
+        traveled = 0
+        for point, length in zip(ROUTE.points, ROUTE.lengths):
+            self.assertLess(distance(ROUTE.at(traveled), point), .001)
+            traveled += length
+        # Looping retraces the path; the two ends are never joined by a chord.
+        for meters in (0, 1, 30, ROUTE.length / 2, ROUTE.length - 1, ROUTE.length):
+            self.assertLess(distance(ROUTE.at(meters), ROUTE.at(2 * ROUTE.length - meters)), .001)
+        sim, end = Simulation(), ROUTE.length / 5
+        out, back = sim.position(end / 2, 1), sim.position(1.5 * end, 1)
+        self.assertAlmostEqual((out["course_deg"] - back["course_deg"]) % 360, 180, delta=.01)
+        self.assertEqual(sim.position(end + 60, 1)["speed_kmh"], 18)
+
+    def test_once_stops_both_riders_at_the_end_of_the_route(self):
+        sim, end = Simulation(Config(loop=False)), ROUTE.length / 5
+        self.assertEqual(sim.position(end - 1, 1)["speed_kmh"], 18)
+        for rider in (1, 2):
+            stopped = sim.position(end + 1, rider)
+            self.assertEqual((stopped["lat"], stopped["lon"], stopped["speed_kmh"]), (*ROUTE.points[-1], 0))
+        phone = sim.api(end + 1)["/sim/phone"]
+        self.assertEqual((phone["speed_mps"], phone["fix_valid"]), (0, True))
+        self.assertTrue(0 <= phone["course_deg"] < 360)
+
+    def test_phone_and_peer_scenarios_leave_the_pi_sensors_alone(self):
+        sim = Simulation()
+        lost = sim.api(12.25, "phone-gps-loss")
+        self.assertFalse(lost["/sim/phone"]["fix_valid"])
+        self.assertTrue(lost["/v1/state"]["fix_valid"])
+        self.assertEqual(sim.feed(12.25, "phone-gps-loss"), sim.feed(12.25))
+        self.assertTrue(sim.api(12.25, "gps-loss")["/sim/phone"]["fix_valid"])
+        self.assertTrue(sim.api(12.25, "offline")["/sim/phone"]["fix_valid"])
+        for elapsed in (0, 12.25, ROUTE.length / 5 + 1):
+            api = sim.api(elapsed, "offscreen")
+            far = api["/v1/team"]["members"][0]
+            self.assertAlmostEqual(separation(api["/v1/state"]["position"], far["position"]), 1400, delta=.01)
+            self.assertEqual((far["status"], far["uwb"]["status"], far["uwb"]["distance_m"]), ("live", "stale", None))
+            self.assertIsNone(sim.feed(elapsed, "offscreen")["uwb"])
+        for second in (0, 35, 80):
+            radar = sim.reading("radar", second, "radar-danger")["data"]
+            self.assertEqual((radar["warning"], radar["target_count"], radar["alarm"]), ("DANGER", 1, 1))
+            self.assertEqual(radar["targets"][0]["ttc_seconds"], 1.6)
 
     def test_zero_speed_and_empty_radar_are_valid(self):
         sim = Simulation(Config(speed_kmh=0))

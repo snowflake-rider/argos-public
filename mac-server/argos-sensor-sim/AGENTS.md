@@ -17,5 +17,9 @@
   The simulator must not touch serial ports or reconfigure devices.
 - Run `make test`. Preserve the production-protocol comparison tests when
   changing radar fields.
-- The separate `argos-ios/tools/argos-sim` prototype may be
-  edited concurrently. Do not move or overwrite it while building this CLI.
+- This is the only simulator. The iOS app's simulation mode and its tests depend on
+  `serve`: `/v1/state`, `/v1/team`, `/v1/rear-radar`, `/sim/phone`, `/sim/status`,
+  `/sim/control`, `/sim/restart`, the scenario names, the constant 18 km/h and the
+  UDP feed. After changing any of them, run the simulator-backed tests in
+  `argos-ios/docs/SIMULATION.md`. `argos-ios/Tests/ilsan.geojson` is a copy of
+  `argos_sensor_sim/ilsan.geojson`; change both together.

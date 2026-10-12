@@ -15,7 +15,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from argos_sensor_sim.cli import phone_target, schema
-from argos_sensor_sim.model import Config, Simulation
+from argos_sensor_sim.model import Config, SCENARIOS, Simulation
+from argos_sensor_sim.route import ROUTE
 from argos_sensor_sim.server import DEFAULT_TOKEN, SimulatorServer
 
 
@@ -34,6 +35,8 @@ class CLITests(unittest.TestCase):
         self.assertEqual(cli("sample", "--at", "12.5").stdout, cli("sample", "--at", "12.5").stdout)
         api = json.loads(cli("sample", "--api").stdout)
         self.assertEqual(api["/v1/state"]["position"]["timestamp"], 1_700_000_000)
+        self.assertEqual(api["/sim/phone"]["speed_mps"], 5)
+        self.assertEqual(json.loads(cli("sample", "--api", "--once", "--at", "300").stdout)["/sim/phone"]["speed_mps"], 0)
 
     def test_ndjson_contract_and_filter(self):
         result = cli("run", "--fast", "--duration", "2", "--epoch-ms", "1000", "--run-id", "replay", "--sensors", "gps,radar")
@@ -139,6 +142,7 @@ class CLITests(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout)["scenario"], "radar-stale")
             result = cli("status", "--url", url)
             self.assertEqual(json.loads(result.stdout)["active_scenario"], "radar-stale")
+            self.assertEqual(json.loads(cli("restart", "--url", url).stdout)["elapsed_s"], 0)
             process.terminate()
             _, err = process.communicate(timeout=5)
             self.assertEqual(process.returncode, 0, err)
@@ -200,9 +204,43 @@ class HTTPTests(unittest.TestCase):
         self.request("/sim/control", "POST", {"scenario": "offline"})
         for path in ("/v1/state", "/v1/team", "/v1/rear-radar"):
             self.assertEqual(self.request(path)[0], 503)
+        # The outage is the Pi's: the simulator's controls and the phone's own GPS go on.
         self.assertEqual(self.request("/sim/status")[0], 200)
+        self.assertEqual(self.request("/sim/phone")[0], 200)
         self.request("/sim/control", "POST", {"scenario": "healthy"})
         self.assertEqual(self.request("/v1/state")[0], 200)
+
+    def test_every_route_answers_and_status_describes_the_ride(self):
+        for path in ("/v1/state", "/v1/team", "/v1/rear-radar", "/sim/phone", "/sim/sensors", "/sim/uwb", "/sim/lora", "/sim/vision"):
+            status, body = self.request(path)
+            self.assertEqual((status, body["synthetic"]), (200, True), path)
+        # Telemetry is only pushed as datagrams, as on the Pi.
+        for path in ("/v1/telemetry", "/v1/lora", "/feed"):
+            self.assertEqual(self.request(path)[0], 404)
+        status = self.request("/sim/status")[1]
+        self.assertEqual((status["route"], status["distance_m"], status["speed_kmh"], status["loop"]),
+                         ("Ilsan Lake Park", 1189.5, 18, True))
+        for scenario in SCENARIOS:
+            self.assertEqual(self.request("/sim/control", "POST", {"scenario": scenario})[1]["scenario"], scenario)
+            self.assertEqual(self.request("/sim/phone")[1]["fix_valid"], scenario != "phone-gps-loss")
+        self.assertEqual(self.request("/sim/control", "POST", {"phase": "healthy"})[0], 400)
+
+    def test_restart_returns_to_the_route_start_and_time_carries_on(self):
+        self.now += 70
+        before = self.request("/sim/phone")[1]
+        self.assertEqual(self.request("/sim/restart", "POST", token="wrong")[0], 401)
+        self.assertEqual(self.request("/sim/restart", "POST")[1], {"ok": True, "synthetic": True, "elapsed_s": 0})
+        after = self.request("/sim/phone")[1]
+        self.assertEqual((after["lat"], after["lon"]), ROUTE.points[0])
+        self.assertNotEqual(before["lat"], after["lat"])
+        self.assertEqual(after["timestamp"], before["timestamp"])
+        self.assertEqual(self.request("/sim/status")[1]["elapsed_s"], 0)
+        self.now += 1
+        self.assertEqual(self.request("/sim/phone")[1]["timestamp"], after["timestamp"] + 1)
+        # The feed's envelope sequence never restarts, so the phone accepts what follows.
+        self.assertEqual([json.loads(value)["seq"] for value in self.server.datagrams()], [1, 2, 3, 4])
+        self.request("/sim/restart", "POST")
+        self.assertEqual(json.loads(self.server.datagrams()[0])["seq"], 5)
 
     def test_phone_feed_datagrams_follow_the_pi_envelope_and_stop_while_offline(self):
         self.now += 12.75
