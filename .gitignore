@@ -1,9 +1,5 @@
-# Components with their own Git repository
-/argos-ios/
-/argos-osrm/
-/argos-pi/
+# Kept in its own Git repository
 /argos-presentation/
-/argos-stm32/
 
 # Not project code
 /commercial-style-video/
