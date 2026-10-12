@@ -1,21 +1,25 @@
-"""Decode the source proto2 contract without inventing missing values."""
+"""Decode and check one GpsBatch protobuf message from a Pi.
 
-import math
+Nothing is invented: an optional field the Pi left out stays absent.
+"""
 from datetime import date
+import math
 
 from google.protobuf.message import DecodeError
 
+from .config import MAX_SESSION_ID_BYTES
 from .gps_pb2 import GpsBatch
 
 MAX_PAYLOAD_BYTES = 1024 * 1024
-MAX_POINTS = 10000
+MAX_BATCH_POINTS = 10000
 
 
 class InvalidBatch(ValueError):
-    pass
+    """The message can never be stored; delivering it again would not help."""
 
 
-def decode(payload: bytes) -> GpsBatch:
+def decode(payload):
+    """Return the GpsBatch in `payload`, or raise InvalidBatch."""
     if not payload or len(payload) > MAX_PAYLOAD_BYTES:
         raise InvalidBatch("payload must contain 1 to 1048576 bytes")
     batch = GpsBatch()
@@ -24,14 +28,16 @@ def decode(payload: bytes) -> GpsBatch:
     except DecodeError as exc:
         raise InvalidBatch("malformed protobuf") from exc
     if not batch.IsInitialized():
-        raise InvalidBatch("missing required fields: " + ", ".join(batch.FindInitializationErrors()[:10]))
+        missing = ", ".join(batch.FindInitializationErrors()[:10])
+        raise InvalidBatch("missing required fields: " + missing)
     if batch.schema_version != 1:
         raise InvalidBatch("unsupported schema_version; expected 1")
-    if not batch.session_id.strip() or "\x00" in batch.session_id or len(batch.session_id.encode()) > 512:
+    session = batch.session_id
+    if not session.strip() or "\x00" in session or len(session.encode()) > MAX_SESSION_ID_BYTES:
         raise InvalidBatch("session_id must be nonblank, NUL-free and at most 512 UTF-8 bytes")
     if batch.user_id <= 0:
         raise InvalidBatch("user_id must be positive")
-    if len(batch.points) > MAX_POINTS:
+    if len(batch.points) > MAX_BATCH_POINTS:
         raise InvalidBatch("batch exceeds 10000 points")
     for index, point in enumerate(batch.points):
         try:
@@ -42,6 +48,7 @@ def decode(payload: bytes) -> GpsBatch:
 
 
 def validate_point(point):
+    """Raise ValueError for a coordinate, number or UTC time that cannot be real."""
     if point.HasField("position"):
         if not -90 <= point.position.latitude_deg <= 90:
             raise ValueError("latitude_deg out of range")
@@ -59,7 +66,11 @@ def validate_point(point):
 
 
 def point_values(point):
-    """SQL values: None for absence; explicit zero remains zero."""
+    """Return one point as 14 values: None for absence; explicit zero remains zero.
+
+    Order: latitude, longitude, altitude, speed, course; UTC year, month, day,
+    hour, minute, second; satellites used, fix quality, HDOP.
+    """
     position = point.position if point.HasField("position") else None
     dt = point.datetime_utc if point.HasField("datetime_utc") else None
     return (
@@ -69,6 +80,7 @@ def point_values(point):
           for name in ("altitude_m", "speed_kmh", "course_deg")),
         *(getattr(dt, name) if dt is not None else None
           for name in ("year", "month", "day", "hour", "minute", "second")),
-        point.satellites_used, point.fix_quality,
+        point.satellites_used,
+        point.fix_quality,
         point.hdop if point.HasField("hdop") else None,
     )

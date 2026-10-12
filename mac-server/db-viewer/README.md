@@ -20,7 +20,7 @@ The role has SELECT privileges, read-only transactions by default, and a
 30-second statement timeout. It cannot modify application tables.
 
 Expand **app** and open **gps_points** for GPS readings. The five physical tables
-and three derived views (`location`, `matched_gps_points`, `rides`) all belong to app. Hide Routines in the entity filter to
+and one derived view (`rides`) all belong to app. Hide Routines in the entity filter to
 avoid the many PostgreSQL/PostGIS/Timescale functions.
 
 Open **telemetry** for video references and detection counts. Sort

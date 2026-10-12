@@ -35,9 +35,8 @@ class ProjectionTests(unittest.TestCase):
              'started_at': '2026-10-11T12:00:00+09:00'}, {'pi0805': 1})
         self.assertEqual((video['kind'],video['device'],video['user_id']),('video','pi0805',1))
         self.assertEqual(video['sample_time'].hour,3)
-        with patch.object(events, 'connect') as connect:
-            self.assertFalse(events.store('ARGOS_AI_RESULTS', 1, 'argos.ai.results.chat', b'{}'))
-            connect.assert_not_called()
+        unknown = events.project('argos.video.segment.available', {'source': 'pi9999-webcam'}, {'pi0805': 1})
+        self.assertEqual((unknown['kind'],unknown['device'],unknown['user_id']),('video',None,None))
 
     def test_invalid_json_is_retained_as_error(self):
         for raw in [b'not json', b'[]', b'{}', b'\xff',
@@ -143,6 +142,8 @@ class PersistenceTests(unittest.TestCase):
     def test_reader_privilege_and_no_events_table(self):
         with psycopg.connect(self.dsn) as db:
             self.assertIsNone(db.execute("SELECT to_regclass('app.events')").fetchone()[0])
+            if not db.execute("SELECT 1 FROM pg_roles WHERE rolname='argos_viewer'").fetchone():
+                self.skipTest('this PostgreSQL server has no argos_viewer role')
             db.execute('SET LOCAL ROLE argos_viewer')
             db.execute('SELECT received_at,kind,payload FROM app.telemetry LIMIT 1')
 

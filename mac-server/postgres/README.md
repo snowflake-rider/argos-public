@@ -47,7 +47,9 @@ There is no test suite in this folder: the schema is exercised by the
 | telemetry | Detection counts and video clip references (UWB, radar and LoRa were removed on 2026-10-12; see Measurements) |
 | environment | STM32 room temperature, humidity and relative light, one row per board poll; not tied to a rider or ride |
 
-`location`, `matched_gps_points` and `rides` are read views. They store no extra rows.
+`rides` is the only view; it stores no rows of its own. The former `location` and
+`matched_gps_points` compatibility views were dropped (migration 040): read
+`gps_points` and filter on `is_raw`.
 GPS points outside a ride are kept for one minute, then removed by the every-minute
 job `app.delete_points_outside_rides` (see `timescaledb_information.jobs`); points
 that belong to a ride are kept.
@@ -92,7 +94,7 @@ and map matching across process restarts. The unused legacy
 `is_raw` distinguishes measured points from
 map-matched/inferred points. Unknown sensor values remain NULL, valid zero remains
 zero. The unused generated `location` geometry column and its spatial index were
-removed (migration 030); the `app.location` read view remains. `received_at`
+removed (migration 030). `received_at`
 is the database arrival time; `point_time` remains the original measurement time.
 
 | telemetry kind | Fields |

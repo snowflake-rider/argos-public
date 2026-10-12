@@ -9,7 +9,7 @@ its GPS to it through an SSH tunnel; the webcam recorder publishes clip events.
 | File | Purpose |
 |---|---|
 | `compose.yaml` | The broker (`nats`) and the ingestion container (`ingest`, built from `../ingest`) |
-| `setup.py` | Generates credentials and the broker configuration, starts both containers, creates missing streams |
+| `setup.py` | Generates credentials and the broker configuration, starts the broker, creates missing streams and the events consumer, then builds and starts `ingest` |
 | `verify.py` | Read-only permission check; writes its report to `validation.json` |
 | `validation.json` | Latest `verify.py` report |
 
@@ -75,6 +75,10 @@ python3 camera-stream/run-jetstream.py --seconds 600 --size 640x480 --fps 30
 ```
 
 `setup.py` requires the Python environment at `mac-server/ingest/.venv`.
+It is the only thing that creates streams. `argos-ingest` does not: started
+against a broker without them it exits with `JetStream stream ... does not
+exist` and Docker restarts it until `setup.py` has run. For that reason
+`setup.py` starts the broker and creates the streams before it starts `ingest`.
 It generates credentials outside the workspace at `~/.config/argos/jetstream`
 (directory mode 700) and binds each service's individual credential file read-only.
 Files are readable by container service UIDs; the host parent directory is private.

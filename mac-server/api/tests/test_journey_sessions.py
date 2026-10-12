@@ -15,6 +15,7 @@ from argos_api.store import Store
 from argos_api.sessions import Sessions
 from argos_api.google_auth import InvalidIdentity
 from argos_ingest.gps_pb2 import GpsBatch
+from argos_ingest.decoder import decode
 from argos_ingest.store import ingest
 from argos_ingest import events
 
@@ -67,7 +68,7 @@ class JourneyTests(unittest.TestCase):
         if when is not None:
             for key in ('year','month','day','hour','minute'):setattr(point.datetime_utc,key,getattr(when,key))
             point.datetime_utc.second=when.second+when.microsecond/1000000
-        ingest(self.dsn,value.SerializeToString())
+        ingest(self.dsn,decode(value.SerializeToString()))
 
     def rows(self):
         with psycopg.connect(self.dsn) as db:
@@ -214,6 +215,6 @@ class JourneyTests(unittest.TestCase):
     def test_inferred_points_survive_without_any_recording(self):
         with psycopg.connect(self.dsn) as db:
             db.execute("INSERT INTO app.gps_points(user_id,source_session_id,point_time,is_raw,lat,lon) VALUES (1,'r1-boot',now(),false,37,127),(1,'r1-boot',now(),false,37,127.001)")
-            db.execute('SET LOCAL ROLE argos_viewer')
-            self.assertEqual(db.execute('SELECT count(*) FROM app.matched_gps_points').fetchone()[0],2)
+            db.execute('SET LOCAL ROLE argos_api_reader')
+            self.assertEqual(db.execute('SELECT count(*) FROM app.gps_points WHERE NOT is_raw').fetchone()[0],2)
         self.assertEqual(self.rows(),[('r1-boot',None)]*2)

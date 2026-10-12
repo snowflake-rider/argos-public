@@ -1,4 +1,6 @@
 -- Current schema for a NEW empty Argos database. Existing DBs use numbered migrations.
+-- Five tables in schema app: users, sessions, gps_points, telemetry, environment.
+-- One view: rides. gps_points, telemetry and environment are TimescaleDB hypertables.
 CREATE EXTENSION IF NOT EXISTS timescaledb;
 CREATE EXTENSION IF NOT EXISTS postgis;
 
@@ -16,7 +18,7 @@ SET row_security = off;
 
 CREATE SCHEMA app;
 
-COMMENT ON SCHEMA app IS 'Argos application storage: users, sessions (user rides), gps_points and telemetry. location and matched_gps_points are compatibility views; rides lists the GPS points of each ride.';
+COMMENT ON SCHEMA app IS 'Argos application storage: users, sessions (user rides), gps_points, telemetry and environment. The rides view lists the GPS points of each ride.';
 
 SET default_tablespace = '';
 
@@ -118,28 +120,6 @@ COMMENT ON COLUMN app.gps_points.received_at IS 'Database arrival time and Times
 COMMENT ON COLUMN app.gps_points.device IS 'GPS source: pi0805 or pi2304; paired rider phone iphone08 or iphone23 respectively. Assigned by the authenticated ride, not a hardware identifier.';
 COMMENT ON COLUMN app.gps_points.horizontal_accuracy_m IS 'iPhone Core Location horizontal accuracy radius in metres. NULL for Pi receivers, which report hdop instead; the two are not interchangeable.';
 COMMENT ON COLUMN app.gps_points.details IS 'Original UTC components (including leap seconds/fraction), migration identity, or map-matching provenance. Not a deduplication key.';
--- Compatibility read views only: all GPS storage is in gps_points.
-CREATE VIEW app.location WITH (security_invoker=true) AS
-SELECT point_time AS recorded_at, received_at, lat AS latitude_deg, lon AS longitude_deg,
-       ground_speed_kmh AS speed_kmh, altitude_m, course_deg, satellites_used, fix_quality, hdop,
-       session_id, COALESCE((details->>'legacy_batch_id')::bigint,point_id) AS batch_id,
-       COALESCE((details->>'legacy_point_index')::integer,0) AS point_index,
-       (details->'utc'->>0)::integer AS utc_year, (details->'utc'->>1)::integer AS utc_month,
-       (details->'utc'->>2)::integer AS utc_day, (details->'utc'->>3)::integer AS utc_hour,
-       (details->'utc'->>4)::integer AS utc_minute, (details->'utc'->>5)::double precision AS utc_second,
-       point_id,user_id,device,source_session_id
-FROM app.gps_points WHERE is_raw;
-CREATE VIEW app.matched_gps_points WITH (security_invoker=true) AS
-SELECT p.user_id, COALESCE(p.details->>'source_session',p.source_session_id) AS source_session,
-       p.details->>'event_id' AS event_id, (p.details->>'point_index')::integer AS point_index,
-       (p.details->>'ts_ms')::bigint AS ts_ms, p.point_time AS recorded_at, p.received_at,
-       p.lat AS latitude_deg, p.lon AS longitude_deg,
-       (p.details->>'after_row')::bigint AS after_row, (p.details->>'before_row')::bigint AS before_row,
-       true AS inferred, true AS timestamps_inferred,
-       p.details->>'timestamp_method' AS timestamp_method,
-       (p.details->>'synthetic')::boolean AS synthetic,
-       (p.details->>'confidence')::double precision AS confidence,p.point_id,p.session_id
-FROM app.gps_points p WHERE NOT p.is_raw;
 -- One row per GPS point recorded during a ride, with its rider and ride times.
 CREATE VIEW app.rides WITH (security_invoker=true) AS
 SELECT s.session_id, u.username, s.started_at, s.stopped_at, p.point_time, p.device, p.is_raw,
@@ -207,11 +187,11 @@ DO $$ BEGIN
  END IF;
  IF EXISTS (SELECT FROM pg_roles WHERE rolname='grafana_reader') THEN
   GRANT USAGE ON SCHEMA app TO grafana_reader;
-  GRANT SELECT ON app.users,app.sessions,app.gps_points,app.location,app.matched_gps_points,app.rides,app.telemetry,app.environment TO grafana_reader;
+  GRANT SELECT ON app.users,app.sessions,app.gps_points,app.rides,app.telemetry,app.environment TO grafana_reader;
  END IF;
  IF EXISTS (SELECT FROM pg_roles WHERE rolname='argos_api_reader') THEN
   GRANT USAGE ON SCHEMA app TO argos_api_reader;
-  GRANT SELECT ON app.users,app.sessions,app.gps_points,app.location,app.matched_gps_points TO argos_api_reader;
+  GRANT SELECT ON app.users,app.sessions,app.gps_points TO argos_api_reader;
   GRANT SELECT,INSERT,UPDATE ON app.sessions TO argos_api_reader;
   GRANT INSERT ON app.gps_points TO argos_api_reader;
   EXECUTE format('GRANT USAGE ON SEQUENCE %s TO argos_api_reader',pg_get_serial_sequence('app.gps_points','point_id'));

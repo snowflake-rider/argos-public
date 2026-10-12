@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Create private broker credentials, start services, and provision JetStream."""
+"""Create private broker credentials, start the broker, create its streams, start ingest."""
 import asyncio
 import json
 import os
 from pathlib import Path
 import secrets
 import subprocess
+import time
 
 import nats
 from nats.js.api import ConsumerConfig, AckPolicy, RetentionPolicy, StorageType, DiscardPolicy
@@ -43,6 +44,11 @@ def credentials():
 
 
 async def provision(url='nats://127.0.0.1:4222'):
+    """Create the three streams and the events consumer when missing.
+
+    argos-ingest does not create streams: it exits until they exist. It does
+    create its own GPS consumers (rider1-postgres, rider2-postgres).
+    """
     nc = await nats.connect(url, **json.loads((SECRETS / 'admin.json').read_text()))
     js = nc.jetstream()
     try:
@@ -74,14 +80,18 @@ async def provision(url='nats://127.0.0.1:4222'):
 
 if __name__ == '__main__':
     credentials()
-    subprocess.run(['docker','compose','-f',str(ROOT/'compose.yaml'),'up','-d','--build'],check=True)
-    subprocess.run(['docker','compose','-f',str(ROOT/'compose.yaml'),'kill','-s','HUP','nats'],check=True)
+    compose = ['docker', 'compose', '-f', str(ROOT / 'compose.yaml')]
+    # The broker first, reloading its configuration in case the credentials changed.
+    subprocess.run([*compose, 'up', '-d', 'nats'], check=True)
+    subprocess.run([*compose, 'kill', '-s', 'HUP', 'nats'], check=True)
     # Short bounded readiness retries cover broker recreation.
-    import time
     for attempt in range(15):
         try:
             asyncio.run(provision())
             break
         except (OSError, nats.errors.NoServersError):
-            if attempt == 14: raise
+            if attempt == 14:
+                raise
             time.sleep(1)
+    # Then ingest, whose consumers need the streams to exist.
+    subprocess.run([*compose, 'up', '-d', '--build'], check=True)

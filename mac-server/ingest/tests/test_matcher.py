@@ -1,9 +1,8 @@
-import json
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
-from argos_ingest import matched, matcher
+from argos_ingest import match_store, matcher
 
 
 def fix(row, ts_ms, lat, lon, session="r1-ride"):
@@ -75,36 +74,50 @@ class TimedPointTests(unittest.TestCase):
         leg = [[step([[127.0, 37.0], [127.0001, 37.0], [127.0002, 37.0]])]]
         self.assertEqual(matcher.timed_points(response(leg), [A, b])[1]["ts_ms"], A["ts_ms"] + 501)
 
-    def test_event_passes_the_storage_contract(self):
-        event = matcher.build_event(1, [A, B], response(ONE_LEG))
-        decoded = matched.decode(json.dumps(event).encode(), "argos.rider1.gps.matched")
-        self.assertEqual(decoded["event_id"], "r1:r1-ride:10:12:bike-v2")
-        self.assertEqual(len(decoded["timed_points"]), 3)
+    def test_points_pass_the_storage_check(self):
+        match_store.check([A, B], 0.9, matcher.timed_points(response(ONE_LEG), [A, B]))
+        legs = ONE_LEG + [[step([[127.0004, 37.0], [127.0008, 37.0]])]]
+        match_store.check([A, B, C], 0.9, matcher.timed_points(response(legs), [A, B, C]))
+
+    def test_unusable_path_gives_no_points(self):
+        self.assertIsNone(matcher.timed_points(response(ONE_LEG), [A, dict(B, session="r1-other")]))
+        too_long = [[step([[127.0, 37.0 + i * 1e-9] for i in range(matcher.MAX_MATCH_POINTS + 1)])]]
+        self.assertIsNone(matcher.timed_points(response(too_long), [A, B]))
 
 
 class PairTests(unittest.TestCase):
     def run_pair(self, reply, a=A, b=B):
         with patch.object(matcher, "request_match", return_value=reply) as request, \
-                patch.object(matcher.matched, "ingest") as ingest:
-            return matcher.match_pair(1, a, b, "http://osrm"), request, ingest
+                patch.object(matcher.match_store, "store", return_value="event") as store:
+            return matcher.match_pair(1, a, b, "http://osrm", "test-dsn"), request, store
 
     def test_boundary_rejection_never_asks_osrm(self):
-        status, request, ingest = self.run_pair((True, response(ONE_LEG)), b=dict(B, session="r1-other"))
+        status, request, store = self.run_pair((True, response(ONE_LEG)), b=dict(B, session="r1-other"))
         self.assertEqual(status, "session_change")
         request.assert_not_called()
-        ingest.assert_not_called()
+        store.assert_not_called()
 
     def test_matched_pair_is_stored_once(self):
-        status, _, ingest = self.run_pair((True, response(ONE_LEG)))
+        status, _, store = self.run_pair((True, response(ONE_LEG)))
         self.assertEqual(status, "matched")
-        ingest.assert_called_once()
-        self.assertEqual(ingest.call_args.args[2], "argos.rider1.gps.matched")
+        store.assert_called_once()
+        dsn, rider, fixes, confidence, points = store.call_args.args
+        self.assertEqual((dsn, rider, fixes, confidence), ("test-dsn", 1, [A, B], 0.9))
+        self.assertEqual(points, matcher.timed_points(response(ONE_LEG), [A, B]))
+
+    def test_result_refused_by_the_store_is_final(self):
+        with patch.object(matcher, "request_match", return_value=(True, response(ONE_LEG))), \
+                patch.object(matcher.match_store, "store",
+                             side_effect=match_store.InvalidMatch("refused")), \
+                self.assertLogs(matcher.log, level="ERROR") as logs:
+            self.assertEqual(matcher.match_pair(1, A, B, "http://osrm", "test-dsn"), "rejected_by_store")
+        self.assertIn("Rider 1 pair 10-12 not stored: refused", logs.output[0])
 
     def test_no_match_is_final_but_unreachable_osrm_retries(self):
         self.assertEqual(self.run_pair((False, {"code": "NoMatch"}))[0], "no_match")
-        status, _, ingest = self.run_pair((False, None))
+        status, _, store = self.run_pair((False, None))
         self.assertIsNone(status)
-        ingest.assert_not_called()
+        store.assert_not_called()
         self.assertIsNone(self.run_pair((True, {"code": "Unexpected"}))[0])
 
 
@@ -120,9 +133,9 @@ class StepTests(unittest.TestCase):
         conn = MagicMock()
         conn.__enter__.return_value = conn
         conn.execute.return_value.fetchall.return_value = rows or self.rows()
-        with patch.object(matcher.psycopg, "connect", return_value=conn), \
+        with patch.object(matcher.db, "connect", return_value=conn), \
                 patch.object(matcher, "match_pair", side_effect=statuses) as pair:
-            return matcher.step(1, state, "http://osrm"), pair
+            return matcher.step(1, state, "http://osrm", "test-dsn"), pair
 
     def state(self):
         return {"cursor": 100, "since": None, "previous": {}, "deferrals": 0}
@@ -148,9 +161,10 @@ class StepTests(unittest.TestCase):
         self.assertEqual([(c.args[1]["row"], c.args[2]["row"]) for c in pair.call_args_list], [(201, 204), (202, 205)])
         self.assertEqual({d: f["row"] for d, f in state["previous"].items()}, {"pi0805": 204, "iphone08": 205})
 
-    def test_event_names_its_source_device(self):
-        phone = dict(A, device="iphone08", session="iphone-ride"), dict(B, device="iphone08", session="iphone-ride")
-        self.assertEqual(matcher.build_event(1, list(phone), response(ONE_LEG))["device"], "iphone08")
+    def test_fix_names_its_source_device_and_session(self):
+        (_, _), pair = self.run_step(["matched"], self.state())
+        fix = pair.call_args.args[2]
+        self.assertEqual((fix["device"], fix["session"], fix["ts_ms"]), ("pi0805", "r1-ride", 1700000010000))
 
 
 if __name__ == "__main__":

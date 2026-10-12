@@ -1,0 +1,12 @@
+"""Which Pi and which phone label belong to each rider.
+
+The only place in the API that knows the pairing. The database function
+`app.session_at` (postgres/sql/schema.sql) knows the same Pi-to-phone pairs.
+"""
+
+# Rider (app.users.user_id) -> the Raspberry Pi assigned to that rider.
+PI_BY_RIDER = {1: 'pi0805', 2: 'pi2304'}
+
+# Pi -> the `device` label stored with GPS uploaded by that rider's iPhone.
+# It names the pairing, not the phone hardware.
+PHONE_DEVICE_BY_PI = {'pi0805': 'iphone08', 'pi2304': 'iphone23'}

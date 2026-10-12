@@ -1,10 +1,16 @@
-"""Match raw GPS fixes to the bicycle network on the Mac and store the inferred points.
+"""Match raw GPS fixes to the bicycle network and store the inferred points.
 
-A port of the former Pi matcher (argos-pi jetstream/src/gps_match.c): the same
-pair-by-pair policy, timestamp method and stored row format. The Pis only send
-raw GPS; this worker reads committed raw fixes, asks the local OSRM engine and
-appends `is_raw=false` rows through `matched.ingest`. Every GPS source is
-matched, each as its own chain: a rider's Pi and paired phone are never mixed.
+For each rider this worker reads newly committed raw fixes from
+app.gps_points, asks the local OSRM engine about each consecutive pair, and
+appends the path between them as `is_raw=false` rows (match_store.py). Every
+GPS source is matched as its own chain: a rider's Pi and paired phone are never
+mixed in one pair.
+
+A fix is a dict with `row` (its point_id), `ts_ms`, `latitude`, `longitude`,
+`session` (its source_session_id) and `device`.
+
+The policy, timestamp method and stored row format are those of the former Pi
+matcher (argos-pi jetstream/src/gps_match.c). See MATCHED.md.
 """
 import asyncio
 import json
@@ -16,30 +22,37 @@ import urllib.request
 
 import psycopg
 
-from . import matched
+from . import db, match_store
+from .config import MAX_GAP_MS, MAX_MATCH_POINTS, MIN_CONFIDENCE, PHONE_DEVICES, RIDERS
 
-RIDERS = (1, 2)
-MAX_GAP_MS = 120000
-MAX_SPEED_MPS = 15.0
+# Which fixes are usable, and which pairs of them may be joined.
 MAX_HDOP = 10
 MAX_PHONE_ACCURACY_M = 25
+MAX_SPEED_MPS = 15.0
+# How OSRM is asked, and how far it may move a fix onto a road.
 SNAP_RADIUS_M = 15
 MAX_SNAP_DISTANCE_M = 50
-MAX_POINTS = 20000
-BATCH = 200
+MAX_RESPONSE_BYTES = 512 * 1024
+# The worker loop: raw rows read per step, and retries before a pair is skipped.
+BATCH_ROWS = 200
 MAX_DEFERRALS = 30
-PHONES = ("iphone08", "iphone23")
 log = logging.getLogger(__name__)
 
 
 def distance(lat1, lon1, lat2, lon2):
-    rad = 0.017453292519943295
-    a, b = math.sin((lat2 - lat1) * rad / 2), math.sin((lon2 - lon1) * rad / 2)
-    return 12742000 * math.asin(math.sqrt(min(1, a * a + math.cos(lat1 * rad) * math.cos(lat2 * rad) * b * b)))
+    """Great-circle distance in metres (haversine)."""
+    rad = math.pi / 180
+    a = math.sin((lat2 - lat1) * rad / 2)
+    b = math.sin((lon2 - lon1) * rad / 2)
+    h = a * a + math.cos(lat1 * rad) * math.cos(lat2 * rad) * b * b
+    return 12742000 * math.asin(math.sqrt(min(1, h)))
 
 
 def boundary(a, b):
-    """None means a bounded, plausible transition; otherwise never bridge it."""
+    """Why fixes a and b must not be joined, or None when they may be.
+
+    None means a bounded, plausible transition; otherwise never bridge it.
+    """
     if a["session"] != b["session"]:
         return "session_change"
     if b["ts_ms"] // 1000 <= a["ts_ms"] // 1000:
@@ -47,28 +60,37 @@ def boundary(a, b):
     gap = b["ts_ms"] - a["ts_ms"]
     if gap > MAX_GAP_MS:
         return "gap_too_long"
-    if distance(a["latitude"], a["longitude"], b["latitude"], b["longitude"]) / (gap / 1000) > MAX_SPEED_MPS:
+    metres = distance(a["latitude"], a["longitude"], b["latitude"], b["longitude"])
+    if metres / (gap / 1000) > MAX_SPEED_MPS:
         return "implausible_speed"
     return None
 
 
 def number(value, low, high):
+    """True for a finite int or float (not a bool) between low and high."""
     return type(value) in (int, float) and math.isfinite(value) and low <= value <= high
 
 
 def coordinate(value):
+    """True for a [longitude, latitude] pair, the order OSRM uses."""
     return (isinstance(value, list) and len(value) == 2
             and number(value[0], -180, 180) and number(value[1], -90, 90))
 
 
 def line(value):
-    points = value.get("coordinates") if isinstance(value, dict) else None
-    return (isinstance(value, dict) and value.get("type") == "LineString" and isinstance(points, list)
-            and 2 <= len(points) <= MAX_POINTS and all(coordinate(p) for p in points))
+    """True for a GeoJSON LineString with a usable number of coordinates."""
+    if not isinstance(value, dict) or value.get("type") != "LineString":
+        return False
+    points = value.get("coordinates")
+    return (isinstance(points, list) and 2 <= len(points) <= MAX_MATCH_POINTS
+            and all(coordinate(p) for p in points))
 
 
 def validate(response, fixes):
-    """Only "matched" permits using the returned geometry as an inference."""
+    """Classify OSRM's answer for `fixes`. Returns a status string.
+
+    Only "matched" permits using the returned geometry as an inference.
+    """
     count = len(fixes)
     if not isinstance(response, dict) or count < 2:
         return "invalid_response"
@@ -76,33 +98,41 @@ def validate(response, fixes):
         return "no_match"
     if response.get("code") != "Ok":
         return "invalid_response"
-    routes, trace = response.get("matchings"), response.get("tracepoints")
+    routes = response.get("matchings")
+    trace = response.get("tracepoints")
+    # One matching means OSRM joined all fixes into a single path.
     if not isinstance(routes, list) or len(routes) != 1:
         return "split_match"
     route = routes[0] if isinstance(routes[0], dict) else {}
     legs = route.get("legs")
     if not number(route.get("confidence"), 0, 1):
         return "invalid_response"
-    if route["confidence"] < 0.5:
+    if route["confidence"] < MIN_CONFIDENCE:
         return "low_confidence"
-    if (not isinstance(trace, list) or len(trace) != count or not isinstance(legs, list)
-            or len(legs) != count - 1 or not line(route.get("geometry"))):
+    # One tracepoint per fix and one leg between each consecutive pair.
+    if (not isinstance(trace, list) or len(trace) != count
+            or not isinstance(legs, list) or len(legs) != count - 1
+            or not line(route.get("geometry"))):
         return "invalid_response"
     for i, point in enumerate(trace):
         if not isinstance(point, dict):
             return "unmatched_point"
-        if (not number(point.get("matchings_index"), 0, 0) or not number(point.get("waypoint_index"), i, i)
-                or not coordinate(point.get("location")) or not number(point.get("distance"), 0, 1e9)):
+        if (not number(point.get("matchings_index"), 0, 0)
+                or not number(point.get("waypoint_index"), i, i)
+                or not coordinate(point.get("location"))
+                or not number(point.get("distance"), 0, 1e9)):
             return "invalid_response"
         if point["distance"] > MAX_SNAP_DISTANCE_M:
             return "snap_too_far"
-        if not i:
+        if i == 0:
             continue
+        # The leg that ends at this fix.
         leg = legs[i - 1] if isinstance(legs[i - 1], dict) else {}
         steps = leg.get("steps")
         if not number(leg.get("distance"), 0, 1e7) or not isinstance(steps, list) or not steps:
             return "invalid_response"
-        if leg["distance"] / ((fixes[i]["ts_ms"] - fixes[i - 1]["ts_ms"]) / 1000) > MAX_SPEED_MPS:
+        seconds = (fixes[i]["ts_ms"] - fixes[i - 1]["ts_ms"]) / 1000
+        if leg["distance"] / seconds > MAX_SPEED_MPS:
             return "implausible_speed"
         for step in steps:
             if not isinstance(step, dict) or step.get("mode") not in ("cycling", "pushing bike"):
@@ -112,150 +142,195 @@ def validate(response, fixes):
     return "matched"
 
 
-def timed_points(response, fixes):
-    """Uniform time per coordinate between each observation pair, rounded to the ms.
+def leg_coordinates(leg):
+    """The coordinates along one leg; a step's start repeating the previous end is dropped.
 
-    Shared step/leg endpoints are emitted once; stationary legs keep both times.
+    Returns None when the leg has no coordinates or too many.
+    """
+    coordinates = []
+    for step in leg["steps"]:
+        for position in step["geometry"]["coordinates"]:
+            if coordinates and coordinates[-1] == position:
+                continue
+            coordinates.append(position)
+            if len(coordinates) > MAX_MATCH_POINTS:
+                return None
+    if not coordinates:
+        return None
+    if len(coordinates) == 1:
+        # A stationary pair still gets a point at each of its two times.
+        coordinates.append(coordinates[0])
+    return coordinates
+
+
+def timed_points(response, fixes):
+    """Give every coordinate of a validated OSRM path a time. Returns a list of points.
+
+    Uniform time per coordinate between each pair of fixes, rounded to the ms:
+    coordinate j of n receives t0 + round(j * (t1 - t0) / (n - 1)). Shared
+    step/leg endpoints are emitted once; stationary legs keep both times.
     Returns None when the path cannot be used.
     """
     result = []
+    legs = response["matchings"][0]["legs"]
     for i in range(1, len(fixes)):
-        if boundary(fixes[i - 1], fixes[i]):
+        before, after = fixes[i - 1], fixes[i]
+        if boundary(before, after):
             return None
-        coordinates, previous = [], None
-        for step in response["matchings"][0]["legs"][i - 1]["steps"]:
-            for position in step["geometry"]["coordinates"]:
-                if previous is not None and previous == position:
-                    continue
-                coordinates.append(position)
-                previous = position
-                if len(coordinates) > MAX_POINTS:
-                    return None
-        if not coordinates:
+        coordinates = leg_coordinates(legs[i - 1])
+        if coordinates is None:
             return None
-        if len(coordinates) == 1:
-            coordinates.append(coordinates[0])
-        n, elapsed = len(coordinates), fixes[i]["ts_ms"] - fixes[i - 1]["ts_ms"]
+        n = len(coordinates)
+        elapsed = after["ts_ms"] - before["ts_ms"]
         for j, (lon, lat) in enumerate(coordinates):
             # OSRM may trim adjacent legs to slightly different positions; only an
             # exactly repeated coordinate is dropped at the shared observation.
             if i > 1 and j == 0 and result[-1]["longitude"] == lon and result[-1]["latitude"] == lat:
                 continue
-            if len(result) >= MAX_POINTS:
+            if len(result) >= MAX_MATCH_POINTS:
                 return None
-            result.append({"point_index": len(result), "after_row": fixes[i - 1]["row"],
-                           "before_row": fixes[i]["row"],
-                           "ts_ms": fixes[i - 1]["ts_ms"] + (elapsed * j + (n - 1) // 2) // (n - 1),
-                           "latitude": lat, "longitude": lon})
+            result.append({
+                "point_index": len(result),
+                "after_row": before["row"],
+                "before_row": after["row"],
+                # Integer arithmetic for round(elapsed * j / (n - 1)).
+                "ts_ms": before["ts_ms"] + (elapsed * j + (n - 1) // 2) // (n - 1),
+                "latitude": lat,
+                "longitude": lon,
+            })
     return result
 
 
-def build_event(rider, fixes, response):
-    """The schema-v2 event `matched.ingest` validates and stores. Rows are Mac point IDs."""
-    points = timed_points(response, fixes)
-    if points is None:
-        return None
-    route = response["matchings"][0]
-    return {
-        "schema_version": 2, "type": "gps.bicycle_match", "rider_id": rider,
-        "event_id": f"r{rider}:{fixes[0]['session']}:{fixes[0]['row']}:{fixes[-1]['row']}:bike-v2",
-        "source_session": fixes[0]["session"], "device": fixes[0].get("device"),
-        "status": "matched", "synthetic": False,
-        "inferred": True, "timestamps_inferred": True, "timestamp_method": "uniform_index_v1",
-        "confidence": route["confidence"], "geometry": route["geometry"],
-        "observations": [{"source_row": f["row"], "ts_ms": f["ts_ms"], "latitude": f["latitude"],
-                          "longitude": f["longitude"]} for f in fixes],
-        "timed_points": points,
-    }
-
-
 def request_match(base_url, fixes, timeout=10):
-    """Return (ok, response). OSRM answers NoMatch/NoSegment with HTTP 400 and JSON."""
-    url = (f"{base_url}/match/v1/bike/" + ";".join(f"{f['longitude']:.8f},{f['latitude']:.8f}" for f in fixes)
-           + "?overview=full&geometries=geojson&steps=true&tidy=false&gaps=ignore&timestamps="
-           + ";".join(str(f["ts_ms"] // 1000) for f in fixes)
-           + "&radiuses=" + ";".join(str(SNAP_RADIUS_M) for _ in fixes))
+    """Ask OSRM to match `fixes`. Returns (ok, response).
+
+    OSRM answers NoMatch/NoSegment with HTTP 400 and a JSON body, so `ok` is
+    False with a response then. The response is None when OSRM is unreachable
+    or its answer is too large or not JSON.
+    """
+    positions = ";".join(f"{f['longitude']:.8f},{f['latitude']:.8f}" for f in fixes)
+    seconds = ";".join(str(f["ts_ms"] // 1000) for f in fixes)
+    radiuses = ";".join(str(SNAP_RADIUS_M) for _ in fixes)
+    url = (f"{base_url}/match/v1/bike/{positions}"
+           "?overview=full&geometries=geojson&steps=true&tidy=false&gaps=ignore"
+           f"&timestamps={seconds}&radiuses={radiuses}")
+    # No proxy: OSRM is a local service.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(url, timeout=timeout) as reply:
-            body, ok = reply.read(512 * 1024 + 1), True
+            body = reply.read(MAX_RESPONSE_BYTES + 1)
+            ok = True
     except urllib.error.HTTPError as error:
-        body, ok = error.read(512 * 1024 + 1), False
+        body = error.read(MAX_RESPONSE_BYTES + 1)
+        ok = False
     except OSError:
         return False, None
+    if len(body) > MAX_RESPONSE_BYTES:
+        return ok, None
     try:
-        return ok, json.loads(body) if len(body) <= 512 * 1024 else None
+        return ok, json.loads(body)
     except ValueError:
         return ok, None
 
 
-def match_pair(rider, a, b, base_url, dsn=""):
-    """Return a status string, or None to retry the same pair later."""
+def match_pair(rider, a, b, base_url, dsn):
+    """Match fixes a and b and store the path between them.
+
+    Returns a status string, or None to retry the same pair later.
+    """
     status = boundary(a, b)
     if status:
         return status
-    ok, response = request_match(base_url, [a, b])
-    status = validate(response, [a, b])
+    fixes = [a, b]
+    ok, response = request_match(base_url, fixes)
+    status = validate(response, fixes)
     if (not ok and status != "no_match") or status == "invalid_response":
         return None
     if status != "matched":
         return status
-    event = build_event(rider, [a, b], response)
-    if event is None:
+    points = timed_points(response, fixes)
+    if points is None:
         return "invalid_geometry"
+    confidence = response["matchings"][0]["confidence"]
     try:
-        matched.ingest(dsn, json.dumps(event).encode(), f"argos.rider{rider}.gps.matched")
-    except matched.InvalidMatch as exc:
+        event_id = match_store.store(dsn, rider, fixes, confidence, points)
+    except match_store.InvalidMatch as exc:
         log.error("Rider %s pair %s-%s not stored: %s", rider, a["row"], b["row"], exc)
         return "rejected_by_store"
-    log.info("Matched %s (%d points, confidence=%.3f)", event["event_id"], len(event["timed_points"]),
-             event["confidence"])
+    log.info("Matched %s (%d points, confidence=%.3f)", event_id, len(points), confidence)
     return "matched"
 
 
 def start_state(conn, rider):
-    """Begin at the newest raw point; earlier history is never backfilled."""
-    row = conn.execute("""SELECT coalesce(max(point_id),0), clock_timestamp() FROM app.gps_points
-        WHERE user_id=%s AND is_raw AND received_at > clock_timestamp() - interval '10 minutes'""", (rider,)).fetchone()
+    """Begin at the newest raw point; earlier history is never backfilled.
+
+    The state of one rider's loop: `cursor` and `since` are the point_id and
+    arrival time of the last raw row read, `previous` the last usable fix of
+    each device, `deferrals` how often the current pair has been retried.
+    """
+    row = conn.execute(
+        """SELECT coalesce(max(point_id), 0), clock_timestamp() FROM app.gps_points
+           WHERE user_id=%s AND is_raw
+             AND received_at > clock_timestamp() - interval '10 minutes'""",
+        (rider,)).fetchone()
     return {"cursor": row[0], "since": row[1], "previous": {}, "deferrals": 0}
 
 
-def step(rider, state, base_url, dsn=""):
-    """Process newly committed raw points for one rider. Returns (state, caught_up)."""
-    with psycopg.connect(dsn, connect_timeout=5) as conn:
+def usable(device, lat, lon, point_time, hdop, accuracy):
+    """True for a raw row with a position, a time and good enough quality."""
+    if lat is None or lon is None or point_time is None:
+        return False
+    # A Pi receiver reports HDOP; a phone reports an accuracy radius instead.
+    if device in PHONE_DEVICES:
+        return accuracy is not None and accuracy <= MAX_PHONE_ACCURACY_M
+    return hdop is not None and hdop <= MAX_HDOP
+
+
+def step(rider, state, base_url, dsn):
+    """Process newly committed raw points for one rider. Returns (state, caught_up).
+
+    `caught_up` is True when the loop should wait before the next step.
+    """
+    with db.connect(dsn) as conn:
         conn.execute("SET statement_timeout = '10s'")
         if state is None:
             state = start_state(conn, rider)
-        rows = conn.execute("""SELECT point_id, received_at, point_time, lat, lon, hdop, source_session_id,
-                   device, horizontal_accuracy_m
-            FROM app.gps_points WHERE user_id=%s AND is_raw AND received_at >= %s AND point_id > %s
-            ORDER BY point_id LIMIT %s""", (rider, state["since"], state["cursor"], BATCH)).fetchall()
+        rows = conn.execute(
+            """SELECT point_id, received_at, point_time, lat, lon, hdop, source_session_id,
+                      device, horizontal_accuracy_m
+               FROM app.gps_points
+               WHERE user_id=%s AND is_raw AND received_at >= %s AND point_id > %s
+               ORDER BY point_id LIMIT %s""",
+            (rider, state["since"], state["cursor"], BATCH_ROWS)).fetchall()
     for point_id, received_at, point_time, lat, lon, hdop, session, device, accuracy in rows:
-        # A Pi receiver reports HDOP; a phone reports an accuracy radius instead.
-        quality = (accuracy is not None and accuracy <= MAX_PHONE_ACCURACY_M) if device in PHONES else (
-            hdop is not None and hdop <= MAX_HDOP)
-        if quality and lat is not None and lon is not None and point_time is not None:
+        if usable(device, lat, lon, point_time, hdop, accuracy):
             fix = {"row": point_id, "ts_ms": int(point_time.timestamp() * 1000 + 0.5),
                    "latitude": lat, "longitude": lon, "session": session, "device": device}
             previous = state["previous"].get(device)
             if previous is not None:
                 status = match_pair(rider, previous, fix, base_url, dsn)
                 if status is None and state["deferrals"] < MAX_DEFERRALS:
+                    # Leave the cursor before this row, so the pair is tried again.
                     state["deferrals"] += 1
                     return state, True
                 if status is None:
                     log.error("Rider %s pair %s-%s skipped: OSRM gave no usable answer",
                               rider, previous["row"], point_id)
                 elif status != "matched":
-                    log.info("Rider %s %s pair %s-%s not matched: %s", rider, device, previous["row"], point_id, status)
-            state["previous"][device], state["deferrals"] = fix, 0
-        state["cursor"], state["since"] = point_id, received_at
-    return state, len(rows) < BATCH
+                    log.info("Rider %s %s pair %s-%s not matched: %s",
+                             rider, device, previous["row"], point_id, status)
+            state["previous"][device] = fix
+            state["deferrals"] = 0
+        state["cursor"] = point_id
+        state["since"] = received_at
+    return state, len(rows) < BATCH_ROWS
 
 
-async def run(stop, base_url=None, dsn=""):
-    """Match every rider until stopped. An empty DSN uses the PG* environment."""
-    base_url = (base_url or os.environ.get("ARGOS_OSRM_URL", "http://host.docker.internal:15000")).rstrip("/")
+async def run(stop, dsn, base_url=None):
+    """Match every rider until `stop` is set. OSRM is at `base_url` or ARGOS_OSRM_URL."""
+    if base_url is None:
+        base_url = os.environ.get("ARGOS_OSRM_URL", "http://host.docker.internal:15000")
+    base_url = base_url.rstrip("/")
 
     async def rider_loop(rider):
         state = None
@@ -266,6 +341,7 @@ async def run(stop, base_url=None, dsn=""):
             except psycopg.Error as exc:
                 log.error("Rider %s matching deferred: %s", rider, type(exc).__name__)
             if caught_up:
+                # Wait a second for new points, or less if asked to stop.
                 try:
                     await asyncio.wait_for(stop.wait(), 1)
                 except asyncio.TimeoutError:

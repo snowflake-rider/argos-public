@@ -16,16 +16,17 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         connection = MagicMock(drain=AsyncMock())
         connection.jetstream = MagicMock()
 
-        async def consume(js, stream, durable, stop, dsn=None):
+        async def consume(js, stream, durable, stop, dsn):
+            self.events_dsn = dsn
             await stop.wait()
 
-        async def match(stop, base_url=None, dsn=""):
-            self.matched_started = True
+        async def match(stop, dsn, base_url=None):
+            self.matcher_dsn = dsn
             await stop.wait()
 
         patches = [patch.dict(os.environ, ENV), patch.object(service, "subscribe", subscribe),
                    patch.object(service.nats, "connect", AsyncMock(return_value=connection)),
-                   patch.object(service.events, "connect", MagicMock()),
+                   patch.object(service.db, "connect", MagicMock()),
                    patch.object(service.events, "consume", consume),
                    patch.object(service.matcher, "run", match),
                    patch.object(service.json, "loads", return_value={})]
@@ -40,10 +41,16 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         ended.set_result(None)
         subscribe, workers, connection = await self.start([ended, loop.create_future()])
         self.assertFalse(await service.run())
-        self.assertEqual([call.args[2:] for call in subscribe.await_args_list], [
-            ("argos.rider1.gps.batch", "ARGOS_RIDER1_GPS", "rider1-postgres", None, 1),
-            ("argos.rider2.gps.batch", "ARGOS_RIDER2_GPS", "rider2-postgres", None, 2)])
-        self.assertTrue(self.matched_started)
+        self.assertEqual([call.kwargs for call in subscribe.await_args_list], [
+            dict(subject="argos.rider1.gps.batch", stream="ARGOS_RIDER1_GPS",
+                 durable="rider1-postgres", expected_user_id=1),
+            dict(subject="argos.rider2.gps.batch", stream="ARGOS_RIDER2_GPS",
+                 durable="rider2-postgres", expected_user_id=2)])
+        # GPS and events log in as POSTGRES_USER; the matcher as its own PG* role.
+        gps_dsn = subscribe.await_args.args[0]
+        self.assertIn("user=u", gps_dsn)
+        self.assertEqual(self.events_dsn, gps_dsn)
+        self.assertEqual(self.matcher_dsn, service.db.MATCHER_DSN)
         for worker in workers:
             worker.close.assert_awaited_once()
         connection.drain.assert_awaited_once()

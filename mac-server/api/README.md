@@ -12,10 +12,25 @@ not call OSRM**: map matching is done by `argos-ingest`, and the API only reads
 the matched rows. It holds no state, so either replica can answer any request.
 The Pis never call it. The machine-readable contract is [openapi.json](openapi.json).
 
+## Source
+
+| File | What it holds |
+|---|---|
+| `argos_api/app.py` | The HTTP layer: the access table, request validation, the routes and error replies |
+| `argos_api/store.py` | The connection pool and the plain reads (health, rider lookup, latest position, room reading, recent fixes) |
+| `argos_api/sessions.py` | Rides: Start, Pause, Resume, Finish, expiry and phone GPS upload (the only writes) |
+| `argos_api/history.py` | Finished rides and their routes; the route query is commented step by step |
+| `argos_api/commentary.py` | The spoken line about the other rider (pure functions) |
+| `argos_api/devices.py` | The rider → Pi and Pi → phone-label pairing, defined once |
+| `argos_api/google_auth.py` | Google ID token verification |
+| `argos_api/__main__.py` | Starts waitress |
+
 ## Authentication
 
 Both families send `Authorization: Bearer …`; the path decides which one applies
-(`authenticate()` in `argos_api/app.py`).
+(the `RIDER_PATHS` table and `authenticate()` in `argos_api/app.py`). The check
+runs before routing, so a missing path answers like an existing one until the
+caller is authenticated.
 
 | Family | Credential | Used by | Methods |
 |---|---|---|---|
@@ -25,7 +40,7 @@ Both families send `Authorization: Bearer …`; the path decides which one appli
 - **Rider:** the server checks Google's signature, issuer, expiry, the iOS client
   audience (`ARGOS_IOS_GOOGLE_CLIENT_ID`) and the verified email, then requires an
   active `app.users` row whose `userid` is that email and whose Pi is the one
-  assigned to that rider (1 → `pi0805`, 2 → `pi2304`). Every read and write is
+  assigned to that rider (1 → `pi0805`, 2 → `pi2304`; `argos_api/devices.py`). Every read and write is
   scoped to that rider; no `user_id` is accepted from the caller. Failures: 401
   (token), 403 (not an active rider), 503 (sign-in not configured or Google unreachable).
 - **Internal:** `user_id` is a filter, not an authorization. The token cannot
@@ -47,12 +62,9 @@ Both secrets and the database password live in `~/.config/argos/api/api.env`
 | `/v1/commentary` | POST | rider | iOS `Sources/RideCommentary.swift` |
 | `/v1/environment/latest` | GET | rider | iOS `Sources/RoomEnvironment.swift` |
 | `/v1/gps/latest?user_id=N` | GET | internal | `mac-server/light/argos_light.py`; STM32 feed `argos-reverse-geocoding/argos_reverse/clients.py` |
-| `/v1/users` | GET | internal | none (deprecated) |
-| `/v1/gps/sessions` | GET | internal | none (deprecated) |
-| `/v1/gps/points` | GET | internal | none (deprecated) |
 
-The three deprecated routes have no known caller and are planned for removal.
-Errors are always `{"error": {"code", "message"}}`; unknown or repeated query
+The caller-less `/v1/users`, `/v1/gps/sessions` and `/v1/gps/points` were removed
+on 2026-10-12. Errors are always `{"error": {"code", "message"}}`; unknown or repeated query
 parameters return 400; a database failure returns 503 with `Retry-After: 5`.
 Every response carries `Cache-Control: no-store`.
 
@@ -146,7 +158,9 @@ last day: `device`, `temperature_c`, `humidity_pct`, nullable `light_pct`
 ```
 
 The newest raw point of the rider by measurement time, **including points outside
-a ride** and from either the Pi or the phone. Use the position as current only
+a ride** and from either the Pi or the phone. It is read straight from
+`app.gps_points` (`is_raw`); the field names are kept for the two callers:
+`batch_id` is the point's `point_id` and `point_index` is always 0. Use the position as current only
 when `has_fix` is true and `stale` is false: a point 10 seconds old or more, or
 with a missing or future measurement time, is stale. A known rider without points
 returns 200 with `point: null`; an unknown `user_id` returns 404. `batch_id` is a
@@ -184,7 +198,7 @@ sidecar too (`--profile tailscale up -d --no-deps --force-recreate tailscale`).
 ### Database role
 
 `sql/reader.sql` creates the login `argos_api_reader` and gives it every right on
-schema `app` (tables, views, sequences, functions, and objects the owner creates
+schema `app` (tables, the `rides` view, sequences, functions, and objects the owner creates
 later). The name is historical: the role also writes sessions and phone GPS. It
 is applied by `setup.py` (live) and by `sim-stack/simctl` (simulation), each of
 which wraps it in one transaction and sets the password. The schema itself comes

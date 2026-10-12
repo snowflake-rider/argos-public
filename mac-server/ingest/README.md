@@ -11,11 +11,12 @@ decoder → PostgreSQL `app.gps_points`.
 
 | Path | Purpose |
 |---|---|
-| `argos_ingest/service.py` | Container entry point: rider 1 and 2 GPS consumers, the `ARGOS_EVENTS` consumer and the map matcher in one process |
+| `argos_ingest/service.py` | The only entry point (`python -m argos_ingest.service`): rider 1 and 2 GPS consumers, the `ARGOS_EVENTS` consumer and the map matcher in one process. Start reading here |
 | `argos_ingest/consumer.py`, `decoder.py`, `store.py` | One GPS consumer: receive, decode `GpsBatch`, insert |
 | `argos_ingest/events.py` | `ARGOS_EVENTS` consumer, writes `app.telemetry` |
-| `argos_ingest/matcher.py`, `matched.py` | Map matching and storage of its result; see [MATCHED.md](MATCHED.md) |
-| `argos_ingest/__main__.py` | One GPS consumer on its own, for an isolated test broker |
+| `argos_ingest/matcher.py`, `match_store.py` | Map matching (policy, OSRM, worker loop) and the check and insert of its result; see [MATCHED.md](MATCHED.md) |
+| `argos_ingest/config.py` | Names and limits shared by the modules: riders, device names, session ID length, matching limits |
+| `argos_ingest/db.py` | The two database logins and the advisory locks, each with what it serialises |
 | `proto/gps.proto`, `argos_ingest/gps_pb2.py` | Wire contract (same proto2 labels, field numbers, types and package as the Pi) and its checked-in bindings |
 | `setup-matched-role.py` | Provisions the map matcher's database role |
 | `Dockerfile`, `requirements.txt` | Image; it contains only `requirements.txt` and `argos_ingest/` |
@@ -41,8 +42,12 @@ docker compose -f nats/compose.yaml logs --tail 20 ingest
 Before rebuilding, check that the running container matches this source: other
 work may have left undeployed edits here.
 
-PostgreSQL credentials come from the existing `postgres/postgres.env` file.
-The receiver runs as an unprivileged container user and connects over the
+The container logs in to PostgreSQL as two roles, both defined in
+`argos_ingest/db.py`. The GPS and events consumers use `POSTGRES_USER` and
+`POSTGRES_PASSWORD` from the existing `postgres/postgres.env` file. The map
+matcher uses the restricted `argos_matched_ingest` role through the standard
+`PGUSER` and `PGPASSWORD` variables. `PGHOST`, `PGPORT` and `PGDATABASE` apply to
+both. The receiver runs as an unprivileged container user and connects over the
 existing Docker network. Both services restart automatically with Docker.
 
 Connection contract, one stream per rider (`N` is 1 or 2):
@@ -58,11 +63,13 @@ Connection contract, one stream per rider (`N` is 1 or 2):
 | Limits | 1 MiB payload, 10,000 points, 512 UTF-8 bytes for session ID |
 
 The local broker persists JetStream files in the `argos-nats_nats-data` Docker
-volume. `nats/setup.py` creates the streams; the receiver also creates a missing
-one. Each has a 1 GiB limit and rejects
-new publishes when full, rather than evicting stored messages. `nats/setup.py`
-gives the GPS streams a one-day maximum age, so acknowledged messages age out on
-their own. Existing streams are used without changing their configuration.
+volume. Only `nats/setup.py` creates the streams: the receiver does not, and
+exits with `JetStream stream ... does not exist` until they are there (Docker
+restarts it). It does create its own durable consumer on an existing stream.
+Each GPS stream has a 1 GiB limit, rejects new publishes when full rather than
+evicting stored messages, and has a one-day maximum age, so acknowledged
+messages age out on their own. Existing streams are used without changing their
+configuration.
 
 `NATS_BIND_IP` controls the broker's host binding; default is `127.0.0.1`.
 For a source on a trusted private LAN, set it to the Mac's private LAN address
@@ -128,7 +135,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-With no test variables set this runs the unit tests only (55 tests, 21 skipped
+With no test variables set this runs the unit tests only (69 tests, 26 skipped
 on 2026-10-12) and touches no database or broker. Never point the variables
 below at the live database or broker.
 
@@ -138,22 +145,12 @@ database, since tests initialize the canonical schema and insert synthetic recor
 integration test. It creates and removes a unique stream. Tests cover optional
 presence, fractional seconds, required nested fields, invalid floats, malformed
 wire data, unknown fields, concurrent retries, transaction rollback, SQL
-precision, delayed redelivery, invalid messages, and durable offline resume.
+precision, delayed redelivery, invalid messages, a missing stream, and durable
+offline resume.
 
-`python -m argos_ingest` runs one GPS consumer outside the container, for an
-isolated test broker. It needs standard `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`
-settings and database `argos`, or `ARGOS_DATABASE_URL` as a connection string:
-
-```sh
-NATS_URL=nats://127.0.0.1:14223 .venv/bin/python -m argos_ingest \
-  --subject sim.gps.test --stream TEST_GPS --durable test-postgres
-```
-
-`--subject`, `--stream` and `--durable` (or `NATS_SUBJECT`, `NATS_STREAM`,
-`NATS_DURABLE`) are required; a missing stream is created, so do not point this
-at the live broker. `--expected-user-id` (or `ARGOS_EXPECTED_USER_ID`) optionally
-enforces one rider's user ID. `NATS_TOKEN` is supported when the broker uses token authentication.
-Use `tls://` URLs for a TLS broker with a system-trusted certificate.
+There is no way to run one consumer on its own: the standalone
+`python -m argos_ingest` entry point was removed on 2026-10-12. To run the whole
+pipeline without hardware, use the [simulated stack](../sim-stack/README.md).
 
 Regenerate bindings with protoc 36.2:
 

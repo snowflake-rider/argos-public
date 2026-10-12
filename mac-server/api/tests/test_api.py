@@ -10,11 +10,29 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 from psycopg.conninfo import make_conninfo
 
-from argos_api.app import create_app, encode_cursor
+from argos_api import devices
+from argos_api.app import InvalidRequest, RIDER_PATHS, canonical_uuid, create_app
+from argos_api.google_auth import InvalidIdentity
 from argos_api.store import Store
 
 TOKEN = "a" * 64
 AUTH = {"Authorization": "Bearer " + TOKEN}
+
+
+def raise_invalid():
+    raise InvalidIdentity()
+
+
+class _Yield:
+    """A context manager that yields one prepared object."""
+    def __init__(self, value):
+        self.value = value
+
+    def __enter__(self):
+        return self.value
+
+    def __exit__(self, *exc):
+        return False
 
 
 class BoundaryTests(unittest.TestCase):
@@ -23,13 +41,115 @@ class BoundaryTests(unittest.TestCase):
         self.client = create_app(self.store, TOKEN).test_client()
 
     def test_authentication_and_read_only_http(self):
-        for path in ("/v1/users", "/v1/gps/sessions", "/v1/gps/points", "/v1/gps/latest?user_id=1", "/missing"):
+        for path in ("/v1/gps/latest?user_id=1", "/v1/users", "/missing"):
             for headers in ({}, {"Authorization": "Bearer wrong"}, {"Authorization": "Bearer é"}):
-                self.assertEqual(self.client.get(path, headers=headers).status_code, 401)
+                response = self.client.get(path, headers=headers)
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.headers["WWW-Authenticate"], "Bearer")
+                self.assertEqual(response.json, {"error": {"code": "unauthorized",
+                                                           "message": "valid bearer token required"}})
         for method in ("post", "put", "patch", "delete", "options"):
-            self.assertEqual(getattr(self.client, method)("/v1/users", headers=AUTH).status_code, 405)
-        self.store.users.assert_not_called()
+            response = getattr(self.client, method)("/v1/gps/latest?user_id=1", headers=AUTH)
+            self.assertEqual(response.status_code, 405)
+            self.assertEqual(response.json["error"], {"code": "method_not_allowed",
+                                                      "message": "This endpoint is read-only."})
+        self.store.latest.assert_not_called()
         self.assertEqual(self.client.get("/health").json, {"status": "ok"})
+
+    def test_removed_legacy_endpoints_are_gone(self):
+        for path in ("/v1/users", "/v1/gps/sessions", "/v1/gps/points?session_id=s"):
+            response = self.client.get(path, headers=AUTH)
+            self.assertEqual(response.status_code, 404, path)
+            self.assertEqual(response.json["error"]["code"], "not_found")
+        self.assertEqual(self.store.method_calls, [])
+
+    def test_routes_are_exactly_the_documented_ones(self):
+        app = create_app(self.store, TOKEN)
+        routes = {(rule.rule, method) for rule in app.url_map.iter_rules() if rule.endpoint != "static"
+                  for method in rule.methods - {"HEAD", "OPTIONS"}}
+        self.assertEqual(routes, {
+            ("/health", "GET"), ("/v1/session", "GET"), ("/v1/session", "POST"),
+            ("/v1/session/points", "POST"), ("/v1/environment/latest", "GET"),
+            ("/v1/commentary", "POST"), ("/v1/history", "GET"),
+            ("/v1/history/<session_id>/points", "GET"), ("/v1/gps/latest", "GET")})
+        # Every rider path of the access table is a real route, and the rest need the token.
+        paths = {rule for rule, _ in routes}
+        self.assertLessEqual(set(RIDER_PATHS), paths)
+        self.assertEqual(paths - set(RIDER_PATHS),
+                         {"/health", "/v1/gps/latest", "/v1/history/<session_id>/points"})
+
+    def test_each_path_accepts_only_its_own_credential(self):
+        identity = Mock()
+        identity.verify.side_effect = lambda value: {"google-token": "rider@example.com"}.get(value) or raise_invalid()
+        self.store.rider_for_email.return_value = {"user_id": 1, "userpi": "pi0805"}
+        self.store.environment.return_value = None
+        self.store.latest.return_value = {"user_id": 1, "batch_id": None}
+        client = create_app(self.store, TOKEN, identity).test_client()
+        google = {"Authorization": "Bearer google-token"}
+        rider_paths = ("/v1/session", "/v1/session/points", "/v1/commentary", "/v1/environment/latest",
+                       "/v1/history", "/v1/history/x/points", "/v1/history/unknown/deeper/path")
+        for path in rider_paths:
+            for headers in ({}, AUTH, {"Authorization": "google-token"}):
+                response = client.get(path, headers=headers)
+                self.assertEqual(response.status_code, 401, path)
+                self.assertEqual(response.json["error"]["message"], "Sign in to Argos with Google again.")
+                self.assertNotIn("WWW-Authenticate", response.headers)
+            # Unsupported methods are refused after sign-in, never before it.
+            self.assertEqual(client.delete(path).status_code, 401, path)
+            refused = client.delete(path, headers=google)
+            self.assertEqual((refused.status_code, refused.json["error"]["message"]), (405, "Use GET or POST."), path)
+        for path in ("/v1/environment/latest", "/v1/history", "/v1/history/x/points"):
+            refused = client.post(path, headers=google, json={})
+            self.assertEqual((refused.status_code, refused.json["error"]["message"]), (405, "Use GET or POST."), path)
+        # A Google token is not the shared token, and the reverse.
+        self.assertEqual(client.get("/v1/gps/latest?user_id=1", headers=google).status_code, 401)
+        self.assertEqual(client.get("/v1/gps/latest?user_id=1", headers=AUTH).status_code, 200)
+        self.assertEqual(client.get("/v1/environment/latest", headers=google).status_code, 200)
+        # A rider whose Pi is not the one assigned to that rider number is refused.
+        self.store.rider_for_email.return_value = {"user_id": 1, "userpi": "pi2304"}
+        self.assertEqual(client.get("/v1/session", headers=google).status_code, 403)
+        # Without Google sign-in configured the rider paths answer 503, /health still 200.
+        for path in rider_paths:
+            self.assertEqual(self.client.get(path, headers=google).status_code, 503, path)
+        self.assertEqual(self.client.get("/health").status_code, 200)
+
+    def test_one_uuid_rule_for_session_commands_and_phone_points(self):
+        value = str(uuid.uuid4())
+        self.assertEqual(canonical_uuid(value), value)
+        for invalid in (value.upper(), value.replace("-", ""), "{" + value + "}", "urn:uuid:" + value,
+                        "", "not-a-uuid", None, 1, uuid.UUID(value), [value]):
+            with self.assertRaises(InvalidRequest, msg=repr(invalid)) as caught:
+                canonical_uuid(invalid)
+            self.assertEqual(str(caught.exception), "A canonical UUID is required.")
+        identity = Mock()
+        identity.verify.return_value = "rider@example.com"
+        self.store.rider_for_email.return_value = {"user_id": 1, "userpi": "pi0805"}
+        client = create_app(self.store, TOKEN, identity).test_client()
+        google = {"Authorization": "Bearer google-token"}
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        point = {"t_ms": now_ms, "lat": 37.5, "lon": 126.9, "accuracy_m": 5}
+        for body, path in (({"action": "start", "request_id": value.upper()}, "/v1/session"),
+                           ({"action": "pause", "session_id": value.upper(), "revision": 0}, "/v1/session"),
+                           ({"session_id": value.upper(), "points": [point]}, "/v1/session/points")):
+            response = client.post(path, headers=google, json=body)
+            self.assertEqual(response.status_code, 400, body)
+            self.assertEqual(response.json["error"]["message"], "A canonical UUID is required.")
+
+    def test_rider_devices_are_defined_once(self):
+        self.assertEqual(devices.PI_BY_RIDER, {1: "pi0805", 2: "pi2304"})
+        self.assertEqual(devices.PHONE_DEVICE_BY_PI, {"pi0805": "iphone08", "pi2304": "iphone23"})
+        self.assertEqual(set(devices.PI_BY_RIDER.values()), set(devices.PHONE_DEVICE_BY_PI))
+
+    def test_health_probes_only_base_tables(self):
+        conn = Mock()
+        real = Store.__new__(Store)
+        real.connection = lambda **_: _Yield(conn)
+        real.health()
+        statements = " ".join(call.args[0] for call in conn.execute.call_args_list)
+        for table in ("app.users", "app.sessions", "app.gps_points", "app.environment"):
+            self.assertIn(table, statements)
+        for view in ("app.location", "app.matched_gps_points", "app.rides"):
+            self.assertNotIn(view, statements)
 
     def test_environment_requires_google_rider_and_is_read_only(self):
         identity = Mock()
@@ -77,21 +197,14 @@ class BoundaryTests(unittest.TestCase):
         self.assertNotEqual(post([full] * 200).status_code, 413)
 
     def test_query_validation(self):
-        for query in ("limit=0", "limit=501", "limit=-1", "limit=1.5", "limit=1&limit=2",
-                      "surprise=1", "cursor=", "cursor=!", "limit=" + "9" * 30):
-            self.assertEqual(self.client.get("/v1/users?" + query, headers=AUTH).status_code, 400, query)
-        for params in ({}, {"session_id": ""}, {"session_id": "\0"}, {"session_id": "é" * 257}):
-            self.assertEqual(self.client.get("/v1/gps/points", query_string=params, headers=AUTH).status_code, 400)
-        for value in ([], ["1"], [True, "0"], ["1", "-1"], ["9223372036854775808", "0"]):
-            cursor = encode_cursor(["points", "s"], value)
-            self.assertEqual(self.client.get("/v1/gps/points", query_string={"session_id": "s", "cursor": cursor}, headers=AUTH).status_code, 400)
-        self.store.points.assert_not_called()
-        cursor = encode_cursor(["sessions", None], "\ud800")
-        self.assertEqual(self.client.get("/v1/gps/sessions", query_string={"cursor": cursor}, headers=AUTH).status_code, 400)
+        for query in ("user_id=1&limit=1", "user_id=1&user_id=2", "surprise=1", "user_id=x", ""):
+            self.assertEqual(self.client.get("/v1/gps/latest?" + query, headers=AUTH).status_code, 400, query)
+        self.store.latest.assert_not_called()
+        self.assertEqual(self.client.get("/health?x=1").status_code, 400)
 
     def test_errors_and_cache(self):
-        self.store.users.side_effect = psycopg.OperationalError("secret connection details")
-        response = self.client.get("/v1/users", headers=AUTH)
+        self.store.latest.side_effect = psycopg.OperationalError("secret connection details")
+        response = self.client.get("/v1/gps/latest?user_id=1", headers=AUTH)
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("secret", response.text)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
@@ -140,49 +253,30 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json
 
-    def test_health_users_sessions(self):
+    def test_health_and_schema_views(self):
         self.assertEqual(self.get("/health"), {"status": "ok"})
-        users = self.get("/v1/users", limit=1)
-        self.assertTrue(users["more"])
-        self.assertEqual(users["users"][0]["user_id"], 1)
-        self.assertEqual(self.get("/v1/users", cursor=users["next_cursor"])["users"][0]["user_id"], 2)
-        sessions = self.get("/v1/gps/sessions", user_id=1, limit=1)
-        self.assertEqual(sessions["sessions"][0]["session_id"], "a/서울?x")
-        self.assertTrue(sessions["sessions"][0]["first_received_at"].endswith("Z"))
-        self.assertEqual(self.get("/v1/gps/sessions", user_id=1, cursor=sessions["next_cursor"])["sessions"][0]["session_id"], "empty")
-        self.assertEqual(self.client.get("/v1/gps/sessions", query_string={"user_id": 2, "cursor": sessions["next_cursor"]}, headers=AUTH).status_code, 400)
-
-    def test_points_pagination_nulls_and_precision(self):
-        result = self.get("/v1/gps/points", session_id="a/서울?x", limit=2)
-        self.assertTrue(result["more"])
-        first, missing = result["points"]
-        self.assertEqual(first["batch_id"], "1")
-        self.assertEqual(first["utc_second"], 59.123456)
-        self.assertEqual(first["speed_kmh"], 0)
-        self.assertIsNone(missing["latitude_deg"])
-        self.assertIsNone(missing["utc_second"])
-        self.assertIsNone(missing["speed_kmh"])
-        last = self.get("/v1/gps/points", session_id="a/서울?x", cursor=result["next_cursor"])
-        self.assertEqual(len(last["points"]), 1)
-        self.assertEqual(last["points"][0]["utc_second"], 60.5)
-        self.assertFalse(last["more"])
-        tail = self.get("/v1/gps/points", session_id="a/서울?x", cursor=last["next_cursor"])
-        self.assertEqual(tail["points"], [])
-        self.assertEqual(tail["next_cursor"], last["next_cursor"])
-        self.assertEqual(self.get("/v1/gps/points", session_id="empty")["points"], [])
-        self.assertEqual(self.client.get("/v1/gps/points", query_string={"session_id": "b", "cursor": last["next_cursor"]}, headers=AUTH).status_code, 400)
-
-    def test_missing_session_and_sql_injection(self):
-        for session in ("missing", "' OR true --"):
-            self.assertEqual(self.client.get("/v1/gps/points", query_string={"session_id": session}, headers=AUTH).status_code, 404)
-
-    def test_new_batch_after_cursor(self):
-        initial = self.get("/v1/gps/points", session_id="b")
         with psycopg.connect(self.dsn) as conn:
-            batch = conn.execute("""INSERT INTO app.gps_points(user_id,source_session_id,is_raw,satellites_used,fix_quality)
-                                  VALUES (2,'b',true,0,0) RETURNING point_id""").fetchone()[0]
-        result = self.get("/v1/gps/points", session_id="b", cursor=initial["next_cursor"])
-        self.assertEqual([p["batch_id"] for p in result["points"]], [str(batch)])
+            views = conn.execute("SELECT viewname FROM pg_views WHERE schemaname='app'").fetchall()
+        self.assertEqual(views, [("rides",)])
+
+    def test_latest_is_the_raw_point_with_stable_field_names(self):
+        result = self.get("/v1/gps/latest", user_id=2)
+        self.assertEqual(list(result), ["user_id", "point", "has_fix", "age_seconds", "stale"])
+        self.assertEqual(list(result["point"]), [
+            "session_id", "source_session_id", "batch_id", "point_index", "recorded_at", "received_at",
+            "latitude_deg", "longitude_deg", "altitude_m", "speed_kmh", "course_deg",
+            "satellites_used", "fix_quality", "hdop"])
+        with psycopg.connect(self.dsn) as conn:
+            point_id = conn.execute("SELECT point_id FROM app.gps_points WHERE user_id=2 AND is_raw").fetchone()[0]
+            # A newer map-matched row never becomes the latest position.
+            conn.execute("""INSERT INTO app.gps_points(user_id,source_session_id,point_time,is_raw,lat,lon)
+                            VALUES (2,'b',now(),false,5,6)""")
+        again = self.get("/v1/gps/latest", user_id=2)["point"]
+        self.assertEqual(again, result["point"])
+        self.assertEqual((again["batch_id"], again["point_index"]), (str(point_id), 0))
+        self.assertEqual((again["latitude_deg"], again["longitude_deg"], again["speed_kmh"]), (1, 2, 4))
+        self.assertIsNone(again["recorded_at"])
+        self.assertTrue(again["received_at"].endswith("Z"))
 
     def test_store_transactions_are_read_only(self):
         with self.assertRaises(psycopg.errors.ReadOnlySqlTransaction):

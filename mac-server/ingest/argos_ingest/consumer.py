@@ -1,18 +1,18 @@
-"""Durable JetStream pull consumer; acknowledge only committed GPS messages."""
+"""One rider's GPS consumer: take a message from JetStream, store it, acknowledge it.
 
+A message is acknowledged only after its points are committed, so nothing is
+lost if the database or this process stops in between.
+"""
 import asyncio
-import logging
-import json
-import os
-from pathlib import Path
 from dataclasses import dataclass
+import logging
 
 import nats
-import psycopg
-from nats.js.api import AckPolicy, ConsumerConfig, DiscardPolicy, StorageType
+from nats.js.api import AckPolicy, ConsumerConfig
 from nats.js.errors import NotFoundError
+import psycopg
 
-from .decoder import InvalidBatch, MAX_PAYLOAD_BYTES, decode
+from .decoder import InvalidBatch, decode
 from .store import SessionConflict, UnknownUser, ingest
 
 log = logging.getLogger(__name__)
@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 
 @dataclass
 class Worker:
+    """A running consumer: its broker connection, subscription and task."""
     nc: object
     subscription: object
     task: asyncio.Task
@@ -36,8 +37,37 @@ class Worker:
             await self.nc.drain()
 
 
-async def subscribe(dsn, servers, subject, stream,
-                    durable="argos-postgres", token=None, expected_user_id=None):
+async def handle(msg, dsn, expected_user_id):
+    """Store one message, then tell JetStream what to do with it."""
+    sequence = msg.metadata.sequence.stream
+    try:
+        batch = decode(msg.data)
+        if expected_user_id is not None and batch.user_id != expected_user_id:
+            raise InvalidBatch("publisher is not allowed to write for this user")
+        result = await asyncio.to_thread(ingest, dsn, batch)
+    except (InvalidBatch, SessionConflict) as exc:
+        # The message can never be stored. TERM stops redelivery; the original
+        # stays in the stream.
+        log.error("Rejected stream sequence %s: %s", sequence, str(exc))
+        await msg.term()
+    except (psycopg.Error, UnknownUser) as exc:
+        # The database is unavailable or the user is not registered yet: try again.
+        log.error("Write deferred for sequence %s: %s", sequence, type(exc).__name__)
+        await msg.nak(delay=5)
+    else:
+        await msg.ack_sync()
+        log.info("Committed GPS session %s (%s points)",
+                 result["session_id"], result["point_count"])
+
+
+async def subscribe(dsn, servers, credentials, subject, stream, durable, expected_user_id=None):
+    """Connect to the broker and start consuming `stream`. Returns a Worker.
+
+    The stream must already exist (mac-server/nats/setup.py creates it); the
+    durable consumer is created here when missing. `credentials` is the user
+    and password of the broker login. With `expected_user_id`, a batch for any
+    other user is rejected.
+    """
     async def error_cb(error):
         log.error("NATS error: %s", type(error).__name__)
 
@@ -47,10 +77,9 @@ async def subscribe(dsn, servers, subject, stream,
     async def reconnected_cb():
         log.info("NATS reconnected")
 
-    credentials = json.loads(Path(os.environ['NATS_AUTH_FILE']).read_text()) if os.environ.get('NATS_AUTH_FILE') else {}
     nc = await nats.connect(
         **credentials,
-        servers=servers, token=token, name="argos-mac-gps-ingest",
+        servers=servers, name="argos-mac-gps-ingest",
         max_reconnect_attempts=-1, reconnect_time_wait=2, connect_timeout=5,
         error_cb=error_cb, disconnected_cb=disconnected_cb,
         reconnected_cb=reconnected_cb,
@@ -60,10 +89,9 @@ async def subscribe(dsn, servers, subject, stream,
         try:
             await js.stream_info(stream)
         except NotFoundError:
-            # Reject new publishes when full instead of evicting unprocessed data.
-            await js.add_stream(name=stream, subjects=[subject], storage=StorageType.FILE,
-                                max_bytes=1024 ** 3, max_msg_size=MAX_PAYLOAD_BYTES,
-                                discard=DiscardPolicy.NEW)
+            raise RuntimeError(f"JetStream stream {stream} does not exist; "
+                               "create it with mac-server/nats/setup.py") from None
+        # One message at a time, redelivered if not acknowledged within two minutes.
         sub = await js.pull_subscribe(
             subject, durable=durable, stream=stream,
             config=ConsumerConfig(ack_policy=AckPolicy.EXPLICIT, ack_wait=120,
@@ -85,21 +113,7 @@ async def subscribe(dsn, servers, subject, stream,
             except nats.errors.TimeoutError:
                 continue
             for msg in messages:
-                try:
-                    if expected_user_id is not None and decode(msg.data).user_id != expected_user_id:
-                        raise InvalidBatch("publisher is not allowed to write for this user")
-                    result = await asyncio.to_thread(ingest, dsn, msg.data)
-                except (InvalidBatch, SessionConflict) as exc:
-                    # A TERM stops redelivery but retains the original in the stream.
-                    log.error("Rejected stream sequence %s: %s", msg.metadata.sequence.stream, str(exc))
-                    await msg.term()
-                except (psycopg.Error, UnknownUser) as exc:
-                    log.error("Write deferred for sequence %s: %s", msg.metadata.sequence.stream, type(exc).__name__)
-                    await msg.nak(delay=5)
-                else:
-                    await msg.ack_sync()
-                    log.info("Committed GPS session %s (%s points)",
-                             result["session_id"], result["point_count"])
+                await handle(msg, dsn, expected_user_id)
 
     task = asyncio.create_task(consume())
     log.info("Ready: stream=%s subject=%s durable=%s", stream, subject, durable)

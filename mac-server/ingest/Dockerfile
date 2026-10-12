@@ -5,4 +5,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY argos_ingest ./argos_ingest
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER nobody
-CMD ["python", "-m", "argos_ingest"]
+CMD ["python", "-m", "argos_ingest.service"]

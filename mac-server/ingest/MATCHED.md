@@ -34,9 +34,13 @@ reintroduced. Nothing travels over NATS for matching.
 ## Setup
 
 Requires the PostgreSQL container and the OSRM engine on Mac port 15000. The
-matcher runs inside the shared `argos-ingest` container and builds each match as
-a schema-v2 event (the format the Pi used to publish), which
-`argos_ingest/matched.py` validates and stores in the same process. From `mac-server`:
+matcher runs inside the shared `argos-ingest` container. For each accepted pair
+`matcher.py` passes the two fixes, OSRM's confidence and the timed points to
+`argos_ingest/match_store.py`, which checks them once more and inserts the rows.
+The check refuses a path that is not consistent with its fixes: points out of
+order, a point's time outside its pair of fixes, endpoints that do not keep the
+GPS times, a coordinate out of range, a gap over 120 seconds, confidence under
+0.5, or fewer than 2 or more than 20,000 points. From `mac-server`:
 
 ```sh
 python3 ingest/setup-matched-role.py
@@ -51,13 +55,14 @@ and session tables. Credentials stay in
 ## Tests and stopping
 
 Mac unit tests, from `mac-server/ingest` with requirements installed:
-`python -m unittest tests.test_matcher tests.test_matched -v`.
+`python -m unittest tests.test_matcher tests.test_match_store -v`.
 Set `ARGOS_MATCH_TEST_POSTGRES=1`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `PGHOST`
 and `ARGOS_MATCH_SCHEMA` to run database tests. They create and remove only a
-uniquely named `argos_matched_test_*` database; `ARGOS_MATCH_SCHEMA` is the path
+uniquely named `argos_matched_test_*` database, connecting to the `postgres`
+maintenance database to do so; `ARGOS_MATCH_SCHEMA` is the path
 to `../postgres/sql/schema.sql`. `ARGOS_MATCH_PI_EVENTS` can point
 to `../records/ingest/matched-validation/complete-events.json`, events recorded
-from the former Pi matcher.
+from the former Pi matcher: its accepted matches must still pass the check.
 
 The matcher cannot be stopped on its own: stopping `argos-ingest` also pauses raw
 GPS and telemetry storage. Raw rows are kept either way, and matching resumes at
@@ -72,25 +77,34 @@ For example, five coordinates between 10:00:00 and 10:00:20 receive times
 00, 05, 10, 15 and 20 seconds. Coordinate spacing does not affect this formula;
 it does not estimate actual speed or stops. Original GPS timestamps remain intact.
 
-- Rows are in `app.gps_points` with `is_raw=false`; `app.matched_gps_points` is
-  a compatibility view over them.
-- `details` records `timestamp_method=uniform_index_v1`, `event_id`,
-  `point_index`, confidence, the source session and `after_row`/`before_row`,
-  the two raw fixes that bound the interpolation.
+- Rows are in `app.gps_points` with `is_raw=false`. They have a time and a
+  position; altitude, speed, course and the receiver columns are NULL.
+- `details` records `timestamp_method=uniform_index_v1`, `event_id`
+  (`r<rider>:<source session>:<first row>:<last row>:bike-v2`),
+  `point_index`, `ts_ms`, confidence, the source session, `synthetic=false` and
+  `after_row`/`before_row`, the two raw fixes that bound the interpolation.
+- `source_session_id` is that of the raw fixes. Only when no row of that source
+  session is left (points outside a ride are deleted after a minute) is it
+  stored as `r<rider>-<source session>`.
 - Identity is `(event_id, point_index)`; time is not unique. Rounding or slightly
   different OSRM leg endpoints can produce equal timestamps.
 - Only accepted matches have points. Low-confidence, long-gap and other rejected
   pairs are logged for diagnosis without manufacturing a path.
 - PostgreSQL appends every point of a match in one transaction. No
-  event-ID/hash deduplication exists. Synthetic events are refused in production.
+  event-ID/hash deduplication exists.
 - `session_id` is a nullable user-ride link assigned from the inferred time;
   matching continues outside recording and never creates sessions.
 
 ```sql
-SELECT user_id, source_session, recorded_at, latitude_deg, longitude_deg,
-       inferred, timestamps_inferred, timestamp_method, after_row, before_row
-FROM app.matched_gps_points
-ORDER BY recorded_at, event_id, point_index LIMIT 100;
+SELECT user_id, device, source_session_id, point_time, lat, lon,
+       details->>'event_id' AS event_id,
+       (details->>'point_index')::integer AS point_index,
+       (details->>'after_row')::bigint AS after_row,
+       (details->>'before_row')::bigint AS before_row,
+       (details->>'confidence')::float8 AS confidence
+FROM app.gps_points
+WHERE NOT is_raw
+ORDER BY point_time, event_id, point_index LIMIT 100;
 ```
 
 ## History

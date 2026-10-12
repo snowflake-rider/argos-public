@@ -1,13 +1,13 @@
-"""Bounded, parameterized reads. No ingestion or schema changes here."""
+"""The API's PostgreSQL pool and its plain reads.
+
+`Store.connection()` gives a read-only transaction; `connection(write=True)`
+gives the write transaction used by sessions.py (rides and phone GPS).
+Every query is parameterized and bounded. No schema changes happen here.
+"""
 from contextlib import contextmanager
 
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
-
-
-POINT_COLUMNS = """p.latitude_deg, p.longitude_deg, p.altitude_m, p.speed_kmh,
-    p.course_deg, p.utc_year, p.utc_month, p.utc_day, p.utc_hour, p.utc_minute,
-    p.utc_second, p.satellites_used, p.fix_quality, p.hdop"""
 
 
 class Store:
@@ -24,27 +24,22 @@ class Store:
 
     @contextmanager
     def connection(self, *, write=False):
+        """One transaction: a read-only snapshot, or read-write when `write` is true."""
+        mode = "READ COMMITTED, READ WRITE" if write else "REPEATABLE READ, READ ONLY"
         with self.pool.connection() as conn:
-            conn.execute("SET TRANSACTION ISOLATION LEVEL " + ("READ COMMITTED, READ WRITE" if write else "REPEATABLE READ, READ ONLY"))
+            conn.execute("SET TRANSACTION ISOLATION LEVEL " + mode)
             yield conn
 
     def health(self):
+        """Raise unless the tables the API uses are installed and readable."""
         with self.connection() as conn:
-            # Also check that the expected schema is installed and readable.
             conn.execute("SELECT user_id FROM app.users LIMIT 0")
             conn.execute("SELECT session_id FROM app.sessions LIMIT 0")
-            conn.execute("SELECT point_id,is_raw,point_time FROM app.gps_points LIMIT 0")
-            conn.execute("SELECT point_index FROM app.location LIMIT 0")
-            conn.execute("SELECT recorded_at FROM app.location LIMIT 0")
-
-    def users(self, after, limit):
-        with self.connection() as conn:
-            return conn.execute(
-                "SELECT user_id, username FROM app.users WHERE user_id > %s ORDER BY user_id LIMIT %s",
-                (after, limit + 1),
-            ).fetchall()
+            conn.execute("SELECT point_id, is_raw, point_time FROM app.gps_points LIMIT 0")
+            conn.execute("SELECT received_at FROM app.environment LIMIT 0")
 
     def rider_for_email(self, email):
+        """The active rider registered with this email, or None."""
         with self.connection() as conn:
             rows = conn.execute(
                 """SELECT user_id, userpi FROM app.users
@@ -55,22 +50,29 @@ class Store:
             return rows[0] if len(rows) == 1 else None
 
     def latest(self, user_id):
+        """The rider's newest measured GPS point, for GET /v1/gps/latest.
+
+        Returns None for an unknown user and a row of NULLs (besides user_id)
+        for a known user without points. Newest means by measurement time, so
+        a late upload of an old point does not win; points outside a ride and
+        points from the phone count. The column names are the API's field
+        names: batch_id is the point's ID and point_index is always 0.
+        """
         with self.connection() as conn:
-            # Preserve the newest measurement across sessions, even for a late
-            # upload; a known user without samples is different from no user.
             return conn.execute(
                 """SELECT u.user_id, latest.*
                    FROM app.users u
                    LEFT JOIN LATERAL (
-                       SELECT p.session_id,p.source_session_id, p.batch_id, p.point_index,
-                              p.recorded_at, p.received_at,
-                              p.latitude_deg, p.longitude_deg, p.altitude_m,
-                              p.speed_kmh, p.course_deg, p.satellites_used,
-                              p.fix_quality, p.hdop
-                       FROM app.location p
-                       WHERE p.user_id = u.user_id
-                       ORDER BY COALESCE(p.recorded_at, p.received_at) DESC,
-                                p.received_at DESC, p.batch_id DESC, p.point_index DESC
+                       SELECT p.session_id, p.source_session_id,
+                              p.point_id AS batch_id, 0 AS point_index,
+                              p.point_time AS recorded_at, p.received_at,
+                              p.lat AS latitude_deg, p.lon AS longitude_deg, p.altitude_m,
+                              p.ground_speed_kmh AS speed_kmh, p.course_deg,
+                              p.satellites_used, p.fix_quality, p.hdop
+                       FROM app.gps_points p
+                       WHERE p.user_id = u.user_id AND p.is_raw
+                       ORDER BY COALESCE(p.point_time, p.received_at) DESC,
+                                p.received_at DESC, p.point_id DESC
                        LIMIT 1
                    ) latest ON true
                    WHERE u.user_id = %s""",
@@ -78,6 +80,7 @@ class Store:
             ).fetchone()
 
     def environment(self):
+        """The newest STM32 room reading of the last day, or None."""
         with self.connection() as conn:
             return conn.execute(
                 """SELECT device, temperature_c::float8 AS temperature_c, humidity_pct, light_pct,
@@ -106,33 +109,4 @@ class Store:
                    WHERE u.user_active IS TRUE
                    ORDER BY u.user_id, p.t""",
                 (seconds,),
-            ).fetchall()
-
-    def sessions(self, user_id, after, limit):
-        with self.connection() as conn:
-            return conn.execute(
-                """SELECT session_id, user_id, device, started_at, stopped_at,
-                     (SELECT min(p.received_at) FROM app.gps_points p WHERE p.session_id=app.sessions.session_id) AS first_received_at
-                   FROM app.sessions
-                   WHERE (%s::integer IS NULL OR user_id = %s)
-                     AND (%s::text IS NULL OR session_id COLLATE "C" > %s COLLATE "C")
-                   ORDER BY session_id COLLATE "C" LIMIT %s""",
-                (user_id, user_id, after, after, limit + 1),
-            ).fetchall()
-
-    def points(self, session_id, after, limit):
-        with self.connection() as conn:
-            if not conn.execute(
-                "SELECT 1 FROM app.sessions WHERE session_id = %s", (session_id,)
-            ).fetchone():
-                return None
-            # Ingestion serializes GPS writes before allocating point IDs and holds
-            # the lock through commit. IDs therefore commit in order per session.
-            return conn.execute(
-                """SELECT p.batch_id, p.point_index, p.received_at, """ + POINT_COLUMNS + """
-                   FROM app.location p
-                   WHERE p.session_id = %s AND p.batch_id >= %s
-                     AND (p.batch_id, p.point_index) > (%s, %s)
-                   ORDER BY p.batch_id, p.point_index LIMIT %s""",
-                (session_id, after[0], after[0], after[1], limit + 1),
             ).fetchall()

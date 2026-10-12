@@ -1,8 +1,8 @@
 # Current PostgreSQL storage
 
 The live database is `argos`. Application storage is five physical tables in
-`app`: users, sessions, gps_points, telemetry, environment. location,
-matched_gps_points and rides are derived read views. GPS is append-only. User identity is independent of a
+`app`: users, sessions, gps_points, telemetry, environment. `rides` is the only
+view (the GPS points of each ride). GPS is append-only. User identity is independent of a
 ride; paused/out-of-session samples remain queryable.
 
 Only the native iOS app controls rides through the Mac session API. Session IDs

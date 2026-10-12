@@ -11,10 +11,16 @@ from unittest.mock import patch
 import nats
 import psycopg
 
+from argos_ingest import decoder
 from argos_ingest.consumer import subscribe
 from argos_ingest.decoder import InvalidBatch, decode, point_values
 from argos_ingest.gps_pb2 import GpsBatch
 from argos_ingest.store import SessionConflict, UnknownUser, ingest
+
+
+def store(dsn, payload):
+    """Decode and store one wire message, as the consumer does."""
+    return ingest(dsn, decode(payload))
 
 
 def batch():
@@ -86,6 +92,16 @@ class DecoderTests(unittest.TestCase):
         with self.assertRaises(InvalidBatch):
             decode(value.SerializeToString())
 
+    def test_batch_point_limit(self):
+        value = batch()
+        value.ClearField("points")
+        for _ in range(3):
+            value.points.add(satellites_used=0, fix_quality=0)
+        with patch.object(decoder, "MAX_BATCH_POINTS", 3):
+            self.assertEqual(len(decode(value.SerializeToString()).points), 3)
+        with patch.object(decoder, "MAX_BATCH_POINTS", 2), self.assertRaises(InvalidBatch):
+            decode(value.SerializeToString())
+
     def test_unknown_fields_and_empty_batch(self):
         value = batch()
         value.ClearField("points")
@@ -95,6 +111,14 @@ class DecoderTests(unittest.TestCase):
 
 DSN = os.environ.get("ARGOS_TEST_DATABASE_URL")
 NATS_URL = os.environ.get("ARGOS_TEST_NATS_URL")
+DURABLE = "test-postgres"
+
+
+def broker_credentials():
+    """The test broker's user and password, when it needs a login."""
+    if os.environ.get("NATS_AUTH_FILE"):
+        return json.loads(Path(os.environ["NATS_AUTH_FILE"]).read_text())
+    return {}
 
 
 @unittest.skipUnless(DSN, "set ARGOS_TEST_DATABASE_URL to an isolated test database")
@@ -108,17 +132,21 @@ class DatabaseTests(unittest.TestCase):
 
     def test_persistence_order_null_geometry_and_precision(self):
         value = batch()
-        ingest(DSN,value.SerializeToString()+b"\xa0\x06\x01")
+        store(DSN,value.SerializeToString()+b"\xa0\x06\x01")
         with psycopg.connect(DSN) as conn:
-            rows=conn.execute("SELECT ST_AsText(location),(details->'utc'->>5)::float8,ground_speed_kmh,point_time,is_raw FROM app.gps_points WHERE source_session_id=%s ORDER BY point_id",(value.session_id,)).fetchall()
-        self.assertEqual([r[:3] for r in rows],[(None,None,None),("POINT(0 0)",3.123456789123,0)])
-        self.assertIsNone(rows[0][3]); self.assertEqual(rows[1][3].microsecond,123457)
-        self.assertTrue(all(r[4] for r in rows))
+            rows=conn.execute("""SELECT lat,lon,(details->'utc'->>5)::float8,ground_speed_kmh,point_time,is_raw,
+                    user_id,altitude_m,course_deg,satellites_used,fix_quality,hdop,details->'utc'
+                FROM app.gps_points WHERE source_session_id=%s ORDER BY point_id""",(value.session_id,)).fetchall()
+        self.assertEqual([r[:4] for r in rows],[(None,None,None,None),(0,0,3.123456789123,0)])
+        self.assertIsNone(rows[0][4]); self.assertEqual(rows[1][4].microsecond,123457)
+        self.assertTrue(all(r[5] for r in rows))
+        self.assertEqual(rows[0][6:],(1,None,None,0,0,None,[None]*6))
+        self.assertEqual(rows[1][6:],(1,0,None,8,1,0,[2026,10,8,1,2,3.123456789123]))
 
     def test_concurrent_retries_all_append(self):
         value=batch(); payload=value.SerializeToString()
         with ThreadPoolExecutor(max_workers=4) as pool:
-            results=list(pool.map(lambda _:ingest(DSN,payload),range(4)))
+            results=list(pool.map(lambda _:store(DSN,payload),range(4)))
         self.assertEqual(sum(r['point_count'] for r in results),8)
         with psycopg.connect(DSN) as conn:
             count,unique=conn.execute("SELECT count(*),count(DISTINCT point_id) FROM app.gps_points WHERE source_session_id=%s",(value.session_id,)).fetchone()
@@ -126,19 +154,19 @@ class DatabaseTests(unittest.TestCase):
 
     def test_conflicting_owner_and_unknown_user(self):
         value = batch()
-        ingest(DSN, value.SerializeToString())
+        store(DSN, value.SerializeToString())
         value.user_id = 2
         with self.assertRaises(SessionConflict):
-            ingest(DSN, value.SerializeToString())
+            store(DSN, value.SerializeToString())
         value.user_id = 2147483647
         with self.assertRaises(UnknownUser):
-            ingest(DSN, value.SerializeToString())
+            store(DSN, value.SerializeToString())
 
     def test_bad_last_point_inserts_nothing(self):
         value = batch()
         value.points[-1].hdop = math.nan
         with self.assertRaises(InvalidBatch):
-            ingest(DSN, value.SerializeToString())
+            store(DSN, value.SerializeToString())
         with psycopg.connect(DSN) as conn:
             self.assertIsNone(conn.execute("SELECT 1 FROM app.gps_points WHERE source_session_id=%s", (value.session_id,)).fetchone())
 
@@ -146,7 +174,7 @@ class DatabaseTests(unittest.TestCase):
         value = batch()
         with patch("argos_ingest.store.point_values", return_value=(None,) * 14):
             with self.assertRaises(psycopg.errors.CheckViolation):
-                ingest(DSN, value.SerializeToString())
+                store(DSN, value.SerializeToString())
         with psycopg.connect(DSN) as conn:
             self.assertIsNone(conn.execute("SELECT 1 FROM app.gps_points WHERE source_session_id=%s", (value.session_id,)).fetchone())
 
@@ -157,10 +185,14 @@ class DatabaseTests(unittest.TestCase):
     async def jetstream_scenario(self):
         name = "TEST_" + uuid.uuid4().hex
         subject = "sim.gps." + uuid.uuid4().hex
-        worker = await subscribe(DSN, [NATS_URL], subject, stream=name)
-        auth = json.loads(Path(os.environ['NATS_AUTH_FILE']).read_text()) if os.environ.get('NATS_AUTH_FILE') else {}
+        auth = broker_credentials()
         publisher = await nats.connect(NATS_URL, **auth)
         js = publisher.jetstream()
+        # The consumer never creates a stream: a missing one is a setup error.
+        with self.assertRaisesRegex(RuntimeError, name + " does not exist"):
+            await subscribe(DSN, [NATS_URL], auth, subject, name, DURABLE)
+        await js.add_stream(name=name, subjects=[subject])
+        worker = await subscribe(DSN, [NATS_URL], auth, subject, name, DURABLE)
         try:
             value = batch()
             payload = value.SerializeToString()
@@ -183,7 +215,7 @@ class DatabaseTests(unittest.TestCase):
             await worker.close()
             worker = None
             await js.publish(subject, batch().SerializeToString())
-            worker = await subscribe(DSN, [NATS_URL], subject, stream=name)
+            worker = await subscribe(DSN, [NATS_URL], auth, subject, name, DURABLE)
             await self.wait_ack(js, name, 4)
             with psycopg.connect(DSN) as conn:
                 count = conn.execute("SELECT count(*) FROM app.gps_points WHERE source_session_id=%s", (value.session_id,)).fetchone()[0]
@@ -197,7 +229,7 @@ class DatabaseTests(unittest.TestCase):
     async def wait_ack(self, js, stream, seq):
         async with asyncio.timeout(20):
             while True:
-                info = await js.consumer_info(stream, "argos-postgres")
+                info = await js.consumer_info(stream, DURABLE)
                 if info.ack_floor.stream_seq >= seq and info.num_ack_pending == 0:
                     return
                 await asyncio.sleep(0.05)
@@ -207,9 +239,10 @@ class DatabaseTests(unittest.TestCase):
         async def scenario():
             stream='TEST_'+uuid.uuid4().hex
             subject='sim.gps.'+uuid.uuid4().hex
-            worker=await subscribe(DSN,[NATS_URL],subject,stream=stream,expected_user_id=1)
-            auth=json.loads(Path(os.environ['NATS_AUTH_FILE']).read_text()) if os.environ.get('NATS_AUTH_FILE') else {}
+            auth=broker_credentials()
             nc=await nats.connect(NATS_URL,**auth)
+            await nc.jetstream().add_stream(name=stream,subjects=[subject])
+            worker=await subscribe(DSN,[NATS_URL],auth,subject,stream,DURABLE,expected_user_id=1)
             try:
                 value=batch(); value.user_id=2
                 await nc.jetstream().publish(subject,value.SerializeToString())

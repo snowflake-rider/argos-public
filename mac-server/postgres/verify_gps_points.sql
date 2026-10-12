@@ -25,9 +25,11 @@ DO $$ BEGIN
   (point_time IS NULL OR lat IS NULL OR lon IS NULL OR fix_quality IS NOT NULL OR satellites_used IS NOT NULL)) THEN
   RAISE EXCEPTION 'Inferred point provenance or unavailable sensor values changed';
  END IF;
- IF (SELECT count(*) FROM app.location)<>(SELECT count(*) FROM app.gps_points WHERE is_raw)
- OR (SELECT count(*) FROM app.matched_gps_points)<>(SELECT count(*) FROM app.gps_points WHERE NOT is_raw) THEN
-  RAISE EXCEPTION 'Compatibility view coverage mismatch';
+ IF to_regclass('app.location') IS NOT NULL OR to_regclass('app.matched_gps_points') IS NOT NULL THEN
+  RAISE EXCEPTION 'Retired compatibility views are still present';
+ END IF;
+ IF to_regclass('app.rides') IS NULL THEN
+  RAISE EXCEPTION 'The rides view is missing';
  END IF;
  IF NOT has_table_privilege('argos_viewer','app.gps_points','SELECT')
  OR has_table_privilege('argos_viewer','app.gps_points','INSERT')
