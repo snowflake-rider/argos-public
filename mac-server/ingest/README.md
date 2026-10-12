@@ -14,8 +14,8 @@ decoder → PostgreSQL `app.gps_points`.
 | `argos_ingest/service.py` | The only entry point (`python -m argos_ingest.service`): rider 1 and 2 GPS consumers, the `ARGOS_EVENTS` consumer and the map matcher in one process. Start reading here |
 | `argos_ingest/consumer.py`, `decoder.py`, `store.py` | One GPS consumer: receive, decode `GpsBatch`, insert |
 | `argos_ingest/events.py` | `ARGOS_EVENTS` consumer, writes `app.telemetry` |
-| `argos_ingest/matcher.py`, `match_store.py` | Map matching (policy, OSRM, worker loop) and the check and insert of its result; see [MATCHED.md](MATCHED.md) |
-| `argos_ingest/config.py` | Names and limits shared by the modules: riders, device names, session ID length, matching limits |
+| `argos_ingest/matcher.py` | Map matching of ride GPS: policy, OSRM, worker loop and the insert of its result; see [MATCHED.md](MATCHED.md) |
+| `argos_ingest/config.py` | Names and limits shared by the modules: riders, device names, session ID length |
 | `argos_ingest/db.py` | The one database login and the advisory locks, each with what it serialises |
 | `proto/gps.proto`, `argos_ingest/gps_pb2.py` | Wire contract (same proto2 labels, field numbers, types and package as the Pi) and its checked-in bindings |
 | `setup-matched-role.py` | Creates the ingest role (`argos_matched_ingest`), the container's database login, and its password file |

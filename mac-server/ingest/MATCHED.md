@@ -1,19 +1,22 @@
 # Map matching on the Mac
 
 Since 2026-10-12 the Mac does the matching. `argos_ingest/matcher.py`, running
-inside `argos-ingest`, reads each rider's newly committed raw fixes from
-`app.gps_points`, asks the local OSRM engine (`ARGOS_OSRM_URL`, default
+inside `argos-ingest`, reads each rider's raw fixes newly committed during a
+ride from `app.gps_points`, asks the local OSRM engine (`ARGOS_OSRM_URL`, default
 `http://host.docker.internal:15000`) about each consecutive pair, and appends
 the inferred points as `is_raw=false` rows. It is a port of the former Pi
 matcher with the same policy and row format:
 
+- Only fixes that belong to a ride (`session_id` set) are matched. Fixes outside
+  a ride are skipped: only ride history reads matched points, and points outside
+  a ride are deleted after a minute.
 - Every GPS source is matched, each as its own chain: a rider's Pi
   (`pi0805`/`pi2304`) and paired phone (`iphone08`/`iphone23`) are never mixed
   in one pair. The inferred rows keep the `device` they were matched from.
 - A Pi fix is usable with a position, a GPS time and HDOP of 10 or better; a
   phone fix with a position, a time and an accuracy radius of 25 m or better.
-- A pair is never bridged across a session change, a non-increasing second, a
-  gap over 120 seconds or a speed over 15 m/s.
+- A pair is never bridged across a source session change, a ride change, a
+  non-increasing second, a gap over 120 seconds or a speed over 15 m/s.
 - OSRM's answer is used only as one matching with confidence 0.5 or more, every
   point snapped within 50 m, bicycle modes only and a plausible leg speed.
 - `after_row` and `before_row` are now Mac `point_id` values of the two raw fixes.
@@ -35,12 +38,9 @@ reintroduced. Nothing travels over NATS for matching.
 
 Requires the PostgreSQL container and the OSRM engine on Mac port 15000. The
 matcher runs inside the shared `argos-ingest` container. For each accepted pair
-`matcher.py` passes the two fixes, OSRM's confidence and the timed points to
-`argos_ingest/match_store.py`, which checks them once more and inserts the rows.
-The check refuses a path that is not consistent with its fixes: points out of
-order, a point's time outside its pair of fixes, endpoints that do not keep the
-GPS times, a coordinate out of range, a gap over 120 seconds, confidence under
-0.5, or fewer than 2 or more than 20,000 points. From `mac-server`:
+`matcher.py` gives every coordinate of OSRM's path a time and inserts the rows
+in one transaction (`store`). A path of more than 20,000 points is not used.
+From `mac-server`:
 
 ```sh
 python3 ingest/setup-matched-role.py
@@ -55,14 +55,12 @@ Credentials stay in `~/.config/argos/matched-ingest/ingest.env`.
 ## Tests and stopping
 
 Mac unit tests, from `mac-server/ingest` with requirements installed:
-`python -m unittest tests.test_matcher tests.test_match_store -v`.
+`python -m unittest tests.test_matcher -v`.
 Set `ARGOS_MATCH_TEST_POSTGRES=1`, `ARGOS_MATCH_SCHEMA` and an administrator
 login in `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD` to run database tests. They create and remove only a
 uniquely named `argos_matched_test_*` database, connecting to the `postgres`
 maintenance database to do so; `ARGOS_MATCH_SCHEMA` is the path
-to `../postgres/sql/schema.sql`. `ARGOS_MATCH_PI_EVENTS` can point
-to `../records/ingest/matched-validation/complete-events.json`, events recorded
-from the former Pi matcher: its accepted matches must still pass the check.
+to `../postgres/sql/schema.sql`.
 
 The matcher cannot be stopped on its own: stopping `argos-ingest` also pauses raw
 GPS and telemetry storage. Raw rows are kept either way, and matching resumes at
@@ -79,32 +77,31 @@ it does not estimate actual speed or stops. Original GPS timestamps remain intac
 
 - Rows are in `app.gps_points` with `is_raw=false`. They have a time and a
   position; altitude, speed, course and the receiver columns are NULL.
-- `details` records `timestamp_method=uniform_index_v1`, `event_id`
-  (`r<rider>:<source session>:<first row>:<last row>:bike-v2`),
-  `point_index`, `ts_ms`, confidence, the source session, `synthetic=false` and
-  `after_row`/`before_row`, the two raw fixes that bound the interpolation.
-- `source_session_id` is that of the raw fixes. Only when no row of that source
-  session is left (points outside a ride are deleted after a minute) is it
-  stored as `r<rider>-<source session>`.
-- Identity is `(event_id, point_index)`; time is not unique. Rounding or slightly
-  different OSRM leg endpoints can produce equal timestamps.
+- `details` records `event_id`
+  (`r<rider>:<source session>:<first row>:<last row>:bike-v2`), `confidence` and
+  `after_row`/`before_row`, the two raw fixes that bound the interpolation. Rows
+  stored before 2026-10-12 also carry `point_index`, `ts_ms`, `source_session`,
+  `synthetic` and `timestamp_method`; nothing reads those.
+- `source_session_id` and `device` are those of the raw fixes.
+- Time is not unique: a fix shared by two pairs is stored at the end of one
+  path and the start of the next, and rounding can produce equal timestamps.
+  The points of one match are in `point_id` order.
 - Only accepted matches have points. Low-confidence, long-gap and other rejected
   pairs are logged for diagnosis without manufacturing a path.
 - PostgreSQL appends every point of a match in one transaction. No
   event-ID/hash deduplication exists.
-- `session_id` is a nullable user-ride link assigned from the inferred time;
-  matching continues outside recording and never creates sessions.
+- `session_id` is the user-ride link assigned from the inferred time; matching
+  never creates sessions.
 
 ```sql
 SELECT user_id, device, source_session_id, point_time, lat, lon,
        details->>'event_id' AS event_id,
-       (details->>'point_index')::integer AS point_index,
        (details->>'after_row')::bigint AS after_row,
        (details->>'before_row')::bigint AS before_row,
        (details->>'confidence')::float8 AS confidence
 FROM app.gps_points
 WHERE NOT is_raw
-ORDER BY point_time, event_id, point_index LIMIT 100;
+ORDER BY point_time, point_id LIMIT 100;
 ```
 
 ## History
