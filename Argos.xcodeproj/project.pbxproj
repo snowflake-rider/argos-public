@@ -20,6 +20,7 @@
 		1B9BC9EEA998DC550C68E375 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EF52A083FE20239421BBD71 /* WelcomeView.swift */; };
 		1EE199DDAF876C0343C3AFBD /* TeamUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB84655BD3B7E0FAEF708BF2 /* TeamUITests.swift */; };
 		22E4F1D2919A2C0CE32CA65B /* WelcomeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E6A86CE3753F7172A270AC /* WelcomeUITests.swift */; };
+		247AF34526F2B5733BC565C8 /* RideStatistics.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4C5E971B286AB3522DE19B7 /* RideStatistics.swift */; };
 		25A7317F80C5728756B39C6E /* PiSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A74CBF06F0AA22EEB063F66F /* PiSourceTests.swift */; };
 		264A80E5F09479DEEEBE940B /* PhoneGPSUploadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D09FFE4A510FC5EACF43FE7 /* PhoneGPSUploadTests.swift */; };
 		2E335FF3CD294E5A6BEE6A8F /* TeamMapPosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 614F2C4A93511FF0A46FD7E3 /* TeamMapPosition.swift */; };
@@ -79,6 +80,7 @@
 		D82509B03C17ACFFE05A3CE7 /* PiFeedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63B6E6BB3B6B33DF32CD2061 /* PiFeedTests.swift */; };
 		D93DE398EC616FEA5A241970 /* PiConnectionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2008B10792F3D7A9C04F9102 /* PiConnectionUITests.swift */; };
 		DF0AB34AF2F90F73FB0C9A02 /* VoiceCommands.json in Resources */ = {isa = PBXBuildFile; fileRef = 1F7DFC4A04FB7ADFFBED86C8 /* VoiceCommands.json */; };
+		E1D90F16A79B051636789125 /* RecordedRouteMapContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE0C003D7564E7E2FEBE2F4C /* RecordedRouteMapContent.swift */; };
 		E30F0DE84176C6B81FDFDF2B /* RideTotals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CFBCC882DAAA33F419E7296 /* RideTotals.swift */; };
 		E7E2A9E41CCFC3CDFAC28732 /* RecordedRide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2406FBEE244DD660F42A47B2 /* RecordedRide.swift */; };
 		EBF0D28AEE9CB8A8C4035E32 /* RideMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44DEFC1A319ED1B3BA5E5A85 /* RideMetrics.swift */; };
@@ -181,10 +183,12 @@
 		CF13B8972285B3E5A46413ED /* RideCommentary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideCommentary.swift; sourceTree = "<group>"; };
 		D2149B47988AFBA73A649BC7 /* RideSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideSessionTests.swift; sourceTree = "<group>"; };
 		D22583BA601946AA098E8B57 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
+		D4C5E971B286AB3522DE19B7 /* RideStatistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideStatistics.swift; sourceTree = "<group>"; };
 		D4E6A86CE3753F7172A270AC /* WelcomeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeUITests.swift; sourceTree = "<group>"; };
 		D5E0B4D8A569B4DD2FCC445D /* UserKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserKeyTests.swift; sourceTree = "<group>"; };
 		D786A3045AEAF2A1F2DE54BB /* RideCommentaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideCommentaryTests.swift; sourceTree = "<group>"; };
 		DB9255AFD73B62FA60AC23BC /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
+		DE0C003D7564E7E2FEBE2F4C /* RecordedRouteMapContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordedRouteMapContent.swift; sourceTree = "<group>"; };
 		DFD3ECA02043B7EDDC8256BD /* HistoryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryUITests.swift; sourceTree = "<group>"; };
 		DFEC73B8E95A5F169DDAB55A /* MacAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacAPI.swift; sourceTree = "<group>"; };
 		E3C187F83222CB02AE7F2440 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -292,11 +296,13 @@
 				71A9E34FF82393CC3B8EFF28 /* RearRadarLaneView.swift */,
 				64CCDD5E1D4A4C11DAE25533 /* RearRadarView.swift */,
 				2406FBEE244DD660F42A47B2 /* RecordedRide.swift */,
+				DE0C003D7564E7E2FEBE2F4C /* RecordedRouteMapContent.swift */,
 				CF13B8972285B3E5A46413ED /* RideCommentary.swift */,
 				94466A4CD55DE51B2E60430E /* RideHistory.swift */,
 				44DEFC1A319ED1B3BA5E5A85 /* RideMetrics.swift */,
 				F7F2D5E3A17A1136B44558C0 /* Riders.swift */,
 				A8E7D8BBAF3F93EA9B42B5DF /* RideSession.swift */,
+				D4C5E971B286AB3522DE19B7 /* RideStatistics.swift */,
 				3CFBCC882DAAA33F419E7296 /* RideTotals.swift */,
 				663B6CBC163EA1674E1484C1 /* RidingView.swift */,
 				15CC232D18EF7CC8C6C35AF3 /* RoomEnvironment.swift */,
@@ -548,10 +554,12 @@
 				01A94ADD8F0EFC6F1A5ED8EE /* RearRadarLaneView.swift in Sources */,
 				55A56BA1EAE26A8FFE73699B /* RearRadarView.swift in Sources */,
 				E7E2A9E41CCFC3CDFAC28732 /* RecordedRide.swift in Sources */,
+				E1D90F16A79B051636789125 /* RecordedRouteMapContent.swift in Sources */,
 				169DA6EEFBB66C8FCFBE46B9 /* RideCommentary.swift in Sources */,
 				31220FDD49E7BFD10FB653EF /* RideHistory.swift in Sources */,
 				EBF0D28AEE9CB8A8C4035E32 /* RideMetrics.swift in Sources */,
 				A54C52CB1FD1AA7200F44043 /* RideSession.swift in Sources */,
+				247AF34526F2B5733BC565C8 /* RideStatistics.swift in Sources */,
 				E30F0DE84176C6B81FDFDF2B /* RideTotals.swift in Sources */,
 				B6649B6E54FA67D7B7669B17 /* Riders.swift in Sources */,
 				FD928F5FA57424E25DF0864A /* RidingView.swift in Sources */,

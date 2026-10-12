@@ -36,156 +36,26 @@ struct RidingView: View {
                                currentSpeed: tracker.currentSpeed(at: context.date))
             }
             TimelineView(.periodic(from: .now, by: 1)) { mapContext in
-            MapReader { proxy in
-            let riders = team.members.map {
-                TeamMapRider(member: $0, localPi: tracker.currentPoint(at: mapContext.date)?.coordinate,
-                             localPhone: tracker.currentPhoneLocation(at: mapContext.date)?.coordinate,
-                             receivedAt: team.receivedAt, now: mapContext.date)
-            }
-            Map(position: $camera) {
-                RecordedRouteMapContent(metrics: tracker.metrics, showsEnd: tracker.state != .recording)
-                if isSimulated, let location = tracker.currentPhoneLocation(at: mapContext.date) {
-                    Annotation("Simulated iPhone", coordinate: location.coordinate) {
-                        Image(systemName: "location.north.fill")
-                            .font(.title2).foregroundStyle(.cyan)
-                            .rotationEffect(.degrees(location.course - (visibleCamera?.heading ?? 0)))
-                            .accessibilityIdentifier("simulatedPhoneMarker")
+                MapReader { proxy in
+                    let riders = team.members.map {
+                        TeamMapRider(member: $0, localPi: tracker.currentPoint(at: mapContext.date)?.coordinate,
+                                     localPhone: tracker.currentPhoneLocation(at: mapContext.date)?.coordinate,
+                                     receivedAt: team.receivedAt, now: mapContext.date)
                     }
-                    .annotationTitles(.hidden)
-                } else if !isSimulated && tracker.phoneAuthorized && isVisible && scenePhase == .active {
-                    UserAnnotation()
+                    map(riders: riders, at: mapContext.date)
+                        .coordinateSpace(name: "teamMapViewport")
+                        .overlay { TeamMapEdgeOverlay(riders: riders, proxy: proxy, camera: visibleCamera) }
+                        .overlay(alignment: .bottomTrailing) { mapButtons }
+                        .overlay(alignment: .bottomLeading) { teamDistances(riders) }
+                        .overlay(alignment: .topLeading) { navigationOverlays }
                 }
-                ForEach(riders) { rider in
-                    if let coordinate = rider.coordinate {
-                        Annotation(rider.name, coordinate: coordinate) {
-                            TeamMapMarker(rider: rider)
-                        }
-                        .annotationTitles(.hidden)
-                    }
-                }
-                if let point = tracker.currentPoint(at: mapContext.date), let coordinate = point.coordinate {
-                    Annotation("Pi GPS", coordinate: coordinate) {
-                        Circle().fill(.purple).frame(width: 16, height: 16)
-                            .overlay(Circle().stroke(.white, lineWidth: 3))
-                            .padding(12).background(.purple.opacity(0.18), in: Circle())
-                            .accessibilityLabel("Raspberry Pi GPS position")
-                    }
-                }
-            }
-            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
-            .accessibilityIdentifier("rideMap")
-            .mapControls { MapCompass() }
-            .onMapCameraChange(frequency: .continuous) { context in
-                visibleCamera = context.camera
-                if camera.positionedByUser {
-                    following = false
-                    wantsPhoneTracking = false
-                }
-            }
-            .coordinateSpace(name: "teamMapViewport")
-            .overlay {
-                TeamMapEdgeOverlay(riders: riders, proxy: proxy, camera: visibleCamera)
-            }
-            .overlay(alignment: .bottomTrailing) {
-                HStack(spacing: 8) {
-                    if !tracker.metrics.segments.isEmpty {
-                        Button { showRoute() } label: {
-                            Label("Route", systemImage: "map")
-                                .font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 10).frame(height: 44)
-                        }
-                        .accessibilityLabel("Show recorded route")
-                        .accessibilityValue(String(format: "%.2f km recorded", tracker.metrics.distanceMeters / 1000))
-                        .accessibilityIdentifier("showRecordedRoute")
-                    }
-                    Button { showRearRadar.toggle() } label: {
-                        Image(systemName: "dot.radiowaves.left.and.right")
-                            .foregroundStyle(showRearRadar ? Color.cyan : .white)
-                            .frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel(showRearRadar ? "Hide rear radar" : "Show rear radar")
-                    .accessibilityValue(showRearRadar ? "On" : "Off")
-                    .accessibilityIdentifier("toggleRearRadar")
-
-                    if VoiceCommandListener.isAvailable {
-                        Button { voiceCommands.toggle() } label: {
-                            Image(systemName: voiceCommands ? "mic.fill" : "mic.slash")
-                                .foregroundStyle(voice.listening ? Color.cyan : .white)
-                                .frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel(voiceCommands ? "Turn off voice commands" : "Turn on voice commands")
-                        .accessibilityValue(voice.listening ? "Listening" : "Off")
-                        .accessibilityIdentifier("toggleVoiceCommands")
-                    }
-
-                    Button {
-                        following = false
-                        wantsPhoneTracking = true
-                        tracker.requestPhoneAccess()
-                        followPhone()
-                    } label: {
-                        Image(systemName: camera.followsUserHeading ? "location.north.line.fill" : "location")
-                            .frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel("Recenter and reorient using iPhone GPS")
-                    .accessibilityValue(camera.followsUserHeading ? "Following iPhone heading" : "Not following")
-                    .accessibilityIdentifier("reorientMap")
-                }
-                .font(.system(size: 18))
-                .foregroundStyle(.white)
-                .background(ArgosStyle.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 12))
-                .padding(.trailing, 16)
-                .padding(.bottom, 28)
-            }
-            .overlay(alignment: .bottomLeading) {
-                // Just above the Apple Maps mark: the UWB range, else the GPS distance.
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(riders) { rider in
-                        if let distance = rider.distanceText {
-                            Text(distance)
-                                .font(.footnote.bold().monospacedDigit()).foregroundStyle(.orange)
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(ArgosStyle.background.opacity(0.95), in: Capsule())
-                                .accessibilityLabel("\(rider.name) distance")
-                                .accessibilityValue(rider.range == nil ? "From GPS" : "From UWB")
-                                .accessibilityIdentifier("teamUWBRange-\(rider.id)")
-                        }
-                    }
-                }
-                .padding(.leading, 12)
-                .padding(.bottom, 40)
-                .allowsHitTesting(false)
-            }
-            .overlay(alignment: .topLeading) {
-                navigationOverlays
-            }
-            }
             }
         }
         .background(ArgosStyle.background.ignoresSafeArea())
         .foregroundStyle(.white)
         .safeAreaInset(edge: .bottom, spacing: 0) { controls }
-        .onAppear {
-            isVisible = true
-            #if DEBUG
-            if isSimulated { showRearRadar = true }
-            #endif
-            updateRadar()
-            voice.onCommand = { perform($0) }
-            updateVoice()
-            tracker.requestPhoneAccess()
-            if !framedSavedRoute && !tracker.metrics.segments.isEmpty && tracker.state != .recording {
-                showRoute()
-                framedSavedRoute = true
-            } else if wantsPhoneTracking { followPhone() }
-            else if following { recenter() }
-        }
-        .onDisappear {
-            isVisible = false
-            radar.stop()
-            voice.stop()
-            if let visibleCamera { camera = .camera(visibleCamera) }
-        }
+        .onAppear { appeared() }
+        .onDisappear { disappeared() }
         .onChange(of: tracker.authorization) { _, _ in
             if wantsPhoneTracking && isVisible { followPhone() }
         }
@@ -224,6 +94,124 @@ struct RidingView: View {
             Button("Finish ride") { tracker.finish() }
             Button("Cancel", role: .cancel) { }
         }
+    }
+
+    /// The map with the recorded route, this phone, the teammates and the Pi.
+    private func map(riders: [TeamMapRider], at date: Date) -> some View {
+        Map(position: $camera) {
+            RecordedRouteMapContent(metrics: tracker.metrics, showsEnd: tracker.state != .recording)
+            if isSimulated, let location = tracker.currentPhoneLocation(at: date) {
+                Annotation("Simulated iPhone", coordinate: location.coordinate) {
+                    Image(systemName: "location.north.fill")
+                        .font(.title2).foregroundStyle(.cyan)
+                        .rotationEffect(.degrees(location.course - (visibleCamera?.heading ?? 0)))
+                        .accessibilityIdentifier("simulatedPhoneMarker")
+                }
+                .annotationTitles(.hidden)
+            } else if !isSimulated && tracker.phoneAuthorized && isVisible && scenePhase == .active {
+                UserAnnotation()
+            }
+            ForEach(riders) { rider in
+                if let coordinate = rider.coordinate {
+                    Annotation(rider.name, coordinate: coordinate) {
+                        TeamMapMarker(rider: rider)
+                    }
+                    .annotationTitles(.hidden)
+                }
+            }
+            if let point = tracker.currentPoint(at: date), let coordinate = point.coordinate {
+                Annotation("Pi GPS", coordinate: coordinate) {
+                    Circle().fill(.purple).frame(width: 16, height: 16)
+                        .overlay(Circle().stroke(.white, lineWidth: 3))
+                        .padding(12).background(.purple.opacity(0.18), in: Circle())
+                        .accessibilityLabel("Raspberry Pi GPS position")
+                }
+            }
+        }
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
+        .accessibilityIdentifier("rideMap")
+        .mapControls { MapCompass() }
+        .onMapCameraChange(frequency: .continuous) { context in
+            visibleCamera = context.camera
+            if camera.positionedByUser {
+                following = false
+                wantsPhoneTracking = false
+            }
+        }
+    }
+
+    /// Bottom right of the map: Route, rear radar, voice commands and recenter.
+    private var mapButtons: some View {
+        HStack(spacing: 8) {
+            if !tracker.metrics.segments.isEmpty {
+                Button { showRoute() } label: {
+                    Label("Route", systemImage: "map")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 10).frame(height: 44)
+                }
+                .accessibilityLabel("Show recorded route")
+                .accessibilityValue(String(format: "%.2f km recorded", tracker.metrics.distanceMeters / 1000))
+                .accessibilityIdentifier("showRecordedRoute")
+            }
+            Button { showRearRadar.toggle() } label: {
+                Image(systemName: "dot.radiowaves.left.and.right")
+                    .foregroundStyle(showRearRadar ? Color.cyan : .white)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(showRearRadar ? "Hide rear radar" : "Show rear radar")
+            .accessibilityValue(showRearRadar ? "On" : "Off")
+            .accessibilityIdentifier("toggleRearRadar")
+
+            if VoiceCommandListener.isAvailable {
+                Button { voiceCommands.toggle() } label: {
+                    Image(systemName: voiceCommands ? "mic.fill" : "mic.slash")
+                        .foregroundStyle(voice.listening ? Color.cyan : .white)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(voiceCommands ? "Turn off voice commands" : "Turn on voice commands")
+                .accessibilityValue(voice.listening ? "Listening" : "Off")
+                .accessibilityIdentifier("toggleVoiceCommands")
+            }
+
+            Button {
+                following = false
+                wantsPhoneTracking = true
+                tracker.requestPhoneAccess()
+                followPhone()
+            } label: {
+                Image(systemName: camera.followsUserHeading ? "location.north.line.fill" : "location")
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Recenter and reorient using iPhone GPS")
+            .accessibilityValue(camera.followsUserHeading ? "Following iPhone heading" : "Not following")
+            .accessibilityIdentifier("reorientMap")
+        }
+        .font(.system(size: 18))
+        .foregroundStyle(.white)
+        .background(ArgosStyle.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.trailing, 16)
+        .padding(.bottom, 28)
+    }
+
+    /// Bottom left of the map: the distance to each teammate.
+    private func teamDistances(_ riders: [TeamMapRider]) -> some View {
+        // Just above the Apple Maps mark: the UWB range, else the GPS distance.
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(riders) { rider in
+                if let distance = rider.distanceText {
+                    Text(distance)
+                        .font(.footnote.bold().monospacedDigit()).foregroundStyle(.orange)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(ArgosStyle.background.opacity(0.95), in: Capsule())
+                        .accessibilityLabel("\(rider.name) distance")
+                        .accessibilityValue(rider.range == nil ? "From GPS" : "From UWB")
+                        .accessibilityIdentifier("teamUWBRange-\(rider.id)")
+                }
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.bottom, 40)
+        .allowsHitTesting(false)
     }
 
     private var navigationOverlays: some View {
@@ -355,88 +343,28 @@ struct RidingView: View {
         wantsPhoneTracking = false
         camera = .rect(bounds)
     }
-}
 
-struct RecordedRouteMapContent: MapContent {
-    let metrics: RideMetrics
-    let showsEnd: Bool
-
-    var body: some MapContent {
-        ForEach(Array(metrics.segments.enumerated()), id: \.offset) { _, segment in
-            if segment.count > 1 {
-                MapPolyline(coordinates: segment)
-                    .stroke(.black.opacity(0.8), style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
-                MapPolyline(coordinates: segment)
-                    .stroke(.cyan, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
-            }
-        }
-        if let start = metrics.segments.first?.first {
-            Annotation("Ride start", coordinate: start, anchor: .bottomTrailing) {
-                Image(systemName: "flag.fill")
-                    .font(.caption.bold()).foregroundStyle(.white)
-                    .padding(8).background(.green, in: Circle())
-                    .overlay(Circle().stroke(.white, lineWidth: 2))
-                    .shadow(radius: 3)
-                    .accessibilityLabel("Recorded route start")
-                    .accessibilityIdentifier("recordedRouteStart")
-            }
-            .annotationTitles(.hidden)
-        }
-        if showsEnd, let end = metrics.segments.last?.last {
-            Annotation("Ride end", coordinate: end, anchor: .bottomLeading) {
-                Image(systemName: "flag.checkered")
-                    .font(.caption.bold()).foregroundStyle(.white)
-                    .padding(8).background(.black, in: Circle())
-                    .overlay(Circle().stroke(.white, lineWidth: 2))
-                    .shadow(radius: 3)
-                    .accessibilityLabel("Recorded route end")
-                    .accessibilityIdentifier("recordedRouteEnd")
-            }
-            .annotationTitles(.hidden)
-        }
-    }
-}
-
-struct RideStatistics: View {
-    let metrics: RideMetrics
-    let currentSpeed: Double?
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        HStack(spacing: 12) {
-            metric("SPEED", value: currentSpeed.map { String(format: "%.1f", $0) } ?? "—", unit: "km/h")
-            metric("DISTANCE", value: String(format: "%.2f", metrics.distanceMeters / 1000), unit: "km")
-            metric("MOVING TIME", value: metrics.movingTime)
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(ArgosStyle.background)
-        .accessibilityIdentifier("rideStatistics")
+    private func appeared() {
+        isVisible = true
+        #if DEBUG
+        if isSimulated { showRearRadar = true }
+        #endif
+        updateRadar()
+        voice.onCommand = { perform($0) }
+        updateVoice()
+        tracker.requestPhoneAccess()
+        if !framedSavedRoute && !tracker.metrics.segments.isEmpty && tracker.state != .recording {
+            showRoute()
+            framedSavedRoute = true
+        } else if wantsPhoneTracking { followPhone() }
+        else if following { recenter() }
     }
 
-    private func metric(_ label: String, value: String, unit: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label)
-                .font(.custom("JetBrainsMono-Regular", size: 10, relativeTo: .caption2))
-                .foregroundStyle(ArgosStyle.secondary)
-                .frame(minHeight: 14, alignment: .leading)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value).font(.system(size: typeSize.isAccessibilitySize ? 34 : 26, weight: .medium))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.55)
-                    .lineLimit(1)
-                if let unit {
-                    Text(unit).font(.system(size: 12))
-                        .foregroundStyle(ArgosStyle.secondary)
-                        .fixedSize()
-                }
-            }
-            .frame(minHeight: 32, alignment: .leading)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label.localizedCapitalized)
-        .accessibilityValue("\(value) \(unit ?? "")")
+    private func disappeared() {
+        isVisible = false
+        radar.stop()
+        voice.stop()
+        if let visibleCamera { camera = .camera(visibleCamera) }
     }
 }
 
