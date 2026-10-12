@@ -218,6 +218,16 @@ through outages (newest 20,000 kept) and are removed only after the server
 confirms them; a batch the server rejects outright is dropped. Nothing is
 uploaded outside a recording ride or in the Pi simulator.
 
+## Rider voice (optional)
+
+With **Settings → Rider voice → Announce the other rider** on, a recording ride
+asks the Mac API (`POST /v1/commentary`) every 30 seconds where the other rider
+is and speaks the returned Korean sentence: side, distance and both speeds. The
+phone adds its Pi's fresh UWB distance when it has one. **Voice** bends the
+iPhone's Korean voice (Normal, Chipmunk, Giant, Robot). Nothing is spoken
+unless both riders have a GPS fix from the last 15 seconds, or while the app is
+in the background.
+
 ## Voice commands (optional)
 
 On a physical iPhone build that bundles the voice model, Navigation shows a

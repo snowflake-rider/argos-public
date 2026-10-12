@@ -25,6 +25,7 @@ final class PiRideTracker: ObservableObject {
     private let sessionService: (any RideSessionService)?
     private let sessionStore: RideSessionStore?
     private let phoneGPS: PhoneGPSUploader?
+    private let commentary: RideCommentator?
     private var sessionTask: Task<Void, Never>?
     private var startRequestID: String?
     private var recordedSessionID: String?
@@ -45,9 +46,10 @@ final class PiRideTracker: ObservableObject {
          totalsStore: RideTotalsStore? = nil, routeStore: RideRouteStore? = nil,
          fetchPiState: ((PiConfiguration) async throws -> PiState)? = nil,
          sessionService: (any RideSessionService)? = nil, sessionStore: RideSessionStore? = nil,
-         phoneGPS: PhoneGPSUploader? = nil) {
+         phoneGPS: PhoneGPSUploader? = nil, commentary: RideCommentator? = nil) {
         self.sessionService = sessionService
         self.phoneGPS = phoneGPS
+        self.commentary = commentary
         self.sessionStore = sessionStore
         startRequestID = sessionStore?.pendingStartID
         let locationSource = phone ?? PhoneMapLocation()
@@ -90,6 +92,10 @@ final class PiRideTracker: ObservableObject {
             self.metrics.breakContinuity()
             self.phoneNotice = "iPhone GPS unavailable · waiting for a fresh location"
         }
+        commentary?.start(isRecording: { [weak self] in self?.state == .recording },
+                          uwb: { [weak self] in
+                              RideCommentator.uwbDistance(PiFeed.shared.state(device: PiFeed.device(for: self?.address ?? "")))
+                          })
     }
 
     var phoneAuthorized: Bool {
@@ -212,6 +218,7 @@ final class PiRideTracker: ObservableObject {
 
     func shutDown() {
         sessionTask?.cancel()
+        commentary?.stop()
         running = false
         suspendMap()
         phoneLocation = nil

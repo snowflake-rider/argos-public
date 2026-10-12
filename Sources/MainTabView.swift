@@ -34,7 +34,8 @@ struct MainTabView: View {
         return PiRideTracker(totalsStore: RideTotalsStore(userID: userID), routeStore: RideRouteStore(userID: userID),
             sessionService: session,
             sessionStore: userID.map { RideSessionStore(userID: $0) },
-            phoneGPS: userID.map { PhoneGPSUploader(userID: $0, client: PhoneGPSClient(session: session)) })
+            phoneGPS: userID.map { PhoneGPSUploader(userID: $0, client: PhoneGPSClient(session: session)) },
+            commentary: RideCommentator(ask: RideCommentaryClient(session: session).ask))
     }
 
     private var preferences: UserDefaults {
