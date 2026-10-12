@@ -144,12 +144,12 @@ final class MacAPIClientErrorTests: XCTestCase {
         XCTAssertTrue(malformed is DecodingError, "a malformed 200 surfaces the decoding error")
     }
 
-    func testSessionAddressComesFromTheInfoPlistAndMustBeHTTPS() {
-        XCTAssertEqual(RideSessionClient(userID: nil, info: ["ArgosSessionAPIURL": "https://mac.example"]).endpoint?.absoluteString,
-                       "https://mac.example/v1/session")
-        XCTAssertNil(RideSessionClient(userID: nil, info: ["ArgosSessionAPIURL": "ftp://mac.example"]).endpoint)
-        XCTAssertNil(RideSessionClient(userID: nil, info: ["ArgosSessionAPIURL": "https://user:secret@mac.example"]).endpoint)
-        XCTAssertNil(RideSessionClient(userID: nil, info: [:]).endpoint)
+    func testServerAddressComesFromTheInfoPlistAndMustBeHTTPS() {
+        func address(_ info: [String: Any]) -> String? { MacAPI(userID: nil, info: info).url("v1/session")?.absoluteString }
+        XCTAssertEqual(address(["ArgosSessionAPIURL": "https://mac.example"]), "https://mac.example/v1/session")
+        XCTAssertNil(address(["ArgosSessionAPIURL": "ftp://mac.example"]))
+        XCTAssertNil(address(["ArgosSessionAPIURL": "https://user:secret@mac.example"]))
+        XCTAssertNil(address([:]))
         XCTAssertTrue(MacAPI.accepts(URL(string: "https://mac.example")!))
     }
 

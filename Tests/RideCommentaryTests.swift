@@ -56,11 +56,47 @@ final class RideCommentaryTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(RideCommentaryReply.self, from: Data(#"{"line":null,"facts":null}"#.utf8)).line)
     }
 
+    func testClientPostsToCommentaryAndIsSilentOnAnyFailure() async throws {
+        let transport = StubURLProtocol.session()
+        StubURLProtocol.requests = []
+        defer { transport.invalidateAndCancel(); StubURLProtocol.respond = nil }
+        var client = RideCommentaryClient(session: RideSessionClient(userID: nil, info: ["ArgosSessionAPIURL": "https://example.invalid"]))
+        client.api.transport = transport
+        client.api.token = { "identity" }
+
+        StubURLProtocol.respond = { _ in (200, Data(#"{"line":"KHS, 앞쪽 40미터.","facts":null}"#.utf8)) }
+        let spoken = await client.ask(uwb: 12.5)
+        XCTAssertEqual(spoken, RideCommentaryReply(line: "KHS, 앞쪽 40미터."))
+        let request = try XCTUnwrap(StubURLProtocol.requests.first)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.absoluteString, "https://example.invalid/v1/commentary")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer identity")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        XCTAssertEqual(request.timeoutInterval, 8)
+        let body = try XCTUnwrap(StubURLProtocol.body(request))
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: body) as? NSDictionary, ["uwb_m": 12.5])
+
+        for (status, text) in [(500, ""), (401, ""), (200, "not json")] {
+            StubURLProtocol.respond = { _ in (status, Data(text.utf8)) }
+            let reply = await client.ask(uwb: nil)
+            XCTAssertNil(reply, "\(status) \(text)")
+        }
+        StubURLProtocol.respond = { _ in throw URLError(.notConnectedToInternet) }
+        let offline = await client.ask(uwb: nil)
+        XCTAssertNil(offline)
+        client.api.token = { throw MacAPIError.signIn }
+        let signedOut = await client.ask(uwb: nil)
+        XCTAssertNil(signedOut)
+        client.api.baseURL = nil
+        let unconfigured = await client.ask(uwb: nil)
+        XCTAssertNil(unconfigured)
+    }
+
     func testUWBDistanceNeedsAFreshReadingFromThePeer() {
         let now = Date(timeIntervalSince1970: 1_791_700_000)
-        func state(peer: String, distance: Double, age: TimeInterval) -> PiFeedState {
+        func state(device: String = "pi0805", peer: String, distance: Double, age: TimeInterval) -> PiFeedState {
             var state = PiFeedState()
-            state.accept(PiDatagram(kind: "uwb", device: "pi0805", riderId: 1, session: "s", seq: 1, sentAtMs: 1,
+            state.accept(PiDatagram(kind: "uwb", device: device, riderId: 1, session: "s", seq: 1, sentAtMs: 1,
                                     body: ["peer_address": peer, "distance_m": distance],
                                     receivedAt: now.addingTimeInterval(-age)))
             return state
@@ -68,6 +104,9 @@ final class RideCommentaryTests: XCTestCase {
         XCTAssertEqual(RideCommentator.uwbDistance(state(peer: "AA02", distance: 12.5, age: 1), now: now), 12.5)
         XCTAssertNil(RideCommentator.uwbDistance(state(peer: "AA02", distance: 12.5, age: 9), now: now))
         XCTAssertNil(RideCommentator.uwbDistance(state(peer: "AA01", distance: 12.5, age: 1), now: now))
+        // Rider 2's Pi ranges against rider 1's module.
+        XCTAssertEqual(RideCommentator.uwbDistance(state(device: "pi2304", peer: "AA01", distance: 7, age: 1), now: now), 7)
+        XCTAssertNil(RideCommentator.uwbDistance(state(device: "pi2304", peer: "AA02", distance: 7, age: 1), now: now))
         XCTAssertNil(RideCommentator.uwbDistance(nil, now: now))
     }
 }

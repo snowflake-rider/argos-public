@@ -49,10 +49,6 @@ protocol RideSessionService {
 struct RideSessionClient: RideSessionService {
     var api: MacAPI
 
-    /// For clients that still build their own requests next to `v1/session`.
-    var endpoint: URL? { api.url("v1/session") }
-    var token: () async throws -> String { api.token }
-
     init(userID: String?, info: [String: Any] = Bundle.main.infoDictionary ?? [:]) {
         api = MacAPI(userID: userID, info: info)
     }

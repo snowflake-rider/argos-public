@@ -24,14 +24,9 @@ enum RideCommentaryVoice: String, CaseIterable, Identifiable {
 
 @MainActor
 struct RideCommentaryClient {
-    var endpoint: URL?
-    var transport: URLSession = .shared
-    var token: () async throws -> String
+    var api: MacAPI
 
-    init(session: RideSessionClient) {
-        endpoint = session.endpoint?.deletingLastPathComponent().appendingPathComponent("commentary")
-        token = session.token
-    }
+    init(session: RideSessionClient) { api = session.api }
 
     struct Body: Encodable, Equatable {
         let uwbM: Double?
@@ -40,16 +35,8 @@ struct RideCommentaryClient {
 
     /// nil on any failure: a missed sentence is simply not spoken.
     func ask(uwb: Double?) async -> RideCommentaryReply? {
-        guard let endpoint, let bearer = try? await token(),
-              let data = try? JSONEncoder().encode(Body(uwbM: uwb)) else { return nil }
-        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
-        request.httpBody = data
-        guard let (reply, response) = try? await transport.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return try? JSONDecoder().decode(RideCommentaryReply.self, from: reply)
+        guard let data = try? await api.post("v1/commentary", Body(uwbM: uwb), timeout: 8) else { return nil }
+        return try? MacAPI.decode(RideCommentaryReply.self, from: data)
     }
 }
 
@@ -88,7 +75,8 @@ final class RideCommentator {
     /// The fresh UWB distance to the other rider's Pi, when this rider's Pi reports one.
     static func uwbDistance(_ state: PiFeedState?, now: Date = .now) -> Double? {
         guard let datagram = state?.latest["uwb"], now.timeIntervalSince(datagram.receivedAt) < 5,
-              datagram.body["peer_address"] as? String == (datagram.device == "pi0805" ? "AA02" : "AA01"),
+              let peer = Rider.with(device: datagram.device)?.peerUWBAddress,
+              datagram.body["peer_address"] as? String == peer,
               let distance = datagram.body["distance_m"] as? Double, distance.isFinite,
               (0...500).contains(distance) else { return nil }
         return distance
