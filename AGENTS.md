@@ -59,7 +59,9 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
   built from `argos-pi` `main` on the Pi) and the small phone API from
   `gps-api/` (team sharing and the rear-radar route only; no telemetry,
   storage, routing or matching). The Pi also pushes readings straight to the rider's phone over UDP;
-  keep that path on the Pi, since rear-radar warnings depend on it. Since
+  keep that path on the Pi, since rear-radar warnings depend on it. Both Pis have
+  the feed on (`ARGOS_PHONE_UDP` in `~/.config/argos/direct-stream.env`; pi2304
+  since 2026-10-12). UWB is optional: the stream never stops for it. Since
   2026-10-12 the Pi sends only GPS to the Mac: UWB, radar and LoRa go to the
   phone feed alone; the broker no longer accepts `argos.riderN.telemetry.*`
   and `ARGOS_EVENTS` carries only video clip events.
@@ -97,13 +99,6 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
 
 ## Open items
 
-- **pi2304 phone feed is off.** pi0805 pushes sensor readings to rider 1's
-  phone over UDP; pi2304 does not, so rider 2's phone gets none, and rider 2's
-  UWB, radar and LoRa readings now reach nothing but `argosctl`. To enable it,
-  add `ARGOS_PHONE_UDP=<rider 2 phone Tailscale IPv4>:8770` to
-  `~/.config/argos/direct-stream.env` on pi2304 and restart
-  `argos-jetstream.service`. The phone's Tailscale address is still needed from
-  the user.
 - **Map matching and both-source ride history are untested with a real ride.**
   Both Pis have had no GPS fix indoors. After an outdoor ride, check that
   `app.gps_points` has `is_raw=false` rows and that History shows them.

@@ -153,26 +153,13 @@ def send(port, text):
 
 
 def uwb(master):
-    """The UWB module: answers the start check, then ranges to the other rider at 2 Hz."""
+    """The UWB module: ranges to the other rider at 2 Hz. The stream only reads it."""
     wire = "02AA" if RIDER == 1 else "01AA"
     noise = random.Random(RIDER + 10)
-    seen, ranging, due = b"", True, time.monotonic()
-    while not stopping.is_set():
-        if select.select([master], [], [], max(0, due - time.monotonic()))[0]:
-            # Commands carry no CR/LF: "+++" enters AT mode, "AT+EXIT" resumes ranging.
-            try:
-                seen = (seen + os.read(master, 256))[-16:]
-            except OSError:
-                stopping.wait(0.05)
-            if b"+++" in seen:
-                seen, ranging = b"", False
-                send(master, "AT_MODE\r\n")
-            elif b"AT+EXIT" in seen:
-                seen, ranging = b"", True
-                send(master, "OK\r\n")
-            continue
+    due = time.monotonic()
+    while not stopping.wait(max(0, due - time.monotonic())):
         due += 0.5
-        if not ranging or scenario() == "uwb-loss":
+        if scenario() == "uwb-loss":
             continue
         elapsed = time.monotonic() - started
         mine, peer = rider_state(RIDER, elapsed), rider_state(3 - RIDER, elapsed)
