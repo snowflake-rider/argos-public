@@ -87,7 +87,7 @@ final class PiFeedTests: XCTestCase {
     func testTelemetryRowsFromPushedReadings() throws {
         var state = PiFeedState()
         let bodies: [(String, [String: Any])] = [
-            ("gps", ["fix_valid": true, "received_at_ms": sent - 400, "recorded_at_ms": sent - 400,
+            ("gps", ["fix_valid": true, "received_at_ms": sent - 400,
                      "latitude": 37.65, "longitude": 126.77, "satellites_used": 9]),
             ("uwb", ["distance_m": 1.25, "peer_address": "AA02", "received_at_ms": sent - 300]),
             ("radar", radar),
@@ -126,5 +126,62 @@ final class PiFeedTests: XCTestCase {
         model.receive(state)
         XCTAssertEqual(model.row(for: .gps, at: now).device, "Receiver detected")
         XCTAssertEqual(model.row(for: .gps, at: now).dataState, "Waiting")
+    }
+
+    /// Datagrams printed by `argos-sensor-stream`'s own encoder (`gps_payload` and `push` in
+    /// argos-pi/src/sensor_stream.c) for the same two readings at a fixed time: `old` is the
+    /// stream at argos-pi 0f27bd6, `new` the stream without the retired fields (`schema_version`,
+    /// `type`, `source`, `row_id`, `inferred`, `recorded_at_ms`). Not hand-written.
+    private static let captured: [(name: String, old: String, new: String)] = [
+        ("fix",
+         #"{"v":1,"kind":"gps","device":"pi0805","rider_id":1,"session":"0123456789abcdef0123456789abcdef","seq":1,"sent_at_ms":1791800000400,"body":{"schema_version":1,"type":"gps.live","event_id":"r1:0123456789abcdef0123456789abcdef:gps:4821","rider_id":1,"device":"/dev/argos-gps","source":"gpsd-direct","session":"0123456789abcdef0123456789abcdef","row_id":"4821","sequence":4821,"synthetic":false,"inferred":false,"fix_valid":true,"received_at_ms":1791800000000,"recorded_at_ms":1791800000000,"ts_ms":1791799999000,"latitude":37.6555,"longitude":126.765,"speed_kmh":18.4,"course_deg":271.5,"altitude_m":18.2,"satellites_used":11,"fix_quality":1,"hdop":0.8,"receiver_reporting":true}}"#,
+         #"{"v":1,"kind":"gps","device":"pi0805","rider_id":1,"session":"0123456789abcdef0123456789abcdef","seq":1,"sent_at_ms":1791800000400,"body":{"event_id":"r1:0123456789abcdef0123456789abcdef:gps:4821","rider_id":1,"device":"/dev/argos-gps","session":"0123456789abcdef0123456789abcdef","sequence":4821,"synthetic":false,"fix_valid":true,"received_at_ms":1791800000000,"ts_ms":1791799999000,"latitude":37.6555,"longitude":126.765,"speed_kmh":18.4,"course_deg":271.5,"altitude_m":18.2,"satellites_used":11,"fix_quality":1,"hdop":0.8,"receiver_reporting":true}}"#),
+        ("no fix",
+         #"{"v":1,"kind":"gps","device":"pi0805","rider_id":1,"session":"0123456789abcdef0123456789abcdef","seq":2,"sent_at_ms":1791800000400,"body":{"schema_version":1,"type":"gps.live","event_id":"r1:0123456789abcdef0123456789abcdef:gps:4822","rider_id":1,"device":"/dev/argos-gps","source":"gpsd-direct","session":"0123456789abcdef0123456789abcdef","row_id":"4822","sequence":4822,"synthetic":false,"inferred":false,"fix_valid":false,"received_at_ms":1791800000000,"recorded_at_ms":1791800000000,"ts_ms":null,"latitude":null,"longitude":null,"satellites_used":0,"fix_quality":0,"receiver_reporting":true}}"#,
+         #"{"v":1,"kind":"gps","device":"pi0805","rider_id":1,"session":"0123456789abcdef0123456789abcdef","seq":2,"sent_at_ms":1791800000400,"body":{"event_id":"r1:0123456789abcdef0123456789abcdef:gps:4822","rider_id":1,"device":"/dev/argos-gps","session":"0123456789abcdef0123456789abcdef","sequence":4822,"synthetic":false,"fix_valid":false,"received_at_ms":1791800000000,"ts_ms":null,"latitude":null,"longitude":null,"satellites_used":0,"fix_quality":0,"receiver_reporting":true}}"#)]
+
+    func testOldAndNewPiGPSDatagramsDecodeToTheSameReading() throws {
+        let arrived = Date(timeIntervalSince1970: 1_791_800_000.4)
+        for (name, old, new) in Self.captured {
+            XCTAssertLessThan(new.utf8.count, old.utf8.count, name)
+            var states: [PiFeedState] = []
+            for text in [old, new] {
+                let datagram = try XCTUnwrap(PiDatagram.decode(Data(text.utf8), receivedAt: arrived), name)
+                XCTAssertEqual(datagram.device, "pi0805")
+                var state = PiFeedState()
+                XCTAssertTrue(state.accept(datagram))
+                states.append(state)
+            }
+            let positions = try states.map { try XCTUnwrap($0.position(now: arrived.addingTimeInterval(1)), name) }
+            let fixed = name == "fix"
+            for position in positions {
+                XCTAssertEqual(position.storeId, "0123456789abcdef0123456789abcdef")
+                XCTAssertEqual(position.timestamp, 1_791_800_000.4)
+                XCTAssertEqual(position.sampleAgeS ?? 0, 1.4, accuracy: 0.001)
+                XCTAssertFalse(position.stale)
+                XCTAssertEqual(position.fixValid, fixed)
+                XCTAssertEqual(position.position?.seq, fixed ? 1 : 2)
+                XCTAssertEqual(position.position?.timestamp, 1_791_800_000)
+                XCTAssertEqual(position.position?.fixValid, fixed)
+                XCTAssertEqual(position.position?.lat, fixed ? 37.6555 : nil)
+                XCTAssertEqual(position.position?.lon, fixed ? 126.765 : nil)
+                XCTAssertEqual(position.position?.speedKmh, fixed ? 18.4 : nil)
+                XCTAssertEqual(position.position?.coordinate == nil, !fixed)
+            }
+            let rows = states.map { state -> TelemetryRow in
+                let model = TelemetryModel()
+                model.receive(state)
+                return model.row(for: .gps, at: arrived)
+            }
+            for row in rows {
+                XCTAssertEqual(row.device, "Receiver detected")
+                XCTAssertEqual(row.dataState, fixed ? "Live" : "Waiting")
+                XCTAssertEqual(row.value, fixed ? "Fix acquired · 11 satellites" : "Waiting for satellites · 0 used")
+                XCTAssertEqual(row.receivedAt, Date(timeIntervalSince1970: 1_791_800_000))
+                XCTAssertEqual(row.age ?? -1, 0.4, accuracy: 0.001)
+            }
+            XCTAssertEqual(rows[0].deviceTone, rows[1].deviceTone)
+            XCTAssertEqual(rows[0].dataTone, rows[1].dataTone)
+        }
     }
 }
