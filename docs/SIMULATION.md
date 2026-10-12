@@ -119,7 +119,12 @@ Release builds contain no simulation mode. Google authentication is never faked.
 All HTTP endpoints require the simulation bearer token. The datagrams follow
 the contract in the parent workspace's `argos-pi/docs/STREAM.md`: the simulator
 only sends, a lost UWB range sends no datagram, and nothing is sent while
-`offline`. There is no HTTP telemetry route. Team members appear only
+`offline`. The `gps` body has the Pi's fields (`event_id`, `rider_id`, `device`,
+`session`, `sequence`, `synthetic`, `fix_valid`, `received_at_ms`, `ts_ms`,
+`latitude`, `longitude`, `satellites_used`, `fix_quality`,
+`receiver_reporting`, and with a fix `speed_kmh`, `course_deg`, `hdop`), with
+`synthetic` true; the route has no altitude, so `altitude_m` is left out as the
+Pi does for a receiver that reports none. There is no HTTP telemetry route. Team members appear only
 while the app renews a sharing lease. No-target radar frames are valid readings;
 stale frames are invalid readings, and the app retains the last valid radar
 picture. Empty frames clear it normally.
