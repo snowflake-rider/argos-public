@@ -27,8 +27,12 @@ verified over Tailscale. Future access uses Tailscale only.
   `tailscaled.service` is enabled and active; user lingering is enabled.
 - `~/argos-pi`: clean shallow Git checkout, branch `main`, commit
   `487cb43388d68181b71592995fe8a0f517512371`. This matched both the Mac source
-  and pi0805's clean tracked source at installation. Origin remains
-  `https://github.com/snowflake-rider/argos-pi.git`; no GitHub credential was copied.
+  and pi0805's clean tracked source at installation. No GitHub credential was
+  copied. Later on 2026-10-12 the checkout was given its own read access: a key
+  generated on this Pi (`~/.ssh/id_ed25519_argos_pi_pi2305`), registered on the
+  repository as the read-only deploy key "pi2305 read-only checkout", with origin
+  `git@github.com:snowflake-rider/argos-pi.git`. It was then fast-forwarded to
+  `4982f2c`; nothing was rebuilt.
 - xmake **3.1.1+20261006**, copied from pi0805's user-local installation.
 - GPSD/libgps **3.25**, at `~/.local/share/argos-gps/gpsd/runtime`, copied from
   pi0805. No system GPSD service was added.
