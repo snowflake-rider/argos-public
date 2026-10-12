@@ -388,7 +388,7 @@ seconds): the teammate's newest fix from their Pi or their iPhone, shown for up
 to 15 seconds. The iPhone uploads its GPS only while a ride is recording.
 
 Pairing for the two prototype riders lives in private Pi configuration; see
-`mac-server/team/README.md` in the separate Argos workspace. Settings shows
+`gps-api/README.md` in the separate Argos workspace. Settings shows
 unavailable when the selected Pi has no pairing. Switching Pi in Settings does
 not enroll it into a team.
 
