@@ -56,15 +56,7 @@ static void received(lora_link *l, const char *line) {
     }
     struct lora_packet packet; int rssi,snr; int64_t now=ms(CLOCK_REALTIME), mono=ms(CLOCK_MONOTONIC);
     if (!lora_receive(line,l->peer_address,l->peer_rider,now,&packet,&rssi,&snr)) return;
-    if (packet.kind=='A') {
-        if (packet.session==l->session && packet.sequence==l->sequence && l->pending_at>0 && mono-l->pending_at<LORA_FRESH_MS) {
-            if (l->last_ack_mono<l->pending_at) l->ack_count++;
-            l->last_ack_ms=now; l->last_ack_mono=mono;
-        }
-    } else if (lora_accept(&l->peer,&packet,now,mono)) {
-        l->peer.rssi=rssi; l->peer.snr=snr;
-        l->ack_due=(struct lora_packet){.kind='A',.rider=l->rider,.session=packet.session,.sequence=packet.sequence};
-    }
+    if (lora_accept(&l->peer,&packet,now,mono)) { l->peer.rssi=rssi; l->peer.snr=snr; }
 }
 static bool command(lora_link *l, const char *text, const char *prefix, char *reply, size_t size) {
     char bytes[512]; int n=snprintf(bytes,sizeof bytes,"%s\r\n",text);
@@ -149,28 +141,17 @@ int lora_link_open(lora_link *l, const char *port, unsigned rider, const char *k
 int lora_link_step(lora_link *l, const gps_data_point *point, int64_t measured) {
     char line[2048]; if (line_read(l,line,sizeof line,50)) received(l,line);
     if (stopping(l) || fatal(l)) return fatal(l) ? -1 : 0;
-    if (l->ack_due.sequence) {
-        struct lora_packet ack=l->ack_due; l->ack_due.sequence=0;
-        l->failures=send_packet(l,&ack) ? 0 : l->failures+1;
-        /* The peer's module misses a frame that starts right behind another,
-         * so a position due now waits a second after the acknowledgment. */
-        int64_t after=ms(CLOCK_MONOTONIC)+1000;
-        if (l->next_send<after) l->next_send=after;
-    }
-    if (stopping(l) || fatal(l)) return fatal(l) ? -1 : 0;
     int64_t mono=ms(CLOCK_MONOTONIC);
     if (mono>=l->next_send) {
-        /* Back to this rider's own slot: counting 5 s from a late send would
-         * keep every later send right behind the acknowledgment. */
+        /* Re-aligned every time, so the two riders stay half a cycle apart. */
         l->next_send=mono+lora_slot_wait(l->rider,ms(CLOCK_REALTIME));
-        struct lora_packet packet={.kind='G',.rider=l->rider,.session=l->session,.sequence=++l->sequence};
+        struct lora_packet packet={.rider=l->rider,.session=l->session,.sequence=++l->sequence};
         int64_t now=ms(CLOCK_REALTIME);
         if (point && point->position_valid && point->datetime_valid && measured>0 && mono>=measured && mono-measured<3000) {
             struct tm utc={.tm_year=point->year-1900,.tm_mon=point->month-1,.tm_mday=point->day,.tm_hour=point->hour,.tm_min=point->minute,.tm_sec=(int)point->second};
             int64_t stamp=(int64_t)timegm(&utc)*1000+(int64_t)((point->second-floor(point->second))*1000);
             if (stamp>0 && stamp<=now+2000 && now-stamp<3000) { packet.fix_ms=stamp; packet.lat=point->latitude_deg; packet.lng=point->longitude_deg; }
         }
-        l->pending_at=mono;
         if (send_packet(l,&packet)) { l->tx_count++; l->failures=0; }
         else l->failures++;
     }
@@ -184,9 +165,6 @@ cJSON *lora_link_status(const lora_link *l) {
     cJSON_AddNumberToObject(out,"peer_rider_id",l->peer_rider); cJSON_AddNumberToObject(out,"observed_at_ms",(double)now);
     cJSON_AddStringToObject(out,"transport","lora"); cJSON_AddBoolToObject(out,"connected",fresh);
     cJSON_AddNumberToObject(out,"sent_count",(double)l->tx_count); cJSON_AddNumberToObject(out,"received_count",(double)l->peer.count);
-    cJSON_AddNumberToObject(out,"ack_count",(double)l->ack_count);
-    cJSON_AddBoolToObject(out,"delivery_confirmed",l->last_ack_ms && now>=l->last_ack_ms && now-l->last_ack_ms<LORA_FRESH_MS && mono-l->last_ack_mono<LORA_FRESH_MS);
-    cJSON_AddNumberToObject(out,"last_ack_ms",(double)l->last_ack_ms);
     if (l->peer.count) {
         cJSON_AddNumberToObject(out,"received_at_ms",(double)l->peer.received_ms);
         cJSON_AddNumberToObject(out,"age_ms",(double)(mono-l->peer.received_mono));

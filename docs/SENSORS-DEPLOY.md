@@ -143,12 +143,12 @@ restarts any service.
 
 Both Pis run the paired GPS exchange described in
 [LoRa operation](LORA.md) inside the sensor stream. It uses the stream's GPS, sends a
-fresh fix or explicit no-fix report every five seconds, and checks peer replies
-and application acknowledgments. Device-specific UART paths and private radio
+fresh fix or explicit no-fix report every five seconds, and checks the peer's
+reports; nothing is acknowledged. Device-specific UART paths and private radio
 keys are configured by the Mac deployment helper. Only this process owns the
 LoRa UART.
 
-Both radios have demonstrated bidirectional no-fix reports and acknowledgments.
+Both radios have demonstrated bidirectional no-fix reports.
 Valid-coordinate delivery still needs a measured GPS fix. See the parent
 workspace’s `RASPI.md` for current wiring, runtime ownership and verification.
 

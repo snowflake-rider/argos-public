@@ -88,7 +88,7 @@ This pass removes generated sensor recordings from Git tracking, consolidates
 service templates, and defines a tested package boundary. It does not delete
 local recordings or change database schemas. Both Pis run the native C radar
 receiver ([details](docs/REAR-RADAR.md)). The paired [LoRa GPS exchange](docs/LORA.md) uses C on both
-Pis, with measured peer reports and application acknowledgments.
+Pis, with measured peer reports and no acknowledgments.
 
 Pre-merge backups remain under
 `~/.local/share/argos-backups/consolidation-20261008/` on pi0805. The SQLite

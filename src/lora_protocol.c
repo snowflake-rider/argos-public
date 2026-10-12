@@ -22,11 +22,9 @@ static bool coordinate(const char *s, double bound, double *out) {
 }
 int lora_encode(char *out, size_t size, const struct lora_packet *p) {
     if (!out || !p || (p->rider!=1 && p->rider!=2) || !p->session || !p->sequence ||
-        p->sent_ms<=0 || (p->kind!='G' && p->kind!='A')) return -1;
+        p->sent_ms<=0) return -1;
     int n;
-    if (p->kind=='A')
-        n=snprintf(out,size,"AG1,A,%u,%016" PRIx64 ",%" PRIu64 ",%" PRId64,p->rider,p->session,p->sequence,p->sent_ms);
-    else if (p->fix_ms==0)
+    if (p->fix_ms==0)
         n=snprintf(out,size,"AG1,G,%u,%016" PRIx64 ",%" PRIu64 ",%" PRId64 ",0,-,-",p->rider,p->session,p->sequence,p->sent_ms);
     else {
         if (p->fix_ms<0 || !isfinite(p->lat) || fabs(p->lat)>90 || !isfinite(p->lng) || fabs(p->lng)>180) return -1;
@@ -40,24 +38,21 @@ bool lora_decode(const char *payload, unsigned peer, int64_t now, struct lora_pa
     char copy[LORA_PAYLOAD_MAX+1]; strcpy(copy,payload);
     char *fields[10], *save=NULL; size_t count=0;
     for (char *s=strtok_r(copy,",",&save); s && count<10; s=strtok_r(NULL,",",&save)) fields[count++]=s;
-    if (count<6 || strcmp(fields[0],"AG1") || strlen(fields[1])!=1) return false;
-    struct lora_packet p={.kind=fields[1][0]}; uint64_t rider, sent, fix=0;
-    if ((p.kind=='G' ? count!=9 : p.kind!='A' || count!=6) ||
-        !integer(fields[2],&rider,10) || rider!=peer || (rider!=1 && rider!=2) ||
+    if (count!=9 || strcmp(fields[0],"AG1") || strcmp(fields[1],"G")) return false;
+    struct lora_packet p={0}; uint64_t rider, sent, fix=0;
+    if (!integer(fields[2],&rider,10) || rider!=peer || (rider!=1 && rider!=2) ||
         strlen(fields[3])!=16 || !integer(fields[3],&p.session,16) || !p.session ||
         !integer(fields[4],&p.sequence,10) || !p.sequence ||
         !integer(fields[5],&sent,10) || sent>INT64_MAX || sent==0) return false;
     p.rider=(unsigned)rider; p.sent_ms=(int64_t)sent;
     if (p.sent_ms>now+2000 || now-p.sent_ms>=LORA_FRESH_MS) return false;
-    if (p.kind=='G') {
-        if (!integer(fields[6],&fix,10) || fix>INT64_MAX) return false;
-        p.fix_ms=(int64_t)fix;
-        if (p.fix_ms) {
-            if (p.fix_ms>now+2000 || now-p.fix_ms>=LORA_FRESH_MS ||
-                p.fix_ms>p.sent_ms+2000 || p.sent_ms-p.fix_ms>=5000 ||
-                !coordinate(fields[7],90,&p.lat) || !coordinate(fields[8],180,&p.lng)) return false;
-        } else if (strcmp(fields[7],"-") || strcmp(fields[8],"-")) return false;
-    }
+    if (!integer(fields[6],&fix,10) || fix>INT64_MAX) return false;
+    p.fix_ms=(int64_t)fix;
+    if (p.fix_ms) {
+        if (p.fix_ms>now+2000 || now-p.fix_ms>=LORA_FRESH_MS ||
+            p.fix_ms>p.sent_ms+2000 || p.sent_ms-p.fix_ms>=5000 ||
+            !coordinate(fields[7],90,&p.lat) || !coordinate(fields[8],180,&p.lng)) return false;
+    } else if (strcmp(fields[7],"-") || strcmp(fields[8],"-")) return false;
     /* Canonical encoding rejects omitted/extra separators and ambiguous numerics. */
     char canonical[LORA_PAYLOAD_MAX+1];
     if (lora_encode(canonical,sizeof canonical,&p)<0 || strcmp(payload,canonical)) return false;
@@ -75,14 +70,13 @@ bool lora_receive(const char *line, unsigned address, unsigned rider, int64_t no
     return lora_decode(payload,rider,now,out);
 }
 bool lora_accept(struct lora_peer *peer, const struct lora_packet *p, int64_t now, int64_t mono) {
-    if (p->kind!='G') return false;
     if (peer->count && ((p->session==peer->packet.session && p->sequence<=peer->packet.sequence) ||
         p->sent_ms<=peer->packet.sent_ms)) return false;
     peer->packet=*p; peer->received_ms=now; peer->received_mono=mono; peer->count++; return true;
 }
 /* Rider 1 sends on every fifth wall-clock second and rider 2 2.5 s later, so
- * the half-duplex radios do not collide. A wait under 2.5 s means this slot's
- * send has just gone out, possibly late, so the following slot is used. */
+ * the half-duplex radios never transmit together or back to back. A wait
+ * under 2.5 s means this slot's send has just gone out, so the next is used. */
 int64_t lora_slot_wait(unsigned rider, int64_t now) {
     int64_t wait=5000-((now-(rider-1)*2500)%5000);
     return wait<2500 ? wait+5000 : wait;
