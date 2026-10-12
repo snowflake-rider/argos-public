@@ -49,7 +49,7 @@ final class TeamMapTests: XCTestCase {
     }
 
     func testDistanceUsesUWBThenGPSFromPiThenPhone() throws {
-        XCTAssertEqual(TeamMapRider(member: member(), localPi: origin, receivedAt: now, now: now).distanceText, "40 m")
+        XCTAssertEqual(TeamMapRider(member: member(), localPi: origin, receivedAt: now, now: now).distanceText, "40.0 m")
         let gpsOnly = TeamMapRider(member: member(range: nil), localPi: origin, receivedAt: now, now: now)
         XCTAssertEqual(try XCTUnwrap(gpsOnly.distance), 111, accuracy: 1)
         let phone = TeamMapRider(member: member(range: nil), localPi: nil,

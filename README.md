@@ -393,8 +393,9 @@ An off-screen rider produces an orange glow on the corresponding map edge.
 It follows map panning and rotation. Only the edge facing Rider 2 glows. When
 GPS is missing or stale, the marker and glow stay hidden until a direction is
 available. No direction is inferred from a scalar UWB range, so a teammate
-without GPS is not drawn. The range alone shows as a small figure just above
-the Apple Maps mark. Ending the sharing
+without GPS is not drawn. A small figure just above the Apple Maps mark gives
+the distance to the teammate: the UWB range when it is fresh, otherwise the GPS
+distance from this rider (Pi fix, else the iPhone) to the teammate's fix. Ending the sharing
 session removes both markers and glows. The glow does not intercept map or radar
 gestures.
 

@@ -138,15 +138,16 @@ struct RidingView: View {
                 .padding(.bottom, 28)
             }
             .overlay(alignment: .bottomLeading) {
-                // Just above the Apple Maps mark; the radio range needs no GPS.
+                // Just above the Apple Maps mark: the UWB range, else the GPS distance.
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(riders) { rider in
-                        if let range = rider.range {
-                            Text(String(format: "%.1f m", range))
+                        if let distance = rider.distanceText {
+                            Text(distance)
                                 .font(.footnote.bold().monospacedDigit()).foregroundStyle(.orange)
                                 .padding(.horizontal, 10).padding(.vertical, 6)
                                 .background(ArgosStyle.background.opacity(0.95), in: Capsule())
-                                .accessibilityLabel("\(rider.name) UWB distance")
+                                .accessibilityLabel("\(rider.name) distance")
+                                .accessibilityValue(rider.range == nil ? "From GPS" : "From UWB")
                                 .accessibilityIdentifier("teamUWBRange-\(rider.id)")
                         }
                     }

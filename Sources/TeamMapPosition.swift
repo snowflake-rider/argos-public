@@ -35,6 +35,7 @@ struct TeamMapRider: Identifiable {
     }
 
     var distanceText: String? {
+        if let range { return String(format: "%.1f m", range) }
         guard let distance else { return nil }
         return distance < 1000 ? String(format: "%.0f m", distance) : String(format: "%.1f km", distance / 1000)
     }
