@@ -28,7 +28,7 @@ typedef struct {
 int lora_link_open(lora_link *link, const char *port, unsigned rider, const char *key_file,
                    const atomic_bool *stop, char *error, size_t size);
 /* One bounded step (about 50 ms, longer while the module completes a send):
- * receive the peer's report and send this rider's every 5 s. Nothing is
+ * receive the peer's report and send this rider's every 6 s. Nothing is
  * acknowledged over the air; the next report supersedes a lost one.
  * `measured_mono` is when the stream read `point`. Returns -1 once the module
  * reset or failed three commands in a row; close it and open it again. */

@@ -1,0 +1,6 @@
+# Merge into /boot/firmware/config.txt, preserving the existing configuration.
+# Pi 5 only. GPS: GPIO4 TX / GPIO5 RX. LoRa: GPIO14 TX / GPIO15 RX.
+[pi5]
+dtparam=uart0=on
+dtoverlay=uart2-pi5
+[all]

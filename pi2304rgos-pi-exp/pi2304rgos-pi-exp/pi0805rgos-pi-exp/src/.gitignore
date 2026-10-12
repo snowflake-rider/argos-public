@@ -1,0 +1,18 @@
+build/
+
+# MacOS Cache
+.DS_Store
+
+
+# JSON Output
+gps.json
+
+# Protobuf snapshot and interrupted atomic writes
+gps.pb
+gps.pb.tmp.*
+
+# Recorder runtime data and replay artifacts
+*.db
+*.db-shm
+*.db-wal
+validation/

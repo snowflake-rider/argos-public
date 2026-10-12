@@ -29,7 +29,7 @@ flowchart LR
 | --- | --- | --- |
 | `read_gps` | One `gps_data_point` per second from GPSD, fix or no fix | Mac (protobuf) and phone (`gps`) |
 | `read_uwb` | Range lines from the USB module, filtered to the peer rider's address (`AA02` for rider 1, `AA01` for rider 2) | Phone (`uwb`) |
-| `read_lora` | Exchanges this rider's latest GPS point with the peer Pi every 5 s | Shared state, then phone |
+| `read_lora` | Exchanges this rider's latest GPS point with the peer Pi every 6 s | Shared state, then phone |
 | `read_radar` | Only when `RADAR_ADDRESS` is set: BLE notifications from the rear radar | Shared state, then phone |
 | `push_phone_feed` | Timer: pushes the radar snapshot twice a second and the LoRa peer state once a second | Phone (`radar`, `lora`) |
 | main loop | Publishes the queue head to JetStream, reconnects, writes the status snapshot | Mac, status file |

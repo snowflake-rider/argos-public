@@ -1,0 +1,17 @@
+{
+    "highlight.regexes": {
+        "^[\\t ]*(//[^\\r\\n]*)": {
+            "regexFlags": "gm",
+            "decorations": [
+                {
+                    "borderWidth": "1px",
+                    "borderStyle": "solid",
+                    "borderColor": "#ccccaa"
+                }
+            ]
+        }
+    },
+    "terminal.integrated.stickyScroll.enabled": false,
+    "clangd.enable": false,
+    "C_Cpp.intelliSenseEngine": "default"
+}

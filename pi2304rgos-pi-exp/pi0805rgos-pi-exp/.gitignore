@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv-uwb/
+.venv/
+build/
+dist/
+.DS_Store
+
+/config/direct-jetstream
+
+# Editor assistant cache
+.adsum/

@@ -313,7 +313,7 @@ int main(void) {
     assert(!cJSON_GetObjectItem(radio_status, "ack_count") &&
            !cJSON_GetObjectItem(radio_status, "delivery_confirmed"));
     cJSON_Delete(radio_status);
-    /* The only send is this rider's own report, in its slot (at most 7.5 s away). */
+    /* The only send is this rider's own report, in its slot (at most 9 s away). */
     for (int i = 0; i < 200 && !module.sends; i++)
         assert(!lora_link_step(&radio_link, NULL, 0));
     assert(module.sends == 1 && strstr(module.last_send, "202,") &&

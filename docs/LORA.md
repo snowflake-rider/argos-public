@@ -2,7 +2,7 @@
 
 `src/lora_link.c` runs the Pi-to-Pi REYAX link on a thread of the sensor
 stream. Each Pi sends the stream's latest GPS fix, or an explicit no-fix
-message, every five seconds and receives the other rider's. Nothing is
+message, every six seconds and receives the other rider's. Nothing is
 acknowledged over the air. LoRa is optional: it never stops the stream.
 
 Read the workspace [GPIO.md](../../GPIO.md) (parent workspace) before changing wiring. Both LoRa
@@ -42,7 +42,7 @@ Duplicate and reordered GPS packets are rejected by session/sequence and
 strictly increasing send time. Keep both Pi clocks synchronized.
 
 REYAX `+OK` proves local command completion, not delivery. There is no
-acknowledgment: lost updates are superseded by the next five-second message,
+acknowledgment: lost updates are superseded by the next six-second message,
 and delivery shows as the peer's own `received_count` increasing. Counters reset
 when the radio is opened again (stream restart or module reset).
 
@@ -51,8 +51,16 @@ The application acknowledgment (`AG1,A,…`) was removed on 2026-10-12. Only
 next position: one direction was lost for 26 minutes that day. A build from
 before the removal still sends acknowledgments; they are ignored.
 
-Send timing: rider 1 sends on every fifth wall-clock second and rider 2 2.5 s
+Send timing: rider 1 sends on every sixth wall-clock second and rider 2 3 s
 later, re-aligned on every send, so the two radios never transmit together.
+
+The 3 s spacing is required. A module that has just sent misses a frame that
+starts less than about 2.5 s after its own send began. With the earlier 5 s
+cycle (2.5 s spacing) and no acknowledgment in between, pi2304 received only
+20 of 40 reports and pi0805 32 of 40 (measured 2026-10-12; the radios and the
+air were fine: a passive listener on the same module received every frame).
+With the 6 s cycle both directions delivered 39 of 40, the same as the old
+acknowledged exchange. Do not shorten the spacing below 3 s.
 
 ## Status and read-only verification
 

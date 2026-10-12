@@ -1,0 +1,25 @@
+[Unit]
+Description=Argos GPS, UWB, LoRa and rear radar directly to NATS JetStream
+Requires=argos-gpsd.service
+After=argos-gpsd.service
+
+[Service]
+EnvironmentFile=%h/.config/argos/jetstream.env
+EnvironmentFile=%h/.config/argos/direct-stream.env
+Environment=ARGOS_STREAM_STATUS=%t/argos-stream/status.json
+Environment=NATS_CONNECTION_NAME=argos-sensor-stream
+# LORA_PORT (and optionally LORA_RIDER) come from the existing per-device file.
+EnvironmentFile=%h/.config/argos-lora/device.env
+Environment=LORA_KEY_FILE=%h/.config/argos-lora/pair.key
+RuntimeDirectory=argos-stream
+RuntimeDirectoryMode=0700
+ExecStart=%h/argos-pi/src/build/argos-sensor-stream
+# Fail-fast: a lost UWB adapter or LoRa module exits with status 1 and the
+# whole stream restarts. RADAR_ADDRESS (direct-stream.env) is optional.
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

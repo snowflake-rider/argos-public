@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+device=/dev/serial/by-id/usb-u-blox_AG_-_www.u-blox.com_u-blox_GNSS_receiver-if00
+while [ ! -e "$device" ]; do sleep 2; done
+exec "$HOME/.local/share/argos-gps/gpsd/runtime/usr/sbin/gpsd" -N -b -n "$device"

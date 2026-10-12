@@ -5,6 +5,7 @@
 #include <stddef.h>
 #define LORA_PAYLOAD_MAX 240
 #define LORA_FRESH_MS    15000
+#define LORA_PERIOD_MS   6000 /* each rider reports once per period; see lora_slot_wait */
 /* One report: this rider's measured GPS position, or a no-fix heartbeat. */
 struct lora_packet {
     unsigned rider;
