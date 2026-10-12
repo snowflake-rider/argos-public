@@ -402,9 +402,7 @@ final class PiRideTracker: ObservableObject {
 
     func piStatus(at date: Date) -> String {
         if let notice { return notice }
-        guard connected, let source else { return "Optional Pi not connected" }
-        if source.mode != "GPS" { return "Pi replay data · supplementary position unavailable" }
-        if source.importError != nil { return "Pi GPS logger needs attention" }
+        guard connected, source != nil else { return "Optional Pi not connected" }
         guard currentPoint(at: date) != nil else { return "Pi connected · waiting for a fresh GPS fix" }
         return "Supplementary Pi GPS available"
     }

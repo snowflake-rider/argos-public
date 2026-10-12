@@ -65,12 +65,10 @@ struct PiFeedState {
               let received = gps.body["received_at_ms"] as? Double, received.isFinite,
               received <= gps.sentAtMs, now >= gps.receivedAt else { return nil }
         let fixed = gps.body["fix_valid"] as? Bool == true
-        let point = PiPoint(seq: gps.seq, timestamp: received / 1000, segment: 0,
-                            lat: gps.body["latitude"] as? Double, lon: gps.body["longitude"] as? Double,
+        let point = PiPoint(lat: gps.body["latitude"] as? Double, lon: gps.body["longitude"] as? Double,
                             speedKmh: gps.body["speed_kmh"] as? Double, fixValid: fixed)
         let age = (gps.sentAtMs - received) / 1000 + now.timeIntervalSince(gps.receivedAt)
-        return PiState(storeId: gps.session, mode: "GPS", timestamp: gps.sentAtMs / 1000, ride: nil,
-                       sampleAgeS: age, stale: age > 3, fixValid: fixed, position: point, importError: nil)
+        return PiState(sampleAgeS: age, stale: age > 3, fixValid: fixed, position: point)
     }
 }
 

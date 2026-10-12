@@ -382,13 +382,11 @@ final class PhoneRideTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.metrics.distanceMeters, 15, accuracy: 0.1)
     }
 
-    func testPiReplayRestartAndOutageNeverChangePhoneRecording() async {
+    func testPiStaleRestartAndOutageNeverChangePhoneRecording() async {
         let phone = TestPhoneLocation()
         var now = epoch
-        var response = PiState(storeId: "original", mode: "GPS", timestamp: epoch.timeIntervalSince1970,
-                               ride: nil, sampleAgeS: 0, stale: false, fixValid: true,
-                               position: PiPoint(seq: 1, timestamp: epoch.timeIntervalSince1970, segment: 0,
-                                                 lat: 37, lon: 127, speedKmh: 100, fixValid: true), importError: nil)
+        let point = PiPoint(lat: 37, lon: 127, speedKmh: 100, fixValid: true)
+        var response = PiState(sampleAgeS: 0, stale: false, fixValid: true, position: point)
         var unavailable = false
         var polled: XCTestExpectation?
         let tracker = PiRideTracker(phone: phone, now: { now }, fetchPiState: { _ in
@@ -400,12 +398,10 @@ final class PhoneRideTrackerTests: XCTestCase {
         tracker.requestPhoneAccess()
         phone.onLocations?([fix(0, meters: 0)])
         tracker.start()
-        for mode in ["GPS", "REPLAY", "OUTAGE"] {
+        for mode in ["GPS", "STALE", "OUTAGE"] {
             tracker.suspendMap()
             unavailable = mode == "OUTAGE"
-            response = PiState(storeId: mode, mode: mode, timestamp: now.timeIntervalSince1970,
-                               ride: nil, sampleAgeS: 0, stale: false, fixValid: true,
-                               position: response.position, importError: nil)
+            response = PiState(sampleAgeS: 0, stale: mode == "STALE", fixValid: true, position: point)
             let fetched = expectation(description: mode)
             polled = fetched
             tracker.activateMap()

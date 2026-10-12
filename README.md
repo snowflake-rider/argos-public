@@ -83,10 +83,10 @@ numeric IPs are not an intended connection path for this private prototype.
 The Pi must run its GPS API and a logger for fresh GPS data. The app continues
 to report missing/stale feeds explicitly.
 
-Argos polls `/v1/state` about once per second. A usable live marker requires a
-`GPS` feed, valid coordinates, a valid fix, no import error and a sample no older
-than three seconds (including time since the response). Stale/offline/replay
-states never become a fake Pi position. Tapping the arrow explicitly selects
+Argos reads the Pi's position about once per second: from its UDP feed, or from
+the local simulator's `/v1/state`. A usable live marker requires valid
+coordinates, a valid fix and a sample no older than three seconds (including
+time since it arrived). Stale or offline states never become a fake Pi position. Tapping the arrow explicitly selects
 iPhone GPS for the map; it does not supply Pi ride measurements.
 Before the first fix, the camera shows the reference Seoul area with an explicit
 waiting/connection message. Its camera center is not presented as your location.
@@ -263,8 +263,8 @@ text on an iPhone 15 Pro Max, not with ride recordings.
   Navigation requests When In Use access; if a fix is still pending, wait for
   the ready status and tap Start. Denied access offers a link to Settings.
 - Speed, moving time, distance and the cyan route use only iPhone readings.
-  Optional Pi GPS is shown as a separate purple marker; a missing, stale,
-  replaying or restarted Pi does not pause a ride or alter its totals.
+  Optional Pi GPS is shown as a separate purple marker; a missing, stale
+  or restarted Pi does not pause a ride or alter its totals.
 - Fixes older than ten seconds or with horizontal accuracy worse than 25 m are
   rejected. Impossible movement above 45 m/s and signal gaps break the route.
   Distance and time count while moving at least 0.8 m/s. Core Location speed is

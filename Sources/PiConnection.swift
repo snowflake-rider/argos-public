@@ -2,10 +2,8 @@ import Foundation
 import CoreLocation
 import Security
 
+/// The Pi's latest GPS reading, as far as the map marker needs it.
 struct PiPoint: Decodable {
-    let seq: Int
-    let timestamp: Double
-    let segment: Int
     let lat: Double?
     let lon: Double?
     let speedKmh: Double?
@@ -18,20 +16,16 @@ struct PiPoint: Decodable {
     }
 }
 
+/// The Pi's position and how old it is. On hardware `PiFeedState.position` builds it from the
+/// UDP feed; the local simulators send it as `GET /v1/state`, whose other fields are ignored.
 struct PiState: Decodable {
-    struct Ride: Decodable { let id: String }
-    let storeId: String
-    let mode: String
-    let timestamp: Double
-    let ride: Ride?
     let sampleAgeS: Double?
     let stale: Bool
     let fixValid: Bool
     let position: PiPoint?
-    let importError: String?
 
     func livePoint(receivedAt: Date, now: Date) -> PiPoint? {
-        guard mode == "GPS", !stale, fixValid, importError == nil,
+        guard !stale, fixValid,
               let age = sampleAgeS, age.isFinite, age >= 0,
               age + max(0, now.timeIntervalSince(receivedAt)) <= 3,
               let position, position.coordinate != nil else { return nil }
