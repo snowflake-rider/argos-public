@@ -47,8 +47,9 @@ flowchart LR
     Matcher["matcher<br/>1초 폴링 · 연속한 두 점"]
     OSRM["OSRM<br/>/match/v1/bike"]
     DB[("PostgreSQL app.gps_points<br/>is_raw = true / false")]
-    Caddy["Caddy<br/>round robin"]
-    API["API × 2<br/>Flask"]
+    TS["Tailscale argos-web-api<br/>HTTPS 443 · Funnel 켜짐"]
+    Caddy["Caddy :8767<br/>reverse proxy · round robin"]
+    API["API 복제본 × 2<br/>Flask · 상태 없음"]
   end
 
   Queue -- "protobuf · MsgId · ack 대기 2초<br/>SSH 역방향 터널" --> Broker
@@ -58,8 +59,9 @@ flowchart LR
   DB -- "새 raw 점" --> Matcher
   Matcher <--> OSRM
   Matcher -- "INSERT is_raw=false" --> DB
-  Ride -- "HTTPS · Google ID 토큰" --> Caddy
-  Caddy --> API
+  Ride -- "HTTPS · Google ID 토큰" --> TS
+  TS -- "같은 네트워크 네임스페이스<br/>127.0.0.1:8767" --> Caddy
+  Caddy -- "Docker DNS 로 복제본 조회(5초마다)<br/>번갈아 전달" --> API
   API <--> DB
   API -- "휴대폰 우선 · 빈 곳은 Pi<br/>매칭 점이 대체" --> History
 ```
