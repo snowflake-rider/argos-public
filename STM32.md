@@ -130,4 +130,4 @@ separate from the routine CLI commands above.
 ## History
 
 Verification records, the installed-firmware notes and where the retired TCP
-bridges are archived: [docs/history/STM32-records-20261011.md](docs/history/STM32-records-20261011.md).
+bridges are archived: [mac-server/records/history/STM32-records-20261011.md](mac-server/records/history/STM32-records-20261011.md).

@@ -14,7 +14,6 @@ Browse it in Beekeeper Studio with the read-only login described in
 | `postgres.env` | Administrator credentials (not in Git) |
 | `apply-schema.sh` | Loads `sql/schema.sql` into an empty `argos` database; refuses when tables exist |
 | `verify_sessions.sql`, `verify_telemetry.sql`, `verify_gps_points.sql` | Read-only checks of the live schema |
-| `backups/` | Recovery copies of rows removed on 2026-10-12. Do not edit |
 | [SCHEMA_REVIEW.md](SCHEMA_REVIEW.md) | One-paragraph summary of what is stored |
 
 Applied migrations, verification reports and the Ilsan demonstration data are
@@ -106,7 +105,7 @@ is the database arrival time; `point_time` remains the original measurement time
 The `uwb`, `radar` and `lora` kinds and their columns (`distance_m`,
 `target_count`, `connected`, `delivery_confirmed`) were removed on 2026-10-12,
 after the Pis stopped sending them to the Mac. Their 80,891 rows are in
-`backups/telemetry-uwb-radar-lora-20261012.csv.gz`.
+`../backups/postgres-rows-20261012/telemetry-uwb-radar-lora-20261012.csv.gz`.
 
 `payload` preserves original JSON; `raw_payload` preserves original bytes.
 Non-GPS events retain their existing delivery/event-identity retry checks.

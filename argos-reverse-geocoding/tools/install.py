@@ -36,7 +36,7 @@ def provision_database(path):
         if result.returncode:
             # SQL errors may include a password literal; do not print diagnostics.
             raise SystemExit("Environment database provisioning failed; apply "
-                             "mac-server/postgres/migrations/20261012_018_environment.sql first.")
+                             "mac-server/postgres/sql/schema.sql first.")
         return result.stdout.strip()
 
     exists = sql("postgres", "SELECT 1 FROM pg_roles WHERE rolname='argos_environment_writer';") == "1"

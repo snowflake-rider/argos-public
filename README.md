@@ -98,6 +98,6 @@ Follow one GPS reading from the antenna to the phone's History tab:
 ## History
 
 One-time deployment notes, validation runs and earlier reviews are kept in
-[docs/history/](docs/history/) and [mac-server/records/](mac-server/records/).
+[mac-server/records/](mac-server/records/) (older notes in [records/history/](mac-server/records/history/)).
 Nothing there is run. Recovery backups are in
 [mac-server/backups/](mac-server/backups/).

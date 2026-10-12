@@ -215,4 +215,4 @@ restarts, serial probes, radio changes, or database changes. See the
 ## History
 
 The 2026-10-11 live verification record is in
-[docs/history/RASPI-live-verification-20261011.md](docs/history/RASPI-live-verification-20261011.md).
+[mac-server/records/history/RASPI-live-verification-20261011.md](mac-server/records/history/RASPI-live-verification-20261011.md).

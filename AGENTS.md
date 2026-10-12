@@ -174,7 +174,7 @@ The user requested retaining these credentials here:
   `argos-ios` has no simulator of its own. Preserve synthetic labels. It has no
   NATS client; test the pipeline with `sim-stack`.
 - One-time deployment, validation and migration records are in
-  `mac-server/records/` and `docs/history/`; nothing there is run. Recovery
+  `mac-server/records/` (older notes in `records/history/`); nothing there is run. Recovery
   backups are in `mac-server/backups/`.
 
 ## Database
@@ -192,7 +192,7 @@ The user requested retaining these credentials here:
   every minute (prototype setting, 2026-10-12); ride points are never deleted,
   and the current position still comes from the newest row. The rows removed
   when this was switched on are in
-  `mac-server/postgres/backups/gps_points-outside-rides-20261012.csv.gz`. Change the period with
+  `mac-server/backups/postgres-rows-20261012/gps_points-outside-rides-20261012.csv.gz`. Change the period with
   `SELECT alter_job(<job_id>, config => '{"keep":"7 days"}')`.
 - `app.sessions` is one native iOS ride (Start/Pause/Resume/Finish). PostgreSQL
   generates session_id; paused_at and pauses exclude paused sample intervals. The old `rides` table is retired; `app.rides` is now only the view above. Pi process IDs remain in
@@ -203,7 +203,7 @@ The user requested retaining these credentials here:
   session_id rows. See mac-server/records/postgres/ios-sessions-verification.md.
 - Detection counts and video references live in `app.telemetry`; use `kind`
   to filter. Its UWB, radar and LoRa rows and columns were removed on 2026-10-12, when the
-  Pis stopped sending them to the Mac (backup in `mac-server/postgres/backups/`). Keep original JSON/bytes and unknown values.
+  Pis stopped sending them to the Mac (backup in `mac-server/backups/postgres-rows-20261012/`). Keep original JSON/bytes and unknown values.
   Since the webcam recorder and `ARGOS_EVENTS` were removed, nothing writes this table.
 - iPhone GPS recorded during a ride is stored in `app.gps_points` with
   `device='iphone08'` for pi0805 or `device='iphone23'` for pi2304, `is_raw=true`

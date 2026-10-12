@@ -11,7 +11,7 @@ import secrets
 import shlex
 import subprocess
 
-SOURCE = Path(__file__).resolve().parents[2] / 'gps-api/argos_gps'
+SOURCE = Path(__file__).resolve().parents[1] / 'argos_gps'
 # (host, the peer's id, the peer's display name, the peer's Tailscale IPv4)
 PAIRS = [('pi0805', 'rider2', 'Rider 2', '100.64.10.2'),
          ('pi2304', 'rider1', 'Rider 1', '100.64.10.1')]

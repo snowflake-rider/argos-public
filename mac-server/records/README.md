@@ -13,6 +13,7 @@ screenshots, schema snapshots and the scripts that were run at the time.
 | Folder | Contents |
 | --- | --- |
 | `deployments/` | Pi deployment records from 2026-10-11 (see its README). The current pi2305 record stays in [../deployments/](../deployments/README.md) |
+| `history/` | Workspace-level notes from 2026-10-11: checks, the simplification review, Pi live verification and STM32 records |
 | `validation/` | Pipeline and field validation runs from 2026-10-11 |
 | `lora/` | LoRa checks from 2026-10-11, taken with the former separate `argos-lora.service` |
 | `beszel/` | Beszel enrollment checks and the one-time Alloy retirement script |
