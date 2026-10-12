@@ -50,28 +50,43 @@ class RouteTests(unittest.TestCase):
 
 
 class SensorTests(unittest.TestCase):
-    def test_telemetry_separates_device_detection_from_measurement_and_keeps_old_dates(self):
+    def test_feed_bodies_match_the_pi_and_losses_keep_old_dates(self):
         route = Route()
-        no_fix = readings(route, 12.25, 1_700_000_000, phase="gps-loss")["/v1/telemetry"]
-        self.assertEqual(no_fix["data"]["inventory"]["gps"]["state"], "found")
-        self.assertEqual(no_fix["data"]["sensors"]["gps"]["sample"]["fix_valid"], 0)
-        for phase, sensor in [("uwb-loss", "uwb"), ("radar-stale", "radar"), ("lora-loss", "lora")]:
-            old = readings(route, 12.25, 1_700_000_000, phase=phase)["/v1/telemetry"]["data"]["sensors"][sensor]
-            later = readings(route, 24.25, 1_700_000_000, phase=phase)["/v1/telemetry"]["data"]["sensors"][sensor]
-            self.assertEqual(old["sample"]["received_at_ms"], later["sample"]["received_at_ms"])
-            self.assertEqual(later["age_ms"] - old["age_ms"], 12_000)
+        feed = readings(route, 12.25, 1_700_000_000)["feed"]
+        self.assertEqual(set(feed["uwb"]), {"sequence", "peer_address", "received_at_ms", "distance_m"})
+        self.assertEqual(set(feed["lora"]), {"connected", "received_at_ms", "fix_valid", "latitude", "longitude", "fix_at_ms"})
+        self.assertFalse({"sensor", "device_address", "alarm", "frames_received"} & set(feed["radar"]))
+        self.assertTrue(feed["gps"]["synthetic"] and feed["radar"]["synthetic"])
+        self.assertEqual(feed["gps"]["received_at_ms"], 1_700_000_012_000)
+        self.assertEqual(feed["radar"]["age_seconds"], 0.25)
+        no_fix = readings(route, 12.25, 1_700_000_000, phase="gps-loss")["feed"]["gps"]
+        self.assertIs(no_fix["fix_valid"], False)
+        self.assertTrue(no_fix["receiver_reporting"])
+        self.assertIsNone(no_fix["latitude"])
+        self.assertEqual(no_fix["satellites_used"], 0)
+        # A real Pi sends no datagram for a range it did not measure.
+        self.assertIsNone(readings(route, 12.25, 1_700_000_000, phase="uwb-loss")["feed"]["uwb"])
+        for phase, sensor in [("radar-stale", "radar"), ("lora-loss", "lora")]:
+            old = readings(route, 12.25, 1_700_000_000, phase=phase)["feed"][sensor]
+            later = readings(route, 24.25, 1_700_000_000, phase=phase)["feed"][sensor]
+            self.assertEqual(old["received_at_ms"], later["received_at_ms"])
+            self.assertLess(old["received_at_ms"], 1_700_000_000_000)
+        stale = readings(route, 12.25, 1_700_000_000, phase="radar-stale")["feed"]["radar"]
+        self.assertEqual((stale["status"], stale["stale"], stale["radar_present"], stale["warning"]),
+                         ("stale", True, None, "UNKNOWN"))
+        self.assertEqual((stale["target_count"], stale["targets"], stale["age_seconds"]), (None, [], 17.25))
 
-    def test_lora_link_is_independent_of_gps_and_uses_five_second_packets(self):
+    def test_lora_link_is_independent_of_local_gps_and_uses_five_second_packets(self):
         route = Route()
         for phase in ("healthy", "gps-loss", "peer-gps-loss"):
-            lora = readings(route, 12.25, 1_700_000_000, phase=phase)["/v1/lora"]
-            self.assertTrue(lora["synthetic"])
-            self.assertEqual(lora["data"]["age_ms"], 2250)
-            self.assertTrue(lora["data"]["sample"]["connected"])
-            self.assertTrue(lora["data"]["sample"]["delivery_confirmed"])
-            self.assertEqual(lora["observed_at_ms"] - lora["data"]["sample"]["last_ack_ms"], 2250)
+            lora = readings(route, 12.25, 1_700_000_000, phase=phase)["feed"]["lora"]
+            self.assertTrue(lora["connected"])
+            self.assertEqual(lora["received_at_ms"], 1_700_000_010_000)
+            # The packet carries the peer's position only while the peer has a fix.
+            self.assertEqual(lora["fix_valid"], phase != "peer-gps-loss")
+            self.assertEqual("latitude" in lora, phase != "peer-gps-loss")
         loss = readings(route, 12.25, 1_700_000_000, phase="lora-loss")
-        self.assertFalse(loss["/v1/lora"]["data"]["sample"]["connected"])
+        self.assertEqual(loss["feed"]["lora"], {"connected": False, "received_at_ms": 1_699_999_980_000, "fix_valid": False})
         self.assertTrue(loss["/v1/state"]["fix_valid"])
         self.assertEqual(loss["/v1/team"]["members"][0]["uwb"]["status"], "live")
 

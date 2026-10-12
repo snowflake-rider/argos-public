@@ -76,13 +76,22 @@ struct PiConfiguration: Codable {
 
     static func token(for address: String) -> String { PiTokenStore.read(address: address) }
 
-    /// Real Pis push their readings over UDP; only the local simulator is polled over HTTP.
+    /// The radar panel and map position read a real Pi's UDP feed; from the local
+    /// simulator they are polled over HTTP. Telemetry reads the feed in both cases.
     static var usesFeed: Bool {
         #if DEBUG
         return PiSimulation.configuration == nil
         #else
         return true
         #endif
+    }
+
+    /// The Pi whose datagrams fill Telemetry. The local simulator sends as pi0805.
+    var feedDevice: String? {
+        #if DEBUG
+        if PiSimulation.configuration != nil { return "pi0805" }
+        #endif
+        return PiFeed.device(for: address)
     }
 
     func save() throws {

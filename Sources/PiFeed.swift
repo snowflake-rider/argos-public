@@ -72,65 +72,6 @@ struct PiFeedState {
         return PiState(storeId: gps.session, mode: "GPS", timestamp: gps.sentAtMs / 1000, ride: nil,
                        sampleAgeS: age, stale: age > 3, fixValid: fixed, position: point, importError: nil)
     }
-
-    /// The Telemetry screen's status contract, assembled from the pushed
-    /// readings with the same state and freshness rules as the Pi's `argosctl`.
-    func telemetry() -> (snapshot: TelemetrySnapshot, receivedAt: Date)? {
-        guard let newest else { return nil }
-        let observed = newest.sentAtMs
-        var sensors: [String: Any] = [:]
-        var inventory: [String: Any] = [:]
-
-        func reading(_ sensor: String, source: String, state: String, age: Double?, limit: Double,
-                     sample: [String: Any]) -> [String: Any] {
-            var value: [String: Any] = ["sensor": sensor, "source": source, "state": state, "sample": sample]
-            if let age, age.isFinite, age >= 0 {
-                value["age_ms"] = age
-                value["freshness"] = age > limit ? "stale" : "fresh"
-            } else { value["freshness"] = "unknown" }
-            return value
-        }
-        if let gps = latest["gps"] {
-            let fixed = gps.body["fix_valid"] as? Bool == true
-            sensors["gps"] = reading("gps", source: "direct-jetstream:runtime-memory", state: fixed ? "fix" : "no_fix",
-                age: (gps.body["received_at_ms"] as? Double).map { observed - $0 }, limit: 5000, sample: gps.body)
-            // A no-fix report alone does not show a receiver; satellites in use
-            // or the Pi's own fresh reports from the receiver do.
-            if fixed || (gps.body["satellites_used"] as? Int ?? 0) > 0
-                || gps.body["receiver_reporting"] as? Bool == true { inventory["gps"] = ["state": "found"] }
-        }
-        if let uwb = latest["uwb"] {
-            let age = (uwb.body["received_at_ms"] as? Double).map { observed - $0 }
-            sensors["uwb"] = reading("uwb", source: "direct-jetstream:runtime-memory", state: "available",
-                                     age: age, limit: 15000, sample: uwb.body)
-            if let age, age >= 0, age <= 15000 { inventory["uwb"] = ["state": "found"] }
-        }
-        if let radar = latest["radar"] {
-            let seconds = radar.body["age_seconds"] as? Double
-            var value = reading("radar", source: "rear-radar", state: radar.body["status"] as? String ?? "unavailable",
-                age: seconds.map { $0 * 1000 + observed - radar.sentAtMs }, limit: 2000, sample: radar.body)
-            if radar.body["stale"] as? Bool == true { value["freshness"] = "stale" }
-            sensors["radar"] = value
-        }
-        if let lora = latest["lora"] {
-            // The body says only whether the peer is reachable and where it is;
-            // the datagram envelope names the rider.
-            let age = (lora.body["received_at_ms"] as? Double).map { observed - $0 }
-            let fresh = lora.body["connected"] as? Bool == true && age.map { $0 >= 0 && $0 < 15000 } == true
-            var sample = lora.body
-            sample["rider_id"] = lora.riderId
-            sample["peer_rider_id"] = 3 - lora.riderId
-            sensors["lora"] = reading("lora", source: "lora:runtime-memory", state: fresh ? "available" : "waiting",
-                                      age: age, limit: 15000, sample: sample)
-        }
-        let json: [String: Any] = ["schema_version": 1, "device": newest.device, "observed_at_ms": observed,
-                                   "data": ["inventory": inventory, "sensors": sensors]]
-        guard let data = try? JSONSerialization.data(withJSONObject: json) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        guard let snapshot = try? decoder.decode(TelemetrySnapshot.self, from: data) else { return nil }
-        return (snapshot, newest.receivedAt)
-    }
 }
 
 enum PiFeedError: LocalizedError {

@@ -59,43 +59,35 @@ def readings(route, elapsed, epoch, speed_kmh=18, phase="healthy", loop=False):
     phone = {"synthetic": True, "timestamp": timestamp, "fix_valid": phase != "phone-gps-loss",
              "lat": point["lat"], "lon": point["lon"], "speed_mps": point["speed_kmh"] / 3.6,
              "horizontal_accuracy": 3, "course_deg": point["course_deg"]}
-    # Match the paired radio's native argosctl contract and five-second cadence.
+    # The Pi's phone feed (argos-pi/docs/STREAM.md): the body of each datagram kind
+    # as argos-sensor-stream sends it, or None where a real Pi sends nothing.
+    stamp = int(timestamp * 1000)
+    gps = {"schema_version": 1, "type": "gps.live", "synthetic": True, "inferred": False,
+           "rider_id": 1, "source": "gpsd-direct", "sequence": tick + 1, "fix_valid": gps_valid,
+           "received_at_ms": stamp, "recorded_at_ms": stamp, "ts_ms": stamp,
+           "latitude": point["lat"] if gps_valid else None, "longitude": point["lon"] if gps_valid else None,
+           "satellites_used": 8 if gps_valid else 0, "fix_quality": int(gps_valid),
+           # The receiver still reports to GPSD without a fix.
+           "receiver_reporting": True}
+    if gps_valid:
+        gps.update(speed_kmh=point["speed_kmh"], course_deg=point["course_deg"], hdop=0.9)
+    # A lost range sends no datagram; the phone ages the last one.
+    uwb = {"sequence": tick + 1, "peer_address": "AA02", "received_at_ms": stamp,
+           "distance_m": round(team["members"][0]["uwb"]["distance_m"], 2)} if uwb_valid else None
+    # A stale frame keeps its receipt time and loses its targets, as in the Pi's receiver.
+    stale = phase == "radar-stale"
+    frame_time = epoch - 5 if stale else epoch + math.floor(elapsed * 2) / 2
+    frame = {"synthetic": True, "schema_version": 1, "source": "rear-radar",
+             "status": "stale" if stale else "ok", "connected": True, "stale": stale,
+             "radar_present": None if stale else True, "received_at_ms": int(frame_time * 1000),
+             "age_seconds": round(epoch + elapsed - frame_time, 3), "sequence": radar["sequence"],
+             "warning": "UNKNOWN" if stale else warning, "target_count": None if stale else len(targets),
+             "targets": [] if stale else targets}
+    # The paired radio reports every five seconds; its position needs the peer's fix.
     lora_valid = phase != "lora-loss"
-    radio_tick = math.floor(elapsed / 5) * 5
-    radio_time = (epoch + radio_tick if lora_valid else epoch - 20) * 1000
-    lora = {"synthetic": True, "schema_version": 1, "device": "pi0805", "ok": True,
-            "observed_at_ms": (epoch + elapsed) * 1000,
-            "data": {"sensor": "lora", "source": "lora:runtime-memory",
-                     "state": "available" if lora_valid else "waiting",
-                     "freshness": "fresh" if lora_valid else "stale",
-                     "age_ms": (epoch + elapsed) * 1000 - radio_time,
-                     "sample": {"rider_id": 1, "peer_rider_id": 2, "connected": lora_valid,
-                                "delivery_confirmed": lora_valid, "last_ack_ms": radio_time,
-                                "received_at_ms": radio_time, "sent_count": int(radio_tick / 5) + 1,
-                                "fix_valid": gps_valid and peer_valid}}}
-    observed = (epoch + elapsed) * 1000
-    uwb_time = timestamp * 1000 if uwb_valid else (epoch - 20) * 1000
-    radar_time = (epoch + math.floor(elapsed * 2) / 2) * 1000 if phase != "radar-stale" else (epoch - 5) * 1000
-    native_sensors = {
-        "gps": {"sensor": "gps", "source": "synthetic", "state": "fix" if gps_valid else "no_fix",
-                "freshness": "fresh", "age_ms": observed - timestamp * 1000,
-                "sample": {"recorded_at_ms": timestamp * 1000, "fix_valid": int(gps_valid),
-                           "latitude": point["lat"] if gps_valid else None,
-                           "longitude": point["lon"] if gps_valid else None,
-                           "satellites_used": 8 if gps_valid else 0}},
-        "uwb": {"sensor": "uwb", "source": "synthetic", "state": "available",
-                "freshness": "fresh" if uwb_valid else "stale", "age_ms": observed - uwb_time,
-                "sample": {"received_at_ms": uwb_time, "peer_address": "AA02",
-                           "distance_m": team["members"][0]["uwb"]["distance_m"]}},
-        "radar": {"sensor": "radar", "source": "synthetic", "state": radar["status"],
-                  "freshness": "stale" if radar["stale"] else "fresh", "age_ms": observed - radar_time,
-                  "sample": {"received_at_ms": radar_time, "connected": radar["connected"],
-                             "stale": radar["stale"], "radar_present": radar["radar_present"],
-                             "target_count": radar["target_count"], "targets": targets}},
-        "lora": lora["data"]}
-    telemetry = {"synthetic": True, "schema_version": 1, "device": "pi0805", "ok": True,
-                 "observed_at_ms": observed, "data": {"inventory": {
-                     "gps": {"state": "found"}, "uwb": {"state": "found"}, "lora": {"state": "configured"}},
-                     "sensors": native_sensors}}
-    return {"/v1/telemetry": telemetry, "/v1/state": state, "/v1/team": team, "/v1/rear-radar": radar,
-            "/v1/lora": lora, "/sim/phone": phone}
+    radio_time = int((epoch + math.floor(elapsed / 5) * 5 if lora_valid else epoch - 20) * 1000)
+    lora = {"connected": lora_valid, "received_at_ms": radio_time, "fix_valid": lora_valid and peer_valid}
+    if lora["fix_valid"]:
+        lora.update(latitude=peer[0], longitude=peer[1], fix_at_ms=radio_time)
+    return {"/v1/state": state, "/v1/team": team, "/v1/rear-radar": radar, "/sim/phone": phone,
+            "feed": {"gps": gps, "uwb": uwb, "radar": frame, "lora": lora}}

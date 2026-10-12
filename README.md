@@ -104,24 +104,27 @@ and Rear Radar. A connected device can still be waiting for measurements.
 
 | Sensor | Device | Latest data |
 | --- | --- | --- |
-| GPS | Receiver identified by GPSD, independently of a fix | Fix acquired / waiting for satellites, with satellite count when available |
-| UWB | USB adapter detected | Distance and actual last receipt time |
-| LoRa | Radio response verified by incoming traffic (the Pi feed carries nothing else; the simulator also reports ACKs and a send counter) | Peer connected and last incoming packet time |
+| GPS | Receiver reporting to the Pi, independently of a fix | Fix acquired / waiting for satellites, with satellite count when available |
+| UWB | USB adapter delivering ranges in the last fifteen seconds | Distance and actual last receipt time |
+| LoRa | Radio response verified by a fresh packet from the peer | Peer connected and last incoming packet time |
 | Rear Radar | BLE connection and radar presence | Target count, including zero, and last frame time |
 
 Green means a verified connection/response or live data, amber means waiting or
 stale, red means a detected disconnection, and gray means status is unknown.
 Each GPS report or sensor receipt includes relative age and an absolute date/time in the phone's
-local timezone. Polling does not change its receipt timestamp. Previous values
+local timezone. A newer datagram never changes an older receipt timestamp. Previous values
 remain visible during an outage with explicit stale/unavailable status; cached
 values are cleared when the selected Pi or credentials change.
 
-The selected Pi's authenticated `/v1/telemetry` forwards inventory and sensor
-readings from the existing native C CLI. It accepts partial collection results
-so one failed sensor does not hide the others. The screen polls once per second
-while visible and active, independently of team sharing and the Navigation
-radar panel. Freshness limits are three seconds for GPS data, eight for UWB,
-fifteen for LoRa, and two for radar, including network and display time. A recent no-fix recorder report alone does not prove the GPS receiver is present. See [contract and validation](docs/TELEMETRY.md).
+Telemetry has one input: the selected Pi's UDP feed on port 8770, the datagrams
+`argos-sensor-stream` pushes for GPS, UWB, radar and LoRa. The app sends nothing
+and calls no Pi API route for this screen. A malformed or missing sensor does
+not hide the others. The screen reads the feed while visible and active,
+independently of team sharing and the Navigation radar panel. Freshness limits
+are three seconds for GPS data, eight for UWB, fifteen for LoRa, and two for
+radar, including transit and display time. Six seconds without any datagram
+marks the Pi unavailable. A no-fix report alone does not prove the GPS receiver
+is present. The local simulator sends the same datagrams. See [contract and validation](docs/TELEMETRY.md).
 VoiceOver exposes device and latest-data status separately for each sensor.
 
 ## Navigation: rear radar picture-in-picture
@@ -162,7 +165,7 @@ shows only the lane and rider.
 
 Argos polls the authenticated `/v1/rear-radar` endpoint on the existing Pi GPS
 API at port 8766 twice per second while the radar panel is shown on active
-Navigation. Telemetry reads the same native radar status through its combined endpoint. Both use **Settings → Pi connection** and the existing Keychain
+Navigation. Telemetry reads the radar frame from the Pi's UDP feed instead. Both use **Settings → Pi connection** and the existing Keychain
 token; no new credentials or Bluetooth
 pairing are needed on the iPhone. The Pi remains the ESP32's only BLE consumer.
 The underlying radar receiver stays on loopback port 8768.

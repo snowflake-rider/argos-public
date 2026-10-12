@@ -12,123 +12,6 @@ enum TelemetrySensor: String, CaseIterable, Identifiable {
     }
 }
 
-/// The Pi's native inventory and readings: assembled from its UDP feed, or read from
-/// /v1/telemetry on the local simulator. Collection success is not sensor health.
-struct TelemetrySnapshot: Decodable {
-    struct Inventory: Decodable { let state: String }
-    struct Sample: Decodable {
-        // The C CLI uses 0/1 for GPS fix_valid; LoRa uses a JSON boolean.
-        enum Flag: Decodable {
-            case value(Bool)
-            init(from decoder: Decoder) throws {
-                let container = try decoder.singleValueContainer()
-                if let value = try? container.decode(Bool.self) { self = .value(value) }
-                else {
-                    let value = try container.decode(Int.self)
-                    guard value == 0 || value == 1 else {
-                        throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid fix flag")
-                    }
-                    self = .value(value == 1)
-                }
-            }
-            var isTrue: Bool { switch self { case .value(let value): value } }
-        }
-        let recordedAtMs: Double?
-        let receivedAtMs: Double?
-        let fixValid: Flag?
-        let latitude: Double?
-        let longitude: Double?
-        let satellitesUsed: Int?
-        let distanceM: Double?
-        let peerAddress: String?
-        let connected: Bool?
-        let stale: Bool?
-        let radarPresent: Bool?
-        let targetCount: Int?
-        let targets: [RearRadarSnapshot.Target]?
-        let riderId: Int?
-        let peerRiderId: Int?
-        let deliveryConfirmed: Bool?
-        let lastAckMs: Double?
-        let sentCount: Int?
-    }
-    struct Reading: Decodable {
-        let sensor: String
-        let source: String
-        let state: String
-        let freshness: String
-        let ageMs: Double?
-        let sample: Sample?
-    }
-    struct Data: Decodable {
-        let inventory: [String: Inventory]
-        let sensors: [String: Reading]
-
-        private enum CodingKeys: CodingKey { case inventory, sensors }
-        private struct SensorKey: CodingKey {
-            let stringValue: String
-            var intValue: Int? { nil }
-            init(stringValue: String) { self.stringValue = stringValue }
-            init?(intValue: Int) { return nil }
-        }
-        init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            let devices = try? container.nestedContainer(keyedBy: SensorKey.self, forKey: .inventory)
-            let readings = try container.nestedContainer(keyedBy: SensorKey.self, forKey: .sensors)
-            // A malformed sensor must not hide the other three sensors.
-            inventory = Dictionary(uniqueKeysWithValues: TelemetrySensor.allCases.compactMap { sensor in
-                guard let value = try? devices?.decode(Inventory.self, forKey: .init(stringValue: sensor.rawValue)) else { return nil }
-                return (sensor.rawValue, value)
-            })
-            sensors = Dictionary(uniqueKeysWithValues: TelemetrySensor.allCases.compactMap { sensor in
-                guard let value = try? readings.decode(Reading.self, forKey: .init(stringValue: sensor.rawValue)),
-                      value.sensor == sensor.rawValue else { return nil }
-                return (sensor.rawValue, value)
-            })
-        }
-    }
-    let schemaVersion: Int
-    let device: String
-    let observedAtMs: Double
-    let data: Data
-
-    var valid: Bool {
-        schemaVersion == 1 && ["pi0805", "pi2304"].contains(device)
-            && observedAtMs.isFinite && observedAtMs > 0 && observedAtMs < 253_402_300_800_000
-    }
-
-    func validPair(_ sample: Sample) -> Bool {
-        (device == "pi0805" && sample.riderId == 1 && sample.peerRiderId == 2)
-            || (device == "pi2304" && sample.riderId == 2 && sample.peerRiderId == 1)
-    }
-}
-
-struct TelemetryFrame {
-    let reading: TelemetrySnapshot.Reading
-    let observedAtMs: Double
-    let requestStartedAt: Date
-    let timestampMs: Double
-    let value: String
-
-    var date: Date { Date(timeIntervalSince1970: timestampMs / 1000) }
-    func age(at now: Date) -> TimeInterval {
-        max(max(0, reading.ageMs ?? 0), observedAtMs - timestampMs) / 1000
-            + max(0, now.timeIntervalSince(requestStartedAt))
-    }
-    func fresh(for sensor: TelemetrySensor, at now: Date) -> Bool {
-        let states: [String]
-        switch sensor {
-        case .gps: states = ["fix", "no_fix"]
-        case .radar: states = ["ok"]
-        case .uwb, .lora: states = ["available"]
-        }
-        guard now >= requestStartedAt, reading.freshness == "fresh",
-              states.contains(reading.state),
-              let age = reading.ageMs, age.isFinite, age >= 0 else { return false }
-        return self.age(at: now) < sensor.freshnessLimit
-    }
-}
-
 enum TelemetryTone: Equatable { case ok, waiting, disconnected, unknown }
 
 struct TelemetryRow: Identifiable {
@@ -152,101 +35,155 @@ struct TelemetryRow: Identifiable {
     }
 }
 
+/// One validated reading from the Pi's UDP feed. Its time and age are on the Pi's
+/// clock; `arrivedAt` is when the feed's newest datagram reached the phone.
+struct TelemetryReading {
+    typealias Live = (value: String, state: String, tone: TelemetryTone)
+    let timestampMs: Double
+    let ageMs: Double
+    let arrivedAt: Date
+    let value: String
+    /// Shown while the reading is within its freshness limit; nil if it cannot be live.
+    let live: Live?
+
+    var date: Date { Date(timeIntervalSince1970: timestampMs / 1000) }
+    func age(at now: Date) -> TimeInterval { ageMs / 1000 + max(0, now.timeIntervalSince(arrivedAt)) }
+}
+
+extension PiFeedState {
+    private struct GPS: Decodable {
+        let fixValid: Bool?, satellitesUsed: Int?, receivedAtMs: Double?, latitude: Double?, longitude: Double?
+    }
+    private struct UWB: Decodable { let receivedAtMs: Double?, distanceM: Double?, peerAddress: String? }
+    private struct LoRa: Decodable { let connected: Bool?, receivedAtMs: Double? }
+    private struct Radar: Decodable {
+        let status: String?, connected: Bool?, stale: Bool?, radarPresent: Bool?
+        let receivedAtMs: Double?, ageSeconds: Double?, targetCount: Int?
+        let targets: [RearRadarSnapshot.Target]?
+    }
+
+    /// The sensor's latest reading, or nil while it is missing, malformed or invalid.
+    func reading(_ sensor: TelemetrySensor) -> TelemetryReading? {
+        guard let newest, let datagram = latest[sensor.rawValue] else { return nil }
+        let received: Double?, value: String
+        var live: TelemetryReading.Live?
+        var frameAge = 0.0
+        switch sensor {
+        case .gps:
+            guard let body = datagram.decodeBody(GPS.self), let fixed = body.fixValid,
+                  (body.satellitesUsed ?? 0) >= 0 else { return nil }
+            if fixed {
+                guard let latitude = body.latitude, latitude.isFinite, (-90...90).contains(latitude),
+                      let longitude = body.longitude, longitude.isFinite, (-180...180).contains(longitude) else { return nil }
+            }
+            let count = body.satellitesUsed.map { fixed ? " · \($0) satellites" : " · \($0) used" } ?? ""
+            received = body.receivedAtMs
+            value = (fixed ? "Fix acquired" : "Waiting for satellites") + count
+            live = fixed ? (value, "Live", .ok) : (value, "Waiting", .waiting)
+        case .uwb:
+            guard let body = datagram.decodeBody(UWB.self),
+                  let distance = body.distanceM, distance.isFinite, distance >= 0,
+                  body.peerAddress == (datagram.device == "pi0805" ? "AA02" : "AA01") else { return nil }
+            received = body.receivedAtMs
+            value = String(format: "%.2f m", distance)
+            live = (value, "Live", .ok)
+        case .radar:
+            guard let body = datagram.decodeBody(Radar.self), body.connected == true, body.radarPresent == true,
+                  let targets = body.targets, targets.count <= 10, body.targetCount == targets.count,
+                  targets.allSatisfy(\.valid) else { return nil }
+            received = body.receivedAtMs
+            value = "\(targets.count) \(targets.count == 1 ? "target" : "targets")"
+            if body.status == "ok", body.stale == false, let seconds = body.ageSeconds, seconds.isFinite, seconds >= 0 {
+                frameAge = seconds * 1000 + newest.sentAtMs - datagram.sentAtMs
+                live = (value, "Live", .ok)
+            }
+        case .lora:
+            // The body says only whether the peer is reachable and where it is,
+            // so a fresh packet from the peer is the proof of the link.
+            guard let body = datagram.decodeBody(LoRa.self) else { return nil }
+            received = body.receivedAtMs
+            value = "Packet received"
+            if body.connected == true { live = ("Peer connected", "Live", .ok) }
+        }
+        guard let received, received.isFinite, received > 0, received <= newest.sentAtMs else { return nil }
+        return .init(timestampMs: received, ageMs: max(frameAge, newest.sentAtMs - received),
+                     arrivedAt: newest.receivedAt, value: value, live: live)
+    }
+
+    /// What the feed proves about the device itself. `fresh` is whether its reading is live now.
+    func device(_ sensor: TelemetrySensor, fresh: Bool) -> (String, TelemetryTone) {
+        guard let newest, let datagram = latest[sensor.rawValue] else { return ("Unknown", .unknown) }
+        switch sensor {
+        case .gps:
+            // A no-fix report alone does not show a receiver; a fix, satellites in
+            // use or the Pi's own fresh reports from the receiver do.
+            let body = datagram.body
+            if body["fix_valid"] as? Bool == true || (body["satellites_used"] as? Int ?? 0) > 0
+                || body["receiver_reporting"] as? Bool == true { return ("Receiver detected", .ok) }
+        case .uwb:
+            if let received = datagram.body["received_at_ms"] as? Double,
+               (0...15000).contains(newest.sentAtMs - received) { return ("USB connected", .ok) }
+        case .radar:
+            let body = datagram.decodeBody(Radar.self)
+            if body?.connected == false { return ("BLE disconnected", .disconnected) }
+            if body?.connected == true {
+                return body?.radarPresent == true ? ("BLE connected", .ok) : ("BLE connected · awaiting radar", .waiting)
+            }
+        case .lora:
+            if fresh { return ("Responding", .ok) }
+        }
+        return ("Unknown", .unknown)
+    }
+}
+
 @MainActor
 final class TelemetryModel: ObservableObject {
-    @Published private(set) var snapshot: TelemetrySnapshot?
-    @Published private(set) var requestStartedAt: Date?
-    @Published private(set) var lastReadings: [TelemetrySensor: TelemetryFrame] = [:]
+    @Published private(set) var feed: PiFeedState?
+    @Published private(set) var lastReadings: [TelemetrySensor: TelemetryReading] = [:]
     @Published private(set) var message = "Connecting to Pi…"
     private var task: Task<Void, Never>?
     private var generation = UUID()
     private var configuration: PiConfiguration?
     private var subscription: UUID?
     private var device: String?
-    private var previousSendCount: Int?
-    private var previousCountAt: Date?
-    private var moduleRespondedAt: Date?
 
     deinit { task?.cancel() }
 
     func start(configuration: PiConfiguration = .load()) {
         if self.configuration?.address != configuration.address || self.configuration?.token != configuration.token {
             stop()
-            resetHistory()
+            lastReadings = [:]
+            device = nil
             self.configuration = configuration
         }
         guard task == nil else { return }
         let id = UUID()
         generation = id
         message = "Connecting to Pi…"
-        if PiConfiguration.usesFeed {
-            let expected = PiFeed.device(for: configuration.address)
-            subscription = PiFeed.shared.subscribe { _ in }
-            task = Task { [weak self] in
-                while !Task.isCancelled {
-                    guard let self, self.generation == id else { return }
-                    let latest = PiFeed.shared.state(device: expected)?.telemetry()
-                    // The last datagram's arrival ages the readings, so a silent Pi turns unreachable.
-                    if let latest { self.receive(latest.snapshot, requestStartedAt: latest.receivedAt) }
-                    else {
-                        self.receive(nil, requestStartedAt: .now)
-                        if expected == nil { self.message = "Choose pi0805 or pi2304 in Settings to receive its data." }
-                    }
-                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-                }
-            }
-            return
-        }
-        let client = PiClient(configuration: configuration)
+        let expected = configuration.feedDevice
+        subscription = PiFeed.shared.subscribe { _ in }
         task = Task { [weak self] in
             while !Task.isCancelled {
-                let started = Date()
-                do {
-                    let value: TelemetrySnapshot = try await client.get("v1/telemetry")
-                    try Task.checkCancellation()
-                    guard let self, self.generation == id else { return }
-                    self.receive(value, requestStartedAt: started)
-                } catch {
-                    guard !Task.isCancelled, let self, self.generation == id else { return }
-                    self.receive(nil, requestStartedAt: started)
-                    if case PiConnectionError.unauthorized = error {
-                        self.message = "Pi access denied. Check Pi connection in Settings."
-                    }
-                }
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self, self.generation == id else { return }
+                self.receive(PiFeed.shared.state(device: expected))
+                if expected == nil { self.message = "Choose pi0805 or pi2304 in Settings to receive its data." }
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             }
         }
     }
 
-    func receive(_ value: TelemetrySnapshot?, requestStartedAt started: Date) {
-        guard let value, value.valid else {
-            snapshot = nil
-            requestStartedAt = nil
-            previousSendCount = nil
-            previousCountAt = nil
-            moduleRespondedAt = nil
+    func receive(_ value: PiFeedState?) {
+        guard let value, let newest = value.newest else {
+            feed = nil
             message = "Pi status unavailable. Last readings are kept below."
             return
         }
-        if device != value.device { resetHistory(); device = value.device }
-        snapshot = value
-        requestStartedAt = started
+        if device != newest.device { lastReadings = [:]; device = newest.device }
+        feed = value
         message = ""
-        if let radio = value.data.sensors["lora"], radio.source == "lora:runtime-memory",
-           let sample = radio.sample, value.validPair(sample), let count = sample.sentCount, count >= 0 {
-            // sent_count increases only after the radio answers +OK. A running process or
-            // configured UART alone cannot establish that the module is responding.
-            if let previous = previousSendCount, let previousAt = previousCountAt,
-               started > previousAt, started.timeIntervalSince(previousAt) < 6, count > previous {
-                moduleRespondedAt = previousAt
-            } else if let previous = previousSendCount, count < previous { moduleRespondedAt = nil }
-            previousSendCount = count
-            previousCountAt = started
-        } else { previousSendCount = nil; previousCountAt = nil; moduleRespondedAt = nil }
         for sensor in TelemetrySensor.allCases {
-            if let frame = frame(for: sensor, snapshot: value, started: started),
-               frame.timestampMs >= (lastReadings[sensor]?.timestampMs ?? 0) {
-                lastReadings[sensor] = frame
+            if let reading = value.reading(sensor), reading.timestampMs >= (lastReadings[sensor]?.timestampMs ?? 0) {
+                lastReadings[sensor] = reading
             }
         }
     }
@@ -254,113 +191,21 @@ final class TelemetryModel: ObservableObject {
     func rows(at now: Date) -> [TelemetryRow] { TelemetrySensor.allCases.map { row(for: $0, at: now) } }
 
     func row(for sensor: TelemetrySensor, at now: Date) -> TelemetryRow {
-        let current = snapshot.flatMap { snapshot in
-            requestStartedAt.flatMap { frame(for: sensor, snapshot: snapshot, started: $0) }
-        }
         let latest = lastReadings[sensor]
-        let reachable = requestStartedAt.map { now >= $0 && now.timeIntervalSince($0) < 6 } == true && snapshot != nil
-        let fresh = reachable && current?.timestampMs == latest?.timestampMs && current?.fresh(for: sensor, at: now) == true
-        let sample = snapshot?.data.sensors[sensor.rawValue]?.sample
-        let (deviceText, deviceTone) = deviceStatus(sensor, reachable: reachable, current: current, now: now)
+        // The newest datagram's arrival ages every reading, so a silent Pi turns unreachable.
+        let reachable = feed?.newest.map { now >= $0.receivedAt && now.timeIntervalSince($0.receivedAt) < 6 } == true
+        let current = reachable ? feed?.reading(sensor) : nil
+        let fresh = current.map { $0.live != nil && $0.age(at: now) < sensor.freshnessLimit } == true
         var state = latest == nil ? "Waiting" : "Stale"
         var tone: TelemetryTone = .waiting
         var text = latest?.value ?? "No readings yet"
-        if fresh {
-            switch sensor {
-            case .gps:
-                let fixed = sample?.fixValid?.isTrue == true
-                state = fixed ? "Live" : "Waiting"
-                tone = fixed ? .ok : .waiting
-            case .lora:
-                // The Pi's phone feed carries no acknowledgment fields; there a
-                // fresh packet from the peer is the proof of the link.
-                let pushed = sample?.deliveryConfirmed == nil && sample?.connected == true
-                let confirmed = pushed || freshAcknowledgment(at: now)
-                state = confirmed ? "Live" : "Waiting"
-                tone = confirmed ? .ok : .waiting
-                text = pushed ? "Peer connected" : confirmed ? "Peer confirmed" : "Packet received · awaiting ACK"
-            case .radar:
-                if sample?.connected == true && sample?.radarPresent == true && sample?.stale == false {
-                    state = "Live"; tone = .ok
-                }
-            case .uwb: state = "Live"; tone = .ok
-            }
+        if fresh, current?.timestampMs == latest?.timestampMs, let live = current?.live {
+            (text, state, tone) = live
         }
         if !reachable { state = "Unavailable"; tone = .unknown }
+        let (deviceText, deviceTone) = reachable ? feed!.device(sensor, fresh: fresh) : ("Unknown", .unknown)
         return TelemetryRow(sensor: sensor, device: deviceText, deviceTone: deviceTone,
             value: text, dataState: state, dataTone: tone, receivedAt: latest?.date, age: latest?.age(at: now))
-    }
-
-    private func deviceStatus(_ sensor: TelemetrySensor, reachable: Bool, current: TelemetryFrame?, now: Date) -> (String, TelemetryTone) {
-        guard reachable, let snapshot else { return ("Unknown", .unknown) }
-        let inventory = snapshot.data.inventory[sensor.rawValue]?.state
-        let sample = snapshot.data.sensors[sensor.rawValue]?.sample
-        switch sensor {
-        case .gps:
-            // The recorder also emits no-fix reports during GPSD outages. A recent
-            // database row alone therefore does not prove a receiver is present.
-            if inventory == "found" { return ("Receiver detected", .ok) }
-            if inventory == "missing" { return ("Not detected", .disconnected) }
-        case .uwb:
-            if inventory == "found" { return ("USB connected", .ok) }
-            if inventory == "missing" { return ("USB disconnected", .disconnected) }
-        case .radar:
-            if sample?.connected == false { return ("BLE disconnected", .disconnected) }
-            if sample?.connected == true {
-                return sample?.radarPresent == true ? ("BLE connected", .ok) : ("BLE connected · awaiting radar", .waiting)
-            }
-        case .lora:
-            if let sample, snapshot.validPair(sample), snapshot.data.sensors["lora"]?.source == "lora:runtime-memory" {
-                let recentSend = moduleRespondedAt.map { now >= $0 && now.timeIntervalSince($0) < 15 } == true
-                if (sample.connected == true && current?.fresh(for: .lora, at: now) == true) || freshAcknowledgment(at: now) || recentSend {
-                    return ("Responding", .ok)
-                }
-            }
-            if inventory == "configured" || inventory == "found" { return ("UART configured · awaiting response", .waiting) }
-            if inventory == "missing" { return ("Not detected", .disconnected) }
-        }
-        return ("Unknown", .unknown)
-    }
-
-    private func freshAcknowledgment(at now: Date) -> Bool {
-        guard let snapshot, let started = requestStartedAt, now >= started,
-              let reading = snapshot.data.sensors["lora"], reading.source == "lora:runtime-memory",
-              let sample = reading.sample, snapshot.validPair(sample), sample.deliveryConfirmed == true,
-              let ack = sample.lastAckMs, ack.isFinite, ack > 0, ack <= snapshot.observedAtMs else { return false }
-        return (snapshot.observedAtMs - ack) / 1000 + now.timeIntervalSince(started) < 15
-    }
-
-    private func frame(for sensor: TelemetrySensor, snapshot: TelemetrySnapshot, started: Date) -> TelemetryFrame? {
-        guard let reading = snapshot.data.sensors[sensor.rawValue], let sample = reading.sample else { return nil }
-        if let age = reading.ageMs, !age.isFinite || age < 0 || age >= 253_402_300_800_000 { return nil }
-        let timestamp = sensor == .gps ? (sample.receivedAtMs ?? sample.recordedAtMs) : sample.receivedAtMs
-        guard let timestamp, timestamp.isFinite, timestamp > 0, timestamp <= snapshot.observedAtMs else { return nil }
-        let text: String
-        switch sensor {
-        case .gps:
-            guard let fixed = sample.fixValid?.isTrue else { return nil }
-            if let satellites = sample.satellitesUsed, satellites < 0 { return nil }
-            if fixed {
-                guard let latitude = sample.latitude, latitude.isFinite, (-90...90).contains(latitude),
-                      let longitude = sample.longitude, longitude.isFinite, (-180...180).contains(longitude) else { return nil }
-            }
-            let count = sample.satellitesUsed.map { fixed ? " · \($0) satellites" : " · \($0) used" } ?? ""
-            text = (fixed ? "Fix acquired" : "Waiting for satellites") + count
-        case .uwb:
-            guard let distance = sample.distanceM, distance.isFinite, distance >= 0,
-                  sample.peerAddress == (snapshot.device == "pi0805" ? "AA02" : "AA01") else { return nil }
-            text = String(format: "%.2f m", distance)
-        case .radar:
-            guard sample.connected == true, sample.radarPresent == true,
-                  let targets = sample.targets, targets.count <= 10, sample.targetCount == targets.count,
-                  targets.allSatisfy(\.valid) else { return nil }
-            text = "\(targets.count) \(targets.count == 1 ? "target" : "targets")"
-        case .lora:
-            guard reading.source == "lora:runtime-memory", snapshot.validPair(sample) else { return nil }
-            text = "Packet received"
-        }
-        return TelemetryFrame(reading: reading, observedAtMs: snapshot.observedAtMs,
-                              requestStartedAt: started, timestampMs: timestamp, value: text)
     }
 
     func stop() {
@@ -369,18 +214,6 @@ final class TelemetryModel: ObservableObject {
         task = nil
         subscription.map(PiFeed.shared.unsubscribe)
         subscription = nil
-        snapshot = nil
-        requestStartedAt = nil
-        previousSendCount = nil
-        previousCountAt = nil
-        moduleRespondedAt = nil
-    }
-
-    private func resetHistory() {
-        lastReadings = [:]
-        device = nil
-        previousSendCount = nil
-        previousCountAt = nil
-        moduleRespondedAt = nil
+        feed = nil
     }
 }

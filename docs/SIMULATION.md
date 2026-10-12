@@ -2,7 +2,8 @@
 
 `tools/argos-sim` runs a Python 3 standard-library HTTP server. It implements
 every sensor API currently polled by Argos iOS, plus a clearly marked fake
-iPhone GPS source for recording and map tests. No Pi, database, service, or
+iPhone GPS source for recording and map tests. It also sends the Pi's UDP phone
+feed, which fills the Telemetry screen. No Pi, database, service, or
 hardware configuration is changed.
 
 The route follows the user's [OSRM Bike reference](https://map.project-osrm.org/?z=17&center=37.654250%2C126.770300&loc=37.650984%2C126.770795&loc=37.657503%2C126.766874&hl=en&alt=0&scale=metric&ly=openstreetmap.de&profile=1)
@@ -30,8 +31,12 @@ From this repository:
 tools/argos-sim serve --loop
 
 # Instead, allow a physical iPhone on your LAN or Tailscale to connect
-tools/argos-sim serve --host 0.0.0.0 --loop
+tools/argos-sim serve --host 0.0.0.0 --loop --phone-udp IPHONE_TAILSCALE_IPV4:8770
 ```
+
+`--phone-udp` is where the telemetry datagrams go. The default,
+`127.0.0.1:8770`, reaches the iOS Simulator. It accepts only loopback or a
+Tailscale address, like `ARGOS_PHONE_UDP` on a Pi.
 
 Run one server per port. Leave that terminal open; Ctrl-C stops it. The default
 port is 18766, separate from the real Pi's 8766. The default bearer token is
@@ -54,7 +59,7 @@ tools/argos-sim sample --at 120 --phase uwb-loss
 
 `status` includes the active phase, elapsed time, route metadata, sharing lease
 state and request counts. `sample` prints deterministic JSON for all feeds,
-using a fixed timestamp by default. The live server uses current timestamps.
+including the datagram bodies under `feed`, using a fixed timestamp by default. The live server uses current timestamps.
 `--speed-kmh` on `serve` changes travel speed (greater than zero, at most 144).
 Without `--loop`, the rider stops at the final point. With `--loop`, the rider
 returns along the same path and repeats; the endpoints are never connected
@@ -82,7 +87,9 @@ devices for that address. The Debug environment variable `ARGOS_SIMULATOR_URL`
 is an alternative to the launch arguments.
 
 The orange **SIMULATED DATA** banner must be visible. All active Pi requests
-use the local simulator. A cyan arrow represents the simulated phone; its
+use the local simulator. Telemetry listens on UDP port 8770 for datagrams from
+`pi0805`, the device the simulator sends as. A real pi0805 that pushes to the
+same phone would mix into that screen, so keep its feed off the test phone. A cyan arrow represents the simulated phone; its
 direction is GPS course, not a simulated magnetometer. Tap **Start** to record
 the moving trail, then **Route** to see the whole recorded path. Radar starts
 visible and supports its existing tap-to-minimize and drag gestures. Metrics,
@@ -104,13 +111,15 @@ Release builds contain no simulation mode. Google authentication is never faked.
 | `POST /v1/team` | Per-session GPS sharing lease, renewal, release and sequence ordering |
 | `GET /v1/team` | Rider 2 GPS ahead of the phone, speed, freshness and UWB range with small deterministic noise |
 | `GET /v1/rear-radar` | 2 Hz targets: relative angle, distance, approaching/receding direction, speed, SNR, TTC and warning |
-| `GET /v1/telemetry` | Native device inventory and per-sensor reading timestamps; separate device/data status |
-| `GET /v1/lora` | Native CLI envelope for paired LoRa status, five-second packets and peer acknowledgements |
+| UDP to `--phone-udp` | The Pi's phone feed as `pi0805`: `gps`, `uwb` and `lora` datagrams once a second, `radar` twice a second, with the bodies `argos-sensor-stream` sends |
 | `GET /sim/phone` | Explicitly synthetic iPhone coordinates, accuracy, speed, timestamp and course at 1 Hz |
 | `GET /sim/status`, `POST /sim/control` | Inspection and CLI phase control |
 | `POST /sim/restart` | Return playback to the route start without restarting the HTTP server |
 
-All endpoints require the simulation bearer token. Team members appear only
+All HTTP endpoints require the simulation bearer token. The datagrams follow
+the contract in the parent workspace's `argos-pi/docs/STREAM.md`: the simulator
+only sends, a lost UWB range sends no datagram, and nothing is sent while
+`offline`. There is no HTTP telemetry route. Team members appear only
 while the app renews a sharing lease. No-target radar frames are valid readings;
 stale frames are invalid readings, and the app retains the last valid radar
 picture. Empty frames clear it normally.
@@ -119,15 +128,15 @@ picture. Empty frames clear it normally.
 | --- | --- |
 | `healthy` | Live phone/Pi GPS, teammate GPS, UWB and LoRa; approaching/receding radar traffic |
 | `radar-danger` | Close approaching target and urgent rear warning |
-| `radar-stale` | Frozen radar picture; BLE connected, latest radar data stale |
+| `radar-stale` | Frozen radar picture; BLE connected and awaiting the radar, latest radar data stale |
 | `radar-empty` | Empty radar picture; latest radar data live with zero targets |
 | `gps-loss` | GPS receiver detected, waiting for satellites; phone route continues |
 | `peer-gps-loss` | Rider 2 bearing lost; marker/glow hidden, UWB still readable |
-| `uwb-loss` | UWB USB connected with stale distance; teammate uses fresh GPS only |
-| `lora-loss` | LoRa peer data stale while local module sends continue; other sensors keep their independent states |
+| `uwb-loss` | UWB distance stale after eight seconds and its USB status unknown after fifteen; teammate uses fresh GPS only |
+| `lora-loss` | LoRa peer data stale and the radio no longer shown as responding; other sensors keep their independent states |
 | `offscreen` | Teammate far away; directional orange edge glow in the normal follow view |
 | `phone-gps-loss` | Phone route stops growing; recovery begins a separate segment |
-| `offline` | All fake feed requests return 503; device status unknown; dated telemetry readings and radar picture retained |
+| `offline` | All fake feed requests return 503 and no datagrams are sent; after six seconds device status unknown; dated telemetry readings and radar picture retained |
 | `cycle` | Advances through the eleven phases every ten seconds |
 
 The app has no camera streaming, so there is no fake video. Simulation
@@ -156,8 +165,10 @@ xcodebuild -xctestrun /path/to/Build/Products/Argos_iphonesimulator27.0-arm64-Si
   -only-testing:ArgosTests/SimulationIntegrationTests test-without-building
 ```
 
-Use the test-run filename generated by your installed SDK. For physical UI
-testing, configure the `iphoneos` test run with `--url http://YOUR_MAC:18766` and
+Use the test-run filename generated by your installed SDK. Start the server
+first: the telemetry test listens for its datagrams on `127.0.0.1:8770`. For physical UI
+testing, configure the `iphoneos` test run with `--url http://YOUR_MAC:18766`,
+start the server with `--phone-udp` set to the iPhone's Tailscale address, and
 select `ArgosUITests/SimulationUITests`. It requires an existing real Google
 session, launches both normal and simulated mode, exercises sensor failures,
 records a route, checks paused/finished relaunch recovery, and compares real

@@ -101,7 +101,9 @@ final class SimulationUITests: XCTestCase {
 
     @MainActor
     func testSimulatedRideTelemetryDropoutsRadarAndRealDataIsolation() async throws {
-        guard !url.isEmpty else { throw XCTSkip("Set ARGOS_SIMULATOR_URL and start tools/argos-sim serve.") }
+        guard !url.isEmpty else {
+            throw XCTSkip("Set ARGOS_SIMULATOR_URL and start tools/argos-sim serve (with --phone-udp for an iPhone).")
+        }
         let app = XCUIApplication()
         app.launchArguments = ["--metrics"]
         app.launch()
@@ -231,7 +233,8 @@ final class SimulationUITests: XCTestCase {
     @MainActor
     private func waitValue(_ element: XCUIElement, contains value: String) {
         let predicate = NSPredicate { _, _ in (element.value as? String)?.contains(value) == true }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: 10), .completed,
+        // A lost UWB range turns stale eight seconds after the simulated Pi's last datagram.
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: 15), .completed,
                        "Expected \(value); actual: \(String(describing: element.value))")
     }
 

@@ -27,6 +27,7 @@ final class PiFeedTests: XCTestCase {
         XCTAssertNil(PiDatagram.decode(try datagram("gps", device: "pi0805", rider: 2, body: [:]), receivedAt: now))
         XCTAssertNil(PiDatagram.decode(try datagram("gps", device: "elsewhere", body: [:]), receivedAt: now))
         XCTAssertNil(PiDatagram.decode(try datagram("gps", seq: 0, body: [:]), receivedAt: now))
+        XCTAssertNil(PiDatagram.decode(try datagram("gps", sentAt: 0, body: [:]), receivedAt: now))
         XCTAssertNil(PiDatagram.decode(try datagram("gps", body: ["pad": String(repeating: "x", count: 5000)]), receivedAt: now))
     }
 
@@ -94,10 +95,8 @@ final class PiFeedTests: XCTestCase {
         for (index, entry) in bodies.enumerated() {
             state.accept(try XCTUnwrap(PiDatagram.decode(try datagram(entry.0, seq: index + 1, body: entry.1), receivedAt: now)))
         }
-        let latest = try XCTUnwrap(state.telemetry())
-        XCTAssertTrue(latest.snapshot.valid)
         let model = TelemetryModel()
-        model.receive(latest.snapshot, requestStartedAt: latest.receivedAt)
+        model.receive(state)
         let rows = Dictionary(uniqueKeysWithValues: model.rows(at: now).map { ($0.sensor, $0) })
         XCTAssertEqual(rows[.gps]?.dataState, "Live")
         XCTAssertEqual(rows[.gps]?.device, "Receiver detected")
@@ -117,16 +116,14 @@ final class PiFeedTests: XCTestCase {
         var state = PiFeedState()
         state.accept(try XCTUnwrap(PiDatagram.decode(try datagram("gps", body: ["fix_valid": false,
             "received_at_ms": sent - 400, "satellites_used": 0]), receivedAt: now)))
-        let latest = try XCTUnwrap(state.telemetry())
         let model = TelemetryModel()
-        model.receive(latest.snapshot, requestStartedAt: latest.receivedAt)
+        model.receive(state)
         XCTAssertEqual(model.row(for: .gps, at: now).device, "Unknown")
         XCTAssertEqual(model.row(for: .gps, at: now).dataState, "Waiting")
         // Indoors the receiver still reports to GPSD, and the Pi says so.
         state.accept(try XCTUnwrap(PiDatagram.decode(try datagram("gps", seq: 2, body: ["fix_valid": false,
             "received_at_ms": sent - 400, "satellites_used": 0, "receiver_reporting": true]), receivedAt: now)))
-        let indoors = try XCTUnwrap(state.telemetry())
-        model.receive(indoors.snapshot, requestStartedAt: indoors.receivedAt)
+        model.receive(state)
         XCTAssertEqual(model.row(for: .gps, at: now).device, "Receiver detected")
         XCTAssertEqual(model.row(for: .gps, at: now).dataState, "Waiting")
     }

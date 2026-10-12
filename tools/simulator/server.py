@@ -1,7 +1,9 @@
 import hmac
 import json
+import socket
 import threading
 import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
@@ -22,7 +24,38 @@ class Simulator(ThreadingHTTPServer):
         self.token, self.speed, self.phase, self.loop = token, speed, phase, loop
         self.clock, self.started, self.epoch = clock, clock(), time.time()
         self.lock, self.leases, self.counts = threading.Lock(), {}, {}
+        self.session, self.sequence = "sim-" + uuid.uuid4().hex[:12], 0
         super().__init__(address, Handler)
+
+    def datagrams(self, kinds=("gps", "uwb", "radar", "lora")):
+        """The Pi's phone feed as pi0805: one datagram per reading, none during an outage."""
+        with self.lock:
+            elapsed = max(0, self.clock() - self.started)
+            phase = active_phase(self.phase, elapsed)
+            if phase == "offline":
+                return []
+            bodies = readings(self.route, elapsed, self.epoch, self.speed, phase, self.loop)["feed"]
+            result = []
+            for kind in kinds:
+                if bodies[kind] is not None:
+                    self.sequence += 1
+                    result.append(json.dumps({
+                        "v": 1, "kind": kind, "device": "pi0805", "rider_id": 1, "session": self.session,
+                        "seq": self.sequence, "sent_at_ms": int((self.epoch + elapsed) * 1000),
+                        "body": bodies[kind]}, allow_nan=False, separators=(",", ":")).encode())
+            return result
+
+    def push(self, target, stop):
+        """Send like the Pi: the radar twice a second, the other readings once a second."""
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+            tick = 0
+            while not stop.wait(0.5):
+                for datagram in self.datagrams() if tick % 2 == 0 else self.datagrams(("radar",)):
+                    try:
+                        sender.sendto(datagram, target)
+                    except OSError:
+                        pass  # Like the Pi, a failed send is not retried.
+                tick += 1
 
     def enabled(self):
         return any(enabled and expires > self.clock() for _, enabled, expires in self.leases.values())
