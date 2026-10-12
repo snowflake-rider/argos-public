@@ -34,7 +34,7 @@ class Simulator(ThreadingHTTPServer):
             phase = active_phase(self.phase, elapsed)
             if phase == "offline":
                 return []
-            bodies = readings(self.route, elapsed, self.epoch, self.speed, phase, self.loop)["feed"]
+            bodies = readings(self.route, elapsed, self.epoch, self.speed, phase, self.loop, self.session)["feed"]
             result = []
             for kind in kinds:
                 if bodies[kind] is not None:

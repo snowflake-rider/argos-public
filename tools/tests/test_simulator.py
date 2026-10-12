@@ -57,10 +57,18 @@ class SensorTests(unittest.TestCase):
         self.assertEqual(set(feed["lora"]), {"connected", "received_at_ms", "fix_valid", "latitude", "longitude", "fix_at_ms"})
         self.assertFalse({"sensor", "device_address", "alarm", "frames_received"} & set(feed["radar"]))
         self.assertTrue(feed["gps"]["synthetic"] and feed["radar"]["synthetic"])
+        # The key sets of argos-sensor-stream's GPS body, without and with a fix.
+        no_fix_keys = {"event_id", "rider_id", "device", "session", "sequence", "synthetic", "fix_valid",
+                       "received_at_ms", "ts_ms", "latitude", "longitude", "satellites_used", "fix_quality",
+                       "receiver_reporting"}
+        self.assertEqual(set(feed["gps"]), no_fix_keys | {"speed_kmh", "course_deg", "hdop"})
+        self.assertEqual(feed["gps"]["event_id"], "r1:simulation:gps:13")
+        self.assertIs(feed["gps"]["fix_valid"], True)
         self.assertEqual(feed["gps"]["received_at_ms"], 1_700_000_012_000)
         self.assertEqual(feed["radar"]["age_seconds"], 0.25)
         no_fix = readings(route, 12.25, 1_700_000_000, phase="gps-loss")["feed"]["gps"]
         self.assertIs(no_fix["fix_valid"], False)
+        self.assertEqual(set(no_fix), no_fix_keys)
         self.assertTrue(no_fix["receiver_reporting"])
         self.assertIsNone(no_fix["latitude"])
         self.assertEqual(no_fix["satellites_used"], 0)

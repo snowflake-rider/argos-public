@@ -10,7 +10,7 @@ def active_phase(phase, elapsed):
     return PHASES[int(elapsed // 10) % len(PHASES)] if phase == "cycle" else phase
 
 
-def readings(route, elapsed, epoch, speed_kmh=18, phase="healthy", loop=False):
+def readings(route, elapsed, epoch, speed_kmh=18, phase="healthy", loop=False, session="simulation"):
     phase = active_phase(phase, elapsed)
     if phase not in PHASES:
         raise ValueError("Unknown sensor phase")
@@ -62,9 +62,11 @@ def readings(route, elapsed, epoch, speed_kmh=18, phase="healthy", loop=False):
     # The Pi's phone feed (argos-pi/docs/STREAM.md): the body of each datagram kind
     # as argos-sensor-stream sends it, or None where a real Pi sends nothing.
     stamp = int(timestamp * 1000)
-    gps = {"schema_version": 1, "type": "gps.live", "synthetic": True, "inferred": False,
-           "rider_id": 1, "source": "gpsd-direct", "sequence": tick + 1, "fix_valid": gps_valid,
-           "received_at_ms": stamp, "recorded_at_ms": stamp, "ts_ms": stamp,
+    # GPS has the fields of gps_payload() in argos-pi/src/sensor_stream.c; the route has no
+    # altitude, and the Pi leaves out a measurement the receiver did not report.
+    gps = {"event_id": f"r1:{session}:gps:{tick + 1}", "rider_id": 1, "device": "sim://gps",
+           "session": session, "sequence": tick + 1, "synthetic": True, "fix_valid": gps_valid,
+           "received_at_ms": stamp, "ts_ms": stamp,
            "latitude": point["lat"] if gps_valid else None, "longitude": point["lon"] if gps_valid else None,
            "satellites_used": 8 if gps_valid else 0, "fix_quality": int(gps_valid),
            # The receiver still reports to GPSD without a fix.
