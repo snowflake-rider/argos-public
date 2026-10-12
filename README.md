@@ -1,105 +1,91 @@
-# Argos
+<div align="center">
 
-Two riders, each with a Raspberry Pi on the bicycle and an iPhone on the
-handlebar. The Pi reads GPS, the distance to the other rider (UWB), a rear radar
-and a LoRa radio. A Mac stores the rides and serves them back to the phones.
-Rider 1 uses `pi0805`; Rider 2 uses `pi2305` (replaced `pi2304` on 2026-10-12).
-Historical records keep the device that recorded them.
+# 🚴 Argos
 
-This file is the map: what runs where, how data moves, and which folder holds
-the code. [AGENTS.md](AGENTS.md) holds the working rules and the detailed
-database notes.
+**두 라이더가 서로의 위치와 뒤에서 오는 차를 함께 보는 자전거 IoT 시스템**
 
-## How data moves
+![C](https://img.shields.io/badge/C-A8B9CC?style=flat-square&logo=c&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
+![Swift](https://img.shields.io/badge/Swift-F05138?style=flat-square&logo=swift&logoColor=white)
+![Flask](https://img.shields.io/badge/Flask-000000?style=flat-square&logo=flask&logoColor=white)
+![Protobuf](https://img.shields.io/badge/Protobuf-4285F4?style=flat-square&logo=google&logoColor=white)
+
+![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-A22846?style=flat-square&logo=raspberrypi&logoColor=white)
+![STM32](https://img.shields.io/badge/STM32-03234B?style=flat-square&logo=stmicroelectronics&logoColor=white)
+![iOS](https://img.shields.io/badge/iOS-000000?style=flat-square&logo=apple&logoColor=white)
+![LoRa](https://img.shields.io/badge/LoRa%20·%20UWB%20·%20Radar-00A3E0?style=flat-square)
+
+![NATS JetStream](https://img.shields.io/badge/NATS%20JetStream-27AAE1?style=flat-square&logo=natsdotio&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![TimescaleDB](https://img.shields.io/badge/TimescaleDB-FDB515?style=flat-square&logo=timescale&logoColor=black)
+![OSRM](https://img.shields.io/badge/OSRM-7EBC6F?style=flat-square&logo=openstreetmap&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Caddy](https://img.shields.io/badge/Caddy-1F88C0?style=flat-square&logo=caddy&logoColor=white)
+![Tailscale](https://img.shields.io/badge/Tailscale-242424?style=flat-square&logo=tailscale&logoColor=white)
+![Grafana](https://img.shields.io/badge/Grafana-F46800?style=flat-square&logo=grafana&logoColor=white)
+
+</div>
+
+자전거마다 Raspberry Pi 한 대, 핸들에는 iPhone 한 대. Pi는 GPS, 상대 라이더와의
+거리(UWB), 후방 레이더, LoRa를 읽고, Mac은 주행을 저장해 다시 폰으로 돌려줍니다.
+
+| 라이더 | Pi | 폰 |
+| --- | --- | --- |
+| 1 · **KHS** | `pi0805` | `iphone08` |
+| 2 · **LJH** | `pi2305` | `iphone23` |
+
+## 데이터 흐름
 
 ```mermaid
 flowchart LR
-  subgraph Bike["Bicycle (one per rider)"]
-    Sensors["GPS · UWB · rear radar · LoRa"] --> Stream["argos-sensor-stream<br/>(Pi, one C process)"]
-    Stream -- "UDP, every reading" --> Phone["iPhone app"]
+  subgraph Bike["자전거 (라이더마다 1대)"]
+    Sensors["GPS · UWB · 후방 레이더 · LoRa"] --> Stream["argos-sensor-stream<br/>(Pi, C 프로세스 1개)"]
+    Stream -- "UDP, 모든 센서값" --> Phone["iPhone 앱"]
   end
   subgraph Mac
     Broker["NATS JetStream"] --> Ingest["argos-ingest"]
     Ingest --> DB[("PostgreSQL<br/>argos")]
-    Ingest <--> OSRM["OSRM<br/>bicycle map matching"]
-    DB <--> API["API × 2<br/>behind Caddy"]
-    API --> TTS["Qwen3-TTS<br/>ride narration"]
+    Ingest <--> OSRM["OSRM<br/>자전거 도로 맵매칭"]
+    DB <--> API["API × 2<br/>Caddy 뒤"]
+    API --> TTS["Qwen3-TTS<br/>주행 음성 요약"]
   end
-  Stream -- "GPS only, SSH tunnel" --> Broker
-  Phone -- "rides, phone GPS, history<br/>(Tailscale)" --> API
-  Light["Ride light"] --> API
-  STM32["STM32 display feed"] --> API
+  Stream -- "GPS만, SSH 터널" --> Broker
+  Phone -- "주행 · 폰 GPS · 기록<br/>(Tailscale)" --> API
+  Light["주행 표시등"] --> API
+  STM32["STM32 디스플레이"] --> API
 ```
 
-Three paths, and nothing else:
+1. **Pi → Mac — GPS만.** JetStream으로 보내고, OSRM이 자전거 도로에 맞춰 보정합니다.
+2. **Pi → 폰 — 모든 센서.** UDP로 바로 보냅니다. 후방 레이더 경고는 이 경로에 달려 있습니다.
+3. **폰 → Mac — 주행.** 시작·일시정지·종료와 폰 GPS를 올리고, 기록을 다시 읽습니다.
 
-1. **Pi to Mac: GPS only.** The Pi sends each GPS reading as a protobuf message
-   to JetStream and retries from memory until the broker acknowledges it.
-   `argos-ingest` writes it to `app.gps_points`, then asks OSRM to snap
-   consecutive fixes to the bicycle network and stores those as extra rows
-   (`is_raw=false`).
-2. **Pi to phone: every sensor.** The Pi pushes its latest GPS, UWB, radar and
-   LoRa readings to the rider's phone as UDP datagrams. Rear-radar warnings
-   depend on this path, so it never goes through the Mac.
-3. **Phone to Mac: rides.** The app starts, pauses and finishes a ride through
-   the API, uploads its own GPS during the ride, and reads ride history back.
-   “아르고스 도라에몽” sends the current ride totals for a Korean summary,
-   synthesized by Qwen3-TTS on the Mac and played by the phone.
+Pi는 보내기만 합니다. 저장하고 제공하는 것은 모두 Mac에서 돕니다.
 
-The Pis only send. Everything that stores or serves data runs on the Mac.
+## 구성
 
-## Where the code is
+| 폴더 | 내용 | 언어 |
+| --- | --- | --- |
+| [argos-pi/](argos-pi/) | 센서 스트림, 점검 CLI, 워치독 | C |
+| [gps-api/](gps-api/) | Pi의 팀 위치 공유 API | Python |
+| [argos-ios/](argos-ios/) | iPhone 앱 | Swift |
+| [argos-stm32/](argos-stm32/) | 실내 디스플레이 펌웨어 | C |
+| [argos-osrm/](argos-osrm/) | 한국 자전거 경로 엔진 | Lua |
+| [mac-server/nats/](mac-server/nats/) · [ingest/](mac-server/ingest/) | 브로커, GPS 수신, 맵매칭 | Python |
+| [mac-server/postgres/](mac-server/postgres/) | 데이터베이스와 스키마 | SQL |
+| [mac-server/api/](mac-server/api/) | 폰이 쓰는 중앙 API | Python |
+| [mac-server/qwen-tts/](mac-server/qwen-tts/) | “아르고스 도라에몽” 주행 음성 요약 | Python (MLX) |
+| [mac-server/reverse-geocoding/](mac-server/reverse-geocoding/) · [light/](mac-server/light/) | STM32 피드, 주행 중 전구 켜기 | Python |
 
-| Folder | What it is | Language | Start reading at |
-| --- | --- | --- | --- |
-| [argos-pi/](argos-pi/) | The sensor stream, its inspection CLI and watchdog | C | `ARCHITECTURE.md`, then `src/sensor_stream.c` |
-| [gps-api/](gps-api/) | Small API on each Pi for team sharing | Python | `argos_gps/server.py` |
-| [mac-server/nats/](mac-server/nats/) | Broker and ingest containers, stream setup | Compose, Python | `compose.yaml` |
-| [mac-server/ingest/](mac-server/ingest/) | GPS consumers and the map matcher | Python | `argos_ingest/service.py` |
-| [mac-server/postgres/](mac-server/postgres/) | Database container and schema | SQL | `sql/schema.sql` |
-| [mac-server/api/](mac-server/api/) | Central API for the phones | Python (Flask) | `argos_api/app.py` |
-| [mac-server/qwen-tts/](mac-server/qwen-tts/) | On-demand ride narration using the 16-second reference voice | Python (MLX) | `README.md` |
-| [argos-osrm/](argos-osrm/) | Bicycle routing engine for South Korea | Compose, Lua | `README.md` |
-| [argos-ios/](argos-ios/) | The iPhone app | Swift | `Sources/MainTabView.swift` |
-| [argos-stm32/](argos-stm32/) | Room display firmware | C | `Core/Src/main.c` |
-| [mac-server/reverse-geocoding/](mac-server/reverse-geocoding/) | Mac service that feeds the STM32 display | Python | `argos_reverse/__main__.py` |
-| [mac-server/light/](mac-server/light/) | Switches a bulb on while a rider is riding | Python | `argos_light.py` |
+하드웨어 없이 점검·시험하기:
+[argosctl](mac-server/argosctl/) (Pi 읽기 전용 점검) ·
+[sim-stack](mac-server/sim-stack/) (Mac 파이프라인 격리 실행) ·
+[argos-sensor-sim](mac-server/argos-sensor-sim/) (폰용 Pi 시뮬레이터)
 
-Tools for checking and testing without hardware:
+## 문서
 
-| Tool | Use it to |
+| 문서 | 내용 |
 | --- | --- |
-| [mac-server/argosctl/](mac-server/argosctl/) | Inspect a Pi read-only: `argosctl --host pi0805 status --json` |
-| [mac-server/sim-stack/](mac-server/sim-stack/) | Run the whole Mac pipeline in isolation, fed by the real Pi program on synthetic sensors |
-| [mac-server/argos-sensor-sim/](mac-server/argos-sensor-sim/) | Simulate a Pi for the phone: synthetic readings on the Ilsan route, the Pi's HTTP and UDP feeds, and the iOS simulation tests |
-
-`argos-ios`, `argos-osrm`, `argos-pi` and `argos-stm32` are separate Git
-repositories. Everything else is tracked by the repository at this root.
-
-## Running and checking
-
-[mac-server/README.md](mac-server/README.md) lists every Mac service with its
-start, stop and status command. Device wiring and Pi services are in
-[RASPI.md](RASPI.md) and [GPIO.md](GPIO.md); the STM32 display is in
-[STM32.md](STM32.md).
-
-## A path for studying the system
-
-Follow one GPS reading from the antenna to the phone's History tab:
-
-1. `argos-pi/src/gpsd_reader.c` reads the fix; `sensor_stream.c` queues it and
-   publishes it.
-2. `mac-server/ingest/argos_ingest/consumer.py` receives it and `store.py`
-   inserts it.
-3. `mac-server/ingest/argos_ingest/matcher.py` snaps it to the road.
-4. `mac-server/postgres/sql/schema.sql` shows the tables and the trigger that
-   links a point to the ride it belongs to.
-5. `mac-server/api/argos_api/history.py` reads the ride back.
-6. `argos-ios/Sources/RideHistory.swift` draws it.
-
-## History
-
-One-time deployment notes, validation runs and earlier reviews are kept in
-[mac-server/records/](mac-server/records/) (older notes in [records/history/](mac-server/records/history/)).
-Nothing there is run. Recovery backups are in
-[mac-server/backups/](mac-server/backups/).
+| [mac-server/README.md](mac-server/README.md) | Mac 서비스별 시작·중지·상태 명령 |
+| [RASPI.md](RASPI.md) · [GPIO.md](GPIO.md) | Pi 센서와 서비스, 배선 |
+| [STM32.md](STM32.md) | STM32 펌웨어와 디스플레이 피드 |
+| [AGENTS.md](AGENTS.md) | 작업 규칙과 데이터베이스 설명 |
