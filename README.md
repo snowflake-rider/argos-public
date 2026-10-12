@@ -341,18 +341,18 @@ and background catch-up on a real ride.
 GPS sharing starts automatically for the selected Pi during the signed-in
 foreground session. **Settings → GPS sharing** shows its status and team
 members, with no on/off toggle. Previously saved off preferences are removed
-and no longer disable sharing. Both riders' apps must be sharing to show fresh
-teammate markers on Navigation; their positions do not affect ride metrics or
+and no longer disable sharing. The teammate's Pi always shares its fix, so the
+teammate's phone need not be open to show their marker on Navigation; their positions do not affect ride metrics or
 map centering.
 GPS coordinates travel between the paired Pis over Tailscale. UWB continues to
 record pairwise distance and does not carry GPS coordinates.
 
 The app renews sharing while foregrounded. Changing Pi, signing out, or
-backgrounding hides teammates immediately and releases the current sharing
+backgrounding hides teammates immediately and releases this phone's viewing
 lease. If the phone cannot contact its Pi, the lease expires within 15 seconds.
 Returning to the foreground, relaunching, or selecting another Pi automatically
 starts sharing again. Peer positions older than three seconds are omitted.
-Both Pi GPS receivers need a current fix.
+The teammate's Pi GPS receiver needs a current fix.
 
 Pairing for the two prototype riders lives in private Pi configuration; see
 `mac-server/team/README.md` in the separate Argos workspace. Settings shows
@@ -392,7 +392,9 @@ This affects only the teammate marker, never ride metrics or map centering.
 An off-screen rider produces an orange glow on the corresponding map edge.
 It follows map panning and rotation. Only the edge facing Rider 2 glows. When
 GPS is missing or stale, the marker and glow stay hidden until a direction is
-available. No direction is inferred from a scalar UWB range. Ending the sharing
+available. No direction is inferred from a scalar UWB range, so a teammate
+without GPS is not drawn. The range alone shows as a small figure just above
+the Apple Maps mark. Ending the sharing
 session removes both markers and glows. The glow does not intercept map or radar
 gestures.
 
