@@ -1,6 +1,6 @@
 -- Current schema for a NEW empty Argos database. Existing DBs use numbered migrations.
 -- Five tables in schema app: users, sessions, gps_points, telemetry, environment.
--- One view: rides. gps_points, telemetry and environment are TimescaleDB hypertables.
+-- Two views: rides and ride_paths (PostGIS). gps_points, telemetry and environment are TimescaleDB hypertables.
 CREATE EXTENSION IF NOT EXISTS timescaledb;
 CREATE EXTENSION IF NOT EXISTS postgis;
 
@@ -129,6 +129,42 @@ FROM app.sessions s
 JOIN app.users u ON u.user_id = s.user_id
 JOIN app.gps_points p ON p.session_id = s.session_id;
 COMMENT ON VIEW app.rides IS 'GPS points that belong to an iOS ride, with the rider name and ride start/stop. Points outside a ride are not listed. device tells the Pi from the paired iPhone; is_raw tells measured from map-matched.';
+-- One row per ride: its distance, moving time and route line, computed with PostGIS.
+CREATE VIEW app.ride_paths WITH (security_invoker=true) AS
+WITH pts AS (
+  SELECT p.session_id, p.device, p.point_time, p.point_id,
+         public.ST_SetSRID(public.ST_MakePoint(p.lon, p.lat), 4326) AS geom
+  FROM app.gps_points p
+  WHERE p.is_raw AND p.session_id IS NOT NULL AND p.lat IS NOT NULL AND p.point_time IS NOT NULL
+    AND (p.fix_quality IS NULL OR p.fix_quality > 0)
+    AND (p.horizontal_accuracy_m IS NULL OR p.horizontal_accuracy_m <= 25)
+), seg AS (
+  SELECT session_id, device, point_time, point_id, geom,
+         extract(epoch FROM point_time - lag(point_time) OVER w) AS dt,
+         public.ST_Distance(geom::public.geography, (lag(geom) OVER w)::public.geography) AS m
+  FROM pts
+  WINDOW w AS (PARTITION BY session_id, device ORDER BY point_time, point_id)
+), per AS (
+  -- Ignore gaps over 10 s and jumps faster than 72 km/h; "moving" means 1.8 km/h or more.
+  SELECT session_id, device, count(*) AS points,
+         coalesce(sum(m) FILTER (WHERE dt > 0 AND dt <= 10 AND m / dt <= 20), 0) AS distance_m,
+         coalesce(sum(dt) FILTER (WHERE dt > 0 AND dt <= 10 AND m / dt <= 20 AND m / dt >= 0.5), 0) AS moving_s,
+         public.ST_MakeLine(geom ORDER BY point_time, point_id) AS path
+  FROM seg GROUP BY session_id, device
+), best AS (
+  -- One GPS source per ride: the paired phone when it has data, otherwise the Pi.
+  SELECT DISTINCT ON (session_id) * FROM per
+  ORDER BY session_id, (device LIKE 'iphone%' AND points >= 11) DESC, points DESC
+)
+SELECT s.session_id, u.username, s.started_at, s.stopped_at, b.device,
+       coalesce(b.points, 0) AS points,
+       coalesce(b.distance_m, 0)::double precision AS distance_m,
+       coalesce(b.moving_s, 0)::double precision AS moving_s,
+       b.path
+FROM app.sessions s
+JOIN app.users u ON u.user_id = s.user_id
+LEFT JOIN best b ON b.session_id = s.session_id;
+COMMENT ON VIEW app.ride_paths IS 'One row per ride, computed with PostGIS from measured (is_raw) points of one GPS source: distance_m and moving_s skip gaps over 10 s and jumps over 72 km/h; path is the route line (SRID 4326). Rides without usable points have zero distance and a NULL path.';
 
 
 CREATE TABLE app.telemetry (

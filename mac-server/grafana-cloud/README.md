@@ -158,7 +158,10 @@ the short-session deletion. The KHS +10% backup, guarded update/restore SQL,
 and verification are retained privately
 at `~/.local/state/argos/database-maintenance/khs-demo-plus10-20261011T190319Z/`.
 
-Distance is the sum of the gaps between consecutive measured GPS fixes of a
+Since 2026-10-12 the totals, daily distance, average speed and ride table read
+the PostGIS view `app.ride_paths` instead of repeating a haversine formula in
+each panel; the figures are unchanged (KHS 6.63 km / 8.9 km/h, LJH 4.88 km /
+9.9 km/h). Distance is the sum of the gaps between consecutive measured GPS fixes of a
 ride, ignoring gaps over 10 seconds and jumps faster than 72 km/h. Average
 moving speed counts only time moving at 1.8 km/h or more. Each ride uses one
 GPS source: the paired phone when it has data, otherwise the Pi. All four

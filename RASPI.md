@@ -98,7 +98,7 @@ have no usable coordinates.
   iPhone sources are named iphone08 (paired with pi0805) and iphone23 (paired with
   pi2304). Sessions are native iOS rides; process restarts only change source_session_id.
   GPS/telemetry remain stored outside rides with NULL session_id;
-  `app.rides` is the only view.
+  `app.rides` and `app.ride_paths` (per-ride distance, PostGIS) are the only views.
   A JetStream
   acknowledgment alone does not prove a PostgreSQL commit.
 

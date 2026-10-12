@@ -175,7 +175,9 @@ The user requested retaining these credentials here:
 
 - Live database: `argos`. Browse the `app` schema; GPS readings are in
   `app.gps_points` (raw and inferred distinguished by `is_raw`). All five application tables are physically in `app`;
-  `rides` is the only view. `app.rides`
+  `rides` and `ride_paths` are the only views. `app.ride_paths` is the one place
+  PostGIS is used: one row per ride with its distance, moving time and route
+  line, read by the Grafana rider-stats dashboard. `app.rides`
   joins sessions, users and GPS points: one row per point recorded during a
   ride, so it is the place to look at a ride without the points outside rides. Use
   `mac-server/postgres/sql/schema.sql` for fresh databases; do not rerun

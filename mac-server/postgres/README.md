@@ -47,7 +47,11 @@ There is no test suite in this folder: the schema is exercised by the
 | telemetry | Detection counts and video clip references (UWB, radar and LoRa were removed on 2026-10-12; see Measurements) |
 | environment | STM32 room temperature, humidity and relative light, one row per board poll; not tied to a rider or ride |
 
-`rides` is the only view; it stores no rows of its own. The former `location` and
+`rides` and `ride_paths` are the only views; they store no rows of their own.
+`ride_paths` is the one use of PostGIS: one row per ride with `distance_m`,
+`moving_s` and the route line `path`, calculated from the measured points of one
+GPS source (the paired phone when it has data, otherwise the Pi). The Grafana
+rider-stats dashboard reads its distances from it. The former `location` and
 `matched_gps_points` compatibility views were dropped (migration 040): read
 `gps_points` and filter on `is_raw`.
 GPS points outside a ride are kept for one minute, then removed by the every-minute
