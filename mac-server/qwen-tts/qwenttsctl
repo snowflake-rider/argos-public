@@ -18,6 +18,9 @@ LABEL = "com.argos.qwen-tts"
 DOMAIN = f"gui/{os.getuid()}"
 TARGET = f"{DOMAIN}/{LABEL}"
 PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
+STOP_TIMEOUT = 15
+START_TIMEOUT = 60
+POLL_INTERVAL = 0.2
 
 
 def launchctl(*args, allow_missing=False):
@@ -52,6 +55,47 @@ def state():
     }
 
 
+def stop():
+    launchctl("disable", TARGET)
+    if launchctl("print", TARGET, allow_missing=True).returncode == 113:
+        return
+    # bootout acknowledges removal before launchd necessarily finishes unloading.
+    launchctl("bootout", TARGET, allow_missing=True)
+    deadline = time.monotonic() + STOP_TIMEOUT
+    while True:
+        if launchctl("print", TARGET, allow_missing=True).returncode == 113:
+            return
+        if time.monotonic() >= deadline:
+            raise RuntimeError(
+                "Qwen is disabled but is still unloading after 15 seconds; "
+                "wait for qwenttsctl status to report loaded=false before installing."
+            )
+        time.sleep(POLL_INTERVAL)
+
+
+def start():
+    if not PLIST.exists() or not (DEFAULT_CONFIG / "service.env").exists():
+        raise RuntimeError("Install first with python3 mac-server/qwen-tts/setup.py.")
+    launchctl("enable", TARGET)
+    deadline = time.monotonic() + START_TIMEOUT
+    while time.monotonic() < deadline:
+        current = state()
+        if current["loaded"] and current["pid"] and current["ready"]:
+            return
+        if not current["loaded"]:
+            # Check each iteration: a previously unloading job can disappear
+            # after the first poll, and then needs a fresh bootstrap.
+            try:
+                launchctl("bootstrap", DOMAIN, str(PLIST))
+            except RuntimeError:
+                # A concurrent start, or the end of an unload, may win the race.
+                # Only tolerate the error when launchd now has the target job.
+                if launchctl("print", TARGET, allow_missing=True).returncode == 113:
+                    raise
+        time.sleep(POLL_INTERVAL)
+    raise RuntimeError("Qwen did not become ready within 60 seconds; inspect ~/Library/Logs/Argos/qwen-tts.log.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("start", "stop", "status"))
@@ -61,23 +105,9 @@ def main():
         if sys.platform != "darwin":
             raise RuntimeError("qwenttsctl runs on the Mac server.")
         if args.command == "start":
-            if not PLIST.exists() or not (DEFAULT_CONFIG / "service.env").exists():
-                raise RuntimeError("Install first with python3 mac-server/qwen-tts/setup.py.")
-            launchctl("enable", TARGET)
-            if launchctl("print", TARGET, allow_missing=True).returncode:
-                launchctl("bootstrap", DOMAIN, str(PLIST))
-            deadline = time.monotonic() + 60
-            while time.monotonic() < deadline:
-                current = state()
-                if current["pid"] and current["ready"]:
-                    break
-                time.sleep(0.5)
-            else:
-                raise RuntimeError("Qwen did not become ready within 60 seconds; inspect ~/Library/Logs/Argos/qwen-tts.log.")
+            start()
         elif args.command == "stop":
-            launchctl("disable", TARGET)
-            if launchctl("print", TARGET, allow_missing=True).returncode == 0:
-                launchctl("bootout", TARGET)
+            stop()
         current = state()
         if args.json:
             print(json.dumps(current))

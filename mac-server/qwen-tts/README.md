@@ -113,9 +113,11 @@ above 0.99; it does not amplify quieter output.
 ~/.local/share/argos-qwen-tts/.venv/bin/python -m unittest discover -s mac-server/qwen-tts/tests -v
 ```
 
-Thirteen tests cover authorization, body/schema limits, busy responses with
+Eighteen tests cover authorization, body/schema limits, busy responses with
 concurrent health access, failure recovery, exact text limits, literal config
-parsing, token-limit rejection, and PCM/WAV validation.
+parsing, token-limit rejection, PCM/WAV validation and asynchronous LaunchAgent
+unloading. `stop` waits until launchd has removed the job before returning;
+`start` also handles a previous job still finishing its shutdown.
 
 Real isolated HTTP smoke on the M3 Max, **2026-10-12**:
 
@@ -129,8 +131,24 @@ Real isolated HTTP smoke on the M3 Max, **2026-10-12**:
   `temp/qwen-tts-lab/outputs/mac-service-smoke-20261012-142311/` contains the
   synthetic WAV, report and startup log. It contains no real ride data.
 - The temporary port-18779 process was stopped before Whisper loaded. This
-  smoke did not install or start the persistent LaunchAgent. Phone playback
-  and the central API integration require separate end-to-end verification.
+  smoke did not install or start the persistent LaunchAgent.
+
+The persistent service was subsequently installed and enabled on this Mac.
+Both API replicas reached it through `host.docker.internal:18769`; their
+deployed Python files were checked against the source. An in-process endpoint
+test inside the real API container used synthetic identity/session records
+and the real TTS connection: HTTP 200 in 7.55 seconds, returning 13.04 seconds
+of mono 24 kHz WAV. Whisper confirmed every metric in the generated line:
+
+> 지금까지 5.2킬로미터 달렸어. 움직인 시간은 20분이야. 현재 속도는 시속 18킬로미터야. 최고 속도는 시속 28킬로미터야.
+
+Evidence is in `temp/qwen-tts-lab/outputs/argos-api-smoke-20261012/`.
+The published API health returned 200, and an unauthenticated narration call
+returned 401. No live ride was created or changed. The API suite passed
+57 tests (19 database-only tests skipped). The iOS suite passed 34 tests;
+the signed device build, bundled model and signature were verified, and the
+app was installed on `kafka-iphone`. Spoken command classification and
+playback on the physical iPhone still need a real voice test during a ride.
 
 Reference SHA-256:
 `b6b0e2763779d94bd73a56097baa1ffb34a39f8cb3a0ce1118ec994ecfcac217`.
