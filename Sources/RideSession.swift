@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import GoogleSignIn
 
@@ -121,7 +120,7 @@ struct RideSessionStore {
     private let key: String
     init(userID: String, defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let hash = SHA256.hash(data: Data(userID.utf8)).map { String(format: "%02x", $0) }.joined()
+        let hash = UserKey.hash(userID)
         key = "argos.session." + hash
     }
     var pendingStartID: String? { defaults.string(forKey: key + ".start") }

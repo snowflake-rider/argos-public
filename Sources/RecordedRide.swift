@@ -1,5 +1,4 @@
 import CoreLocation
-import CryptoKit
 import Foundation
 import MapKit
 
@@ -51,7 +50,7 @@ struct RideRouteStore {
         for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Argos/RecordedRoutes", isDirectory: true)) {
         if let userID, !userID.isEmpty {
-            let key = SHA256.hash(data: Data(userID.utf8)).map { String(format: "%02x", $0) }.joined()
+            let key = UserKey.hash(userID)
             file = directory.appendingPathComponent(key + ".json")
         } else {
             file = nil

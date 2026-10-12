@@ -1,5 +1,4 @@
 import CoreLocation
-import CryptoKit
 import Foundation
 
 /// One iPhone GPS sample as the Mac API's `POST /v1/session/points` accepts it.
@@ -100,7 +99,7 @@ final class PhoneGPSUploader {
     }
 
     convenience init(userID: String, client: PhoneGPSClient) {
-        let key = SHA256.hash(data: Data(userID.utf8)).map { String(format: "%02x", $0) }.joined()
+        let key = UserKey.hash(userID)
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Argos/PendingPhoneGPS", isDirectory: true)
         self.init(file: directory.appendingPathComponent(key + ".json"),

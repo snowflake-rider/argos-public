@@ -25,6 +25,7 @@
 		2F932168985FC26FA78A41E6 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 363BF523496948CDB8C0D529 /* OFL.txt */; };
 		31220FDD49E7BFD10FB653EF /* RideHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94466A4CD55DE51B2E60430E /* RideHistory.swift */; };
 		31CBF8994A93B67D7535276A /* PiSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F54F2797E24B6C92EEFBDA39 /* PiSelectionTests.swift */; };
+		37B275936C24B0E671298FBE /* UserKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = B161159C5BE06C1BED8FAAF1 /* UserKey.swift */; };
 		3B21F4CC423F7544EA3A17C6 /* HistoryPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E93E2DCB27E2D36D64B0D08 /* HistoryPreview.swift */; };
 		475739B70881BBADC8DB3C6E /* PiFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA2AC8F11E64B5FC4CAA6C4 /* PiFeed.swift */; };
 		4843892F74D9EB20195B10F5 /* RideTotalsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BC8D07A21E1791D0A3BEFD /* RideTotalsTests.swift */; };
@@ -40,6 +41,7 @@
 		61A6FC662A1E4744F6D2B776 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C9C2AC985BF7ACF697C9579B /* MetalKit.framework */; };
 		6A88D0B51E2F88FA2DA5B8C4 /* RideMetricsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69F4A587211A0747A9C552D /* RideMetricsTests.swift */; };
 		6B2F70CA46F580789867D7BD /* HistoryUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFD3ECA02043B7EDDC8256BD /* HistoryUITests.swift */; };
+		739490590E7445B99772B06F /* UserKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E0B4D8A569B4DD2FCC445D /* UserKeyTests.swift */; };
 		760AFD44E126AEA9210354DB /* RoomEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15CC232D18EF7CC8C6C35AF3 /* RoomEnvironment.swift */; };
 		796B4A810592EC87AF150718 /* VoiceCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 721ED3665798FA1D623F1F31 /* VoiceCommands.swift */; };
 		7FE7DC20CB0A601A90B5ABEB /* TelemetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4526E2620D123AA949D24A72 /* TelemetryTests.swift */; };
@@ -158,6 +160,7 @@
 		A69F4A587211A0747A9C552D /* RideMetricsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideMetricsTests.swift; sourceTree = "<group>"; };
 		A74CBF06F0AA22EEB063F66F /* PiSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiSourceTests.swift; sourceTree = "<group>"; };
 		A8E7D8BBAF3F93EA9B42B5DF /* RideSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideSession.swift; sourceTree = "<group>"; };
+		B161159C5BE06C1BED8FAAF1 /* UserKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserKey.swift; sourceTree = "<group>"; };
 		B55CB4E1009130FB8EE21C90 /* PiRideTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiRideTracker.swift; sourceTree = "<group>"; };
 		B61BC58F19230A882310D675 /* VoiceCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCommandTests.swift; sourceTree = "<group>"; };
 		C0BC8D07A21E1791D0A3BEFD /* RideTotalsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideTotalsTests.swift; sourceTree = "<group>"; };
@@ -169,6 +172,7 @@
 		D2149B47988AFBA73A649BC7 /* RideSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideSessionTests.swift; sourceTree = "<group>"; };
 		D22583BA601946AA098E8B57 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
 		D4E6A86CE3753F7172A270AC /* WelcomeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeUITests.swift; sourceTree = "<group>"; };
+		D5E0B4D8A569B4DD2FCC445D /* UserKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserKeyTests.swift; sourceTree = "<group>"; };
 		DB9255AFD73B62FA60AC23BC /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
 		DFD3ECA02043B7EDDC8256BD /* HistoryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryUITests.swift; sourceTree = "<group>"; };
 		E3C187F83222CB02AE7F2440 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -235,6 +239,7 @@
 				97B5225214DD5535757AC5B5 /* TeamMapTests.swift */,
 				8A9D5EAF7C195BBD3C6BBA88 /* TeamTests.swift */,
 				4526E2620D123AA949D24A72 /* TelemetryTests.swift */,
+				D5E0B4D8A569B4DD2FCC445D /* UserKeyTests.swift */,
 				B61BC58F19230A882310D675 /* VoiceCommandTests.swift */,
 			);
 			path = Tests;
@@ -280,6 +285,7 @@
 				251F1ECA21BDEE72F4277D83 /* TeamView.swift */,
 				7613D5E94C20135A3F32719C /* Telemetry.swift */,
 				090E835441B04FE129D8DF34 /* TelemetryView.swift */,
+				B161159C5BE06C1BED8FAAF1 /* UserKey.swift */,
 				1F7DFC4A04FB7ADFFBED86C8 /* VoiceCommands.json */,
 				721ED3665798FA1D623F1F31 /* VoiceCommands.swift */,
 				2EF52A083FE20239421BBD71 /* WelcomeView.swift */,
@@ -531,6 +537,7 @@
 				C9C21F8247DDAC5C3BC27799 /* TeamView.swift in Sources */,
 				9F0E22F0ECCA6DB1E04B23C9 /* Telemetry.swift in Sources */,
 				ED6E3A143B8C8A5BFA7A38A8 /* TelemetryView.swift in Sources */,
+				37B275936C24B0E671298FBE /* UserKey.swift in Sources */,
 				796B4A810592EC87AF150718 /* VoiceCommands.swift in Sources */,
 				1B9BC9EEA998DC550C68E375 /* WelcomeView.swift in Sources */,
 			);
@@ -574,6 +581,7 @@
 				0D25D6D4A53133A7F4F5FADF /* TeamMapTests.swift in Sources */,
 				155D9FF2296C7901D097C6B0 /* TeamTests.swift in Sources */,
 				7FE7DC20CB0A601A90B5ABEB /* TelemetryTests.swift in Sources */,
+				739490590E7445B99772B06F /* UserKeyTests.swift in Sources */,
 				91071A31350BDB19A97E77C8 /* VoiceCommandTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
