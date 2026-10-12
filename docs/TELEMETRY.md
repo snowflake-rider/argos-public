@@ -44,6 +44,17 @@ for each Pi, and `TelemetryModel` reads the body fields directly:
 | `radar` | `status`, `connected`, `stale`, `radar_present`, `received_at_ms`, `age_seconds`, `target_count`, `targets` |
 | `lora` | `connected`, `received_at_ms` |
 
+The ride map's supplementary Pi position (`PiFeedState.position`) reads the
+same `gps` body: `fix_valid`, `received_at_ms`, `latitude`, `longitude` and
+`speed_kmh`. The body's other fields (`event_id`, `rider_id`, `device`,
+`session`, `sequence`, `synthetic`, `ts_ms`, `course_deg`, `altitude_m`,
+`fix_quality`, `hdop`) are not read by the app, and unknown fields are ignored.
+On 2026-10-12 the Pi stopped sending `schema_version`, `type`, `source`,
+`row_id`, `inferred` and `recorded_at_ms` in the `gps` body; the app never read
+them, so builds from before and after that date read both bodies alike
+(`PiFeedTests.testOldAndNewPiGPSDatagramsDecodeToTheSameReading`, with
+datagrams captured from both Pi encoders).
+
 The LoRa body carries no acknowledgment or send counter, so a fresh packet from
 the peer is the proof of the link. Without any datagram for six seconds the Pi
 is shown as unavailable and every device as unknown. A stale radar frame has no

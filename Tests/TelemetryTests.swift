@@ -12,7 +12,7 @@ enum TelemetryFixture {
                      bodies: [String: [String: Any]?] = [:]) throws -> PiFeedState {
         let sentAt = sent + offset * 1000
         let defaults: [String: [String: Any]] = [
-            "gps": ["fix_valid": true, "received_at_ms": sentAt - 500, "recorded_at_ms": sentAt - 500,
+            "gps": ["fix_valid": true, "received_at_ms": sentAt - 500,
                     "latitude": 37.65, "longitude": 126.77, "satellites_used": 8, "receiver_reporting": true],
             "uwb": ["sequence": 1, "peer_address": device == "pi0805" ? "AA02" : "AA01",
                     "received_at_ms": sentAt - 500, "distance_m": 0.53],
