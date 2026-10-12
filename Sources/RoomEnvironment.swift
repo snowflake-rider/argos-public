@@ -44,7 +44,7 @@ enum RoomEnvironmentClient {
     /// nil when the board has not reported within the last day.
     static func latest(info: [String: Any] = Bundle.main.infoDictionary ?? [:]) async throws -> RoomEnvironment? {
         guard let raw = info["ArgosSessionAPIURL"] as? String, let base = URL(string: raw),
-              base.scheme == "https", base.host != nil, base.user == nil, base.password == nil else {
+              RideSessionClient.accepts(base) else {
             throw RoomEnvironmentError.configuration
         }
         guard let user = GIDSignIn.sharedInstance.currentUser,

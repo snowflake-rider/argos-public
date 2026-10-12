@@ -53,9 +53,18 @@ struct RideSessionClient: RideSessionService {
     var transport: URLSession = .shared
     var token: () async throws -> String
 
+    /// HTTPS only, except that Debug builds also accept the plain-HTTP simulated API.
+    nonisolated static func accepts(_ url: URL) -> Bool {
+        #if DEBUG
+        let schemes = ["https", "http"]
+        #else
+        let schemes = ["https"]
+        #endif
+        return schemes.contains(url.scheme ?? "") && url.host != nil && url.user == nil && url.password == nil
+    }
+
     init(userID: String?, info: [String: Any] = Bundle.main.infoDictionary ?? [:]) {
-        if let raw = info["ArgosSessionAPIURL"] as? String, let url = URL(string: raw),
-           url.scheme == "https", url.host != nil, url.user == nil, url.password == nil {
+        if let raw = info["ArgosSessionAPIURL"] as? String, let url = URL(string: raw), Self.accepts(url) {
             endpoint = url.appendingPathComponent("v1/session")
         }
         token = {
