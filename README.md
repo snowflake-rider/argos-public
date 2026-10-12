@@ -106,7 +106,7 @@ and Rear Radar. A connected device can still be waiting for measurements.
 | --- | --- | --- |
 | GPS | Receiver identified by GPSD, independently of a fix | Fix acquired / waiting for satellites, with satellite count when available |
 | UWB | USB adapter detected | Distance and actual last receipt time |
-| LoRa | Radio response verified by incoming traffic, ACK, or an increasing module-accepted send counter | Peer acknowledgement status and last incoming packet time |
+| LoRa | Radio response verified by incoming traffic (the Pi feed carries nothing else; the simulator also reports ACKs and a send counter) | Peer connected and last incoming packet time |
 | Rear Radar | BLE connection and radar presence | Target count, including zero, and last frame time |
 
 Green means a verified connection/response or live data, amber means waiting or

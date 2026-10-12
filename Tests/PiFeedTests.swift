@@ -90,10 +90,7 @@ final class PiFeedTests: XCTestCase {
                      "latitude": 37.65, "longitude": 126.77, "satellites_used": 9]),
             ("uwb", ["distance_m": 1.25, "peer_address": "AA02", "received_at_ms": sent - 300]),
             ("radar", radar),
-            ("lora", ["rider_id": 1, "peer_rider_id": 2, "connected": true, "delivery_confirmed": true,
-                      "last_ack_ms": sent - 900, "sent_count": 12, "received_at_ms": sent - 2000,
-                      "sent_at_ms": sent - 2500, "age_ms": 1900, "observed_at_ms": sent - 100,
-                      "transport": "lora", "fix_valid": false])]
+            ("lora", ["connected": true, "received_at_ms": sent - 2000, "fix_valid": false])]
         for (index, entry) in bodies.enumerated() {
             state.accept(try XCTUnwrap(PiDatagram.decode(try datagram(entry.0, seq: index + 1, body: entry.1), receivedAt: now)))
         }
@@ -108,7 +105,9 @@ final class PiFeedTests: XCTestCase {
         XCTAssertEqual(rows[.uwb]?.device, "USB connected")
         XCTAssertEqual(rows[.radar]?.dataState, "Live")
         XCTAssertEqual(rows[.radar]?.device, "BLE connected")
-        XCTAssertEqual(rows[.lora]?.value, "Peer confirmed")
+        XCTAssertEqual(rows[.lora]?.value, "Peer connected")
+        XCTAssertEqual(rows[.lora]?.dataState, "Live")
+        XCTAssertEqual(rows[.lora]?.device, "Responding")
         // A silent feed ages out without any further datagram.
         XCTAssertEqual(model.row(for: .radar, at: now.addingTimeInterval(3)).dataState, "Stale")
         XCTAssertEqual(model.row(for: .gps, at: now.addingTimeInterval(10)).dataState, "Unavailable")

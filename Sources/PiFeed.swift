@@ -111,15 +111,15 @@ struct PiFeedState {
             sensors["radar"] = value
         }
         if let lora = latest["lora"] {
-            let received = lora.body["received_at_ms"] as? Double, sent = lora.body["sent_at_ms"] as? Double
-            let reported = lora.body["age_ms"] as? Double, seen = lora.body["observed_at_ms"] as? Double
-            var age: Double?
-            if let received, let sent, let reported, let seen {
-                age = max(observed - received, max(observed - sent, reported + observed - seen))
-            }
+            // The body says only whether the peer is reachable and where it is;
+            // the datagram envelope names the rider.
+            let age = (lora.body["received_at_ms"] as? Double).map { observed - $0 }
             let fresh = lora.body["connected"] as? Bool == true && age.map { $0 >= 0 && $0 < 15000 } == true
+            var sample = lora.body
+            sample["rider_id"] = lora.riderId
+            sample["peer_rider_id"] = 3 - lora.riderId
             sensors["lora"] = reading("lora", source: "lora:runtime-memory", state: fresh ? "available" : "waiting",
-                                      age: age, limit: 15000, sample: lora.body)
+                                      age: age, limit: 15000, sample: sample)
         }
         let json: [String: Any] = ["schema_version": 1, "device": newest.device, "observed_at_ms": observed,
                                    "data": ["inventory": inventory, "sensors": sensors]]

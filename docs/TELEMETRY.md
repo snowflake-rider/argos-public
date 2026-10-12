@@ -8,7 +8,7 @@ substitutes synthetic measurements.
 | --- | --- | --- |
 | GPS | GPSD's active, identified GNSS inventory (`Receiver detected`) | Valid fix or waiting for satellites; satellite count when available |
 | UWB | Registered USB adapter detected | Last measured peer distance |
-| LoRa | Fresh incoming packet, recent ACK, or an increasing module-accepted send counter | Peer confirmation and incoming packet receipt |
+| LoRa | Fresh incoming packet; from the simulator also a recent ACK or an increasing module-accepted send counter | Peer connected (Pi feed) or peer confirmation, and incoming packet receipt |
 | Rear Radar | BLE connected and radar present | Valid target count, including zero |
 
 A periodic no-fix GPS recorder report does **not** establish receiver presence.

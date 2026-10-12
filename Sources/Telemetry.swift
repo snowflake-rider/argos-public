@@ -272,10 +272,13 @@ final class TelemetryModel: ObservableObject {
                 state = fixed ? "Live" : "Waiting"
                 tone = fixed ? .ok : .waiting
             case .lora:
-                let confirmed = freshAcknowledgment(at: now)
+                // The Pi's phone feed carries no acknowledgment fields; there a
+                // fresh packet from the peer is the proof of the link.
+                let pushed = sample?.deliveryConfirmed == nil && sample?.connected == true
+                let confirmed = pushed || freshAcknowledgment(at: now)
                 state = confirmed ? "Live" : "Waiting"
                 tone = confirmed ? .ok : .waiting
-                text = confirmed ? "Peer confirmed" : "Packet received · awaiting ACK"
+                text = pushed ? "Peer connected" : confirmed ? "Peer confirmed" : "Packet received · awaiting ACK"
             case .radar:
                 if sample?.connected == true && sample?.radarPresent == true && sample?.stale == false {
                     state = "Live"; tone = .ok
