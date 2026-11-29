@@ -1,0 +1,177 @@
+{
+  "test_date": "2026-10-11",
+  "timezone": "Asia/Seoul",
+  "source": {
+    "file": "cycling through central park & times square.mkv",
+    "container": "matroska",
+    "video_codec": "av1",
+    "width": 1280,
+    "height": 720,
+    "duration_seconds": 3868.746,
+    "size_bytes": 925117771,
+    "start_seconds": 3000
+  },
+  "transport": {
+    "video_path": "Mac 192.168.2.1 -> direct Ethernet -> Nano 192.168.2.2",
+    "url": "http://192.168.2.1:8088/replay.ts",
+    "codec": "H.264",
+    "container": "MPEG-TS",
+    "width": 640,
+    "height": 360,
+    "frames_per_second": 10,
+    "audio": false,
+    "paced_at_normal_speed": true,
+    "nano_webcam_devices_mounted": [],
+    "counts_path": "Nano -> existing Tailscale endpoint on Pi 100.64.10.1:8767",
+    "video_forwarded_to_pi": false
+  },
+  "detector": {
+    "session_id": "71fa15d2-ef8e-4fd4-9172-bcae2a835d7b",
+    "model": "yolov8n-tensorrt-fp16-320",
+    "source_kind": "validation",
+    "exit_code": 0,
+    "sha256": "1a34c045a3b136cf13e81664d2f4a676826783ae5c1906b7b54500538d99ded6"
+  },
+  "results": {
+    "processed_frames": 300,
+    "stored_reports": 55,
+    "first_reported_sequence": 1,
+    "last_reported_sequence": 299,
+    "reported_capture_span_seconds": 29.71,
+    "final_processing_fps": 10.05052519385948,
+    "mean_reported_inference_ms": 20.78926609094858,
+    "max_per_frame": {
+      "humans": 3,
+      "cars": 6,
+      "bicycles": 0,
+      "motorcycles": 1,
+      "bikes": 1
+    },
+    "wire_bytes_range": [
+      123,
+      124
+    ],
+    "all_55_nano_reports_match_pi": true
+  },
+  "example_pi_reports": [
+    {
+      "received_at_ms": 1791698264295,
+      "wire_bytes": 123,
+      "counts": {
+        "sequence": 1,
+        "captured_at_ms": 1791698264193,
+        "schema_version": 1,
+        "humans": 3,
+        "bicycles": 0,
+        "motorcycles": 0,
+        "cars": 2,
+        "bikes": 0,
+        "frame_width": 640,
+        "frame_height": 360,
+        "inference_ms": 51.6179313659668,
+        "processing_fps": 12.829374313354492,
+        "source_id": "nano08",
+        "session_id": "71fa15d2-ef8e-4fd4-9172-bcae2a835d7b",
+        "model": "yolov8n-tensorrt-fp16-320",
+        "source_kind": "validation"
+      }
+    },
+    {
+      "received_at_ms": 1791698271401,
+      "wire_bytes": 123,
+      "counts": {
+        "sequence": 73,
+        "captured_at_ms": 1791698271309,
+        "schema_version": 1,
+        "humans": 2,
+        "bicycles": 0,
+        "motorcycles": 0,
+        "cars": 6,
+        "bikes": 0,
+        "frame_width": 640,
+        "frame_height": 360,
+        "inference_ms": 19.694942474365234,
+        "processing_fps": 10.211719512939453,
+        "source_id": "nano08",
+        "session_id": "71fa15d2-ef8e-4fd4-9172-bcae2a835d7b",
+        "model": "yolov8n-tensorrt-fp16-320",
+        "source_kind": "validation"
+      }
+    },
+    {
+      "received_at_ms": 1791698267564,
+      "wire_bytes": 123,
+      "counts": {
+        "sequence": 35,
+        "captured_at_ms": 1791698267512,
+        "schema_version": 1,
+        "humans": 1,
+        "bicycles": 0,
+        "motorcycles": 1,
+        "cars": 3,
+        "bikes": 1,
+        "frame_width": 640,
+        "frame_height": 360,
+        "inference_ms": 21.712827682495117,
+        "processing_fps": 10.417520523071289,
+        "source_id": "nano08",
+        "session_id": "71fa15d2-ef8e-4fd4-9172-bcae2a835d7b",
+        "model": "yolov8n-tensorrt-fp16-320",
+        "source_kind": "validation"
+      }
+    },
+    {
+      "received_at_ms": 1791698293932,
+      "wire_bytes": 124,
+      "counts": {
+        "sequence": 299,
+        "captured_at_ms": 1791698293903,
+        "schema_version": 1,
+        "humans": 2,
+        "bicycles": 0,
+        "motorcycles": 0,
+        "cars": 3,
+        "bikes": 0,
+        "frame_width": 640,
+        "frame_height": 360,
+        "inference_ms": 19.92742347717285,
+        "processing_fps": 10.050525665283203,
+        "source_id": "nano08",
+        "session_id": "71fa15d2-ef8e-4fd4-9172-bcae2a835d7b",
+        "model": "yolov8n-tensorrt-fp16-320",
+        "source_kind": "validation"
+      }
+    }
+  ],
+  "verification": {
+    "local_tests_passed": 5,
+    "all_nano_report_fields_compared_with_pi": true,
+    "float_comparison_absolute_tolerance": 0.0001,
+    "replay_excluded_from_live_latest": true,
+    "cleanup_shell_exit_code": 1,
+    "cleanup_note": "The detector returned zero. The one-shot SSH cleanup shell returned 1 after requesting webcam restart; independent checks confirmed the service running and fresh webcam reports. FFmpeg ended when the bounded replay disconnected."
+  },
+  "restored_webcam_latest": {
+    "stale": false,
+    "age_seconds": 0.131,
+    "received_at_ms": 1791698446645,
+    "counts": {
+      "sequence": 653,
+      "captured_at_ms": 1791698446619,
+      "schema_version": 1,
+      "humans": 0,
+      "bicycles": 0,
+      "motorcycles": 0,
+      "cars": 0,
+      "bikes": 0,
+      "frame_width": 640,
+      "frame_height": 480,
+      "inference_ms": 21.558677673339844,
+      "processing_fps": 6.550888538360596,
+      "source_id": "nano08",
+      "session_id": "579f9003-bdc4-459b-bf04-ff0ac17085bf",
+      "model": "yolov8n-tensorrt-fp16-320",
+      "source_kind": "webcam"
+    }
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "validated_at_utc": "2026-10-11T05:15:07.000Z",
+  "tested_route": "USB webcam -> Jetson Nano YOLO -> Ethernet -> Mac Internet Sharing -> Tailscale -> Raspberry Pi receiver",
+  "video_streaming_enabled": false,
+  "direct_nano_to_pi_ethernet_tested": false,
+  "follow_up_delivery_check": {
+    "last_100_deliveries": {
+      "reports": 100,
+      "first_received_at_ms": 1791695783633,
+      "last_received_at_ms": 1791695885428,
+      "mean_capture_to_commit_ms": 727.56,
+      "max_capture_to_commit_ms": 2303
+    },
+    "latest_report": {
+      "stale": false,
+      "age_seconds": 0.856,
+      "received_at_ms": 1791695885428,
+      "counts": {
+        "sequence": 4130,
+        "captured_at_ms": 1791695884701,
+        "schema_version": 1,
+        "humans": 0,
+        "bicycles": 0,
+        "motorcycles": 0,
+        "cars": 0,
+        "bikes": 0,
+        "frame_width": 640,
+        "frame_height": 480,
+        "inference_ms": 19.668136596679688,
+        "processing_fps": 7.181511878967285,
+        "source_id": "nano08",
+        "session_id": "154404cb-a17f-4f5f-a1b1-053d37662691",
+        "model": "yolov8n-tensorrt-fp16-320",
+        "source_kind": "webcam"
+      }
+    },
+    "largest_sampled_latest_age_seconds": 4.946
+  },
+  "webcam": {
+    "name": "HD 4MP WEBCAM",
+    "usb_id": "1f6c:0203",
+    "usb_path": "1-2.4",
+    "device": "/dev/video0",
+    "capture_width": 640,
+    "capture_height": 480
+  },
+  "nano_fixture_results": [
+    {
+      "fixture": "/models/bus.jpg",
+      "counts": {
+        "schema_version": 1,
+        "source_id": "nano08",
+        "session_id": "0ece0fbc-7336-4391-9c27-024307256917",
+        "sequence": 1,
+        "captured_at_ms": 1791695250955,
+        "inference_ms": 79.62306099989291,
+        "processing_fps": 0,
+        "frame_width": 810,
+        "frame_height": 1080,
+        "model": "yolov8n-tensorrt-fp16-320",
+        "source_kind": "validation",
+        "humans": 3,
+        "bicycles": 0,
+        "motorcycles": 0,
+        "bikes": 0,
+        "cars": 0
+      },
+      "wire_bytes": 123
+    },
+    {
+      "fixture": "/app/state/validation/dog.jpg",
+      "counts": {
+        "schema_version": 1,
+        "source_id": "nano08",
+        "session_id": "0ece0fbc-7336-4391-9c27-024307256917",
+        "sequence": 2,
+        "captured_at_ms": 1791695255023,
+        "inference_ms": 61.40558100014459,
+        "processing_fps": 0,
+        "frame_width": 768,
+        "frame_height": 576,
+        "model": "yolov8n-tensorrt-fp16-320",
+        "source_kind": "validation",
+        "humans": 0,
+        "bicycles": 1,
+        "motorcycles": 0,
+        "bikes": 1,
+        "cars": 1
+      },
+      "wire_bytes": 123
+    }
+  ],
+  "pi_received": {
+    "live_session_summary": {
+      "sampled_at_ms": 1791695707000,
+      "reports": 641,
+      "first_sequence": 1,
+      "last_sequence": 2962,
+      "first_received_at_ms": 1791695310973,
+      "last_received_at_ms": 1791695707289,
+      "max_humans": 3,
+      "mean_inference_ms": 20.9482520128747,
+      "mean_processing_fps": 7.00130373825335
+    },
+    "positive_live_human_report": {
+      "received_at_ms": 1791695474018,
+      "wire_bytes": 120,
+      "counts": {
+        "sequence": 1080,
+        "captured_at_ms": 1791695473898,
+        "schema_version": 1,
+        "humans": 1,
+        "bicycles": 0,
+        "motorcycles": 0,
+        "cars": 0,
+        "bikes": 0,
+        "frame_width": 640,
+        "frame_height": 480,
+        "inference_ms": 21.51569938659668,
+        "processing_fps": 6.573659420013428,
+        "source_id": "nano08",
+        "session_id": "154404cb-a17f-4f5f-a1b1-053d37662691",
+        "model": "yolov8n-tensorrt-fp16-320",
+        "source_kind": "webcam"
+      }
+    },
+    "validation_reports": [
+      {
+        "received_at_ms": 1791695251573,
+        "wire_bytes": 123,
+        "counts": {
+          "sequence": 1,
+          "captured_at_ms": 1791695250955,
+          "schema_version": 1,
+          "humans": 3,
+          "bicycles": 0,
+          "motorcycles": 0,
+          "cars": 0,
+          "bikes": 0,
+          "frame_width": 810,
+          "frame_height": 1080,
+          "inference_ms": 79.62306213378906,
+          "processing_fps": 0,
+          "source_id": "nano08",
+          "session_id": "0ece0fbc-7336-4391-9c27-024307256917",
+          "model": "yolov8n-tensorrt-fp16-320",
+          "source_kind": "validation"
+        }
+      },
+      {
+        "received_at_ms": 1791695255125,
+        "wire_bytes": 123,
+        "counts": {
+          "sequence": 2,
+          "captured_at_ms": 1791695255023,
+          "schema_version": 1,
+          "humans": 0,
+          "bicycles": 1,
+          "motorcycles": 0,
+          "cars": 1,
+          "bikes": 1,
+          "frame_width": 768,
+          "frame_height": 576,
+          "inference_ms": 61.405582427978516,
+          "processing_fps": 0,
+          "source_id": "nano08",
+          "session_id": "0ece0fbc-7336-4391-9c27-024307256917",
+          "model": "yolov8n-tensorrt-fp16-320",
+          "source_kind": "validation"
+        }
+      }
+    ]
+  }
+}

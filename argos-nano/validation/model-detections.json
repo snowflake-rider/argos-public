@@ -1,0 +1,46 @@
+[
+  {
+    "fixture": "/models/bus.jpg",
+    "counts": {
+      "schema_version": 1,
+      "source_id": "nano08",
+      "session_id": "aa636350-6b5e-4943-ac38-b6ac3cad3b48",
+      "sequence": 1,
+      "captured_at_ms": 1791530316293,
+      "inference_ms": 48.85895600000367,
+      "processing_fps": 0.0,
+      "frame_width": 810,
+      "frame_height": 1080,
+      "model": "yolov8n-tensorrt-fp16-320",
+      "source_kind": "validation",
+      "humans": 3,
+      "bicycles": 0,
+      "motorcycles": 0,
+      "bikes": 0,
+      "cars": 0
+    },
+    "wire_bytes": 123
+  },
+  {
+    "fixture": "/app/state/validation/dog.jpg",
+    "counts": {
+      "schema_version": 1,
+      "source_id": "nano08",
+      "session_id": "aa636350-6b5e-4943-ac38-b6ac3cad3b48",
+      "sequence": 2,
+      "captured_at_ms": 1791530316770,
+      "inference_ms": 15.619230000083917,
+      "processing_fps": 0.0,
+      "frame_width": 768,
+      "frame_height": 576,
+      "model": "yolov8n-tensorrt-fp16-320",
+      "source_kind": "validation",
+      "humans": 0,
+      "bicycles": 1,
+      "motorcycles": 0,
+      "bikes": 1,
+      "cars": 1
+    },
+    "wire_bytes": 123
+  }
+]

@@ -1,0 +1,22 @@
+syntax = "proto2";
+package argos;
+
+// Counts in one frame, not cumulative unique people/vehicles.
+message Counts {
+  required uint32 schema_version = 1;
+  required string source_id = 2;
+  required string session_id = 3;
+  required uint64 sequence = 4;
+  required uint64 captured_at_ms = 5;
+  required uint32 humans = 6;
+  required uint32 bicycles = 7;
+  required uint32 motorcycles = 8;
+  required uint32 cars = 9;
+  required uint32 bikes = 10; // bicycles + motorcycles
+  required float inference_ms = 11;
+  required float processing_fps = 12;
+  required uint32 frame_width = 13;
+  required uint32 frame_height = 14;
+  required string model = 15;
+  required string source_kind = 16; // webcam or validation
+}

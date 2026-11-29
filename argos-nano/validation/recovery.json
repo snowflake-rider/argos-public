@@ -1,0 +1,30 @@
+{
+  "receiver_outage_seconds": 7,
+  "inference_continued": true,
+  "sequence_before_outage": 45,
+  "sequence_during_outage": 97,
+  "automatic_delivery_recovery": true,
+  "latest_after_recovery": {
+    "stale": false,
+    "age_seconds": 0.229,
+    "received_at_ms": 1791530373144,
+    "counts": {
+      "sequence": 109,
+      "captured_at_ms": 1791530372943,
+      "schema_version": 1,
+      "humans": 0,
+      "bicycles": 0,
+      "motorcycles": 0,
+      "cars": 0,
+      "bikes": 0,
+      "frame_width": 640,
+      "frame_height": 480,
+      "inference_ms": 15.32401180267334,
+      "processing_fps": 6.454421043395996,
+      "source_id": "nano08",
+      "session_id": "b295ace0-4559-418a-bc8b-a23ac4cdafe6",
+      "model": "yolov8n-tensorrt-fp16-320",
+      "source_kind": "webcam"
+    }
+  }
+}

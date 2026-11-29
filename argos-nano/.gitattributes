@@ -1,0 +1,3 @@
+# Preserve imported upstream and generated files verbatim.
+vendor/nanopb/** -whitespace
+proto/counts.pb.* -whitespace
