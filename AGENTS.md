@@ -108,7 +108,7 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
   Mac replay sender (`mac-server/vision-replay/`) and the Pi video relay source
   (`argos-pi/video-relay/`, `mediamtx` on both Pis). The services were stopped
   and uninstalled from the Pis; the receiver's counts database was not kept. The
-  Jetson detector is the separate `argos-nano` repository and was not touched.
+  Jetson detector lives in `argos-nano/` and was not touched.
 - `pi2305` (Pi 5) replaced `pi2304` as Rider 2 on 2026-10-12 after the user
   transferred its sensors. GPSD and stream are enabled; GPS uses `ttyAMA2`,
   LoRa `ttyAMA0`, UWB serial `5CDB259220`, and radar BLE `7C:E8:B1:D3:A6:AA`.

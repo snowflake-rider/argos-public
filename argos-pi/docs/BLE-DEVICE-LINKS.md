@@ -97,9 +97,8 @@ for the distinction between a connection, pairing, and stored bonding keys.
 
 ## Firmware repository
 
-The firmware is versioned separately at
-[argos-esp32](https://github.com/snowflake-rider/argos-esp32).
+The firmware lives in [`argos-esp32/`](../../argos-esp32/) in this repository.
 The verified build uses Arduino core 3.3.2, NimBLE-Arduino 2.3.0 and
-`tools/build.py pi0805_radar` or `tools/build.py pi2304_radar` in that repository.
+`tools/build.py pi0805_radar` or `tools/build.py pi2304_radar` in that folder.
 Both builds use the same `src/main.cpp`; name is supplied at build time.
 USB CDC/JTAG is enabled on boot so both boards retain a USB serial port.

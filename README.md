@@ -70,6 +70,11 @@ Pi는 보내기만 합니다. 저장하고 제공하는 것은 모두 Mac에서 
 | [argos-ios/](argos-ios/) | iPhone 앱 | Swift |
 | [argos-stm32/](argos-stm32/) | 실내 디스플레이 펌웨어 | C |
 | [argos-osrm/](argos-osrm/) | 한국 자전거 경로 엔진 | Lua |
+| [argos-esp32/](argos-esp32/) | 후방 레이더(LD2451) ESP32 펌웨어 | C++ |
+| [argos-nano/](argos-nano/) | Jetson Nano YOLO 객체 인식 | Python |
+| [argos-webapp/](argos-webapp/) | 웹 앱: 경로 계획, 팀 실시간 GPS | TypeScript |
+| [argos-pi-dashboard/](argos-pi-dashboard/) | Pi Qt 대시보드 프로토타입 | C++ |
+| [argos-presentation/](argos-presentation/) | 발표 자료와 Q&A 대비 | HTML |
 | [mac-server/nats/](mac-server/nats/) · [ingest/](mac-server/ingest/) | 브로커, GPS 수신, 맵매칭 | Python |
 | [mac-server/postgres/](mac-server/postgres/) | 데이터베이스와 스키마 | SQL |
 | [mac-server/api/](mac-server/api/) | 폰이 쓰는 중앙 API | Python |
