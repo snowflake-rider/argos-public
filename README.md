@@ -4,6 +4,9 @@
 
 **두 라이더가 서로의 위치와 뒤에서 오는 차를 함께 보는 자전거 IoT 시스템**
 
+**한국어** · [English](README.en.md)
+
+
 ![C](https://img.shields.io/badge/C-A8B9CC?style=flat-square&logo=c&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Swift](https://img.shields.io/badge/Swift-F05138?style=flat-square&logo=swift&logoColor=white)
