@@ -63,6 +63,9 @@ Pi는 보내기만 합니다. 저장하고 제공하는 것은 모두 Mac에서 
 
 ## 구성
 
+모든 구성요소가 이 저장소 하나에 있습니다. 예전의 개별 `argos-*` 저장소는 커밋 기록과 함께
+이 폴더들로 옮겨졌고, GitHub에서는 읽기 전용으로 보관(archive)되어 있습니다.
+
 | 폴더 | 내용 | 언어 |
 | --- | --- | --- |
 | [argos-pi/](argos-pi/) | 센서 스트림, 점검 CLI, 워치독 | C |
@@ -71,7 +74,7 @@ Pi는 보내기만 합니다. 저장하고 제공하는 것은 모두 Mac에서 
 | [argos-stm32/](argos-stm32/) | 실내 디스플레이 펌웨어 | C |
 | [argos-osrm/](argos-osrm/) | 한국 자전거 경로 엔진 | Lua |
 | [argos-esp32/](argos-esp32/) | 후방 레이더(LD2451) ESP32 펌웨어 | C++ |
-| [argos-nano/](argos-nano/) | Jetson Nano YOLO 객체 인식 | Python |
+| [argos-nano/](argos-nano/) | Jetson Nano YOLO 객체 인식 (Pi 수신부는 2026-10-12에 제거됨) | Python |
 | [argos-webapp/](argos-webapp/) | 웹 앱: 경로 계획, 팀 실시간 GPS | TypeScript |
 | [argos-pi-dashboard/](argos-pi-dashboard/) | Pi Qt 대시보드 프로토타입 | C++ |
 | [argos-presentation/](argos-presentation/) | 발표 자료와 Q&A 대비 | HTML |

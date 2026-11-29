@@ -15,4 +15,4 @@ restart `argos-jetstream.service`. See [AGENTS.md](../../AGENTS.md) and
 [RASPI.md](../../RASPI.md).
 
 Rider 2 replacement and activation later on 2026-10-12:
-[pi2305 replacement record](../records/deployments/pi2305-rider2-20261012/README.md).
+[pi2305 replacement record](../records/deployments/pi2305-rider2-20261012/).

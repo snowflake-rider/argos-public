@@ -468,4 +468,4 @@ No shared API token is stored in the app. Debug sensor simulations and unit-test
 trackers remain local and do not create production sessions.
 
 See [API contract](../mac-server/api/README.md) and
-[deployment verification](../mac-server/postgres/ios-sessions-verification.md).
+[deployment verification](../mac-server/records/postgres/ios-sessions-verification.md).

@@ -74,9 +74,9 @@ Keep this project available offline while serving routes.
 - `make restore-image` verifies and imports that archive into Docker.
 
 See [operations and rollback](docs/OPERATIONS.md) for service ownership, map
-changes and the migration record. The native matcher service and its policy
-are documented in the separate
-[argos-pi repository](https://github.com/snowflake-rider/argos-pi/blob/main/docs/OSRM.md).
+changes and the migration record. The map matcher that uses this engine runs
+on the Mac inside `argos-ingest`; its policy is documented in
+[mac-server/ingest/MATCHED.md](../mac-server/ingest/MATCHED.md).
 
 ## GPS fixture and comparison
 

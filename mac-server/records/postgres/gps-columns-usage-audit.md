@@ -78,7 +78,7 @@ NULL 개수나 현재 행의 부재만으로 불필요하다고 판단하지 않
 - [원본 저장·세션 소유권](../../ingest/argos_ingest/store.py)
 - [매칭 입력·HDOP·세션 경계](../../ingest/argos_ingest/matcher.py)
 - [매칭 출처 기록](../../ingest/argos_ingest/matched.py)
-- [역지오코딩 응답·protobuf 전달](../../../argos-reverse-geocoding/argos_reverse/model.py)
+- [역지오코딩 응답·protobuf 전달](../../reverse-geocoding/argos_reverse/model.py)
 - [STM32 좌표·속도 표시](../../../argos-stm32/Core/Src/main.c)
 - [조명 이동 판단](../../light/argos_light.py)
 - [iOS 주행 기록 데이터](../../../argos-ios/Sources/RideHistory.swift)

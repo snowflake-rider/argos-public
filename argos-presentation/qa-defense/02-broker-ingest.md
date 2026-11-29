@@ -285,7 +285,7 @@ NATS JetStream 을 Kafka·MQTT·HTTP 직접 전송과 비교한 기록은 저장
 코드로 말할 수 있는 것은 다음뿐이다. 브로커가 설정 파일 하나를 받는 단일 컨테이너이다([compose.yaml:6-14](../../mac-server/nats/compose.yaml#L6)).
 Pi 쪽 C 클라이언트가 PubAck 를 받아 재전송한다([sensor_stream.c:599-613](../../argos-pi/src/sensor_stream.c#L599)).
 subject 단위 권한과 durable consumer 를 그대로 쓴다. 이전에 있던 LocalCloud/Pub/Sub 파일럿은 제거되었다
-([SIMPLIFICATION_REVIEW:169-170](../history/SIMPLIFICATION_REVIEW-20261011.md#L169)).
+([SIMPLIFICATION_REVIEW:169-170](../../mac-server/records/history/SIMPLIFICATION_REVIEW-20261011.md#L169)).
 
 ## 실패 시 동작
 

@@ -126,11 +126,11 @@ PYTHONDONTWRITEBYTECODE=1 uv run --no-project --no-managed-python --python pytho
 ```
 
 Nano inference additionally requires the existing container dependencies.
-The Pi receiver and its HTTP/storage tests remain in
-[argos-pi/vision-telemetry](https://github.com/snowflake-rider/argos-pi/tree/main/vision-telemetry).
-`codec.py`, `bridge.c`, `proto/`, and the vendored nanopb runtime have copies in
-both repositories because each device builds its own native codec. Coordinate
-protocol changes on both sides; do not remove one side's build inputs.
+The Pi receiver (`argos-pi/vision-telemetry/`) was removed as unused on
+2026-10-12 (commit `4982f2c`), so nothing currently consumes the Nano's counts.
+`codec.py`, `bridge.c`, `proto/`, and the vendored nanopb runtime are kept here
+so the Nano can still build its own native codec. If a receiver is added again,
+keep its protocol in step with these files.
 
 ## Evidence and provenance
 

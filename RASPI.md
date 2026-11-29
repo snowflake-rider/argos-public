@@ -41,7 +41,7 @@ opens a UDP connection to the Pi's source port 8771 and sends a one-byte zero
 keepalive; the Pi learns only the return port from its configured phone IPv4.
 A successful UDP send is not evidence of a received radar frame on the phone.
 
-See the [replacement record](mac-server/records/deployments/pi2305-rider2-20261012/README.md).
+See the [replacement record](mac-server/records/deployments/pi2305-rider2-20261012/).
 The [original preparation record](mac-server/deployments/pi2305-20261012/README.md)
 describes the earlier unassigned state and its build environment.
 
