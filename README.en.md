@@ -73,8 +73,7 @@ The Pi only sends. Everything that stores or serves data runs on the Mac.
 > Some record files that the docs point to are therefore not in this repository.
 
 Every component lives in this one repository. The former separate `argos-*`
-repositories were moved into these folders with their commit history and are
-archived (read-only) on GitHub.
+repositories were moved into these folders with their commit history and the original repositories were removed.
 
 | Folder | What it is | Language |
 | --- | --- | --- |
