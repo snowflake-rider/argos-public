@@ -70,37 +70,61 @@ Pi는 보내기만 합니다. 저장하고 제공하는 것은 모두 Mac에서 
 
 ## 구성
 
-모든 구성요소가 이 저장소 하나에 있습니다. 예전의 개별 `argos-*` 저장소는 커밋 기록과 함께
-이 폴더들로 옮겨졌고, 원래 저장소는 정리했습니다.
+모든 구성요소가 이 저장소 하나에 있으며, 실행되는 곳에 따라 나뉩니다. 예전의 개별 `argos-*`
+저장소는 커밋 기록과 함께 옮겨졌고, 원래 저장소는 정리했습니다.
 
-| 폴더 | 내용 | 언어 |
-| --- | --- | --- |
-| [argos-pi/](argos-pi/) | 센서 스트림, 점검 CLI, 워치독 | C |
-| [gps-api/](gps-api/) | Pi의 팀 위치 공유 API | Python |
-| [argos-ios/](argos-ios/) | iPhone 앱 | Swift |
-| [argos-stm32/](argos-stm32/) | 실내 디스플레이 펌웨어 | C |
-| [argos-osrm/](argos-osrm/) | 한국 자전거 경로 엔진 | Lua |
-| [argos-esp32/](argos-esp32/) | 후방 레이더(LD2451) ESP32 펌웨어 | C++ |
-| [argos-nano/](argos-nano/) | Jetson Nano YOLO 객체 인식 (Pi 수신부는 2026-10-12에 제거됨) | Python |
-| [argos-webapp/](argos-webapp/) | 웹 앱: 경로 계획, 팀 실시간 GPS | TypeScript |
-| [argos-pi-dashboard/](argos-pi-dashboard/) | Pi Qt 대시보드 프로토타입 | C++ |
-| [argos-presentation/](argos-presentation/) | 발표 자료와 Q&A 대비 | HTML |
-| [mac-server/nats/](mac-server/nats/) · [ingest/](mac-server/ingest/) | 브로커, GPS 수신, 맵매칭 | Python |
-| [mac-server/postgres/](mac-server/postgres/) | 데이터베이스와 스키마 | SQL |
-| [mac-server/api/](mac-server/api/) | 폰이 쓰는 중앙 API | Python |
-| [mac-server/qwen-tts/](mac-server/qwen-tts/) | “아르고스 도라에몽” 주행 음성 요약 | Python (MLX) |
-| [mac-server/reverse-geocoding/](mac-server/reverse-geocoding/) · [light/](mac-server/light/) | STM32 피드, 주행 중 전구 켜기 | Python |
+```text
+devices/        하드웨어에서 도는 코드
+  pi/             센서 스트림, 점검 CLI, 워치독 (C)
+  pi-gps-api/     Pi의 팀 위치 공유 API (Python)
+  esp32-radar/    후방 레이더(LD2451) 펌웨어 (C++)
+  stm32-display/  실내 디스플레이 펌웨어 (C)
+  jetson-vision/  Jetson Nano YOLO 객체 인식 (Python)
+apps/           라이더가 보는 화면
+  ios/            iPhone 앱 (Swift)
+  web/            경로 계획, 팀 실시간 GPS (TypeScript)
+  pi-dashboard/   Pi Qt 대시보드 프로토타입 (C++)
+server/         Mac에서 도는 서비스
+  nats/ ingest/   브로커, GPS 수신, 맵매칭 (Python)
+  postgres/       데이터베이스와 스키마 (SQL)
+  api/            폰이 쓰는 중앙 API (Python)
+  osrm/           한국 자전거 경로 엔진 (Lua)
+  qwen-tts/       “아르고스 도라에몽” 주행 음성 요약 (Python, MLX)
+  reverse-geocoding/ light/   STM32 피드, 주행 중 전구 (Python)
+  grafana-cloud/ beszel/ network/ db-viewer/   모니터링과 접속
+tools/          하드웨어 없이 점검·시험하기
+  argosctl/       Pi 읽기 전용 점검
+  sensor-sim/     폰용 Pi 시뮬레이터
+  sim-stack/      Mac 파이프라인 격리 실행
+  ble/            Pi 후방 레이더 수신부를 기기에 고정
+docs/           hardware/ (GPIO, RASPI, STM32), records/, presentation/
+experiments/    실행 중인 시스템에 속하지 않는 작업
+```
 
-하드웨어 없이 점검·시험하기:
-[argosctl](mac-server/argosctl/) (Pi 읽기 전용 점검) ·
-[sim-stack](mac-server/sim-stack/) (Mac 파이프라인 격리 실행) ·
-[argos-sensor-sim](mac-server/argos-sensor-sim/) (폰용 Pi 시뮬레이터)
+| 묶음 | README |
+| --- | --- |
+| 기기 | [devices/](devices/README.md) |
+| 앱 | [apps/](apps/README.md) |
+| Mac 서비스 | [server/](server/README.md) |
+| 도구 | [tools/](tools/README.md) |
+
+## 빌드와 테스트
+
+`make test`는 하드웨어가 필요 없는 테스트를 모두 돌립니다: Pi C 테스트, Python 서비스와 도구,
+웹 앱. `make help`는 `make ios`(시뮬레이터 빌드), `make check-links`를 포함한 대상을 보여 줍니다.
+GitHub Actions가 푸시와 풀 리퀘스트마다 같은 대상을 돌립니다. 폴더 규칙은
+[CONTRIBUTING](CONTRIBUTING.md)에 있습니다.
+
+## 라이선스
+
+[Apache License 2.0](LICENSE).
 
 ## 문서
 
 | 문서 | 내용 |
 | --- | --- |
-| [mac-server/README.md](mac-server/README.md) | Mac 서비스별 시작·중지·상태 명령 |
-| [RASPI.md](RASPI.md) · [GPIO.md](GPIO.md) | Pi 센서와 서비스, 배선 |
-| [STM32.md](STM32.md) | STM32 펌웨어와 디스플레이 피드 |
+| [server/README.md](server/README.md) | Mac 서비스별 시작·중지·상태 명령 |
+| [RASPI.md](docs/hardware/RASPI.md) · [GPIO.md](docs/hardware/GPIO.md) | Pi 센서와 서비스, 배선 |
+| [STM32.md](docs/hardware/STM32.md) | STM32 펌웨어와 디스플레이 피드 |
+| [CONTRIBUTING](CONTRIBUTING.md) | 폴더 규칙, 테스트, 커밋 |
 | [AGENTS.md](AGENTS.md) | 작업 규칙과 데이터베이스 설명 |

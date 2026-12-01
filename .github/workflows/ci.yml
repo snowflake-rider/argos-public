@@ -1,0 +1,58 @@
+# Runs the same `make` targets as a developer does locally. See CONTRIBUTING.en.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pi:
+    name: Pi (C)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-pi
+
+  python:
+    name: Python services and tools
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: make test-python
+
+  web:
+    name: Web app and OSRM tools
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: make test-web test-osrm
+
+  docs:
+    name: Links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make check-links
+
+  ios:
+    name: iPhone app
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make ios
