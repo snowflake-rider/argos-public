@@ -1,341 +1,323 @@
 # Argos iOS
 
-Native SwiftUI + MapKit app for iOS 17 and later, with real Google sign-in.
-The signed-in tabs are **Navigation**, **History**, **Metrics**, **Telemetry**, and
-**Settings**, in that order.
+**한국어** · [English](README.en.md)
 
-- Pi GPS sharing over Tailscale starts automatically; Settings shows its status.
-- Navigation uses orange teammate markers and edge glows, with GPS direction
-  and fresh UWB radio-to-radio distance for approximate positioning.
-  Its arrow follows the iPhone's GPS and compass heading.
-- The recorded route is a prominent cyan trail with start/end flags. **Route**
-  fits the whole ride on the map, and the latest ride survives relaunch.
-- Navigation can show rear radar in a square picture-in-picture panel.
-- History lists completed server sessions and replays their saved routes by time.
-- Telemetry separates device status from latest data for GPS, UWB, LoRa, and Rear Radar.
-- Metrics shows total distance, maximum speed, and average speed for the current
-  ride and all recorded rides. Navigation's ride controls use the iPhone's GPS.
-- Settings accepts Pi MagicDNS, IPv4, or IPv6 and confirms authenticated access.
+iOS 17 이상용 네이티브 SwiftUI + MapKit 앱으로, 실제 Google 로그인을 쓴다.
+로그인 후 탭은 **Navigation**, **History**, **Metrics**, **Telemetry**,
+**Settings** 순서로 있다.
 
-This repository contains the app from the Argos workspace's `iphone/Argos`
-folder. Open `Argos.xcodeproj` at the repository root. Pi services and hardware
-firmware are separate dependencies and are not included here.
+- Tailscale을 통한 Pi GPS 공유는 자동으로 시작되고, Settings에 그 상태가 나온다.
+- Navigation은 주황색 팀원 마커와 화면 가장자리 빛(edge glow)을 쓰고, GPS 방향과
+  새로 측정한 UWB 무선기 간 거리로 대략적인 위치를 잡는다.
+  화살표는 iPhone의 GPS와 나침반 방향을 따른다.
+- 기록된 경로는 눈에 띄는 청록색 궤적과 시작/끝 깃발로 표시된다. **Route**는
+  주행 전체를 지도에 맞춰 보여 주고, 마지막 주행은 앱을 다시 실행해도 남는다.
+- Navigation은 후방 레이더를 정사각형 PiP(picture-in-picture) 패널로 보여 줄 수 있다.
+- History는 완료된 서버 세션을 나열하고, 저장된 경로를 시간에 따라 다시 재생한다.
+- Telemetry는 GPS, UWB, LoRa, Rear Radar의 장치 상태와 최신 데이터를 나눠 보여 준다.
+- Metrics는 현재 주행과 기록된 전체 주행의 총 거리, 최고 속도, 평균 속도를
+  보여 준다. Navigation의 주행 조작은 iPhone의 GPS를 쓴다.
+- Settings는 Pi의 MagicDNS, IPv4, IPv6 주소를 받고 인증된 접속을 확인한다.
 
-## Run in Xcode
+이 저장소에는 Argos 작업 공간의 `iphone/Argos` 폴더에 있던 앱이 들어 있다.
+저장소 루트의 `Argos.xcodeproj`를 연다. Pi 서비스와 하드웨어 펌웨어는 별도
+의존 요소이며 여기에 포함되지 않는다.
 
-1. Open **Argos.xcodeproj** and select **Argos**. Allow Swift packages to resolve.
-   GoogleSignIn 10.0.0 is pinned; Firebase and CocoaPods are not needed.
-2. Copy `Configuration/Local.example.xcconfig` to `Configuration/Local.xcconfig`.
-   Supply your Apple team, bundle identifier, Google iOS client ID and reversed
-   client ID. The OAuth iOS client's bundle identifier must match the app exactly.
-3. Select your iPhone, enable Developer Mode and press **⌘R**.
-4. Tap **Continue with Google** and complete the real sign-in. Cancellation/errors
-   remain on Welcome. Previous Google sessions restore through the SDK/Keychain.
-5. Allow **Local Network** access when Argos connects to the Pi.
-6. Open **Settings** to enter your Pi address/token and tap **Connect Pi**, or sign out
-   from the Settings tab after finishing a ride.
-7. Tap the Navigation arrow to use iPhone GPS and compass; allow location access
-   when prompted. A fresh **iPhone** fix is required to **Start** a ride.
-   Use **Pause → Resume** or **Finish** for the PostgreSQL ride session.
+## Xcode에서 실행
 
-To test without sensor hardware, run the workspace's `argos-sensor-sim`
-(`../mac-server/argos-sensor-sim`) and see [the simulation guide](docs/SIMULATION.md).
+1. **Argos.xcodeproj**를 열고 **Argos**를 선택한다. Swift 패키지가 해석되도록 둔다.
+   GoogleSignIn 10.0.0으로 고정되어 있고, Firebase와 CocoaPods는 필요 없다.
+2. `Configuration/Local.example.xcconfig`를 `Configuration/Local.xcconfig`로 복사한다.
+   Apple 팀, 번들 식별자, Google iOS 클라이언트 ID와 역순(reversed) 클라이언트 ID를
+   채운다. OAuth iOS 클라이언트의 번들 식별자는 앱과 정확히 같아야 한다.
+3. iPhone을 선택하고 개발자 모드를 켠 뒤 **⌘R**을 누른다.
+4. **Continue with Google**을 누르고 실제 로그인을 마친다. 취소나 오류가 나면
+   Welcome 화면에 머문다. 이전 Google 세션은 SDK/Keychain을 통해 복원된다.
+5. Argos가 Pi에 연결할 때 **로컬 네트워크** 접근을 허용한다.
+6. **Settings**를 열어 Pi 주소/토큰을 입력하고 **Connect Pi**를 누르거나, 주행을
+   마친 뒤 Settings 탭에서 로그아웃한다.
+7. Navigation의 화살표를 눌러 iPhone GPS와 나침반을 쓴다. 위치 접근을 묻는 창이
+   뜨면 허용한다. 주행을 **Start**하려면 새로운 **iPhone** 위치 측정값(fix)이 필요하다.
+   PostgreSQL 주행 세션에는 **Pause → Resume** 또는 **Finish**를 쓴다.
 
-## Raspberry Pi connection
+센서 하드웨어 없이 시험하려면 작업 공간의 `argos-sensor-sim`
+(`../mac-server/argos-sensor-sim`)을 실행하고 [시뮬레이션 안내](docs/SIMULATION.md)를 본다.
 
-The app reads each Pi's UDP sensor feed. Team position sharing additionally
-uses the small authenticated `gps-api/` service on that Pi.
+## Raspberry Pi 연결
 
-In **Settings → Raspberry Pi**, enter a Tailscale **MagicDNS name, IPv4 or
-IPv6 address**, then tap **Connect Pi**. A short name such as `pi2305` expands
-to `pi2305.example-tailnet.ts.net`. Full MagicDNS names from other shared tailnets
-are accepted. Enter IP addresses without a port; IPv6 brackets are optional.
-Argos uses API port 8766 automatically.
+앱은 각 Pi의 UDP 센서 피드를 읽는다. 팀 위치 공유에는 추가로 그 Pi의 작은
+인증된 `gps-api/` 서비스를 쓴다.
 
-The connection indicator is gray when disconnected, amber while checking,
-and green after a fresh GPS datagram arrives from the selected Pi. A GPS fix
-is not required. The API token authenticates team-sharing requests; it is not
-part of the UDP feed. A successful connection saves the Pi selection for the
-signed-in Google account. Continued silence clears the connected state.
+**Settings → Raspberry Pi**에서 Tailscale **MagicDNS 이름, IPv4 또는 IPv6
+주소**를 입력하고 **Connect Pi**를 누른다. `pi2305` 같은 짧은 이름은
+`pi2305.example-tailnet.ts.net`으로 확장된다. 다른 공유 tailnet의 전체 MagicDNS
+이름도 받는다. IP 주소는 포트 없이 입력하며, IPv6 대괄호는 있어도 없어도 된다.
+Argos는 API 포트 8766을 자동으로 쓴다.
 
-Initial defaults for the two registered riders:
+연결 표시등은 연결이 끊겼을 때 회색, 확인 중일 때 호박색이고, 선택한 Pi에서
+새 GPS 데이터그램이 도착하면 녹색이 된다. GPS fix는 필요하지 않다. API 토큰은
+팀 공유 요청을 인증하며, UDP 피드의 일부가 아니다. 연결에 성공하면 로그인한
+Google 계정에 대해 Pi 선택이 저장된다. 응답이 계속 없으면 연결 상태가 해제된다.
 
-| Google account | Default MagicDNS |
+등록된 두 라이더의 초기 기본값:
+
+| Google 계정 | 기본 MagicDNS |
 | --- | --- |
 | `rider1@example.com` | `pi0805.example-tailnet.ts.net` |
 | `rider2@example.com` | `pi2305.example-tailnet.ts.net` |
 
-These are editable connection defaults, not server authorization rules. Other
-Google accounts must select a Pi explicitly; they never inherit the previous
-account's selection. Tailscale sharing/grants and per-Pi API credentials enforce
-access. Keep Tailscale connected on the phone and Pi. For a Pi shared from another tailnet, the app initiates a UDP connection
-to Pi port 8771 and keeps it open with one-byte packets. The Pi accepts a new
-return port only from its configured phone IP and replies with the existing
-sensor datagrams. Both the app and the Pi need this transport update; the
-original push listener on phone port 8770 remains for older same-tailnet Pis.
+이 값은 수정할 수 있는 연결 기본값이지 서버 인가 규칙이 아니다. 다른 Google
+계정은 Pi를 직접 선택해야 하며, 이전 계정의 선택을 물려받지 않는다. 접근은
+Tailscale 공유/권한 부여와 Pi별 API 자격 증명이 통제한다. 폰과 Pi 모두 Tailscale
+연결을 유지한다. 다른 tailnet에서 공유된 Pi의 경우 앱이 Pi 포트 8771로 UDP
+연결을 열고 1바이트 패킷으로 이를 유지한다. Pi는 설정된 폰 IP에서 온 경우에만
+새 반환 포트를 받아들이고, 기존 센서 데이터그램으로 응답한다. 앱과 Pi 모두 이
+전송 방식 업데이트가 필요하다. 폰 포트 8770의 기존 push 리스너는 같은 tailnet의
+예전 Pi를 위해 남아 있다.
 
-The Pi API token is stored at `~/.config/argos-gps/api-token` on its Pi and in the
-iPhone Keychain. Tokens do not follow edits to an unrelated Pi address. Existing
-credentials for the two known Tailscale IPv4 addresses can be reused with their
-matching MagicDNS/IPv6 names. Changing phones still requires credential
-provisioning; signing in does not download secrets.
+Pi API 토큰은 해당 Pi의 `~/.config/argos-gps/api-token`과 iPhone Keychain에
+저장된다. 관련 없는 Pi 주소로 바꾸면 토큰은 따라가지 않는다. 이미 알고 있는 두
+Tailscale IPv4 주소의 기존 자격 증명은 그에 맞는 MagicDNS/IPv6 이름에서 다시 쓸 수
+있다. 폰을 바꾸면 여전히 자격 증명을 다시 넣어야 하며, 로그인한다고 비밀값을
+내려받지는 않는다.
 
-HTTP exceptions are limited to Tailscale `ts.net` hostnames, its IPv4/IPv6 ranges
-and private LAN ranges; no global arbitrary-load exception is enabled. Public
-numeric IPs are not an intended connection path for this private prototype.
-The Pi must run `argos-sensor-stream` and GPSD for fresh sensor data. The app continues
-to report missing/stale feeds explicitly.
+HTTP 예외는 Tailscale `ts.net` 호스트 이름, Tailscale의 IPv4/IPv6 대역, 사설 LAN
+대역으로 제한된다. 전역 임의 로드 예외는 켜져 있지 않다. 공인 숫자 IP는 이 비공개
+프로토타입에서 의도한 연결 경로가 아니다. 새 센서 데이터를 받으려면 Pi에서
+`argos-sensor-stream`과 GPSD가 돌아야 한다. 앱은 피드가 없거나 오래된 경우를 계속
+명시적으로 보고한다.
 
-Argos reads the Pi's position about once per second: from its UDP feed, or from
-the local simulator's `/v1/state`. A usable live marker requires valid
-coordinates, a valid fix and a sample no older than three seconds (including
-time since it arrived). Stale or offline states never become a fake Pi position. Tapping the arrow explicitly selects
-iPhone GPS for the map; it does not supply Pi ride measurements.
-Before the first fix, the camera shows the reference Seoul area with an explicit
-waiting/connection message. Its camera center is not presented as your location.
+Argos는 Pi의 위치를 대략 1초에 한 번 읽는다. UDP 피드에서 읽거나, 로컬
+시뮬레이터의 `/v1/state`에서 읽는다. 쓸 수 있는 실시간 마커가 되려면 유효한 좌표,
+유효한 fix, 그리고 3초 이내의 샘플(도착 후 경과 시간 포함)이 필요하다. 오래되었거나
+오프라인인 상태는 절대 가짜 Pi 위치가 되지 않는다. 화살표를 누르면 지도에 iPhone
+GPS를 쓰도록 명시적으로 선택하는 것이며, Pi 주행 측정값을 대신하지 않는다.
+첫 fix 전에는 카메라가 기준 지역인 서울 일대를 보여 주고, 대기/연결 메시지를
+명시적으로 띄운다. 이때 카메라 중심을 사용자 위치로 표시하지 않는다.
 
-The installed development app also supports one-time USB provisioning: place
-`PiConnection.json` (`address` and `token`) in its Documents container with
-`devicectl device copy to`. On opening the riding screen it saves the token in
-Keychain, saves the Pi address for the signed-in account, and deletes the
-provisioning file. Provision pi2305 with its own token; pi2304 credentials are
-not reused for the replacement device. Never bundle or commit this file.
-The connected iPhone is provisioned this way so no API token is embedded in the app.
+설치된 개발용 앱은 1회성 USB 프로비저닝도 지원한다. `PiConnection.json`
+(`address`와 `token`)을 `devicectl device copy to`로 앱의 Documents 컨테이너에
+넣는다. 주행 화면을 열면 앱이 토큰을 Keychain에 저장하고, 로그인한 계정의 Pi 주소를
+저장한 뒤 프로비저닝 파일을 지운다. pi2305는 자체 토큰으로 프로비저닝하며, pi2304
+자격 증명은 교체된 장치에 다시 쓰지 않는다. 이 파일은 절대 번들에 넣거나 커밋하지
+않는다. 연결된 iPhone은 이 방식으로 프로비저닝되어 앱에 API 토큰이 들어 있지 않다.
 
 ## Telemetry
 
-Telemetry shows **Device** and **Latest data** separately for GPS, UWB, LoRa
-and Rear Radar. A connected device can still be waiting for measurements.
+Telemetry는 GPS, UWB, LoRa, Rear Radar 각각에 대해 **Device**(장치)와
+**Latest data**(최신 데이터)를 나눠 보여 준다. 연결된 장치라도 아직 측정값을
+기다리는 중일 수 있다.
 
-| Sensor | Device | Latest data |
+| 센서 | 장치 | 최신 데이터 |
 | --- | --- | --- |
-| GPS | Receiver reporting to the Pi, independently of a fix | Fix acquired / waiting for satellites, with satellite count when available |
-| UWB | USB adapter delivering ranges in the last fifteen seconds | Distance and actual last receipt time |
-| LoRa | One-way link. Rider 2's Pi listens: verified by a fresh packet from the peer. Rider 1's Pi sends: verified by its radio's last accepted send | Rider 2: peer connected and last incoming packet time. Rider 1: sending position and last send time |
-| Rear Radar | BLE connection and radar presence | Target count, including zero, and last frame time |
+| GPS | fix 여부와 관계없이 Pi에 보고하는 수신기 | fix 획득 / 위성 대기 중, 가능하면 위성 수 포함 |
+| UWB | 최근 15초 안에 거리값을 전달한 USB 어댑터 | 거리와 실제 마지막 수신 시각 |
+| LoRa | 단방향 링크. 라이더 2의 Pi는 수신한다: 상대방의 새 패킷으로 확인한다. 라이더 1의 Pi는 송신한다: 무선기가 마지막으로 받아들인 송신으로 확인한다 | 라이더 2: 상대방 연결과 마지막 수신 패킷 시각. 라이더 1: 위치 송신 중과 마지막 송신 시각 |
+| Rear Radar | BLE 연결과 레이더 존재 여부 | 0을 포함한 목표물 수와 마지막 프레임 시각 |
 
-Green means a verified connection/response or live data, amber means waiting or
-stale, red means a detected disconnection, and gray means status is unknown.
-Each GPS report or sensor receipt includes relative age and an absolute date/time in the phone's
-local timezone. A newer datagram never changes an older receipt timestamp. Previous values
-remain visible during an outage with explicit stale/unavailable status; cached
-values are cleared when the selected Pi or credentials change.
+녹색은 확인된 연결/응답 또는 실시간 데이터, 호박색은 대기 중이거나 오래된 상태,
+빨간색은 연결 끊김이 감지된 상태, 회색은 상태를 알 수 없음을 뜻한다.
+각 GPS 보고나 센서 수신에는 상대적인 경과 시간과 폰의 현지 시간대 기준 절대
+날짜/시각이 함께 붙는다. 더 새로운 데이터그램이 이전 수신 시각을 바꾸지는 않는다.
+장애 중에도 이전 값은 오래됨/사용 불가 상태를 명시한 채 계속 보인다. 선택한 Pi나
+자격 증명이 바뀌면 캐시된 값을 지운다.
 
-Telemetry has one input: the selected Pi's UDP feed on port 8770, the datagrams
-`argos-sensor-stream` pushes for GPS, UWB, radar and LoRa. The app sends nothing
-and calls no Pi API route for this screen. A malformed or missing sensor does
-not hide the others. The screen reads the feed while visible and active,
-independently of team sharing and the Navigation radar panel. Freshness limits
-are three seconds for GPS data, eight for UWB, fifteen for LoRa, and two for
-radar, including transit and display time. Six seconds without any datagram
-marks the Pi unavailable. A no-fix report alone does not prove the GPS receiver
-is present. The local simulator sends the same datagrams. See [contract and validation](docs/TELEMETRY.md).
-VoiceOver exposes device and latest-data status separately for each sensor.
+Telemetry의 입력은 하나뿐이다. 선택한 Pi의 포트 8770 UDP 피드, 즉
+`argos-sensor-stream`이 GPS, UWB, 레이더, LoRa에 대해 보내는 데이터그램이다. 이
+화면을 위해 앱은 아무것도 보내지 않고 Pi API 경로도 호출하지 않는다. 형식이 잘못되었거나
+빠진 센서가 있어도 다른 센서를 가리지 않는다. 화면은 보이고 활성 상태일 때 피드를
+읽으며, 팀 공유나 Navigation 레이더 패널과는 독립적이다. 최신성 한도는 GPS 데이터
+3초, UWB 8초, LoRa 15초, 레이더 2초이며, 전송 시간과 표시 시간을 포함한다.
+데이터그램이 6초 동안 하나도 없으면 Pi를 사용 불가로 표시한다. no-fix 보고만으로는
+GPS 수신기가 있다는 것을 증명하지 못한다. 로컬 시뮬레이터도 같은 데이터그램을 보낸다.
+[계약과 검증](docs/TELEMETRY.md)을 본다.
+VoiceOver는 센서마다 장치 상태와 최신 데이터 상태를 따로 읽어 준다.
 
-## Navigation: rear radar picture-in-picture
+## Navigation: 후방 레이더 PiP
 
-Tap the radar button beside the map's recenter arrow to show or hide a small
-square rear-view panel. Visibility defaults off and is remembered on this phone.
-The panel stays over the map and scales down on smaller screens. Tap it to
-minimize to one-quarter of its width and height (one-sixteenth of the area),
-then tap the icon to restore it. Drag either size to reposition it within the
-map, clear of the status and bottom controls. Size and position stay in place
-while switching tabs or hiding and showing the panel; a new launch starts
-expanded at the top right. The full-screen radar view has been removed.
-Navigation now includes the former Optics view, so there is no separate Optics
-tab. Ride controls, map interaction, and teammate indicators remain available.
+지도의 재중심 화살표 옆에 있는 레이더 버튼을 눌러 작은 정사각형 후방 패널을 보이거나
+숨긴다. 기본값은 숨김이고, 이 폰에서 상태를 기억한다. 패널은 지도 위에 떠 있으며
+작은 화면에서는 줄어든다. 패널을 누르면 너비와 높이가 4분의 1(면적은 16분의 1)로
+최소화되고, 아이콘을 누르면 원래대로 돌아온다. 어느 크기에서든 끌어서 지도 안의
+위치를 옮길 수 있으며, 상태 표시와 하단 조작부는 피한다. 탭을 바꾸거나 패널을
+숨겼다 보여도 크기와 위치는 그대로다. 새로 실행하면 오른쪽 위에 펼친 상태로 시작한다.
+전체 화면 레이더 보기는 제거되었다. Navigation에 예전 Optics 보기가 합쳐졌으므로
+별도의 Optics 탭은 없다. 주행 조작, 지도 상호작용, 팀원 표시는 그대로 쓸 수 있다.
 
-Camera streaming has been removed; the app has no camera player or WebRTC
-dependency. The radar lane
-retains its last valid frame during a data dropout. The small connection dot
-turns gray until fresh readings return; there are no status text tags.
+카메라 스트리밍은 제거되었다. 앱에는 카메라 플레이어나 WebRTC 의존성이 없다.
+레이더 레인은 데이터가 끊기는 동안 마지막 유효 프레임을 유지한다. 작은 연결 점은
+새 측정값이 돌아올 때까지 회색이 된다. 상태 텍스트 태그는 없다.
 
-### Rear radar
+### 후방 레이더
 
-**Rear radar** shows a live plot from the LD2451 → ESP32 BLE → Pi receiver.
-In the plot, the rider is
-at the top of a vertical rear-view lane: nearer targets appear toward the top,
-farther targets lower down, and negative angles remain on the rider's left.
-Vehicle-shaped markers are schematic sensor targets, not vehicle classifications.
-The road does not represent detected lanes. Horizontal placement follows bearing;
-angles beyond ±90° stay at the respective edge.
-Numbered markers identify targets within the current frame, not persistent
-target identities. The distance scale expands in 50 m increments to include every target.
-Approaching targets have yellow/orange/red warning halos and badges; the lane
-edges reflect the most severe approach warning. Empty fresh readings show an
-empty lane. Missing or stale readings freeze the last valid targets, warning
-colors, and distance scale until another valid frame arrives. The panel has no
-“No targets” or “Unavailable” text tags. Before the first valid reading, it
-shows only the lane and rider.
+**후방 레이더**는 LD2451 → ESP32 BLE → Pi 수신기에서 오는 실시간 플롯을 보여 준다.
+플롯에서 라이더는 세로 후방 레인의 맨 위에 있다. 가까운 목표물은 위쪽에, 먼 목표물은
+아래쪽에 나타나며, 음수 각도는 라이더의 왼쪽에 남는다.
+차량 모양 마커는 센서 목표물을 도식으로 나타낸 것이지 차량 분류가 아니다.
+도로는 감지된 차선을 나타내지 않는다. 가로 위치는 방위를 따르며, ±90°를 넘는 각도는
+해당 가장자리에 머문다.
+번호가 붙은 마커는 현재 프레임 안의 목표물을 구분할 뿐, 지속적인 목표물 식별자가
+아니다. 거리 눈금은 모든 목표물이 들어가도록 50 m 단위로 늘어난다.
+접근하는 목표물에는 노랑/주황/빨강 경고 후광과 배지가 붙고, 레인 가장자리는 가장
+심각한 접근 경고를 반영한다. 목표물이 없는 새 측정값은 빈 레인으로 보인다. 측정값이
+없거나 오래되면 다음 유효 프레임이 올 때까지 마지막 유효 목표물, 경고 색, 거리 눈금이
+고정된다. 패널에는 “No targets”나 “Unavailable” 텍스트 태그가 없다. 첫 유효
+측정값 전에는 레인과 라이더만 보인다.
 
-On hardware, Navigation and Telemetry both read the Pi's radar UDP feed,
-selected by **Settings → Raspberry Pi**. The Pi is the ESP32's BLE consumer;
-the iPhone needs no Bluetooth pairing. The old HTTP radar receiver and port
-8768 are retired. In simulation mode only, Navigation polls the simulator's
-`/v1/rear-radar` endpoint.
+하드웨어에서는 Navigation과 Telemetry 모두 **Settings → Raspberry Pi**에서 선택한
+Pi의 레이더 UDP 피드를 읽는다. Pi가 ESP32의 BLE 수신자이므로 iPhone은 Bluetooth
+페어링이 필요 없다. 예전 HTTP 레이더 수신기와 포트 8768은 폐기되었다. 시뮬레이션
+모드에서만 Navigation이 시뮬레이터의 `/v1/rear-radar` 엔드포인트를 폴링한다.
 
-Only validated, connected readings younger than two seconds can replace the
-displayed frame. This limit includes server sample age, network transit and
-time since the request. A dropout does not refresh the retained frame's age.
-The small dot is green for fresh data and gray for stale or missing data;
-VoiceOver identifies a retained reading as stale. Minimizing keeps the feed subscription
-active and retains the same radar icon and last warning color.
-Hiding the panel, leaving Navigation, or backgrounding stops listening and clears
-the retained frame. Changing Pi also clears it before listening to the new selection.
-Fresh zero-target frames clear old targets normally. Approach warning levels
-retain the receiver's documented prototype thresholds; they are not validated
-collision predictions.
+검증되고 연결된, 2초 미만의 측정값만 표시 중인 프레임을 대체할 수 있다. 이 한도에는
+서버 샘플 경과 시간, 네트워크 전송 시간, 요청 이후 경과 시간이 포함된다. 데이터가
+끊겨도 유지 중인 프레임의 경과 시간은 갱신되지 않는다.
+작은 점은 새 데이터면 녹색, 오래되었거나 없으면 회색이다. VoiceOver는 유지 중인
+측정값을 오래된 값으로 알려 준다. 최소화해도 피드 구독은 계속되며, 같은 레이더
+아이콘과 마지막 경고 색을 유지한다.
+패널을 숨기거나, Navigation을 떠나거나, 백그라운드로 가면 수신을 멈추고 유지 중인
+프레임을 지운다. Pi를 바꿀 때도 새 선택을 수신하기 전에 프레임을 지운다.
+목표물이 0개인 새 프레임은 이전 목표물을 정상적으로 지운다. 접근 경고 단계는 수신기에
+문서화된 프로토타입 임계값을 그대로 쓰며, 검증된 충돌 예측이 아니다.
 
-Debug builds write `RearRadarDiagnostics.json` with receipt time, status,
-freshness, sequence and target count for USB verification. It contains no
-credentials, video or location data.
+Debug 빌드는 USB 검증을 위해 수신 시각, 상태, 최신성, 시퀀스, 목표물 수를 담은
+`RearRadarDiagnostics.json`을 쓴다. 이 파일에는 자격 증명, 영상, 위치 데이터가 없다.
 
 ## History
 
-History lists only the signed-in rider's sessions with both a start and an end
-time, newest first. Finish a ride, then open History; pull down to refresh or
-load older rides at the bottom. Select a session to see its route, start/end
-flags, distance and recorded time range. Drag the horizontal timeline to move
-the cyan point to that time and show its recorded speed. Tap START or END to
-jump to the exact boundary; the toolbar button fits the entire route.
+History는 로그인한 라이더의 세션 중 시작 시각과 종료 시각이 모두 있는 것만 최신순으로
+나열한다. 주행을 마친 뒤 History를 연다. 아래로 당겨 새로 고치거나, 맨 아래에서 이전
+주행을 더 불러온다. 세션을 선택하면 경로, 시작/끝 깃발, 거리, 기록된 시간 범위가
+보인다. 가로 타임라인을 끌면 청록색 점이 그 시각으로 이동하고 기록된 속도가 보인다.
+START나 END를 누르면 정확한 경계로 이동하며, 툴바 버튼은 경로 전체를 화면에 맞춘다.
 
-The app reads PostgreSQL through the existing Google-authenticated Mac API.
-It uses the ride's iPhone GPS when available, falling back to its Pi GPS for
-older/demo rides. Sources are never combined into one trail. Pauses, GPS gaps
-over ten seconds and implausible jumps break the route; the timeline shows
-"Paused" or "No GPS at this time" when no position can be determined.
-History does not start, stop or modify sessions.
+앱은 기존의 Google 인증 Mac API를 통해 PostgreSQL을 읽는다.
+가능하면 주행의 iPhone GPS를 쓰고, 예전/데모 주행에는 Pi GPS로 대신한다. 서로 다른
+출처를 하나의 궤적으로 합치지 않는다. 일시정지, 10초를 넘는 GPS 공백, 비현실적인
+도약에서 경로가 끊긴다. 위치를 정할 수 없을 때 타임라인은 "Paused" 또는
+"No GPS at this time"을 표시한다.
+History는 세션을 시작, 중지, 수정하지 않는다.
 
-`HistoryTests` checks completed-session validation, route continuity, time
-interpolation and authenticated pagination. `HistoryUITests` exercises the tabs,
-map and scrubber; its offline fixture is compiled only for Debug Simulator
-builds. The physical-iPhone test uses a real Google session and a saved GPS ride.
+`HistoryTests`는 완료된 세션 검증, 경로 연속성, 시간 보간, 인증된 페이지 나눔을
+확인한다. `HistoryUITests`는 탭, 지도, 스크러버를 시험하며, 오프라인 fixture는
+Debug Simulator 빌드에만 컴파일된다. 실제 iPhone 시험은 실제 Google 세션과 저장된
+GPS 주행을 쓴다.
 
-## iPhone GPS upload
+## iPhone GPS 업로드
 
-While a server-confirmed ride is recording, every iPhone GPS point that counts
-toward the ride is also queued for the Mac API (`POST /v1/session/points`) and
-sent as it arrives, about once a second (one request at a time; anything that
-queued up meanwhile goes in the next request), and immediately on Pause, Finish
-or session restore. Points wait in `Application Support/Argos/PendingPhoneGPS`
-through outages (newest 20,000 kept) and are removed only after the server
-confirms them; a batch the server rejects outright is dropped. Nothing is
-uploaded outside a recording ride or in the Pi simulator.
+서버가 확인한 주행을 기록하는 동안, 주행에 반영되는 모든 iPhone GPS 점은 Mac API
+(`POST /v1/session/points`)용 대기열에도 들어가며 도착하는 대로, 대략 1초에 한 번
+전송된다(한 번에 요청 하나씩, 그 사이 쌓인 것은 다음 요청에 담긴다). Pause, Finish,
+세션 복원 때는 즉시 전송된다. 점은 장애 동안 `Application Support/Argos/PendingPhoneGPS`에서
+기다리며(최신 20,000개 보관), 서버가 확인한 뒤에만 지워진다. 서버가 아예 거부한 묶음은
+버린다. 기록 중인 주행 밖이나 Pi 시뮬레이터에서는 아무것도 올리지 않는다.
 
-## Rider voice (optional)
+## 라이더 음성 (선택)
 
-With **Settings → Rider voice → Announce the other rider** on, a recording ride
-asks the Mac API (`POST /v1/commentary`) every 30 seconds where the other rider
-is and speaks the returned Korean sentence: side, distance and both speeds. The
-phone adds its Pi's fresh UWB distance when it has one. **Voice** bends the
-iPhone's Korean voice (Normal, Chipmunk, Giant, Robot). Nothing is spoken
-unless both riders have a GPS fix from the last 15 seconds, or while the app is
-in the background.
+**Settings → Rider voice → Announce the other rider**를 켜면, 기록 중인 주행이
+30초마다 Mac API(`POST /v1/commentary`)에 다른 라이더가 어디 있는지 묻고, 돌려받은
+한국어 문장(방향, 거리, 두 사람의 속도)을 읽어 준다. 폰은 자기 Pi의 새 UWB 거리가
+있으면 이를 덧붙인다. **Voice**는 iPhone의 한국어 음성을 변조한다(Normal, Chipmunk,
+Giant, Robot). 두 라이더 모두 최근 15초 안의 GPS fix가 있어야 말하며, 앱이
+백그라운드에 있을 때는 말하지 않는다.
 
-## Voice commands (optional)
+## 음성 명령 (선택)
 
-On a build that bundles the voice model, Navigation shows a
-microphone button. While it is on and Navigation is visible, say **"아르고스"**
-followed by a command:
+음성 모델을 번들에 넣은 빌드에서는 Navigation에 마이크 버튼이 나온다. 버튼이 켜져
+있고 Navigation이 보이는 동안 **"아르고스"** 다음에 명령을 말한다:
 
-| Say | Action |
+| 말 | 동작 |
 | --- | --- |
-| 아르고스 출발 | Start, or Resume when paused |
+| 아르고스 출발 | Start, 일시정지 중이면 Resume |
 | 아르고스 정지 | Pause |
-| 아르고스 끝 | Opens the existing **Finish this ride?** confirmation |
-| 아르고스 오늘 날씨 | Shows the STM32 board's latest room temperature, humidity and light from the Mac API |
-| 아르고스 도라에몽 | Reads a snapshot of the current ride using the Mac's Qwen3-TTS voice cloned from the 16-second reference |
+| 아르고스 끝 | 기존 **Finish this ride?** 확인 창을 연다 |
+| 아르고스 오늘 날씨 | Mac API에서 받은 STM32 보드의 최신 실내 온도, 습도, 조도를 보여 준다 |
+| 아르고스 도라에몽 | 16초짜리 참조 음성으로 복제한 Mac의 Qwen3-TTS 음성으로 현재 주행 스냅샷을 읽어 준다 |
 
-Speech without the wake word is ignored. Apple speech recognition (`ko-KR`)
-produces the text, on the iPhone when Korean on-device recognition is installed
-and otherwise through Apple's servers. MediaPipe Decision Maker (EmbeddingGemma 2,
-CPU) then chooses among the label descriptions in `Sources/VoiceCommands.json`;
-it acts only when its confidence is at least 0.42. Negations such as
-"~지 마" never act. Listening stops when Navigation is hidden or the app leaves
-the foreground. Spoken commands call the same code as the buttons, so Start
-still needs a fresh iPhone GPS fix.
+호출어 없는 말은 무시한다. Apple 음성 인식(`ko-KR`)이 텍스트를 만든다. 한국어 기기 내
+인식이 설치되어 있으면 iPhone에서, 아니면 Apple 서버를 통해 처리한다. 그다음
+MediaPipe Decision Maker(EmbeddingGemma 2, CPU)가 `Sources/VoiceCommands.json`의
+레이블 설명 중에서 고르며, 신뢰도가 0.42 이상일 때만 동작한다. "~지 마" 같은 부정문은
+절대 동작하지 않는다. Navigation이 가려지거나 앱이 포그라운드를 떠나면 듣기를 멈춘다.
+음성 명령은 버튼과 같은 코드를 호출하므로, Start에는 여전히 새 iPhone GPS fix가 필요하다.
 
-“도라에몽” posts the current server session ID and the iPhone's current-ride
-distance, moving time, maximum speed and fresh current speed to
-`POST /v1/session/narration`, using the existing Mac API address and Google ID
-token. Paused or unknown speed is sent as null. It accepts a recording or paused
-ride, and waits up to 120 seconds for `{session_id,line,audio_wav_base64}`.
-The Mac must have the narration service enabled; unavailable service shows a
-Korean notice and never substitutes the iPhone's system voice.
+“도라에몽”은 현재 서버 세션 ID와 iPhone의 현재 주행 거리, 이동 시간, 최고 속도,
+새로운 현재 속도를 기존 Mac API 주소와 Google ID 토큰으로
+`POST /v1/session/narration`에 보낸다. 일시정지 중이거나 알 수 없는 속도는 null로
+보낸다. 기록 중이거나 일시정지된 주행을 받으며, `{session_id,line,audio_wav_base64}`를
+최대 120초까지 기다린다.
+Mac에서 내레이션 서비스가 켜져 있어야 한다. 서비스를 쓸 수 없으면 한국어 안내를
+보여 주며, iPhone 시스템 음성으로 대신하지 않는다.
 
-Only one narration runs at a time. The app suspends voice recognition and
-periodic rider commentary during preparation/playback to avoid feedback and
-overlapping speech. Changing/finishing the session, leaving Navigation,
-backgrounding, or disabling the microphone cancels it and discards late audio.
-Recognition resumes only with the microphone still enabled on visible,
-foreground Navigation. The narration is a snapshot taken when requested;
-ongoing ride measurement continues normally.
+내레이션은 한 번에 하나만 실행된다. 앱은 되울림과 말 겹침을 피하려고 준비/재생 중에는
+음성 인식과 주기적인 라이더 안내를 멈춘다. 세션을 바꾸거나 끝내거나, Navigation을
+떠나거나, 백그라운드로 가거나, 마이크를 끄면 내레이션이 취소되고 늦게 온 오디오는 버린다.
+인식은 마이크가 여전히 켜져 있고 Navigation이 보이는 포그라운드 상태일 때만 다시
+시작한다. 내레이션은 요청한 순간의 스냅샷이며, 진행 중인 주행 측정은 정상적으로 계속된다.
 
-The 388 MB model `embeddinggemma-2-text-vision-440m.litertlm` (Hugging Face
-`litert-community`) is not in this repository. `Configuration/Local.xcconfig`
-names it (see `Local.example.xcconfig`); without that entry the app builds
-normally and the microphone button is hidden. The text-only 270M model does not
-run in MediaPipe Tasks 1.1.0 ("Input tensor 10 lacks data"). The descriptions
-and the 0.42 threshold were set with the 33 typed phrases in
-`VoiceCommandModelTests`, which pass on the Simulator and on an iPhone 15 Pro
-Max (about 85 ms per phrase); they are not calibrated on ride recordings, and
-spoken commands and Doraemon playback still need an iPhone check.
+388 MB 모델 `embeddinggemma-2-text-vision-440m.litertlm`(Hugging Face
+`litert-community`)은 이 저장소에 없다. `Configuration/Local.xcconfig`가 이 모델을
+지정한다(`Local.example.xcconfig` 참조). 이 항목이 없으면 앱은 정상적으로 빌드되고
+마이크 버튼이 숨겨진다. 텍스트 전용 270M 모델은 MediaPipe Tasks 1.1.0에서 실행되지
+않는다("Input tensor 10 lacks data"). 설명문과 0.42 임계값은 `VoiceCommandModelTests`의
+입력 문구 33개로 정했으며, 이 테스트는 Simulator와 iPhone 15 Pro Max(문구당 약
+85 ms)에서 통과한다. 실제 주행 녹음으로 보정한 것은 아니며, 음성 명령과 도라에몽
+재생은 아직 iPhone에서 확인해야 한다.
 
-## Ride measurement and background behavior
+## 주행 측정과 백그라운드 동작
 
-- **iPhone GPS is the default ride source.** Start and Resume require location
-  permission and a fresh, accurate iPhone fix. A Pi connection is optional.
-  Navigation requests When In Use access; if a fix is still pending, wait for
-  the ready status and tap Start. Denied access offers a link to Settings.
-- Speed, moving time, distance and the cyan route use only iPhone readings.
-  Optional Pi GPS is shown as a separate purple marker; a missing, stale
-  or restarted Pi does not pause a ride or alter its totals.
-- Fixes older than ten seconds or with horizontal accuracy worse than 25 m are
-  rejected. Impossible movement above 45 m/s and signal gaps break the route.
-  Distance and time count while moving at least 0.8 m/s. Core Location speed is
-  preferred; unknown speed is inferred only beyond the accuracy uncertainty.
-- Start/Resume exclude fixes from before the button tap. Pause preserves totals
-  and breaks route continuity, so paused travel is excluded. Finish resets the
-  speed, distance and moving time row to zero; the route stays on the map.
-- Navigation gives the map most of the screen, with speed, distance and moving
-  time in a compact row. A cyan trail with a dark outline marks the path already
-  ridden. Green/checkered flags mark its start/end; **Route** frames every
-  recorded segment. Pan to inspect it or use the arrow to follow the phone again.
-  Finishing automatically fits the completed route. This is a recorded GPS trail,
-  not planned turn-by-turn directions or a road-snapped path.
-- Metrics displays **Current ride** and **All rides**, with distance in km and
-  maximum/average speed in km/h. Maximum speed uses accepted GPS readings;
-  average speed is total moving distance divided by total moving time. An
-  unknown speed is shown as a dash until a usable measurement is available.
-- All-rides totals include the current recording and are saved as accepted
-  measurements arrive. They survive finishing, starting another ride, signing
-  out, and relaunching, without counting a ride twice. Totals are stored locally
-  per Google user ID; switching accounts never reuses another rider's totals.
-  This starts with rides recorded after this update; earlier sessions were not
-  saved, and totals do not sync between devices.
-- **An active ride continues using iPhone background location while locked.**
-  Only recording enables background updates, with the system location indicator.
-  Pi polling stops in the background. Pause, Finish and sign-out end background
-  tracking; no Pi archive is merged into iPhone metrics on return.
-- The latest ride's route and measurements are saved locally per Google account
-  every five seconds and on Pause, Finish and backgrounding. A force quit can
-  lose the last few seconds of route points. Reopening restores the local route and obtains its recording/paused/finished
-  state from the session API; new measurements start a separate segment.
-  A finished ride stays on the map until a new Start replaces it. Restoring a
-  route does not add its measurements to All rides again. Earlier unsaved routes
-  cannot be recovered; there is no multi-ride route library or device sync yet.
-  The Pi's independent recordings remain on the Pi.
-- Pi connection changes and sign-out are available after finishing a ride.
+- **iPhone GPS가 기본 주행 소스다.** Start와 Resume에는 위치 권한과 새롭고 정확한
+  iPhone fix가 필요하다. Pi 연결은 선택 사항이다.
+  Navigation은 앱 사용 중(When In Use) 접근을 요청한다. fix가 아직 대기 중이면 준비
+  상태가 될 때까지 기다렸다가 Start를 누른다. 접근이 거부되면 설정으로 가는 링크를 준다.
+- 속도, 이동 시간, 거리, 청록색 경로는 iPhone 측정값만 쓴다.
+  선택적인 Pi GPS는 별도의 보라색 마커로 보인다. Pi가 없거나 오래되었거나 재시작되어도
+  주행이 일시정지되거나 합계가 바뀌지 않는다.
+- 10초보다 오래되었거나 수평 정확도가 25 m보다 나쁜 fix는 버린다. 45 m/s를 넘는
+  불가능한 이동과 신호 공백에서 경로가 끊긴다. 거리와 시간은 0.8 m/s 이상으로
+  움직이는 동안만 센다. Core Location 속도를 우선 쓰며, 알 수 없는 속도는 정확도
+  불확실성을 넘는 경우에만 추정한다.
+- Start/Resume은 버튼을 누르기 전의 fix를 제외한다. Pause는 합계를 보존하고 경로
+  연속성을 끊으므로, 일시정지 중의 이동은 제외된다. Finish는 속도, 거리, 이동 시간
+  줄을 0으로 되돌리며, 경로는 지도에 남는다.
+- Navigation은 화면 대부분을 지도에 주고, 속도, 거리, 이동 시간을 작은 한 줄에 담는다.
+  어두운 테두리를 두른 청록색 궤적이 이미 달린 길을 표시한다. 녹색/체크무늬 깃발이
+  시작/끝을 표시하고, **Route**는 기록된 모든 구간을 화면에 담는다. 지도를 움직여
+  살펴보거나 화살표로 다시 폰을 따라가게 한다.
+  주행을 마치면 완료된 경로에 자동으로 맞춘다. 이것은 기록된 GPS 궤적이며, 계획된
+  턴바이턴 안내나 도로에 맞춘(road-snapped) 경로가 아니다.
+- Metrics는 **Current ride**와 **All rides**를 보여 주며, 거리는 km, 최고/평균 속도는
+  km/h 단위다. 최고 속도는 받아들인 GPS 측정값을 쓰고, 평균 속도는 총 이동 거리를 총
+  이동 시간으로 나눈 값이다. 알 수 없는 속도는 쓸 만한 측정값이 생길 때까지 대시로
+  표시한다.
+- 전체 주행 합계는 현재 기록을 포함하며, 받아들인 측정값이 도착할 때마다 저장된다.
+  주행 종료, 새 주행 시작, 로그아웃, 재실행 후에도 남고, 한 주행을 두 번 세지 않는다.
+  합계는 Google 사용자 ID별로 로컬에 저장되며, 계정을 바꿔도 다른 라이더의 합계를 다시
+  쓰지 않는다. 이 업데이트 이후 기록된 주행부터 시작한다. 이전 세션은 저장되지 않았고,
+  합계는 기기 간에 동기화되지 않는다.
+- **진행 중인 주행은 잠금 상태에서도 iPhone 백그라운드 위치를 계속 쓴다.**
+  기록 중일 때만 백그라운드 업데이트가 켜지며, 시스템 위치 표시기가 함께 나타난다.
+  백그라운드에서는 Pi 폴링이 멈춘다. Pause, Finish, 로그아웃은 백그라운드 추적을
+  끝낸다. 돌아왔을 때 Pi 기록을 iPhone 지표에 합치지 않는다.
+- 마지막 주행의 경로와 측정값은 Google 계정별로 5초마다, 그리고 Pause, Finish,
+  백그라운드 진입 때 로컬에 저장된다. 강제 종료하면 경로의 마지막 몇 초가 사라질 수
+  있다. 다시 열면 로컬 경로를 복원하고, 기록 중/일시정지/종료 상태는 세션 API에서
+  가져온다. 새 측정값은 별도 구간으로 시작한다.
+  종료된 주행은 새로 Start할 때까지 지도에 남는다. 경로를 복원해도 그 측정값을
+  All rides에 다시 더하지 않는다. 그 전에 저장되지 않은 경로는 복구할 수 없으며, 아직
+  여러 주행의 경로 보관함이나 기기 동기화는 없다.
+  Pi가 따로 기록한 내용은 Pi에 남는다.
+- Pi 연결 변경과 로그아웃은 주행을 마친 뒤에 할 수 있다.
 
-Apple MapKit needs no native API key; uncached map tiles require connectivity.
-The native user-location marker represents the iPhone; the separate **Pi GPS**
-annotation and teammate markers retain their own data sources.
+Apple MapKit은 네이티브 API 키가 필요 없다. 캐시되지 않은 지도 타일에는 연결이 필요하다.
+네이티브 사용자 위치 마커는 iPhone을 나타낸다. 별도의 **Pi GPS** 주석과 팀원 마커는
+각자의 데이터 출처를 유지한다.
 
 ## Google OAuth
 
-In [Google Cloud Console](https://console.cloud.google.com/), configure the OAuth
-branding/audience, add your account as a test user if needed, and create an **iOS**
-client for the exact bundle ID. Set these in `Configuration/Local.xcconfig`:
+[Google Cloud Console](https://console.cloud.google.com/)에서 OAuth 브랜딩/대상을
+설정하고, 필요하면 내 계정을 테스트 사용자로 추가한 뒤, 정확한 번들 ID로 **iOS**
+클라이언트를 만든다. `Configuration/Local.xcconfig`에 다음을 설정한다:
 
 ```xcconfig
 ARGOS_BUNDLE_ID = com.argos.ride
@@ -344,22 +326,22 @@ GOOGLE_CLIENT_ID = YOUR_IOS_CLIENT_ID.apps.googleusercontent.com
 GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.YOUR_IOS_CLIENT_ID
 ```
 
-The build inserts the ID and callback scheme into Info.plist. An unconfigured
-build reports an error and never simulates authentication. No client secret or
-additional server client ID is required. The API verifies the native client ID.
-Set ARGOS_SESSION_API_URL to the HTTPS endpoint for PostgreSQL sessions.
-[Google setup](https://developers.google.com/identity/sign-in/ios/start-integrating),
-[sign-in lifecycle](https://developers.google.com/identity/sign-in/ios/sign-in).
+빌드가 ID와 콜백 스킴을 Info.plist에 넣는다. 설정되지 않은 빌드는 오류를 보고하며
+인증을 흉내 내지 않는다. 클라이언트 시크릿이나 추가 서버 클라이언트 ID는 필요 없다.
+API가 네이티브 클라이언트 ID를 검증한다.
+ARGOS_SESSION_API_URL을 PostgreSQL 세션용 HTTPS 엔드포인트로 설정한다.
+[Google 설정](https://developers.google.com/identity/sign-in/ios/start-integrating),
+[로그인 생명주기](https://developers.google.com/identity/sign-in/ios/sign-in).
 
-## Design, builds and tests
+## 디자인, 빌드, 테스트
 
 [Figma](https://www.figma.com/design/DLqzn8esWqHv9CNmAIIxmV/Argos-App?node-id=0-1):
-welcome `3:733`, riding `10:402`. Original welcome background, SF Pro, bundled
-JetBrains Mono with OFL license, 56-point bottom actions, native safe areas and a
-live muted MapKit map. Pi status and connection controls extend the reference.
+welcome `3:733`, riding `10:402`. 원래의 welcome 배경, SF Pro, OFL 라이선스와 함께
+번들한 JetBrains Mono, 56포인트 하단 버튼, 네이티브 safe area, 실시간으로 흐리게 한
+MapKit 지도를 쓴다. Pi 상태와 연결 조작은 참조 디자인에 덧붙인 것이다.
 
-After changing `project.yml`, run `xcodegen generate`. The checked-in project
-opens directly. Tests can be run from Xcode or:
+`project.yml`을 바꾼 뒤에는 `xcodegen generate`를 실행한다. 체크인된 프로젝트는
+바로 열린다. 테스트는 Xcode에서 돌리거나 다음처럼 돌린다:
 
 ```sh
 xcodebuild -project Argos.xcodeproj -scheme Argos \
@@ -367,105 +349,98 @@ xcodebuild -project Argos.xcodeproj -scheme Argos \
   -only-testing:ArgosTests/PiSourceTests -only-testing:ArgosTests/RideMetricsTests test
 ```
 
-See `docs/VALIDATION.md`. Physical field checks require a connected receiver and
-fresh satellite fix. Verify recentering, speed, pause/resume, network reconnection,
-and background catch-up on a real ride.
+`docs/VALIDATION.md`를 본다. 실제 현장 점검에는 연결된 수신기와 새 위성 fix가
+필요하다. 실제 주행에서 재중심, 속도, 일시정지/재개, 네트워크 재연결, 백그라운드
+후 따라잡기를 확인한다.
 
-### Team GPS sharing
+### 팀 GPS 공유
 
-GPS sharing starts automatically for the selected Pi during the signed-in
-foreground session. **Settings → GPS sharing** shows its status and team
-members, with no on/off toggle. A previously saved off preference is ignored;
-nothing reads it. The teammate's Pi always shares its fix, so the
-teammate's phone need not be open to show their marker on Navigation; their positions do not affect ride metrics or
-map centering.
-GPS coordinates travel between the paired Pis over Tailscale. UWB continues to
-record pairwise distance and does not carry GPS coordinates.
+GPS 공유는 로그인한 포그라운드 세션 동안 선택한 Pi에 대해 자동으로 시작된다.
+**Settings → GPS sharing**에 상태와 팀원이 나오며, 켜고 끄는 토글은 없다. 예전에
+저장한 꺼짐 설정은 무시되며, 아무것도 그 값을 읽지 않는다. 팀원의 Pi는 항상 자기
+fix를 공유하므로, 팀원의 폰이 열려 있지 않아도 Navigation에 팀원 마커가 보인다.
+팀원 위치는 주행 지표나 지도 중심 맞추기에 영향을 주지 않는다.
+GPS 좌표는 짝지어진 Pi 사이에서 Tailscale로 오간다. UWB는 계속 두 장치 간 거리를
+기록하며, GPS 좌표를 실어 나르지 않는다.
 
-The app renews sharing while foregrounded. Changing Pi, signing out, or
-backgrounding hides teammates immediately and releases this phone's viewing
-lease. If the phone cannot contact its Pi, the lease expires within 15 seconds.
-Returning to the foreground, relaunching, or selecting another Pi automatically
-starts sharing again. Peer positions older than three seconds are omitted.
-The teammate's Pi GPS receiver needs a current fix.
-Where the Pi has none, the app uses the Mac API (`GET /v1/team`, every 3
-seconds): the teammate's newest fix from their Pi or their iPhone, shown for up
-to 15 seconds. The iPhone uploads its GPS only while a ride is recording.
+앱은 포그라운드에 있는 동안 공유를 갱신한다. Pi를 바꾸거나, 로그아웃하거나,
+백그라운드로 가면 팀원을 즉시 숨기고 이 폰의 열람 임대(lease)를 놓는다. 폰이 자기
+Pi에 연결할 수 없으면 임대는 15초 안에 만료된다. 포그라운드로 돌아오거나, 재실행하거나,
+다른 Pi를 선택하면 공유가 자동으로 다시 시작된다. 3초보다 오래된 상대방 위치는 뺀다.
+팀원 Pi의 GPS 수신기에 현재 fix가 있어야 한다.
+Pi에 위치가 없으면 앱은 Mac API(`GET /v1/team`, 3초마다)를 쓴다. 팀원의 Pi나
+iPhone에서 온 가장 새로운 fix를 최대 15초 동안 보여 준다. iPhone은 주행을 기록하는
+동안에만 자기 GPS를 올린다.
 
-Last comes LoRa. Rider 2's Pi hears rider 1's position over the one-way LoRa
-link and passes it on in its UDP feed; the app uses it only where the Pi and the
-Mac API have no position, and on its own when neither answers, so rider 2 still
-sees rider 1 without internet. It is shown for at most 15 seconds after the fix.
-Rider 1 gets no LoRa position, because rider 2's Pi does not send.
+마지막은 LoRa다. 라이더 2의 Pi는 단방향 LoRa 링크로 라이더 1의 위치를 듣고 이를
+UDP 피드에 실어 넘긴다. 앱은 Pi와 Mac API에 위치가 없을 때만 이를 쓰고, 둘 다
+응답하지 않을 때는 이것만 쓴다. 그래서 라이더 2는 인터넷 없이도 라이더 1을 볼 수 있다.
+fix 이후 최대 15초 동안 보여 준다.
+라이더 2의 Pi는 송신하지 않으므로 라이더 1은 LoRa 위치를 받지 못한다.
 
-Pairing for the two prototype riders lives in private Pi configuration; see
-`gps-api/README.md` in the separate Argos workspace. Settings shows
-unavailable when the selected Pi has no pairing. Switching Pi in Settings does
-not enroll it into a team.
+두 프로토타입 라이더의 짝 정보는 비공개 Pi 설정에 있다. 별도 Argos 작업 공간의
+`gps-api/README.md`를 본다. 선택한 Pi에 짝 정보가 없으면 Settings에 사용 불가로
+표시된다. Settings에서 Pi를 바꿔도 그 Pi가 팀에 등록되지는 않는다.
 
-### iPhone GPS compass button
+### iPhone GPS 나침반 버튼
 
-Tap the arrow at the lower right of Navigation to center on the iPhone's own GPS
-and enable heading-following reorientation. Allow location while using Argos
-when prompted. The blue user-location marker is the iPhone; the separately
-labelled Pi and Team markers retain their existing sources. Panning the map
-pauses following; tapping the arrow restores it. The native compass resets the
-map to north. Denied location access offers a link to iOS Settings.
+Navigation 오른쪽 아래의 화살표를 누르면 iPhone 자신의 GPS를 중심으로 하고 방향을
+따라 지도를 회전시킨다. 묻는 창이 뜨면 Argos 사용 중 위치 접근을 허용한다. 파란
+사용자 위치 마커가 iPhone이며, 따로 이름이 붙은 Pi와 Team 마커는 기존 출처를 그대로
+쓴다. 지도를 움직이면 따라가기가 멈추고, 화살표를 누르면 다시 따라간다. 네이티브
+나침반은 지도를 북쪽으로 되돌린다. 위치 접근이 거부되면 iOS 설정으로 가는 링크를 준다.
 
-This control uses MapKit `userLocation(followsHeading: true, fallback:)`; when
-phone location is unavailable, it keeps the current view as its fallback.
-Phone map-following stops when Navigation is hidden/backgrounded. An active
-iPhone ride continues recording independently; Team GPS sharing uses its
-existing Pi data path while the app is in the foreground.
+이 조작은 MapKit `userLocation(followsHeading: true, fallback:)`을 쓴다. 폰 위치를
+쓸 수 없으면 현재 보기를 대체값(fallback)으로 유지한다.
+Navigation이 가려지거나 백그라운드로 가면 폰 지도 따라가기가 멈춘다. 진행 중인 iPhone
+주행은 독립적으로 계속 기록되며, 팀 GPS 공유는 앱이 포그라운드에 있는 동안 기존 Pi
+데이터 경로를 쓴다.
 
-### Teammate position on Navigation
+### Navigation의 팀원 위치
 
-While GPS sharing is active, Navigation shows Rider 2 as a small orange dot with
-a soft halo and name. The large GPS/UWB card is removed; detailed status and
-measured distance remain in **Settings → Team members**.
+GPS 공유가 활성화된 동안 Navigation은 라이더 2를 부드러운 후광과 이름이 붙은 작은
+주황색 점으로 보여 준다. 큰 GPS/UWB 카드는 제거되었고, 자세한 상태와 측정 거리는
+**Settings → Team members**에 남아 있다.
 
-A fresh peer GPS fix supplies the position. When both Pis have fresh GPS fixes
-and UWB has a fresh range, the app projects that range from the local Pi along
-the GPS bearing to Rider 2. This is an approximate position: UWB supplies distance,
-not direction. The iPhone is not used as the UWB radio's origin. If a local Pi
-fix or range is missing, the marker uses the peer's GPS fix directly. GPS fixes
-less than five meters apart do not supply a stable bearing, so the app retains
-the peer GPS position; a valid measured zero range can place it at the local Pi.
-This affects only the teammate marker, never ride metrics or map centering.
+상대방의 새 GPS fix가 위치를 정한다. 두 Pi 모두 새 GPS fix가 있고 UWB에 새 거리값이
+있으면, 앱은 그 거리를 로컬 Pi에서 라이더 2를 향한 GPS 방위로 투영한다. 이것은 대략적인
+위치다. UWB는 거리를 줄 뿐 방향을 주지 않는다. iPhone은 UWB 무선기의 원점으로 쓰지
+않는다. 로컬 Pi의 fix나 거리값이 없으면 마커는 상대방의 GPS fix를 그대로 쓴다. 5미터
+미만으로 떨어진 GPS fix로는 안정적인 방위를 얻을 수 없으므로 앱은 상대방 GPS 위치를
+유지한다. 유효하게 측정된 0 거리는 마커를 로컬 Pi 위치에 놓을 수 있다.
+이는 팀원 마커에만 영향을 주며, 주행 지표나 지도 중심 맞추기에는 영향을 주지 않는다.
 
-An off-screen rider produces an orange glow on the corresponding map edge.
-It follows map panning and rotation. Only the edge facing Rider 2 glows. When
-GPS is missing or stale, the marker and glow stay hidden until a direction is
-available. No direction is inferred from a scalar UWB range, so a teammate
-without GPS is not drawn. A small figure just above the Apple Maps mark gives
-the distance to the teammate: the UWB range when it is fresh, otherwise the GPS
-distance from this rider (Pi fix, else the iPhone) to the teammate's fix. Ending the sharing
-session removes both markers and glows. The glow does not intercept map or radar
-gestures.
+화면 밖에 있는 라이더는 해당하는 지도 가장자리에 주황색 빛을 만든다.
+이 빛은 지도 이동과 회전을 따른다. 라이더 2를 향한 가장자리만 빛난다. GPS가 없거나
+오래되면 방향을 알 수 있을 때까지 마커와 빛을 숨긴다. 스칼라 UWB 거리값으로는 방향을
+추정하지 않으므로, GPS가 없는 팀원은 그리지 않는다. Apple Maps 표시 바로 위의 작은
+숫자가 팀원까지의 거리를 알려 준다. UWB 거리값이 새것이면 그 값이고, 아니면 이
+라이더(Pi fix, 없으면 iPhone)에서 팀원 fix까지의 GPS 거리다. 공유 세션이 끝나면
+마커와 빛이 모두 사라진다. 빛은 지도나 레이더 제스처를 가로채지 않는다.
 
-GPS expires after three seconds and UWB after eight seconds, including network
-transit and time on screen. Missing or stale ranges never become zero; a real
-measured zero is retained. The recorder commits ranges in five-second batches.
+GPS는 3초, UWB는 8초가 지나면 만료되며, 네트워크 전송 시간과 화면에 보인 시간을
+포함한다. 없거나 오래된 거리값은 절대 0이 되지 않으며, 실제로 측정된 0은 유지한다.
+기록기는 거리값을 5초 단위 묶음으로 저장한다.
 
-## PostgreSQL sessions
+## PostgreSQL 세션
 
-This native app is the ride controller. Start/Pause/Resume/Finish go directly to
-the Mac HTTPS `/v1/session` endpoint with the refreshed Google ID token.
-PostgreSQL creates the session ID. The iPhone's persisted Start request UUID is
-only an idempotency key. Server confirmation controls the displayed state;
-network failures show an error and leave the last confirmed state visible.
-Retrying Start is safe after an app restart. Pause/Resume keep the same ID;
-Finish records stopped_at. Reopening the app restores the server session state.
+이 네이티브 앱이 주행 컨트롤러다. Start/Pause/Resume/Finish는 갱신된 Google ID
+토큰과 함께 Mac HTTPS `/v1/session` 엔드포인트로 바로 간다.
+세션 ID는 PostgreSQL이 만든다. iPhone에 저장되는 Start 요청 UUID는 멱등성 키일
+뿐이다. 표시되는 상태는 서버 확인이 결정한다. 네트워크 오류가 나면 오류를 보여 주고
+마지막으로 확인된 상태를 그대로 둔다.
+앱을 재시작한 뒤 Start를 다시 시도해도 안전하다. Pause/Resume은 같은 ID를 유지하고,
+Finish는 stopped_at을 기록한다. 앱을 다시 열면 서버 세션 상태를 복원한다.
 
-Pi GPS and telemetry continue to arrive during pauses and after Finish. Those
-samples remain in PostgreSQL with NULL session_id. Completed pauses are retained
-so delayed samples are assigned correctly. The phone GPS route and local metrics
-remain independent; this integration writes session boundaries, not phone points.
+Pi GPS와 텔레메트리는 일시정지 중과 Finish 뒤에도 계속 도착한다. 그 샘플은
+session_id가 NULL인 채로 PostgreSQL에 남는다. 완료된 일시정지 구간은 보존되므로 늦게
+도착한 샘플도 올바르게 배정된다. 폰 GPS 경로와 로컬 지표는 독립적으로 유지된다. 이
+연동은 세션 경계를 쓰며, 폰의 점을 쓰지는 않는다.
 
-`ARGOS_SESSION_API_URL` supplies the HTTPS service URL through xcconfig and
-Info.plist. `ARGOS_IOS_GOOGLE_CLIENT_ID` on the server must match GOOGLE_CLIENT_ID.
-No shared API token is stored in the app. Debug sensor simulations and unit-test
-trackers remain local and do not create production sessions.
+`ARGOS_SESSION_API_URL`은 xcconfig와 Info.plist를 통해 HTTPS 서비스 URL을 공급한다.
+서버의 `ARGOS_IOS_GOOGLE_CLIENT_ID`는 GOOGLE_CLIENT_ID와 같아야 한다.
+앱에는 공유 API 토큰을 저장하지 않는다. Debug 센서 시뮬레이션과 단위 테스트용
+추적기는 로컬에 머물며 운영 세션을 만들지 않는다.
 
-See [API contract](../mac-server/api/README.md) and
-[deployment verification](../mac-server/records/postgres/ios-sessions-verification.md).
+[API 계약](../mac-server/api/README.md)과
+[배포 검증](../mac-server/records/postgres/ios-sessions-verification.md)을 본다.

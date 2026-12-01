@@ -1,34 +1,36 @@
-# Argos Pi Sensors
+# Argos Pi 센서
 
-## Current data flow
+**한국어** · [English](README.en.md)
 
-Both Pis send raw GPS to Mac JetStream with the native C `argos-sensor-stream` service. UWB ranges, rear-radar frames and the LoRa link state go only to the rider's phone. Nothing is recorded on the Pi; the SQLite recorder, forwarder and matcher code has been removed. Mac PostgreSQL retains GPS history. The Pis only send; since 2026-10-12 the Mac matches the stored raw GPS to the bicycle network itself (`mac-server/ingest`), so no Pi talks to OSRM. See [direct streaming and its RAM retry limits](docs/STREAM.md).
+## 현재 데이터 흐름
 
-Rider 1 is `pi0805`. Rider 2 is assigned to the Pi 5 `pi2305`, replacing the
-Pi 4 `pi2304` with the same GPS, UWB, LoRa and rear-radar hardware on
-2026-10-12. The old diagnostic profile and historical verification records
-remain for `pi2304`; current device ownership is in the parent `RASPI.md`.
-After activation, pi2305 reported fresh GPS no-fix messages, UWB ranges,
-received LoRa packets and rear-radar frames, with increasing GPS PubAcks.
-Its transferred ESP32 retains the firmware name `pi2304_radar`.
+두 Pi 모두 네이티브 C `argos-sensor-stream` 서비스로 원시 GPS를 Mac JetStream에 보낸다. UWB 거리, 후방 레이더 프레임, LoRa 링크 상태는 라이더의 폰으로만 간다. Pi에는 아무것도 기록하지 않는다. SQLite 기록기, 포워더, 매처 코드는 제거되었다. GPS 기록은 Mac PostgreSQL이 보관한다. Pi는 보내기만 한다. 2026-10-12부터 Mac이 저장된 원시 GPS를 직접 자전거 도로망에 맞추므로(`mac-server/ingest`), OSRM과 통신하는 Pi는 없다. [직접 스트리밍과 RAM 재시도 한계](docs/STREAM.md)를 본다.
 
-New to the code? Read [ARCHITECTURE.md](ARCHITECTURE.md) first: the threads,
-the data flow and a file-by-file map of `src/`.
+라이더 1은 `pi0805`다. 라이더 2는 Pi 5 `pi2305`에 배정되었으며, 2026-10-12에
+같은 GPS, UWB, LoRa, 후방 레이더 하드웨어를 단 Pi 4 `pi2304`를 대신했다.
+예전 진단 프로필과 과거 검증 기록은 `pi2304` 기준으로 남아 있다. 현재 장치
+배정은 상위 `RASPI.md`에 있다.
+활성화 후 pi2305는 새로운 GPS no-fix 메시지, UWB 거리, 수신된 LoRa 패킷,
+후방 레이더 프레임을 보고했고, GPS PubAck도 계속 늘었다.
+옮겨 단 ESP32는 펌웨어 이름 `pi2304_radar`를 그대로 쓴다.
 
-The first deployment profile contains **GPS, UWB, rear radar, LoRa, and GPS
-publishing**. LoRa is required, not an optional package component.
-Start with [deployment](docs/SENSORS-DEPLOY.md) and
-[pi0805 wiring and verification](docs/PI0805-SENSORS.md).
-Remote connectivity uses [Tailscale only](docs/TAILSCALE.md). GPS publishing
-reaches the Mac broker through a loopback SSH tunnel over the tailnet.
-NATS JetStream is the only supported messaging backend; the Pi publishes GPS
-batches to it.
-Bicycle map matching runs on the Mac from the raw GPS it stores; no Pi code
-talks to OSRM.
+코드가 처음이라면 [ARCHITECTURE.md](ARCHITECTURE.md)를 먼저 읽는다. 스레드,
+데이터 흐름, `src/`의 파일별 지도가 있다.
 
-## Build, test, package
+첫 배포 프로필에는 **GPS, UWB, 후방 레이더, LoRa, GPS 발행**이 들어 있다.
+LoRa는 필수이며, 선택 패키지 구성요소가 아니다.
+[배포](docs/SENSORS-DEPLOY.md)와
+[pi0805 배선과 검증](docs/PI0805-SENSORS.md)부터 시작한다.
+원격 연결에는 [Tailscale만](docs/TAILSCALE.md) 쓴다. GPS 발행은
+tailnet 위의 루프백 SSH 터널을 거쳐 Mac 브로커에 닿는다.
+지원하는 메시징 백엔드는 NATS JetStream뿐이며, Pi는 여기에 GPS
+배치를 발행한다.
+자전거 맵매칭은 Mac이 저장한 원시 GPS로 Mac에서 돈다. OSRM과 통신하는 Pi
+코드는 없다.
 
-On an ARM64 Pi with the documented dependencies:
+## 빌드, 테스트, 패키지
+
+문서에 적힌 의존성을 갖춘 ARM64 Pi에서:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -37,90 +39,89 @@ make test-sensors
 make test-package
 ```
 
-`make package-sensors` also works on the Mac. It creates the source bundle
-`dist/argos-pi-sensors.tar.gz` using
-[`config/sensors-package.files`](config/sensors-package.files).
-It contains no recordings, credentials, build caches, camera/video apps,
-or dashboards. It is not a Pi OS image;
-system dependencies and per-device configuration are separate.
+`make package-sensors`는 Mac에서도 동작한다.
+[`config/sensors-package.files`](config/sensors-package.files)를 써서 소스 번들
+`dist/argos-pi-sensors.tar.gz`를 만든다.
+녹화 데이터, 자격 증명, 빌드 캐시, 카메라·영상 앱,
+대시보드는 들어 있지 않다. Pi OS 이미지가 아니다.
+시스템 의존성과 장치별 설정은 따로 다룬다.
 
-## Read-only CLI
+## 읽기 전용 CLI
 
-Build `argosctl` with `make cli` and test with `make test-cli`. On the Pi,
-`./cli/build/argosctl status --json` collects services, sensor freshness, storage
-and publishing state; `doctor` adds diagnostic evidence. Discover all commands
-with `schema --json`. The Mac launcher in the parent workspace supports
-`argosctl --host pi0805 status --json` over Tailscale SSH. See
-[the CLI contract and installation guide](cli/README.md).
+`make cli`로 `argosctl`을 빌드하고 `make test-cli`로 테스트한다. Pi에서
+`./cli/build/argosctl status --json`은 서비스, 센서 최신 여부, 저장 공간,
+발행 상태를 모은다. `doctor`는 진단 근거를 더한다. 모든 명령은
+`schema --json`으로 찾는다. 상위 작업 공간의 Mac 런처는 Tailscale SSH로
+`argosctl --host pi0805 status --json`을 지원한다.
+[CLI 계약과 설치 안내](cli/README.md)를 본다.
 
-## Layout
+## 구조
 
-| Path | Responsibility |
+| 경로 | 역할 |
 | --- | --- |
-| `src/` | All sensor C sources and one `Makefile`: the stream (`sensor_stream.c`, GPS, UWB, `lora_*`, `radar_*`), `find-modules`, `uwb-sensor` and the tests. See [src/README.md](src/README.md) |
-| `src/tests/`, `src/fixtures/` | Native sensor tests and the one test fixture |
-| `cli/` | `argosctl`, read-only inspection ([details](cli/README.md)) |
-| `gps-logger/run-gpsd` | Launcher used by `argos-gpsd.service` |
-| `watchdog/` | Temporary per-minute sensor auto-recovery ([details](watchdog/README.md)) |
-| `config/systemd/` | Canonical sensor service templates |
-| `config/pi0805/` | Hardware-specific overrides and boot settings |
-| `docs/` | Deployment, wiring and verification; `docs/history/` holds dated notes that are no longer instructions |
+| `src/` | 모든 센서 C 소스와 `Makefile` 하나: 스트림(`sensor_stream.c`, GPS, UWB, `lora_*`, `radar_*`), `find-modules`, `uwb-sensor`, 테스트. [src/README.md](src/README.md) 참고 |
+| `src/tests/`, `src/fixtures/` | 네이티브 센서 테스트와 테스트 fixture 하나 |
+| `cli/` | `argosctl`, 읽기 전용 점검 ([자세히](cli/README.md)) |
+| `gps-logger/run-gpsd` | `argos-gpsd.service`가 쓰는 런처 |
+| `watchdog/` | 임시로 쓰는 1분 간격 센서 자동 복구 ([자세히](watchdog/README.md)) |
+| `config/systemd/` | 기준이 되는 센서 서비스 템플릿 |
+| `config/pi0805/` | 하드웨어별 재정의와 부팅 설정 |
+| `docs/` | 배포, 배선, 검증. `docs/history/`에는 더 이상 지침이 아닌 날짜별 기록이 있다 |
 
-Every C source and header sits directly in `src/`. The root Makefile drives
-both build files. The earlier standalone protobuf dry-run program, its
-simulator, the Pi-side OSRM client and the vendored Tailscale library were
-removed on 2026-10-12; the last commit containing them is `2a47ddc`.
+모든 C 소스와 헤더는 `src/` 바로 아래에 있다. 루트 Makefile이
+두 빌드 파일을 모두 돌린다. 예전의 독립 protobuf 시험 실행 프로그램, 그
+시뮬레이터, Pi 쪽 OSRM 클라이언트, vendored Tailscale 라이브러리는
+2026-10-12에 제거되었다. 이들을 포함한 마지막 커밋은 `2a47ddc`다.
 
-GPSD owns the GPS UART and the stream owns the USB UWB adapter, retaining only
-its latest reading in RAM. Database files left by the removed recorder
-(`src/gps.db`, `~/.local/share/argos-jetstream/`, `~/.local/share/argos-gps-matcher/`)
-are old data; delete them only with the owner's go-ahead.
+GPSD가 GPS UART를 맡고, 스트림이 USB UWB 어댑터를 맡으며 최신 측정값만
+RAM에 둔다. 제거된 기록기가 남긴 데이터베이스 파일
+(`src/gps.db`, `~/.local/share/argos-jetstream/`, `~/.local/share/argos-gps-matcher/`)은
+예전 데이터다. 소유자의 허락이 있을 때만 지운다.
 
-One process, `argos-sensor-stream` (`argos-jetstream.service`), runs every
-sensor on its own thread: GPS from GPSD, UWB, the LoRa radio and the optional
-BLE rear radar. They share their latest readings in memory, and the stream
-writes one status snapshot, `/run/user/<uid>/argos-stream/status.json`. It is
-Only GPS is required. UWB and LoRa are optional: each thread opens its own
-device and retries every second when it is missing or stops answering, without
-stopping the stream. A LoRa module reset is answered by configuring the radio
-again. The radar is optional (`RADAR_ADDRESS`) and
-reconnects on its own. The phone's own GPS remains the primary position
-source; the Pi's sensors add to it.
+프로세스 하나, `argos-sensor-stream`(`argos-jetstream.service`)이 모든
+센서를 각자의 스레드에서 돌린다. GPSD의 GPS, UWB, LoRa 무선기, 선택 사항인
+BLE 후방 레이더다. 이들은 최신 측정값을 메모리에서 공유하고, 스트림은
+상태 스냅샷 하나 `/run/user/<uid>/argos-stream/status.json`을 쓴다.
+GPS만 필수다. UWB와 LoRa는 선택 사항이다. 각 스레드는 자기 장치를 열고,
+장치가 없거나 응답을 멈추면 스트림을 멈추지 않고 1초마다 다시 시도한다.
+LoRa 모듈이 리셋되면 무선기를 다시 설정한다. 레이더는 선택 사항이며(`RADAR_ADDRESS`)
+스스로 다시 연결한다. 기본 위치 소스는 여전히 폰 자체의 GPS이고, Pi의 센서는
+이를 보완한다.
 
-The camera, video and vision code, the old Python GPS logger, dashboard
-archives and STM32 LoRa field-test tools have been removed; `gps-logger/` keeps only the
-packaged GPSD launcher and local recordings. Host deployment/orchestration remains outside this repository.
+카메라, 영상, 비전 코드, 예전 Python GPS 로거, 대시보드
+보관본, STM32 LoRa 현장 시험 도구는 제거되었다. `gps-logger/`에는
+패키지에 들어가는 GPSD 런처와 로컬 녹화 데이터만 남았다. 호스트 배포·오케스트레이션은 이 저장소 밖에 있다.
 
-## Refactor boundaries
+## 리팩터링 범위
 
-This pass removes generated sensor recordings from Git tracking, consolidates
-service templates, and defines a tested package boundary. It does not delete
-local recordings or change database schemas. Both Pis run the native C radar
-receiver ([details](docs/REAR-RADAR.md)). The paired [LoRa GPS exchange](docs/LORA.md) uses C on both
-Pis: one-way since 2026-10-12, rider 1 sends and rider 2 listens, without acknowledgments.
+이번 작업은 생성된 센서 녹화 데이터를 Git 추적에서 빼고, 서비스 템플릿을
+통합하고, 테스트된 패키지 경계를 정한다. 로컬 녹화 데이터를 지우거나
+데이터베이스 스키마를 바꾸지는 않는다. 두 Pi 모두 네이티브 C 레이더
+수신기를 돌린다([자세히](docs/REAR-RADAR.md)). 짝을 이룬 [LoRa GPS 교환](docs/LORA.md)은 두
+Pi 모두 C로 돈다. 2026-10-12부터 단방향이며, 라이더 1이 보내고 라이더 2가 받고, 확인 응답은 없다.
 
-Pre-merge backups remain under
-`~/.local/share/argos-backups/consolidation-20261008/` on pi0805. The SQLite
-recorder, forwarder and matcher sources were last present at commit `ae756f6`.
+병합 전 백업은 pi0805의
+`~/.local/share/argos-backups/consolidation-20261008/` 아래에 남아 있다. SQLite
+기록기, 포워더, 매처 소스가 마지막으로 있던 커밋은 `ae756f6`이다.
 
-## Open items
+## 남은 일
 
-Carried over from the 2026-10-12 handoff
-([archived copy](docs/history/HANDOFF-2026-10-12.md)); none has been rechecked
-on the devices since.
+2026-10-12 인수인계에서 넘어온 항목이다
+([보관본](docs/history/HANDOFF-2026-10-12.md)). 그 뒤로 장치에서 다시 확인한
+항목은 없다.
 
-- Stored coordinates and Mac-side matching are unverified with a real fix:
-  both Pis have only reported `no_fix` indoors.
-- The old data on pi0805 (`src/gps.db`,
+- 저장된 좌표와 Mac 쪽 매칭은 실제 fix로 검증되지 않았다.
+  두 Pi 모두 실내에서 `no_fix`만 보고했다.
+- pi0805의 예전 데이터(`src/gps.db`,
   `~/.local/share/argos-jetstream/outbox.sqlite3`,
-  `~/.local/share/argos-gps-matcher/`) and the disabled `gps-sensor-gpsd`,
-  `argos-gps-live` and `argos-gps-matcher` units are gone from both Pis
-  (checked 2026-10-12).
-- Left on purpose: `gps-logger/data` (old recordings).
-- `video-relay/` and `vision-telemetry/` were removed from this repository on
-  2026-10-12 as unused; the source is in Git history. The same day
-  `argos-vision-receiver` (pi0805) and `mediamtx` (both Pis) were stopped and
-  uninstalled from the devices; the receiver's counts database was not kept.
-- The token from the deleted `iphone-stream-ai/private.json` is still in Git
-  history.
-- pi0805 has no RTC: timestamps right after boot are wrong until time sync.
+  `~/.local/share/argos-gps-matcher/`)와 비활성화된 `gps-sensor-gpsd`,
+  `argos-gps-live`, `argos-gps-matcher` 유닛은 두 Pi에서 모두 사라졌다
+  (2026-10-12 확인).
+- 일부러 남겨 둔 것: `gps-logger/data`(예전 녹화 데이터).
+- `video-relay/`와 `vision-telemetry/`는 쓰이지 않아 2026-10-12에 이 저장소에서
+  제거되었다. 소스는 Git 기록에 있다. 같은 날
+  `argos-vision-receiver`(pi0805)와 `mediamtx`(두 Pi 모두)를 장치에서 멈추고
+  제거했다. 수신부의 개수 데이터베이스는 보관하지 않았다.
+- 삭제된 `iphone-stream-ai/private.json`의 토큰이 아직 Git
+  기록에 남아 있다.
+- pi0805에는 RTC가 없다. 부팅 직후의 타임스탬프는 시간 동기화 전까지 틀리다.

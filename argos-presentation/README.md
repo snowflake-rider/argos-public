@@ -1,5 +1,7 @@
 # argos-presentation
 
+**한국어** · [English](README.en.md)
+
 Argos 발표용 슬라이드와 질의응답(Q&A defense) 준비 문서.
 
 | 경로 | 내용 |
