@@ -1,0 +1,59 @@
+# argosctl Mac launcher
+
+[한국어](README.md) · **English**
+
+Runs the native Argos inspection command through SSH over Tailscale. Requires
+Python 3.11+ and SSH; uses only the Python standard library. The checkout must
+retain the sibling `devices/pi/cli/schema.json`. No Python is deployed to the Pi.
+
+From the Argos workspace:
+
+```sh
+tools/argosctl/argosctl schema --json
+tools/argosctl/argosctl --host pi0805 status --json
+tools/argosctl/argosctl --host pi0805 doctor --json
+tools/argosctl/argosctl --host pi0805 sensors list --json
+tools/argosctl/argosctl --host pi0805 sensors latest gps --json
+tools/argosctl/argosctl --host pi0805 logs radar --since 5m --limit 50 --json
+```
+
+Build the Pi components first with `make cli` in `argos-pi`; see the native
+`devices/pi/cli/README.md` for the complete contract and limitations. The default
+remote helper is `$HOME/argos-pi/cli/build/argosctl`. `--remote-bin` can select
+another absolute helper path. Source data and its discovery companion default
+to `$HOME/argos-pi`; use `--root` to select another absolute path on
+the Pi. The launcher does not upload files, build code or manage services.
+
+For a convenient `argosctl` command, symlink this executable into a directory
+already on PATH (e.g. `~/.local/bin`) after checking the name is unused. Symlinks
+are supported; the launcher resolves its actual source location.
+
+`pi0805`, `pi2304` and `pi2305` retain their existing SSH aliases for user/key selection and
+pin their documented `<hostname>.example-tailnet.ts.net`
+destinations, so they work without asking the Tailscale CLI.
+Other devices must resolve
+unambiguously through `tailscale status --json` to a Tailscale IP. There is no
+LAN fallback. SSH requires an existing trusted host key and key authentication;
+it will not prompt, accept new host keys, run configured local commands, reuse
+multiplexed connections, or enable configured forwards/proxies. `schema` is
+always local and does not connect even if `--host` is supplied.
+
+JSON is the default, including errors. Native exit 0/1/2 is preserved; host
+transport/helper/protocol failures use exit 3. `ok` describes collection success,
+not sensor health. No remote action is automatically retried. SSH receives up
+to 8 seconds to connect, with a total native-budget-plus-10-second host deadline.
+Remote stdout is capped at 2 MiB and raw SSH stderr is not exposed in JSON.
+
+Tests from the workspace root:
+
+```sh
+make -C argos-pi test-cli
+python3 -m unittest discover -s tools/argosctl/tests -v
+```
+
+Tests use mock transports; no live SSH connection is required. They cover one-request SSH dispatch, safe quoting, tailnet selection,
+argument validation before network access, time/output bounds, partial failures,
+JSON protocol validation, and schema agreement with the native helper.
+
+For development, `--local-bin /absolute/path/to/argosctl` runs the native helper
+locally. Host fixture tests belong here, outside the Pi deployment package.

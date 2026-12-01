@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Read-only Argos CLI launcher. All Pi-side inspection is native C."""
+
+import argparse
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import selectors
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+VERSION = "0.1.0"
+WORKSPACE = Path(__file__).resolve().parents[2]
+CONTRACT = WORKSPACE / "devices/pi/cli/schema.json"
+PINNED_HOSTS = {"pi0805": "pi0805.example-tailnet.ts.net", "pi2304": "pi2304.example-tailnet.ts.net", "pi2305": "pi2305.example-tailnet.ts.net"}
+OUTPUT_LIMIT = 2 * 1024 * 1024
+
+
+class CLIError(Exception):
+    def __init__(self, code, message, exit_code=3):
+        super().__init__(message)
+        self.code, self.exit_code = code, exit_code
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise CLIError("INVALID_ARGUMENT", message, 2)
+
+
+def envelope(command, device, data=None, error=None):
+    return {
+        "schema_version": 1, "version": VERSION, "command": command,
+        "device": device, "observed_at_ms": time.time_ns() // 1_000_000,
+        "ok": error is None, "data": data,
+        "errors": [] if error is None else [{
+            "component": "arguments" if error.exit_code == 2 else "transport",
+            "code": error.code, "message": str(error),
+        }],
+    }
+
+
+def run_bounded(argv, timeout, max_bytes=OUTPUT_LIMIT):
+    """Bound output and time; never expose raw subprocess stderr/credentials."""
+    try:
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, start_new_session=True)
+    except OSError as exc:
+        raise CLIError("COMMAND_UNAVAILABLE", "Required executable is unavailable; check CLI, SSH and Tailscale installation.") from exc
+    chunks, size = [], 0
+    deadline = time.monotonic() + timeout
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ, True)
+            selector.register(process.stderr, selectors.EVENT_READ, False)
+            while selector.get_map() or process.poll() is None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise CLIError("TIMEOUT", "Command exceeded its time budget; no operation was retried.")
+                for key, _ in selector.select(min(remaining, 0.1)):
+                    block = os.read(key.fileobj.fileno(), 65536)
+                    if not block:
+                        selector.unregister(key.fileobj)
+                    elif key.data:
+                        size += len(block)
+                        if size > max_bytes:
+                            raise CLIError("OUTPUT_LIMIT", "Command exceeded its output limit; reduce --limit or --since.")
+                        chunks.append(block)
+            return process.wait(), b"".join(chunks)
+    finally:
+        # Also clean up descendants if an exited child left its pipes open.
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait()
+        process.stdout.close()
+        process.stderr.close()
+
+
+def decode_json(raw):
+    def invalid_constant(_):
+        raise ValueError("non-finite JSON number")
+    try:
+        return json.loads(raw, parse_constant=invalid_constant)
+    except (ValueError, UnicodeError, RecursionError) as exc:
+        raise CLIError("INVALID_RESPONSE", "Expected valid JSON; rebuild the native helper from this release.") from exc
+
+
+def tailnet_destination(host, run=run_bounded):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,252}", host):
+        raise CLIError("INVALID_ARGUMENT", "--host must be an SSH alias or Tailscale name/IP without shell syntax.", 2)
+    if host in PINNED_HOSTS:
+        return PINNED_HOSTS[host]
+    if host.rstrip(".") in PINNED_HOSTS.values():
+        return host.rstrip(".")
+    executable = shutil.which("tailscale")
+    if not executable:
+        app = Path("/Applications/Tailscale.app/Contents/MacOS/Tailscale")
+        executable = str(app) if app.is_file() else "tailscale"
+    code, raw = run([executable, "status", "--json"], 3)
+    if code:
+        raise CLIError("TAILSCALE_UNAVAILABLE", "Cannot resolve this device through Tailscale. There is no LAN fallback.")
+    status = decode_json(raw)
+    if not isinstance(status, dict) or status.get("BackendState") != "Running":
+        raise CLIError("TAILSCALE_UNAVAILABLE", "Tailscale must be running and authenticated.")
+    peers = status.get("Peer", {})
+    if not isinstance(peers, dict):
+        raise CLIError("INVALID_RESPONSE", "Tailscale returned an invalid peer inventory.")
+    matches = []
+    for peer in peers.values():
+        if not isinstance(peer, dict):
+            continue
+        dns = peer.get("DNSName", "")
+        name = peer.get("HostName", "")
+        ips = peer.get("TailscaleIPs", [])
+        if not isinstance(dns, str) or not isinstance(name, str) or not isinstance(ips, list):
+            continue
+        names = [name, dns.rstrip("."), dns.split(".")[0], *ips]
+        if host.rstrip(".").lower() not in [n.lower() for n in names if isinstance(n, str)]:
+            continue
+        for candidate in ips:
+            try:
+                address = ipaddress.ip_address(candidate)
+                network = ipaddress.ip_network("100.64.0.0/10" if address.version == 4 else "fd7a:115c:a1e0::/48")
+                if address in network:
+                    matches.append(str(address))
+                    break
+            except (ValueError, TypeError):
+                continue
+    if len(matches) != 1:
+        raise CLIError("DEVICE_UNRESOLVED", "Device is absent or ambiguous in the Tailscale peer inventory; use its exact name or IP.")
+    return matches[0]
+
+
+def ssh_argv(host, destination, forwarded, remote_bin=None):
+    executable = shlex.quote(remote_bin) if remote_bin else '"$HOME/argos-pi/cli/build/argosctl"'
+    remote_command = "exec " + executable + " " + shlex.join(forwarded)
+    options = [
+        "BatchMode=yes", "StrictHostKeyChecking=yes", "UpdateHostKeys=no",
+        "ConnectTimeout=8", "ConnectionAttempts=1", "ProxyCommand=none", "ProxyJump=none",
+        "ControlMaster=no", "ControlPath=none", "ClearAllForwardings=yes",
+        "PermitLocalCommand=no", "RemoteCommand=none", "LogLevel=ERROR",
+        "ServerAliveInterval=3", "ServerAliveCountMax=2", "HostName=" + destination,
+    ]
+    argv = ["ssh", "-T"]
+    for option in options:
+        argv.extend(["-o", option])
+    return [*argv, host, remote_command]
+
+
+def bounded_integer(minimum, maximum):
+    def convert(value):
+        if not re.fullmatch(r"[0-9]+", value):
+            raise argparse.ArgumentTypeError("expected a positive decimal integer")
+        number = int(value)
+        if not minimum <= number <= maximum:
+            raise argparse.ArgumentTypeError(f"expected an integer from {minimum} through {maximum}")
+        return number
+    return convert
+
+
+def absolute_path(value):
+    if not value.startswith("/") or len(value.encode()) >= 3968 or "\x00" in value:
+        raise argparse.ArgumentTypeError("expected an absolute path shorter than 3968 bytes")
+    return value
+
+
+def parser():
+    p = Parser(prog="argosctl", allow_abbrev=False, description="Read-only Argos Pi inspection; JSON by default.",
+               epilog="Commands: status; doctor; sensors list; sensors latest gps|uwb|radar|lora; logs COMPONENT; schema.")
+    targets = p.add_mutually_exclusive_group()
+    targets.add_argument("--host", help="SSH alias or Tailscale name/IP")
+    targets.add_argument("--local-bin", type=absolute_path, help="explicit local native helper")
+    p.add_argument("--remote-bin", type=absolute_path, help="absolute helper path on the Pi")
+    p.add_argument("--json", action="store_true", help="JSON output (already the default)")
+    p.add_argument("--timeout-ms", type=bounded_integer(100, 60000), default=10000)
+    p.add_argument("--root", type=absolute_path, help="absolute project path on the Pi")
+    p.add_argument("--profile", choices=["pi0805", "pi2304", "pi2305"])
+    p.add_argument("--since", help="logs only: positive s/m/h/d duration, at most 7 days")
+    p.add_argument("--limit", type=bounded_integer(1, 1000), help="logs only; default 50")
+    p.add_argument("--version", action="version", version=VERSION)
+    p.add_argument("command", nargs="*")
+    return p
+
+
+def validate_command(args, contract):
+    for entry in sorted(contract["commands"], key=lambda e: -len(e["name"].split())):
+        words = entry["name"].split()
+        if args.command[:len(words)] != words:
+            continue
+        values = args.command[len(words):]
+        parameters = entry["arguments"]
+        if len(values) != len(parameters) or any(v not in spec["enum"] for v, spec in zip(values, parameters)):
+            break
+        command = entry["name"]
+        if command != "logs" and (args.since is not None or args.limit is not None):
+            raise CLIError("INVALID_ARGUMENT", "--since and --limit are only valid for logs.", 2)
+        if args.since:
+            match = re.fullmatch(r"([0-9]{1,6})([smhd])", args.since)
+            if not match or not 1 <= int(match[1]) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[match[2]] <= 604800:
+                raise CLIError("INVALID_ARGUMENT", "--since must be a positive s/m/h/d duration of at most 7 days.", 2)
+        if args.remote_bin and not args.host:
+            raise CLIError("INVALID_ARGUMENT", "--remote-bin requires --host.", 2)
+        return command
+    raise CLIError("INVALID_ARGUMENT", "Unknown command or invalid arguments. Run argosctl schema --json.", 2)
+
+
+def validate_response(response, command, code):
+    expected = {"schema_version", "version", "command", "device", "observed_at_ms", "ok", "data", "errors"}
+    valid = isinstance(response, dict) and set(response) == expected
+    if valid:
+        valid = (type(response["schema_version"]) is int and response["schema_version"] == 1
+                 and isinstance(response["version"], str) and response["command"] == command
+                 and isinstance(response["device"], str) and type(response["observed_at_ms"]) is int
+                 and type(response["ok"]) is bool and isinstance(response["data"], (dict, type(None)))
+                 and isinstance(response["errors"], list) and code in (0, 1, 2))
+    if valid:
+        valid = all(isinstance(e, dict) and set(e) == {"component", "code", "message"}
+                    and all(isinstance(v, str) for v in e.values()) for e in response["errors"])
+        valid = valid and response["ok"] == (code == 0) and bool(response["errors"]) == (code != 0)
+    if not valid:
+        raise CLIError("INVALID_RESPONSE", "Helper response does not match schema version 1 or its exit status; rebuild the helper.")
+
+
+def execute(args, contract, run=run_bounded):
+    command = validate_command(args, contract)
+    if command == "schema":
+        return 0, envelope(command, "local", contract)
+    if not args.host and not args.local_bin:
+        raise CLIError("INVALID_ARGUMENT", "Select a Pi with --host, or use --local-bin for local development.", 2)
+    forwarded = [*args.command, "--json", "--timeout-ms", str(args.timeout_ms)]
+    for key in ("root", "profile", "since", "limit"):
+        value = getattr(args, key)
+        if value is not None:
+            forwarded.extend(["--" + key, str(value)])
+    if args.host:
+        destination = tailnet_destination(args.host, run)
+        argv = ssh_argv(args.host, destination, forwarded, args.remote_bin)
+        timeout = args.timeout_ms / 1000 + 10
+    else:
+        argv, timeout = [args.local_bin, *forwarded], args.timeout_ms / 1000 + 2
+    code, raw = run(argv, timeout)
+    if code in (126, 127):
+        raise CLIError("HELPER_UNAVAILABLE", "Native helper is missing or not executable. Build argos-pi/cli on the Pi, or set --remote-bin.")
+    if code == 255:
+        raise CLIError("SSH_FAILED", "SSH connection or authentication failed. Check Tailscale, the SSH alias and its known host key.")
+    response = decode_json(raw)
+    validate_response(response, command, code)
+    return code, response
+
+
+def main(argv=None):
+    args, command, device = None, "", "local"
+    try:
+        args = parser().parse_intermixed_args(argv)
+        device = args.host or "local"
+        command = " ".join(args.command[:2]) if args.command[:1] == ["sensors"] else " ".join(args.command[:1])
+        try:
+            contract = json.loads(CONTRACT.read_text())
+        except (OSError, ValueError) as exc:
+            raise CLIError("CONTRACT_UNAVAILABLE", "Cannot read devices/pi/cli/schema.json beside this workspace launcher.") from exc
+        code, response = execute(args, contract)
+    except CLIError as error:
+        code, response = error.exit_code, envelope(command, device, error=error)
+    except KeyboardInterrupt:
+        error = CLIError("INTERRUPTED", "Inspection was interrupted.")
+        code, response = 3, envelope(command, device, error=error)
+    print(json.dumps(response, separators=(",", ":"), allow_nan=False))
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

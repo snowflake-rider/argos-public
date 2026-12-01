@@ -17,4 +17,4 @@ build/
 
 # Tool caches and generated audio
 /.cloudflare/
-/temp/qwen-tts-lab/outputs/
+/experiments/qwen-tts-lab/outputs/

@@ -1,0 +1,3 @@
+# The API's tests also import the ingest package (shared wire format and SQL fixtures).
+-r requirements.txt
+-r ../ingest/requirements.txt

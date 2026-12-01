@@ -1,0 +1,80 @@
+{
+  "name": "argos-sensor-sim",
+  "version": "0.1.0",
+  "schema_version": 1,
+  "synthetic": true,
+  "default_command": "run (all sensors for 10 seconds)",
+  "commands": {
+    "schema": "Print this contract as JSON.",
+    "sensors": "List the five sensors, default sampling intervals and units.",
+    "scenarios": "List supported scenarios and their descriptions.",
+    "sample": "One snapshot; --at SECONDS --seed N --epoch-ms MS --scenario NAME --sensors CSV; --api projects HTTP payloads, /sim/phone included.",
+    "run": "NDJSON readings at independent sensor cadences; --duration SECONDS (default 10, 0 until stopped), --fast skips waiting.",
+    "serve": "Foreground HTTP server; --host 127.0.0.1 --port 28766 by default, 0 chooses an available port. First stdout line is server.ready. --phone-udp IPV4:PORT also sends the Pi's phone feed as UDP datagrams to loopback or a Tailscale address.",
+    "status": "GET /sim/status from --url http://127.0.0.1:28766.",
+    "scenario": "POST /sim/control to select a named scenario on the running server. Elapsed time, position and run ID continue.",
+    "restart": "POST /sim/restart on the running server: riders return to the start of the route; timestamps carry on."
+  },
+  "shared_options": {
+    "seed": "Integer 0..4294967295, default 1; controls bounded measurement noise independently of read order.",
+    "epoch_ms": "Sample defaults to 1700000000000; run and serve default to current Unix milliseconds.",
+    "run_id": "1..36 letters, digits, underscores or hyphens; sample defaults to sample, streaming/server commands to a fresh UUID.",
+    "rider_id": "1 or 2, default 1; peer is the other rider. Rider 2 is 32 m ahead of rider 1 along the same route.",
+    "speed_kmh": "0..60, default 18, constant. 0 simulates stopped riders.",
+    "once": "Flag. Riders stop at the end of the route; by default they ride it out and back without end.",
+    "namespace": "Default sim.argos. Prefix of each reading's subject label. Must start sim. and contain literal tokens; production argos subjects cannot be selected.",
+    "json": "Accepted for explicitness; JSON is already the default. Help is text."
+  },
+  "route": "argos_sensor_sim/ilsan.geojson: 76 points of an OSRM bike route through Ilsan Lake Park, 1189.5 m, from 37.650984,126.770795 to 37.657503,126.766874. Positions are interpolated along it; no routing service is called.",
+  "sensors": {
+    "gps": {"hz": 1, "suffix": "gps.live", "contract": "The GPS reading of devices/pi/src/sensor_stream.c gps_payload(): event_id, rider_id, device, session, sequence, synthetic, fix_valid, received_at_ms, ts_ms, latitude, longitude, altitude_m, speed_kmh, course_deg, satellites_used, fix_quality, hdop, plus the simulator's connected flag. Invalid fixes have null coordinates and measurements.", "units": {"latitude": "degrees", "longitude": "degrees", "altitude_m": "m", "speed_kmh": "km/h", "course_deg": "degrees", "ts_ms": "Unix ms"}},
+    "uwb": {"hz": 2, "suffix": "uwb.range", "contract": "Pi uwb_range recorder fields plus status and sample_age_s. Scalar range only, no invented bearing.", "units": {"distance_m": "m", "snr_db": "dB"}},
+    "radar": {"hz": 5, "suffix": "rear-radar.latest", "contract": "Pi /v1/rear-radar snapshot. LD2451 integer target fields and Pi warning thresholds; unavailable warning UNKNOWN, targets empty and count null.", "units": {"distance_m": "m", "speed_kmh": "relative km/h", "angle_deg": "degrees", "ttc_seconds": "s"}},
+    "lora": {"hz": 0.2, "suffix": "lora.received", "contract": "Pi lora_uart.py parsed D,sequence,temperature,humidity,brightness packet fields plus availability. Does not transmit radio packets.", "units": {"temperature_c": "C", "humidity_percent": "percent", "brightness_percent": "percent", "rssi_dbm": "dBm", "snr_reported": "unscaled module integer"}},
+    "vision": {"hz": 2, "suffix": "vision.counts", "contract": "Pi vision /latest shape. counts contains argos.Counts fields, source_kind=validation. JSON projection only; does not send protobuf to the real receiver.", "units": {"humans": "per-frame count", "cars": "per-frame count", "bikes": "bicycles plus motorcycles", "inference_ms": "ms", "processing_fps": "frames/s"}}
+  },
+  "event_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": ["schema_version", "type", "synthetic", "run_id", "sensor", "rider_id", "sequence", "elapsed_ms", "sampled_at_ms", "scenario", "subject", "data"],
+    "additionalProperties": false,
+    "properties": {
+      "schema_version": {"const": 1}, "type": {"const": "sensor.reading"}, "synthetic": {"const": true},
+      "run_id": {"type": "string"}, "sensor": {"enum": ["gps", "uwb", "radar", "lora", "vision"]},
+      "rider_id": {"enum": [1, 2]}, "sequence": {"type": "integer", "minimum": 1},
+      "elapsed_ms": {"type": "integer", "minimum": 0}, "sampled_at_ms": {"type": "integer", "minimum": 0},
+      "scenario": {"type": "string"}, "subject": {"type": "string", "pattern": "^sim\\."},
+      "data": {"type": "object", "required": ["synthetic"], "properties": {"synthetic": {"const": true}}}
+    }
+  },
+  "http": {
+    "authentication": "Bearer token from ARGOS_SIM_TOKEN; loopback-only default argos-simulation-only. Set a custom token for non-loopback binding.",
+    "GET /v1/state": "iOS PiState with mode GPS and synthetic=true; fresh fix and timestamp flags follow the current scenario.",
+    "GET /v1/rear-radar": "iOS RearRadarSnapshot with production warning/freshness semantics.",
+    "GET /v1/team": "iOS TeamSnapshot; members visible while a sharing lease is active.",
+    "POST /v1/team": "Body {session: string, sequence: nonnegative integer, enabled: boolean}; lease 15 seconds. Increasing sequences only; duplicate requests do not renew expired leases.",
+    "GET /sim/phone": "iOS SimulatedPhoneLocation: {synthetic, timestamp (Unix s), fix_valid, lat, lon, speed_mps, horizontal_accuracy (m), course_deg} at the local rider's position, 1 Hz. fix_valid is false only in phone-gps-loss; it stays reachable while offline.",
+    "GET /sim/sensors": "All five sensors in one snapshot.",
+    "GET /sim/uwb": "Raw UWB snapshot.",
+    "GET /sim/lora": "LoRa snapshot.",
+    "GET /sim/vision": "Vision count snapshot.",
+    "GET /sim/status": "Run ID, elapsed time, scenario, active_scenario, sharing, route, distance_m, speed_kmh, loop and request counters.",
+    "POST /sim/control": "Body {scenario: string}; same operation as the scenario CLI command. Replies {ok, synthetic, scenario}.",
+    "POST /sim/restart": "Riders return to the start of the route; timestamps continue. Same operation as the restart CLI command.",
+    "offline": "While the active scenario is offline every /v1/ route returns 503; /sim/ routes keep answering."
+  },
+  "phone_feed": {
+    "transport": "UDP datagrams to serve --phone-udp; off unless set. The iOS app listens on port 8770. Radar twice a second, GPS, UWB and LoRa once a second; nothing while offline, no UWB datagram without a range.",
+    "envelope": "{v:1, kind:gps|uwb|radar|lora, device:pi0805|pi2305 (rider 1|2), rider_id, session:run_id, seq, sent_at_ms, body} as in devices/pi/docs/STREAM.md.",
+    "body": "gps: exactly the Pi's GPS body, that is the GPS reading plus receiver_reporting, without connected and without the measurements (altitude_m, speed_kmh, course_deg, hdop) an invalid fix does not have. uwb: sequence, peer_address, received_at_ms, distance_m. radar: the radar reading without receiver diagnostics. lora: connected, received_at_ms, fix_valid and, with a peer fix, latitude, longitude, fix_at_ms."
+  },
+  "semantics": {
+    "stdout": "JSON/NDJSON only, no progress banners. run writes one record per sensor tick, ordered by time then sensor list order; no summary line.",
+    "stderr": "Errors are JSON {schema_version, ok:false, error:{code,message}}. No tokens are printed.",
+    "exit_codes": {"0": "Completed or stopped with SIGINT/SIGTERM/closed stdout", "2": "Invalid arguments", "3": "Transport failure"},
+    "timing": "Timestamps are Unix milliseconds except iOS timestamps (seconds), LoRa time (UTC ISO8601), and durations explicitly suffixed _s/_seconds. duration endpoint excluded. --fast preserves simulation time, not wall time.",
+    "missing": "Null is unavailable. Zero is a valid speed, distance or count; fresh empty radar frames are SAFE. sampled_at_ms is the scheduled tick; unavailable data does not claim a successful measurement.",
+    "subject": "Each reading is labelled sim.argos.riderN.<suffix>. The label is not published anywhere: the CLI has no NATS client.",
+    "scope": "Host simulation only. No serial/BLE access, GPSD writes, production DB writes, radio setup, iPhone CoreLocation injection, historical GPS protobuf batches, OSRM matching, or video generation. No NATS publishing. Subject labels are simulator names, not claims of existing Pi publishers."
+  }
+}

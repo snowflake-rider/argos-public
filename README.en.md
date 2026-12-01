@@ -72,37 +72,62 @@ The Pi only sends. Everything that stores or serves data runs on the Mac.
 > history, and personal emails and the tailnet name were replaced with example values.
 > Some record files that the docs point to are therefore not in this repository.
 
-Every component lives in this one repository. The former separate `argos-*`
-repositories were moved into these folders with their commit history and the original repositories were removed.
+Every component lives in this one repository, grouped by where it runs. The former
+separate `argos-*` repositories were moved in with their commit history and then removed.
 
-| Folder | What it is | Language |
-| --- | --- | --- |
-| [argos-pi/](argos-pi/) | Sensor stream, inspection CLI, watchdog | C |
-| [gps-api/](gps-api/) | Team location-sharing API on the Pi | Python |
-| [argos-ios/](argos-ios/) | iPhone app | Swift |
-| [argos-stm32/](argos-stm32/) | Indoor display firmware | C |
-| [argos-osrm/](argos-osrm/) | Korean bicycle routing engine | Lua |
-| [argos-esp32/](argos-esp32/) | Rear radar (LD2451) ESP32 firmware | C++ |
-| [argos-nano/](argos-nano/) | Jetson Nano YOLO object detection (Pi receiver removed on 2026-10-12) | Python |
-| [argos-webapp/](argos-webapp/) | Web app: route planning, live team GPS | TypeScript |
-| [argos-pi-dashboard/](argos-pi-dashboard/) | Pi Qt dashboard prototype | C++ |
-| [argos-presentation/](argos-presentation/) | Slides and Q&A preparation | HTML |
-| [mac-server/nats/](mac-server/nats/) · [ingest/](mac-server/ingest/) | Broker, GPS ingest, map matching | Python |
-| [mac-server/postgres/](mac-server/postgres/) | Database and schema | SQL |
-| [mac-server/api/](mac-server/api/) | Central API used by the phone | Python |
-| [mac-server/qwen-tts/](mac-server/qwen-tts/) | "Argos Doraemon" spoken ride summary | Python (MLX) |
-| [mac-server/reverse-geocoding/](mac-server/reverse-geocoding/) · [light/](mac-server/light/) | STM32 feed, light that turns on during a ride | Python |
+```text
+devices/        code that runs on the hardware
+  pi/             sensor stream, inspection CLI, watchdog (C)
+  pi-gps-api/     team location-sharing API on the Pi (Python)
+  esp32-radar/    rear radar (LD2451) firmware (C++)
+  stm32-display/  indoor display firmware (C)
+  jetson-vision/  Jetson Nano YOLO object detection (Python)
+apps/           what riders look at
+  ios/            iPhone app (Swift)
+  web/            route planning, live team GPS (TypeScript)
+  pi-dashboard/   Pi Qt dashboard prototype (C++)
+server/         services on the Mac
+  nats/ ingest/   broker, GPS ingest, map matching (Python)
+  postgres/       database and schema (SQL)
+  api/            central API used by the phone (Python)
+  osrm/           Korean bicycle routing engine (Lua)
+  qwen-tts/       "Argos Doraemon" spoken ride summary (Python, MLX)
+  reverse-geocoding/ light/   STM32 feed, ride light (Python)
+  grafana-cloud/ beszel/ network/ db-viewer/   monitoring and access
+tools/          checking and testing without hardware
+  argosctl/       read-only Pi inspection
+  sensor-sim/     Pi simulator for the phone
+  sim-stack/      the Mac pipeline in isolation
+  ble/            pins a Pi's rear-radar receiver to its device
+docs/           hardware/ (GPIO, RASPI, STM32), records/, presentation/
+experiments/    work that is not part of the running system
+```
 
-Checking and testing without hardware:
-[argosctl](mac-server/argosctl/) (read-only Pi inspection) ·
-[sim-stack](mac-server/sim-stack/) (runs the Mac pipeline in isolation) ·
-[argos-sensor-sim](mac-server/argos-sensor-sim/) (Pi simulator for the phone)
+| Group | README |
+| --- | --- |
+| Devices | [devices/](devices/README.en.md) |
+| Apps | [apps/](apps/README.en.md) |
+| Mac services | [server/](server/README.en.md) |
+| Tools | [tools/](tools/README.en.md) |
+
+## Building and testing
+
+`make test` runs every test suite that needs no hardware: the Pi C tests, the Python
+services and tools, and the web app. `make help` lists the targets, including
+`make ios` (simulator build) and `make check-links`. GitHub Actions runs the same
+targets on every push and pull request. See [CONTRIBUTING](CONTRIBUTING.en.md) for
+the layout rules.
+
+## License
+
+[Apache License 2.0](LICENSE).
 
 ## Documentation
 
 | Document | Contents |
 | --- | --- |
-| [mac-server/README.md](mac-server/README.en.md) | Start, stop and status commands for each Mac service |
-| [RASPI.md](RASPI.en.md) · [GPIO.md](GPIO.en.md) | Pi sensors and services, wiring |
-| [STM32.md](STM32.en.md) | STM32 firmware and display feed |
+| [server/README.md](server/README.en.md) | Start, stop and status commands for each Mac service |
+| [RASPI.md](docs/hardware/RASPI.en.md) · [GPIO.md](docs/hardware/GPIO.en.md) | Pi sensors and services, wiring |
+| [STM32.md](docs/hardware/STM32.en.md) | STM32 firmware and display feed |
+| [CONTRIBUTING](CONTRIBUTING.en.md) | Layout rules, tests, commits |
 | [AGENTS.md](AGENTS.md) | Working rules and database notes |

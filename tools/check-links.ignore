@@ -1,0 +1,25 @@
+# Link targets known to be absent from this public copy. tools/check-links.py skips them.
+# Remove an entry when its file is added back; never add one to hide a new broken link.
+
+# Recovery backups, logs and validation outputs were removed from the public history.
+server/backups/
+server/deployments/pi2305-20261012/build-tests.log
+docs/records/ingest/matched-validation/
+experiments/qwen-tts-lab/outputs/
+
+# Code that the presentation's Q&A notes (written at commit 83db76c) analyse,
+# removed from the system since: the webcam recorder, the ingest event path,
+# Pi-side match storage, and the Pi radar/UWB modules of the phone API.
+server/video-ingest/
+server/ingest/argos_ingest/events.py
+server/ingest/argos_ingest/match_store.py
+server/ingest/argos_ingest/matched.py
+server/ingest/tests/test_events.py
+server/ingest/tests/test_match_store.py
+devices/pi-gps-api/argos_gps/radar.py
+devices/pi-gps-api/argos_gps/uwb.py
+devices/pi-gps-api/tests/test_radar.py
+apps/ios/Sources/EmbeddingBridge.mm
+
+# Already broken in the original record: it points at a STM32.md beside the record.
+docs/records/history/STM32.md
