@@ -75,10 +75,10 @@ Keep this project available offline while serving routes.
 - `make backup-image` saves and checksums the pinned image in `artifacts/images/`.
 - `make restore-image` verifies and imports that archive into Docker.
 
-See [operations and rollback](docs/OPERATIONS.md) for service ownership, map
+See [operations and rollback](docs/OPERATIONS.en.md) for service ownership, map
 changes and the migration record. The map matcher that uses this engine runs
 on the Mac inside `argos-ingest`; its policy is documented in
-[mac-server/ingest/MATCHED.md](../mac-server/ingest/MATCHED.md).
+[mac-server/ingest/MATCHED.md](../mac-server/ingest/MATCHED.en.md).
 
 ## GPS fixture and comparison
 
@@ -95,7 +95,7 @@ node --test tests/fixture.test.mjs
 
 Without `--from-json`, the fixture is regenerated from this Mac's bicycle graph. `make-comparison.mjs` writes
 `validation/ilsan-gps-comparison.html` from the replay outputs described in
-[the fixture README](../argos-pi/src/fixtures/README.md). Browser checks
+[the fixture README](../argos-pi/src/fixtures/README.en.md). Browser checks
 in `tests/preview.cjs` need Playwright on the Mac. The fixture is synthetic and
 labelled; it contains no recorded GPS data.
 

@@ -233,8 +233,8 @@ int64_t lora_slot_wait(unsigned rider, int64_t now) {
 
 | 결정 | 버린 대안 | 이유 | 근거 코드 |
 | --- | --- | --- | --- |
-| 센서 4종을 한 프로세스, 스레드별로 | 센서마다 서비스 (`argos-lora.service`, `argos-rear-radar.service`) | 최신값을 메모리로 공유해 컴포넌트 사이 HTTP·상태 파일 폴링이 없고 GPSD 클라이언트가 하나만 돈다 ([STREAM.md:58](../../argos-pi/docs/STREAM.md#L58)) | [sensor_stream.c:352](../../argos-pi/src/sensor_stream.c#L352), 유닛의 `Conflicts=` [argos-jetstream.service:7](../../argos-pi/config/systemd/argos-jetstream.service#L7) |
-| 디스크 없이 RAM 큐만 | Pi 의 SQLite 기록기 + 전달기 | GPS 이력은 Mac PostgreSQL 이 보관한다. 문서는 "직접 스트림의 PostgreSQL 전달을 확인한 뒤 제거"라고만 적는다 ([STREAM.md:122](../../argos-pi/docs/STREAM.md#L122)). 그 밖의 동기(SD 수명 등)는 코드와 문서에서 확인하지 못함 | [sensor_stream.c:49](../../argos-pi/src/sensor_stream.c#L49) |
+| 센서 4종을 한 프로세스, 스레드별로 | 센서마다 서비스 (`argos-lora.service`, `argos-rear-radar.service`) | 최신값을 메모리로 공유해 컴포넌트 사이 HTTP·상태 파일 폴링이 없고 GPSD 클라이언트가 하나만 돈다 ([STREAM.md:58](../../argos-pi/docs/STREAM.en.md#L60)) | [sensor_stream.c:352](../../argos-pi/src/sensor_stream.c#L352), 유닛의 `Conflicts=` [argos-jetstream.service:7](../../argos-pi/config/systemd/argos-jetstream.service#L7) |
+| 디스크 없이 RAM 큐만 | Pi 의 SQLite 기록기 + 전달기 | GPS 이력은 Mac PostgreSQL 이 보관한다. 문서는 "직접 스트림의 PostgreSQL 전달을 확인한 뒤 제거"라고만 적는다 ([STREAM.md:122](../../argos-pi/docs/STREAM.en.md#L124)). 그 밖의 동기(SD 수명 등)는 코드와 문서에서 확인하지 못함 | [sensor_stream.c:49](../../argos-pi/src/sensor_stream.c#L49) |
 | 동기 발행, 머리 한 건씩 | 비동기 발행과 ack 콜백 | 순서 유지와 "ack 전에는 빼지 않는다"가 코드 몇 줄로 보장된다. 커밋 `32f0bdf` 가 쓰지 않던 비동기 설정을 제거했다 | [sensor_stream.c:598](../../argos-pi/src/sensor_stream.c#L598) |
 | 넘치면 새 메시지를 버림 | 오래된 것부터 덮어쓰기 | 발행자가 잡고 있는 머리를 생산자가 건드리지 않게 한다 (주석 [sensor_stream.c:114](../../argos-pi/src/sensor_stream.c#L114)) | [sensor_stream.c:120](../../argos-pi/src/sensor_stream.c#L120) |
 | `MsgId` 로 브로커 중복 제거 | 수신 측 해시 중복 제거 | 재전송이 같은 ID 를 쓰면 브로커의 중복 창이 걸러 준다 | [sensor_stream.c:594](../../argos-pi/src/sensor_stream.c#L594) |
@@ -277,16 +277,16 @@ int64_t lora_slot_wait(unsigned rider, int64_t now) {
 - **`ARGOS_RIDER_ID` 가 없으면 라이더 1 로 동작한다.** 잘못된 값은 거절하지만 빈 값은 기본값이 된다 ([gps_bus.c:12](../../argos-pi/src/gps_bus.c#L12)).
 - **NATS 자격 증명이 없어도 종료하지 않는다.** `gps_bus_connect` 가 -1 을 돌려주고 2초마다 조용히 재시도한다. 로그도 남기지 않는다 ([gps_bus.c:20](../../argos-pi/src/gps_bus.c#L20)).
 - **휴대폰 피드는 인증이 없는 평문이다.** 보호는 전적으로 Tailscale 에 맡긴다 (주석 [sensor_stream.c:137](../../argos-pi/src/sensor_stream.c#L137)). BLE 레이더 링크는 주소만 고정하고 본딩을 강제하지 않는다 ([device-links.json:13](../../argos-pi/config/device-links.json#L13)).
-- **연결돼 있지만 침묵하는 UWB 모듈은 스트림이 감지하지 못한다.** watchdog 의 USB 전원 순환에 맡기는데 pi2304(Pi 4)에는 설정돼 있지 않다 ([STREAM.md:54](../../argos-pi/docs/STREAM.md#L54), `watchdog/README.md`).
+- **연결돼 있지만 침묵하는 UWB 모듈은 스트림이 감지하지 못한다.** watchdog 의 USB 전원 순환에 맡기는데 pi2304(Pi 4)에는 설정돼 있지 않다 ([STREAM.md:54](../../argos-pi/docs/STREAM.en.md#L56), `watchdog/README.md`).
 - **레이더 경고 임계값은 프로토타입 값이다.** 10 m / TTC 2 s 는 DANGER, 30 m / TTC 4 s 는 WARNING. 주석이 도로 안전 등급이 아니라고 명시한다 ([radar_protocol.c:93](../../argos-pi/src/radar_protocol.c#L93)).
 - **미검증 항목.** 실제 fix 가 있는 좌표의 저장과 Mac 매칭은 실주행으로 확인되지 않았다(`argos-pi/README.md` "Open items"). pi2304 에는 `ARGOS_PHONE_UDP` 가 설정되지 않아 라이더 2 휴대폰 피드가 꺼져 있다(워크트리 `AGENTS.md`). 브로커 연동 테스트 `test-direct-pipeline` 은 `make test` 에 포함되지 않는다 ([src/Makefile:79](../../argos-pi/src/Makefile#L79)). 이 문서를 쓰면서 테스트를 실행하지 않았다.
 - **확인하지 못한 것.** pi2304 의 gpsd 장치 재정의 파일은 저장소에 없다(`config/pi0805/` 만 있음). Pi 에 실제 배포된 바이너리가 이 소스와 같은지는 확인하지 않았다.
 
 ## 문서와 다른 점
 
-- `docs/STREAM.md` 는 순번이 `GpsBatch.source_row_id` 에 실린다고 쓰지만 ([STREAM.md:29](../../argos-pi/docs/STREAM.md#L29)), Pi 의 `gps.proto` 에는 그 필드가 없다. 코드는 필드 번호 5 를 직접 덧붙인다 ([sensor_stream.c:194](../../argos-pi/src/sensor_stream.c#L194)). 이름은 Mac 쪽 생성물 `gps_pb2.py` 에만 있다.
-- `docs/STREAM.md` 는 휴대폰에 "GPSD 보고서마다" GPS 를 보낸다고 쓰지만 ([STREAM.md:91](../../argos-pi/docs/STREAM.md#L91)), 코드는 `read_gpsd` 한 주기(약 1초)에 한 번 보낸다 ([sensor_stream.c:256](../../argos-pi/src/sensor_stream.c#L256)).
-- `docs/STREAM.md` 는 데이터그램 `body` 가 "스트림이 그 센서에 대해 발행하는 것과 같은 JSON"이라고 쓰지만 ([STREAM.md:102](../../argos-pi/docs/STREAM.md#L102)), Mac 으로 가는 것은 protobuf 뿐이고 이 JSON 은 휴대폰과 상태 파일에만 쓰인다.
+- `docs/STREAM.md` 는 순번이 `GpsBatch.source_row_id` 에 실린다고 쓰지만 ([STREAM.md:29](../../argos-pi/docs/STREAM.en.md#L31)), Pi 의 `gps.proto` 에는 그 필드가 없다. 코드는 필드 번호 5 를 직접 덧붙인다 ([sensor_stream.c:194](../../argos-pi/src/sensor_stream.c#L194)). 이름은 Mac 쪽 생성물 `gps_pb2.py` 에만 있다.
+- `docs/STREAM.md` 는 휴대폰에 "GPSD 보고서마다" GPS 를 보낸다고 쓰지만 ([STREAM.md:91](../../argos-pi/docs/STREAM.en.md#L93)), 코드는 `read_gpsd` 한 주기(약 1초)에 한 번 보낸다 ([sensor_stream.c:256](../../argos-pi/src/sensor_stream.c#L256)).
+- `docs/STREAM.md` 는 데이터그램 `body` 가 "스트림이 그 센서에 대해 발행하는 것과 같은 JSON"이라고 쓰지만 ([STREAM.md:102](../../argos-pi/docs/STREAM.en.md#L104)), Mac 으로 가는 것은 protobuf 뿐이고 이 JSON 은 휴대폰과 상태 파일에만 쓰인다.
 - GPS JSON 의 `type` 이 아직 `"gps.live"` 다 ([sensor_stream.c:208](../../argos-pi/src/sensor_stream.c#L208)). `gps.live` 채널은 제거됐고 이 값은 라벨로만 남아 있다.
 - 유닛 설명 "GPS, UWB, LoRa and rear radar directly to NATS JetStream" ([argos-jetstream.service:2](../../argos-pi/config/systemd/argos-jetstream.service#L2))과 Makefile 주석 "Every sensor -> JetStream" ([src/Makefile:32](../../argos-pi/src/Makefile#L32))은 옛 표현이다. JetStream 으로 가는 것은 GPS 뿐이다.
 - `argos-gpsd.service` 의 설명은 "optional" 이지만 ([argos-gpsd.service:2](../../argos-pi/config/systemd/argos-gpsd.service#L2)) 스트림 유닛이 `Requires=` 로 요구한다.
@@ -328,7 +328,7 @@ UWB·레이더·LoRa 는 "지금 값"만 의미가 있어서 유실되면 다음
 저장소 규칙이다. `argos-pi/AGENTS.md` 는 Pi 에 배포하는 새 런타임 코드는 C 로 쓰고 스트리밍 경로에 Python 런타임 의존성을 넣지 말라고 한다. 결과적으로 바이너리는 libgps, nats.c 정적 라이브러리, GLib, pthread 만 링크하고 ([src/Makefile:30](../../argos-pi/src/Makefile#L30)) `-Wall -Wextra -Werror` 로 빌드한다. 이 규칙을 정한 이유(성능, 메모리 등)는 문서에 적혀 있지 않으므로 수치로 주장할 근거는 없다.
 
 **Q12. 왜 SQLite 저장을 없앴는가?**
-문서에 있는 근거는 두 가지다. GPS 이력은 Mac PostgreSQL 이 보관하고 Pi 는 보내기만 한다는 것(`argos-pi/README.md`), 그리고 SQLite 전달기·매처는 직접 스트림의 PostgreSQL 전달을 확인한 뒤 2026-10-12 에 제거했다는 것이다 ([STREAM.md:122](../../argos-pi/docs/STREAM.md#L122)). 대가는 Q2 의 유실 가능성이며 문서도 이를 숨기지 않는다. 그 밖의 이유는 코드에서 확인하지 못했다.
+문서에 있는 근거는 두 가지다. GPS 이력은 Mac PostgreSQL 이 보관하고 Pi 는 보내기만 한다는 것(`argos-pi/README.md`), 그리고 SQLite 전달기·매처는 직접 스트림의 PostgreSQL 전달을 확인한 뒤 2026-10-12 에 제거했다는 것이다 ([STREAM.md:122](../../argos-pi/docs/STREAM.en.md#L124)). 대가는 Q2 의 유실 가능성이며 문서도 이를 숨기지 않는다. 그 밖의 이유는 코드에서 확인하지 못했다.
 
 **Q13. 어떻게 테스트했는가?**
 C 컴파일러만 있으면 도는 테스트 4개(LoRa 프로토콜, 레이더 프로토콜, UWB 파서, protobuf)와 Pi 라이브러리가 필요한 3개(스트림, 모듈 탐색, GPSD 변환)가 있다 ([src/Makefile:36](../../argos-pi/src/Makefile#L36)). `test_sensor_stream.c` 는 `sensor_stream.c` 를 그대로 include 해서 큐 넘침 시 머리 보존 ([test_sensor_stream.c:163](../../argos-pi/src/tests/test_sensor_stream.c#L163)), 데이터그램 크기 1252 바이트 이하, 가짜 REYAX·UWB 모듈(PTY)로 LoRa ACK 와 리셋 fail-fast, UWB 재오픈을 확인한다. `test_direct_pipeline.c` 는 가짜 GPSD 와 일회용 브로커로 "스트림이 없을 때 버퍼링했다가 나중에 전부 ack" 를 확인하지만 ([test_direct_pipeline.c:147](../../argos-pi/src/tests/test_direct_pipeline.c#L147)) `make test` 에는 들어 있지 않다. 테스트 빌드는 운영 포트 14222/4222 를 거절한다 ([sensor_stream.c:477](../../argos-pi/src/sensor_stream.c#L477)).

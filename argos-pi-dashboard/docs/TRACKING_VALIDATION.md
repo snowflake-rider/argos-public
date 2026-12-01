@@ -1,34 +1,36 @@
-# Moving-map milestone validation — 8 October 2026 (KST)
+# 움직이는 지도 마일스톤 검증 — 2026년 10월 8일 (KST)
 
-## Scope and environment
+**한국어** · [English](TRACKING_VALIDATION.en.md)
 
-Implementation is based on `a0ea1d65dadd5b43ff6da8b2178b98158d904359`, in feature branch `feat/live-map-gps-tracking`. The separate checkout is `Argos/argos-pi`; existing Argos firmware/history/recording/relay services were not changed. No Pi SSH or device credentials were used.
+## 범위와 환경
 
-Cloud: Debian 13 x86_64, GCC 14, Qt 6.8.2, GStreamer 1.26.2, ICU 76.1, SQLite 3.46.1, Mesa llvmpipe software OpenGL. Pinned MapLibre Native Qt v3.0.0 and its exact native-engine gitlink compiled from source. A separate Debian multiarch cross-build produced Linux **AArch64 ELF** dashboard and GPX exporter binaries with ARM64 Qt/GStreamer/ICU/SQLite. This validates compile/link compatibility, **not Pi execution or V3D performance**. The repeatable container recipe/toolchain is in `tests/container/`.
+구현은 기능 브랜치 `feat/live-map-gps-tracking`의 `a0ea1d65dadd5b43ff6da8b2178b98158d904359`를 기반으로 한다. 별도 체크아웃은 `Argos/argos-pi`이며, 기존 Argos 펌웨어/기록/녹화/중계 서비스는 바꾸지 않았다. Pi SSH나 장치 자격 증명은 쓰지 않았다.
 
-Application builds and functional/graphical tests ran in containers with `--network none`; only loopback was available to RTSP fixtures. Assets and sample data were local. Qt Quick was rendered/reviewed at 800×480 with Xvfb/xcb, and a Weston headless compositor also exercised the normal Wayland launcher. The screenshot in `docs/map.png` shows this milestone's native map, planned route and current replay position. Compositor/graphics software results are not physical panel, touch or GPU measurements.
+클라우드: Debian 13 x86_64, GCC 14, Qt 6.8.2, GStreamer 1.26.2, ICU 76.1, SQLite 3.46.1, Mesa llvmpipe 소프트웨어 OpenGL. 고정한 MapLibre Native Qt v3.0.0과 정확한 네이티브 엔진 gitlink를 소스에서 컴파일했다. 별도의 Debian multiarch 크로스 빌드로 ARM64 Qt/GStreamer/ICU/SQLite를 쓰는 Linux **AArch64 ELF** 대시보드와 GPX 내보내기 바이너리를 만들었다. 이것은 컴파일/링크 호환성을 검증할 뿐, **Pi 실행이나 V3D 성능은 검증하지 않는다**. 반복 가능한 컨테이너 레시피/툴체인은 `tests/container/`에 있다.
 
-## Functional evidence
+애플리케이션 빌드와 기능/그래픽 테스트는 `--network none` 컨테이너에서 돌았다. RTSP 픽스처에는 루프백만 쓸 수 있었다. 자산과 표본 데이터는 로컬이었다. Qt Quick은 Xvfb/xcb로 800×480에서 렌더링하고 검토했으며, Weston 헤드리스 컴포지터로 일반 Wayland 런처도 실행해 보았다. `docs/map.png` 스크린샷은 이 마일스톤의 네이티브 지도, 계획 경로, 현재 재생 위치를 보여 준다. 컴포지터/그래픽 소프트웨어 결과는 실제 패널, 터치, GPU 측정이 아니다.
 
-| Check | Result |
+## 기능 근거
+
+| 확인 | 결과 |
 |---|---|
-| MapLibre Qt 3.0.0 + Qt 6.8.2 native build | Passed. Upstream widgets-disabled configuration references `Qt::OpenGLWidgets`; enabling its widget build option fixes configuration. App links core only; Qt Location disabled. |
-| Application + CLI, native and ARM64 cross-builds | Passed, Release. No application compiler warnings. ARM64 `readelf/file` identifies AArch64 and `/lib/ld-linux-aarch64.so.1`. |
-| QtTest core/worker suite | Passed: strict telemetry, deterministic replay, stale/invalid/out-of-order/future fixes, reconnection, state transitions, noise/jump/gap policy, durable recovery, writer exclusion and concurrent read-only export, full sample/segment GPX round-trip, million-point display cap, malformed/oversized GPX and point/segment limits, malformed-replay rejection, real local socket ingestion. |
-| Crash recovery | Child process writes 50 samples and exits without destructors; a new writer recovers `interrupted`, all 50 rows and export, distance and last elapsed checkpoint. This is process-crash testing, not physical power-cut testing. |
-| UI interaction | Actual mouse drag suspends follow; Recenter restores it. Pause/Resume/Stop reflected in metrics and stored segments. Full GPX export sample count equals SQLite count. |
-| Camera/Back while recording | Samples increase during active preview; Back releases the pipeline; recording remains active. |
-| Provider failure | Unreachable loopback style URL produces a persistent visible unavailable state; replay recording continues. A secret marker in the provider URL is absent from logs. |
-| Offline demo and idle rendering | Passed without external networking. Stationary scene stops presenting frames after settling; recorded/map data needs no online assets. |
-| Video regressions | Synthetic preview; missing/invalid/unreachable URI; loopback H.264 and H.265; stream disconnection/recovery all passed. Credential marker absent from logs. |
-| Repeated teardown + recording | 50 synthetic cycles and 50 loopback H.264 cycles passed with recording enabled and GPS sample continuity. Late idle RSS growth was 1.89 MiB and 0.82 MiB respectively, below the existing 16 MiB threshold. |
-| Wayland smoke | Weston headless GL/llvmpipe: three synthetic Camera/Back cycles while recording, at least four sink frames per cycle, no remaining pipeline after each close; exit 0. Physical Wayland/V3D deployment remains pending. |
+| MapLibre Qt 3.0.0 + Qt 6.8.2 네이티브 빌드 | 통과. 업스트림의 위젯 비활성 구성이 `Qt::OpenGLWidgets`를 참조한다. 위젯 빌드 옵션을 켜면 구성이 고쳐진다. 앱은 코어만 링크하며 Qt Location은 꺼져 있다. |
+| 애플리케이션 + CLI, 네이티브와 ARM64 크로스 빌드 | 통과, Release. 애플리케이션 컴파일러 경고 없음. ARM64 `readelf/file`이 AArch64와 `/lib/ld-linux-aarch64.so.1`을 확인한다. |
+| QtTest 코어/작업자 스위트 | 통과: 엄격한 텔레메트리, 결정론적 재생, stale/무효/순서 어긋남/미래 fix, 재연결, 상태 전이, 잡음/이동/공백 정책, 영속적 복구, 기록기 배타성과 동시 읽기 전용 내보내기, 전체 표본/구간 GPX 왕복, 백만 점 표시 상한, 잘못된/너무 큰 GPX와 점/구간 한도, 잘못된 재생 거부, 실제 로컬 소켓 수집. |
+| 충돌 복구 | 자식 프로세스가 표본 50개를 쓰고 소멸자 없이 종료한다. 새 기록기가 `interrupted`, 50행 전부와 내보내기, 거리, 마지막 경과 시간 체크포인트를 복구한다. 이것은 프로세스 충돌 시험이며, 실제 전원 차단 시험이 아니다. |
+| UI 상호작용 | 실제 마우스 드래그로 따라가기가 멈추고, Recenter로 되돌아온다. Pause/Resume/Stop이 지표와 저장된 구간에 반영된다. 전체 GPX 내보내기 표본 수가 SQLite 수와 같다. |
+| 기록 중 Camera/Back | 미리보기가 활성인 동안 표본이 늘어난다. Back이 파이프라인을 해제하고, 기록은 계속 활성이다. |
+| 제공자 장애 | 닿을 수 없는 루프백 스타일 URL이 계속 보이는 사용 불가 상태를 만든다. 재생 기록은 계속된다. 제공자 URL의 비밀 표식이 로그에 없다. |
+| 오프라인 데모와 유휴 렌더링 | 외부 네트워크 없이 통과. 정지 장면은 안정된 뒤 프레임 표시를 멈춘다. 기록/지도 데이터에 온라인 자산이 필요 없다. |
+| 영상 회귀 | 합성 미리보기, 없음/무효/닿을 수 없는 URI, 루프백 H.264와 H.265, 스트림 끊김/복구가 모두 통과. 자격 증명 표식이 로그에 없다. |
+| 반복 해제 + 기록 | 기록을 켜고 GPS 표본 연속성을 유지한 채 합성 50주기와 루프백 H.264 50주기가 통과했다. 후반 유휴 RSS 증가는 각각 1.89 MiB와 0.82 MiB로, 기존 16 MiB 임계값보다 낮다. |
+| Wayland 스모크 | Weston 헤드리스 GL/llvmpipe: 기록 중 합성 Camera/Back 3주기, 주기마다 싱크 프레임 최소 4개, 닫을 때마다 남은 파이프라인 없음, 종료 코드 0. 실제 Wayland/V3D 배포는 아직 남아 있다. |
 
-The legacy camera suite was rerun with isolated recording directories and recording enabled. The final style-transition change was additionally checked by the map UI suite and ten-cycle recording benchmark. Style loading resets MapLibre's paint-transition defaults, so the app reapplies zero-duration transitions after every style load. Native tile/placement settling can still require multiple frames; 2 Hz UI snapshots are not a 2 fps render guarantee.
+기존 카메라 스위트를 격리된 기록 디렉터리와 기록을 켠 상태로 다시 실행했다. 마지막 스타일 전환 변경은 지도 UI 스위트와 10주기 기록 벤치마크로 추가 확인했다. 스타일을 불러오면 MapLibre의 페인트 전환 기본값이 초기화되므로, 앱은 스타일을 불러올 때마다 길이 0인 전환을 다시 적용한다. 네이티브 타일/배치가 안정되려면 여전히 여러 프레임이 필요할 수 있다. 2 Hz UI 스냅샷이 2 fps 렌더링을 보장하지는 않는다.
 
-## Repeatable commands
+## 반복 가능한 명령
 
-Native dependency/application build and Pi commands: `docs/TRACKING.md`. Cloud image setup and ARM64 toolchain: `tests/container/README.md`.
+네이티브 의존성/애플리케이션 빌드와 Pi 명령: `docs/TRACKING.md`. 클라우드 이미지 설정과 ARM64 툴체인: `tests/container/README.md`.
 
 ```sh
 ctest --test-dir build --output-on-failure
@@ -38,15 +40,15 @@ QT_QPA_PLATFORM=xcb xvfb-run -a -s '-screen 0 1024x768x24' \
   python3 scripts/benchmark.py --baseline-seconds 2 --phase-seconds 30
 ```
 
-For the extra Wayland smoke, run Weston `--backend=headless-backend.so --renderer=gl --socket=wayland-argos --width=800 --height=480 --idle-time=0` in a private 0700 `XDG_RUNTIME_DIR`; point `WAYLAND_DISPLAY` there and run `scripts/run.sh --demo --record --cycles 3 --expect-video --run-seconds 20` with an isolated `--recordings-dir`. The ephemeral compositor is test-only, not a replacement for the Pi's session.
+추가 Wayland 스모크를 하려면, 비공개 0700 `XDG_RUNTIME_DIR`에서 Weston `--backend=headless-backend.so --renderer=gl --socket=wayland-argos --width=800 --height=480 --idle-time=0`을 실행한다. `WAYLAND_DISPLAY`가 그곳을 가리키게 하고, 격리된 `--recordings-dir`와 함께 `scripts/run.sh --demo --record --cycles 3 --expect-video --run-seconds 20`을 실행한다. 일회용 컴포지터는 시험용일 뿐, Pi 세션을 대신하지 않는다.
 
-## Short cloud measurements
+## 짧은 클라우드 측정
 
-This is a functional benchmark smoke run, not the default ten-minute-per-phase target measurement. Baseline is two seconds; continuous phases are thirty seconds; camera transitions stop after ten completed cycles. Startup is included. No earlier Pi measurement is reused for this milestone. CPU and software rendering vary with cloud load; these numbers do not establish lower power use, Pi performance, touch responsiveness or relay safety.
+이것은 기능 벤치마크 스모크 실행이며, 단계마다 10분인 기본 목표 측정이 아니다. 기준선은 2초, 연속 단계는 30초이며, 카메라 전환은 10주기를 마치면 멈춘다. 시작 시간이 포함된다. 이전 Pi 측정은 이 마일스톤에 재사용하지 않았다. CPU와 소프트웨어 렌더링은 클라우드 부하에 따라 달라진다. 이 수치는 더 낮은 전력 사용, Pi 성능, 터치 반응성, 중계 안전성을 입증하지 않는다.
 
-Process CPU uses **100% = one CPU core**. System CPU uses 100% across all available cores and includes unrelated processes. RSS excludes some compositor/GPU allocations. CPU render timing is the CPU-side elapsed interval around Qt rendering, not GPU completion. Present intervals include intended idle time. GStreamer sink counters exclude upstream queue drops. Temperature and power were **unavailable** in this cloud environment; values remain null. No map dropped-frame counter is exposed by the pinned Qt integration.
+프로세스 CPU는 **100% = CPU 코어 하나**다. 시스템 CPU는 사용 가능한 모든 코어에 걸친 100%이며 관련 없는 프로세스도 포함한다. RSS에는 일부 컴포지터/GPU 할당이 빠진다. CPU 렌더 시간은 Qt 렌더링을 둘러싼 CPU 쪽 경과 시간이며, GPU 완료가 아니다. 표시 간격에는 의도한 유휴 시간이 포함된다. GStreamer 싱크 카운터는 업스트림 큐 드롭을 제외한다. 이 클라우드 환경에서는 온도와 전력을 **쓸 수 없었고**, 값은 null로 남았다. 고정한 Qt 연동은 지도 프레임 드롭 카운터를 노출하지 않는다.
 
-| Phase | Process CPU mean (one core) | System CPU mean (all cores) | RSS mean / max MiB | Median render CPU p95 ms | Max GUI lateness ms | Final sink rendered / dropped |
+| 단계 | 프로세스 CPU 평균 (코어 하나) | 시스템 CPU 평균 (모든 코어) | RSS 평균 / 최대 MiB | 렌더 CPU p95 중앙값 ms | 최대 GUI 지연 ms | 최종 싱크 렌더링 / 드롭 |
 |---|---:|---:|---:|---:|---:|---:|
 | baseline | 0.00% | 1.70% | 0.0 / 0.0 | — | — | — |
 | stationary | 4.46% | 5.84% | 208.8 / 208.9 | 0.900 | 88 | 0 / 0 |
@@ -56,21 +58,21 @@ Process CPU uses **100% = one CPU core**. System CPU uses 100% across all availa
 | camera-transitions | 83.61% | 20.45% | 248.0 / 253.3 | 0.770 | 2 | 5 / 0 |
 | video | 25.03% | 8.32% | 236.1 / 237.8 | 0.173 | 4 | 418 / 0 |
 
-Run: `benchmark-20261007T161322Z` (timestamps in artifact names are UTC; 8 October in KST). The machine-readable summary is [cloud-map-summary.json](measurements/cloud-map-summary.json). The cloud exposed 5 logical CPUs. The stationary phase presented **0 frames after the first five seconds**. The million-input-point display phase retained **1502 points**, under the 2048-point cap. Full valid recording samples are retained separately in SQLite and GPX. Raw logs, test tracks and per-second files remain in ignored `results/`, not Git.
+실행: `benchmark-20261007T161322Z`(산출물 이름의 타임스탬프는 UTC이며, KST로는 10월 8일). 기계가 읽을 수 있는 요약은 [cloud-map-summary.json](measurements/cloud-map-summary.json)이다. 클라우드는 논리 CPU 5개를 노출했다. 정지 단계는 **처음 5초 이후 프레임을 0개** 표시했다. 백만 입력 점 표시 단계는 2048점 상한 아래인 **1502점**을 유지했다. 유효한 전체 기록 표본은 SQLite와 GPX에 따로 보존된다. 원시 로그, 시험 트랙, 초 단위 파일은 Git이 아니라 무시되는 `results/`에 남아 있다.
 
-## OpenStreetMap provider follow-up
+## OpenStreetMap 제공자 후속 작업
 
-Normal startup now selects OpenFreeMap's Liberty vector basemap; `--demo --map online` combines that real geography with explicitly labelled replay. Plain `--demo` remains offline. The map footer provides linked OpenFreeMap, OpenMapTiles and OpenStreetMap attribution.
+일반 시작은 이제 OpenFreeMap의 Liberty 벡터 기본 지도를 고른다. `--demo --map online`은 그 실제 지리와 명시적으로 표시된 재생을 합친다. `--demo`만 주면 계속 오프라인이다. 지도 바닥글에 링크가 걸린 OpenFreeMap, OpenMapTiles, OpenStreetMap 출처 표시가 있다.
 
-Validation in the same isolated cloud images:
+같은 격리 클라우드 이미지에서 검증한 내용:
 
-- Native build and ARM64 cross-build passed; the cross-built executable reports AArch64.
-- QtTest: 14 passed, 0 failed (including offline demo isolation, online map plus replay/recording, and the normal-startup provider).
-- Native UI suite passed pan/recenter, pause/resume/stop, Camera/Back recording continuity, GPX export, provider outage reporting and stationary rendering checks.
-- An additional 18-second `--demo --map online --record` run with container networking disabled exited successfully and retained at least 15 samples while reporting the map unavailable. This validates outage behavior, **not** remote map rendering.
+- 네이티브 빌드와 ARM64 크로스 빌드가 통과했다. 크로스 빌드한 실행 파일은 AArch64로 표시된다.
+- QtTest: 14개 통과, 0개 실패(오프라인 데모 격리, 온라인 지도와 재생/기록, 일반 시작 제공자 포함).
+- 네이티브 UI 스위트가 이동/Recenter, pause/resume/stop, Camera/Back 기록 연속성, GPX 내보내기, 제공자 장애 보고, 정지 렌더링 확인을 통과했다.
+- 컨테이너 네트워크를 끈 상태로 추가 18초 `--demo --map online --record` 실행이 정상 종료했고, 지도를 사용 불가로 보고하면서 표본을 최소 15개 유지했다. 이것은 장애 동작을 검증할 뿐, 원격 지도 렌더링을 검증하지 **않는다**.
 
-Live style/tile/glyph/sprite downloads and an actual online-map screenshot remain unverified here: the managed environment's enforced host allowlist does not include `tiles.openfreemap.org`. No alternate routing or placeholder tiles were used to claim online success. The earlier screenshot and benchmark table above use the fictional offline fixture. Online map performance and real-map visual/attribution checks still require provider network access and the Pi.
+실시간 스타일/타일/글리프/스프라이트 다운로드와 실제 온라인 지도 스크린샷은 여기서 아직 확인하지 못했다. 관리 환경에 강제된 호스트 허용 목록에 `tiles.openfreemap.org`가 없기 때문이다. 온라인 성공을 주장하려고 다른 경로나 대체 타일을 쓰지 않았다. 앞의 스크린샷과 벤치마크 표는 가상의 오프라인 픽스처를 쓴다. 온라인 지도 성능과 실제 지도의 시각/출처 표시 확인에는 여전히 제공자 네트워크 접근과 Pi가 필요하다.
 
-## Outstanding target checks
+## 남은 대상 확인
 
-Use the focused checklist in [TRACKING.md](TRACKING.md#validation-and-on-device-checks): Pi 5 native runtime/Wayland/V3D, real 800×480 touch and pinch gestures, real GPS publisher and noise calibration, actual Jetson camera/codec/relay load, storage power-cut/low-disk recovery, licensed regional offline data/attribution and full-duration CPU/RSS/frame/temperature/power measurements. None is established by cross-compilation or cloud software rendering. The prior prototype’s Pi measurements in `VALIDATION.md` remain historical evidence for that earlier source only.
+[TRACKING.md](TRACKING.md#검증과-장치-확인)의 집중 체크리스트를 쓴다. Pi 5 네이티브 런타임/Wayland/V3D, 실제 800×480 터치와 핀치 제스처, 실제 GPS 발행자와 잡음 보정, 실제 Jetson 카메라/코덱/중계 부하, 저장소 전원 차단/디스크 부족 복구, 라이선스가 있는 지역 오프라인 데이터/출처 표시, 전체 길이 CPU/RSS/프레임/온도/전력 측정이다. 어느 것도 크로스 컴파일이나 클라우드 소프트웨어 렌더링으로 입증되지 않는다. `VALIDATION.md`에 있는 이전 프로토타입의 Pi 측정은 그 예전 소스에 대한 과거 근거로만 남는다.

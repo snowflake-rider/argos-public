@@ -1,38 +1,40 @@
-# Standalone Mac deployment — 2026-10-11
+# 독립 Mac 배포 — 2026-10-11
 
-The running container was recreated from `~/Dropbox/Argos/argos-osrm/compose.yaml`
-using the existing Compose project, exact image, verified map release and port.
-Docker reports healthy, and its Compose labels point to this standalone project.
+**한국어** · [English](VALIDATION.en.md)
 
-- Mac, pi0805 and pi2304 each passed 12 API checks: six coverage locations,
-  five bicycle routes and one 48-point synthetic match (confidence 0.9803).
-- The tiny profile map passed all six rules: cycleways, residential roads and
-  dismount footways allowed; prohibited motorways, railways and ferries excluded.
-- Both native Pi matchers remained active and enabled with zero restarts.
-  Their process IDs remained 62283 (pi0805) and 5092 (pi2304).
-- pi0805 local OSRM remained inactive and disabled. The graph remains on the Mac.
-- Checks did not alter source databases, matching state, sensor configuration,
-  NATS subjects or unrelated tunnels. Synthetic API requests were not published.
+실행 중인 컨테이너를 기존 Compose 프로젝트, 정확히 같은 이미지, 확인된 지도
+릴리스와 포트를 써서 `~/Dropbox/Argos/argos-osrm/compose.yaml`로 다시 만들었다.
+Docker는 healthy로 보고하며, Compose 라벨은 이 독립 프로젝트를 가리킨다.
 
-Generated reports are retained locally in `validation/` and excluded from Git.
-The previous Compose configuration and container metadata are saved under
-`~/.local/state/argos-osrm/backups/standalone-20261011T084413Z/`.
+- Mac, pi0805, pi2304가 각각 API 확인 12개를 통과했다. 커버리지 위치 6개,
+  자전거 경로 5개, 48점 합성 매칭 1개(신뢰도 0.9803)다.
+- 작은 프로필 지도는 규칙 6개를 모두 통과했다. 자전거 도로, 주거 도로,
+  내려서 걷는 보도는 허용되고, 금지된 고속도로, 철도, 페리는 제외된다.
+- 두 네이티브 Pi 매처는 재시작 0회로 활성화·실행 상태를 유지했다.
+  프로세스 ID는 62283(pi0805)과 5092(pi2304)로 그대로였다.
+- pi0805 로컬 OSRM은 비활성·비활성화 상태를 유지했다. 그래프는 Mac에 남아 있다.
+- 확인 작업은 소스 데이터베이스, 매칭 상태, 센서 설정, NATS 주제, 관련 없는
+  터널을 바꾸지 않았다. 합성 API 요청은 발행하지 않았다.
 
-## All project assets in Dropbox
+생성된 보고서는 로컬 `validation/`에 보관하며 Git에서 제외한다.
+이전 Compose 설정과 컨테이너 메타데이터는
+`~/.local/state/argos-osrm/backups/standalone-20261011T084413Z/` 아래에 저장했다.
 
-The active map, original build directory, local configuration and state were
-moved into this project. Existing Mac locations now symlink here. Both serving
-and cached-build runtime checksums passed. Docker's actual bind mount points to
-`data/releases/`; its environment file is this project's `.env`.
+## 모든 프로젝트 자산을 Dropbox에
 
-The pinned image was exported to `artifacts/images/`, SHA-256 checked, and loaded
-back into Docker successfully with the exact expected image ID. After moving
-the map and reinstalling the tunnel agents, all 12 API checks passed again on
-the Mac and on each Pi. Both legacy Pi port-5000 endpoints also returned `Ok`.
-Pi matchers stayed active with zero restarts.
+활성 지도, 원래 빌드 디렉터리, 로컬 설정과 상태를 이 프로젝트로 옮겼다.
+기존 Mac 위치는 이제 여기로 심볼릭 링크된다. 서빙용과 캐시된 빌드용 런타임
+체크섬이 모두 통과했다. Docker의 실제 바인드 마운트는 `data/releases/`를
+가리키고, 환경 파일은 이 프로젝트의 `.env`다.
 
-macOS rejected direct background log-file writes to CloudStorage. The final
-LaunchAgents use SSH system logging and run successfully; `make snapshot-logs`
-saves diagnostics in `runtime/logs/`. No privacy permissions were changed.
-The project occupies approximately 9.3 GiB, including generated assets excluded
-from Git. Cloud sync completion is not part of these local checks.
+고정한 이미지를 `artifacts/images/`로 내보내 SHA-256을 확인했고, 정확히
+예상한 이미지 ID로 Docker에 다시 불러오는 데 성공했다. 지도를 옮기고 터널
+에이전트를 다시 설치한 뒤, Mac과 각 Pi에서 API 확인 12개가 다시 모두 통과했다.
+예전 Pi 포트 5000 엔드포인트 두 개도 `Ok`를 반환했다.
+Pi 매처는 재시작 0회로 활성 상태를 유지했다.
+
+macOS는 CloudStorage로의 직접 백그라운드 로그 파일 쓰기를 거부했다. 최종
+LaunchAgent는 SSH 시스템 로깅을 쓰며 정상 실행된다. `make snapshot-logs`는
+진단 정보를 `runtime/logs/`에 저장한다. 개인정보 보호 권한은 바꾸지 않았다.
+프로젝트는 Git에서 제외된 생성 자산을 포함해 약 9.3 GiB를 차지한다.
+클라우드 동기화 완료 여부는 이 로컬 확인에 포함되지 않는다.

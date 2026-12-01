@@ -1,36 +1,36 @@
-# iOS device and latest-data telemetry API — 2026-10-11
+# iOS 기기 및 최신 데이터 텔레메트리 API — 2026-10-11
 
-The user approved the existing Python API's small native-status adapter.
-`GET /v1/telemetry` now forwards the inventory and sensor fields from native
-`argosctl status --json --timeout-ms 2500`. The iPhone can distinguish device
-detection/connection from fix, range, radio delivery and radar freshness.
-Actual native sample timestamps are preserved, including partial results.
-No sensor runtime, serial-port configuration, database or radio setting changed.
-The older `/v1/lora` remains available.
+**한국어** · [English](README.en.md)
 
-Applied to **pi0805** and **pi2304** at 23:03 KST. `apply.py` checks the previous
-server SHA, backs up the server, writes the adapter/server atomically, restarts
-only `argos-gps-api.service`, and rolls back on verification failure. It is a
-recorded one-time deployment script; its baseline/absent-file guards prevent
-blind reapplication to a modified installation.
+사용자가 기존 Python API에 작은 네이티브 상태 어댑터를 두는 것을 승인했다.
+`GET /v1/telemetry`는 이제 네이티브
+`argosctl status --json --timeout-ms 2500`의 인벤토리와 센서 필드를 전달한다.
+iPhone은 기기 감지/연결을 fix, 거리, 무선 전달, 레이더 신선도와 구분할 수 있다.
+부분 결과를 포함해 실제 네이티브 샘플 타임스탬프가 보존된다.
+센서 런타임, 시리얼 포트 설정, 데이터베이스, 무선 설정은 바뀌지 않았다.
+예전의 `/v1/lora`는 계속 쓸 수 있다.
 
-Verification on both Pis:
+**pi0805**와 **pi2304**에 23:03 KST에 적용했다. `apply.py`는 이전 서버 SHA를
+확인하고, 서버를 백업하고, 어댑터/서버를 원자적으로 쓰고, `argos-gps-api.service`만
+재시작하며, 검증에 실패하면 롤백한다. 이것은 기록용 일회성 배포 스크립트다.
+기준선/부재 파일 가드가 수정된 설치에 맹목적으로 다시 적용하는 것을 막는다.
 
-- Authenticated telemetry HTTP 200; missing owner token HTTP 401.
-- Existing GPS, rear-radar and LoRa APIs HTTP 200.
-- GPSD, GPS acquisition, LoRa and rear-radar MainPIDs unchanged. UWB acquisition
-  shares the existing GPS recorder/streamer.
-- Source hashes and each sensor's state/freshness are in [pi0805.json](pi0805.json)
-  and [pi2304.json](pi2304.json). HTTP success is collection success, not proof
-  of a GPS fix or live measurements from every sensor.
+두 Pi에서의 검증:
 
-Backups on both hosts:
+- 인증된 텔레메트리 HTTP 200, 소유자 토큰 누락 시 HTTP 401.
+- 기존 GPS, 후방 레이더, LoRa API HTTP 200.
+- GPSD, GPS 수집, LoRa, 후방 레이더의 MainPID는 바뀌지 않았다. UWB 수집은 기존
+  GPS 기록기/스트리머를 함께 쓴다.
+- 소스 해시와 각 센서의 상태/신선도는 [pi0805.json](pi0805.json)과
+  [pi2304.json](pi2304.json)에 있다. HTTP 성공은 수집 성공일 뿐, GPS fix나 모든
+  센서의 실시간 측정값을 증명하지 않는다.
+
+두 호스트의 백업:
 `~/.local/state/argos-gps/ios-telemetry-details-20261011-230331/server.py`.
-Rollback restores that file, removes the new `telemetry.py`, and restarts only
-`argos-gps-api.service`. Retain backups and sensor data.
+롤백은 그 파일을 복원하고, 새 `telemetry.py`를 제거하고,
+`argos-gps-api.service`만 재시작한다. 백업과 센서 데이터는 보관한다.
 
-All 44 existing API tests passed in a temporary source mirror with the archived
-legacy matcher whose SHA matches the deployed matcher. The new tests cover
-partial-result forwarding, bounded execution, malformed output, owner auth,
-no-store and HTTP 503. The iOS prototype simulator has 12 passing tests and
-supports `/v1/telemetry`; it remains separate from the canonical sensor CLI.
+배포된 매처와 SHA가 일치하는 보관된 레거시 매처를 둔 임시 소스 미러에서 기존 API
+테스트 44개가 모두 통과했다. 새 테스트는 부분 결과 전달, 제한된 실행, 잘못된 출력,
+소유자 인증, no-store, HTTP 503을 다룬다. iOS 프로토타입 시뮬레이터는 통과하는
+테스트 12개가 있고 `/v1/telemetry`를 지원한다. 이는 표준 센서 CLI와 별개로 남는다.

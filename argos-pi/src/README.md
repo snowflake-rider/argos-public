@@ -1,26 +1,28 @@
-# Sensor sources
+# 센서 소스
 
-All C sources for the Pi's sensors. For the design and a file-by-file map read
-[../ARCHITECTURE.md](../ARCHITECTURE.md); for operation read
-[../docs/STREAM.md](../docs/STREAM.md).
+**한국어** · [English](README.en.md)
 
-## What is built here
+Pi 센서의 모든 C 소스다. 설계와 파일별 지도는
+[../ARCHITECTURE.md](../ARCHITECTURE.md)를, 운용은
+[../docs/STREAM.md](../docs/STREAM.md)를 읽는다.
 
-| Binary | Built by | Purpose |
+## 여기서 빌드되는 것
+
+| 바이너리 | 빌드 방법 | 용도 |
 | --- | --- | --- |
-| `build/argos-sensor-stream` | `make` | The live service: GPS to JetStream; GPS, UWB, rear radar and LoRa to the rider's phone |
-| `build/find-modules` | `make` | Read-only inventory of the GPS, UWB and LoRa ports (`--profile pi0805\|pi2304\|pi2305`) |
-| `build/uwb-sensor` | `make` | Standalone UWB reader for bench work ([docs/UWB.md](../docs/UWB.md)) |
+| `build/argos-sensor-stream` | `make` | 실제 서비스: GPS는 JetStream으로, GPS·UWB·후방 레이더·LoRa는 라이더의 폰으로 |
+| `build/find-modules` | `make` | GPS, UWB, LoRa 포트의 읽기 전용 목록(`--profile pi0805\|pi2304\|pi2305`) |
+| `build/uwb-sensor` | `make` | 벤치 작업용 독립 UWB 리더([docs/UWB.md](../docs/UWB.md)) |
 
-One `Makefile` builds all of it. The root `../Makefile` adds `argosctl` and the
-watchdog.
+`Makefile` 하나가 이 모두를 빌드한다. 루트 `../Makefile`은 `argosctl`과
+watchdog을 더한다.
 
-## Build and test on a Pi
+## Pi에서 빌드와 테스트
 
-Requires Linux on ARM64, a C compiler, make, libgps (GPSD 3.25, API 14),
-GLib (`gio-2.0`) and the nats.c static library; see
-[../docs/SENSORS-DEPLOY.md](../docs/SENSORS-DEPLOY.md) for where each one is
-installed. From the repository root:
+ARM64 Linux, C 컴파일러, make, libgps(GPSD 3.25, API 14),
+GLib(`gio-2.0`), nats.c 정적 라이브러리가 필요하다. 각각이 어디에 설치되는지는
+[../docs/SENSORS-DEPLOY.md](../docs/SENSORS-DEPLOY.md)를 본다.
+저장소 루트에서:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -28,7 +30,7 @@ make sensors        # find-modules, uwb-sensor, the stream, argosctl, the watchd
 make test-sensors   # every test below
 ```
 
-Or only this directory:
+또는 이 디렉터리만:
 
 ```sh
 make                # the stream, find-modules and uwb-sensor
@@ -36,51 +38,50 @@ make test           # every test in the table below
 make test-host      # only the tests that need no Pi library; also runs on the Mac
 ```
 
-| Test | Covers | Needs |
+| 테스트 | 다루는 것 | 필요한 것 |
 | --- | --- | --- |
-| `tests/test_sensor_stream.c` | The stream itself, compiled in as one unit: queue overflow, phone datagrams and the status snapshot, with a fake REYAX module and UWB on pseudo-terminals | libgps, nats.c, GLib |
-| `tests/test_lora_protocol.c`, `tests/test_radar_protocol.c` | Pure packet and frame decoders | C compiler only |
-| `tests/test_gps_protobuf.c` | Protobuf encode, decode and validation | C compiler only |
-| `tests/test_uwb_sensor.c` | UWB line parsing and serial fragmentation | C compiler only |
-| `tests/test_find_module.c`, `tests/test_gpsd.c` | Module discovery; libgps report conversion and validity masks | libgps |
-| `tests/test_direct_pipeline.c` | End to end against a disposable broker; never the Mac broker ([STREAM.md](../docs/STREAM.md)) | nats.c and a throwaway NATS server |
+| `tests/test_sensor_stream.c` | 한 단위로 컴파일한 스트림 자체: 큐 넘침, 폰 데이터그램, 상태 스냅샷. 가짜 REYAX 모듈과 UWB를 의사 터미널에 둔다 | libgps, nats.c, GLib |
+| `tests/test_lora_protocol.c`, `tests/test_radar_protocol.c` | 순수 패킷·프레임 디코더 | C 컴파일러만 |
+| `tests/test_gps_protobuf.c` | Protobuf 인코딩, 디코딩, 검증 | C 컴파일러만 |
+| `tests/test_uwb_sensor.c` | UWB 줄 파싱과 시리얼 조각화 | C 컴파일러만 |
+| `tests/test_find_module.c`, `tests/test_gpsd.c` | 모듈 탐색, libgps 보고 변환과 유효성 마스크 | libgps |
+| `tests/test_direct_pipeline.c` | 일회용 브로커를 상대로 한 종단 간 테스트. Mac 브로커에는 절대 쓰지 않는다([STREAM.md](../docs/STREAM.md)) | nats.c와 버릴 NATS 서버 |
 
-No test opens a real sensor port. Hardware reception and USB unplug or replug
-are checked by hand ([PI0805-CHECKLIST.md](../docs/PI0805-CHECKLIST.md)).
+실제 센서 포트를 여는 테스트는 없다. 하드웨어 수신과 USB 뽑기·다시 꽂기는
+직접 점검한다([PI0805-CHECKLIST.md](../docs/PI0805-CHECKLIST.md)).
 
-## GPS reader
+## GPS 리더
 
-`gpsd_reader.c` is the only GPS acquisition code: a libgps client of the local
-GPSD daemon. Its behaviour (one sample per second, three-second expiry,
-reconnects) is described in [README-GPSD.md](README-GPSD.md). The shared
-measurement type is `gps_data_point` in `gps_data.h`.
+`gpsd_reader.c`가 유일한 GPS 수집 코드다. 로컬 GPSD 데몬의 libgps
+클라이언트다. 그 동작(1초에 샘플 하나, 3초 만료,
+재연결)은 [README-GPSD.md](README-GPSD.md)에 설명되어 있다. 공유
+측정 타입은 `gps_data.h`의 `gps_data_point`다.
 
-## Protobuf schema
+## Protobuf 스키마
 
-`proto/gps.proto` defines `argos.GpsBatch` (schema version 1): a session ID, a
-user ID and GPS points. `proto/gps.options` limits nanopb to a 36-character
-session ID and 60 points using static allocation. The stream sends one point
-per message.
+`proto/gps.proto`는 `argos.GpsBatch`(스키마 버전 1)를 정의한다. 세션 ID,
+사용자 ID, GPS 점들이다. `proto/gps.options`는 nanopb를 36자
+세션 ID와 점 60개로 제한하고 정적 할당을 쓴다. 스트림은 메시지 하나에
+점 하나를 보낸다.
 
-Invalid position, altitude, speed, course and GPS time are absent optional
-fields. Valid zero values remain present; an HDOP of zero is omitted. GPS UTC
-fields keep fractional seconds, and system time is never substituted for a
-missing GPS timestamp.
+유효하지 않은 위치, 고도, 속도, 방향, GPS 시각은 선택 필드에서 빠진다.
+유효한 0 값은 그대로 남고, HDOP 0은 빠진다. GPS UTC
+필드는 소수 초를 유지하며, 없는 GPS 타임스탬프를 시스템 시각으로 대신하지 않는다.
 
-`encode_gps_protobuf()` writes to caller-owned memory and rejects non-finite or
-out-of-range values. `decode_gps_protobuf()` validates a message, accepts
-unknown fields and rejects unsupported schema versions. Add compatible optional
-fields with new field numbers; never reuse a number.
+`encode_gps_protobuf()`는 호출자가 가진 메모리에 쓰고, 유한하지 않거나
+범위를 벗어난 값을 거부한다. `decode_gps_protobuf()`는 메시지를 검증하고,
+모르는 필드를 받아들이며, 지원하지 않는 스키마 버전을 거부한다. 호환되는 선택
+필드는 새 필드 번호로 더한다. 번호를 다시 쓰지 않는다.
 
-After editing `proto/gps.proto` or `proto/gps.options`, regenerate and commit
-`generated/gps.pb.c` and `.h`:
+`proto/gps.proto`나 `proto/gps.options`를 고친 뒤에는
+`generated/gps.pb.c`와 `.h`를 다시 생성해 커밋한다:
 
 ```sh
 sh tools/generate-protobuf.sh
 ```
 
-This development step needs Git, Python with venv and pip, and network access;
-it keeps the pinned nanopb generator in ignored `build/` storage. Ordinary
-builds use the checked-in files and need no Python. Nanopb:
-[upstream](https://github.com/nanopb/nanopb),
-[vendored runtime](third_party/nanopb/README.md).
+이 개발 단계에는 Git, venv와 pip를 갖춘 Python, 네트워크 접근이 필요하다.
+고정된 nanopb 생성기는 무시되는 `build/` 저장소에 둔다. 일반
+빌드는 체크인된 파일을 쓰며 Python이 필요 없다. Nanopb:
+[업스트림](https://github.com/nanopb/nanopb),
+[vendored 런타임](third_party/nanopb/README.md).

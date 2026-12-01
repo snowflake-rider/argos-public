@@ -41,7 +41,7 @@ firmware are separate dependencies and are not included here.
    Use **Pause → Resume** or **Finish** for the PostgreSQL ride session.
 
 To test without sensor hardware, run the workspace's `argos-sensor-sim`
-(`../mac-server/argos-sensor-sim`) and see [the simulation guide](docs/SIMULATION.md).
+(`../mac-server/argos-sensor-sim`) and see [the simulation guide](docs/SIMULATION.en.md).
 
 ## Raspberry Pi connection
 
@@ -131,7 +131,7 @@ independently of team sharing and the Navigation radar panel. Freshness limits
 are three seconds for GPS data, eight for UWB, fifteen for LoRa, and two for
 radar, including transit and display time. Six seconds without any datagram
 marks the Pi unavailable. A no-fix report alone does not prove the GPS receiver
-is present. The local simulator sends the same datagrams. See [contract and validation](docs/TELEMETRY.md).
+is present. The local simulator sends the same datagrams. See [contract and validation](docs/TELEMETRY.en.md).
 VoiceOver exposes device and latest-data status separately for each sensor.
 
 ## Navigation: rear radar picture-in-picture
@@ -469,5 +469,5 @@ Info.plist. `ARGOS_IOS_GOOGLE_CLIENT_ID` on the server must match GOOGLE_CLIENT_
 No shared API token is stored in the app. Debug sensor simulations and unit-test
 trackers remain local and do not create production sessions.
 
-See [API contract](../mac-server/api/README.md) and
+See [API contract](../mac-server/api/README.en.md) and
 [deployment verification](../mac-server/records/postgres/ios-sessions-verification.md).

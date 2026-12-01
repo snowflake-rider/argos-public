@@ -5,7 +5,7 @@
 NUCLEO-F411RE firmware that requests the latest GPS positions and NAVER
 addresses for users 1 and 2 over Wi-Fi, decodes them with nanopb, and renders
 them on a Korean-capable TFT. The DHT11 and light-sensor display remains active, and each poll reports the
-latest reading to the Mac for `app.environment` (see [STM32.md](../STM32.md)).
+latest reading to the Mac for `app.environment` (see [STM32.md](../STM32.en.md)).
 
 ```text
 PostgreSQL → Argos read API → Mac reverse-geocoding API ↔ NAVER Maps
@@ -14,7 +14,7 @@ PostgreSQL → Argos read API → Mac reverse-geocoding API ↔ NAVER Maps
 ```
 
 The active server is the separate sibling directory
-[reverse-geocoding](../mac-server/reverse-geocoding/README.md). The board polls
+[reverse-geocoding](../mac-server/reverse-geocoding/README.en.md). The board polls
 both users every ten seconds and alternates address and GPS/speed views every
 five seconds. LIVE, STALE, NO DATA, NO FIX and OFFLINE states remain explicit.
 Address lookup failures are displayed independently from GPS availability.
@@ -22,7 +22,7 @@ The nationwide address-data import has been stopped; NAVER results are used
 only for the current response/display and are not stored in PostgreSQL.
 
 For start/stop commands, service status, and GPS timing, read the workspace
-[STM32 operations guide](../STM32.md). On the Mac, use `stm32ctl start`,
+[STM32 operations guide](../STM32.en.md). On the Mac, use `stm32ctl start`,
 `stm32ctl stop`, and `stm32ctl status`; the executable is
 [tools/stm32ctl](tools/stm32ctl). This controls the existing Mac feed and needs
 no firmware reflash.
@@ -32,8 +32,8 @@ no firmware reflash.
 - `Core/`, `Drivers/`, linker scripts and CubeIDE files: firmware.
 - `Makefile`: portable ARM GCC build.
 - `tools/`: Korean font generator and font license.
-- [ARGOS.md](ARGOS.md): hardware, build and flash instructions.
-- [Reverse API README](../mac-server/reverse-geocoding/README.md): NAVER registration, API and service setup.
+- [ARGOS.md](ARGOS.en.md): hardware, build and flash instructions.
+- [Reverse API README](../mac-server/reverse-geocoding/README.en.md): NAVER registration, API and service setup.
 
 ## Build and test
 
@@ -67,7 +67,7 @@ for the new integration; CubeIDE's generated build does not include them.
 These require `Authorization: Bearer <ARGOS_REVERSE_TOKEN>`, already provisioned
 in the private firmware header. The broad Argos GPS API still runs on localhost
 8767 and at `https://argos-web-api.example-tailnet.ts.net`; the reverse service reads
-it through loopback. See [its documentation](../mac-server/api/README.md) for that separate API.
+it through loopback. See [its documentation](../mac-server/api/README.en.md) for that separate API.
 
 The ESP-01 connection uses authenticated HTTP on the trusted local LAN.
 Keep the Mac awake with Docker/API running and port 8768 private to that LAN.

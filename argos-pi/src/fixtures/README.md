@@ -1,21 +1,23 @@
-# Test fixture
+# 테스트 fixture
 
-## Ilsan bicycle fixture
+**한국어** · [English](README.en.md)
 
-`ilsan-100.json` is the canonical, versionable test input, and the only fixture
-kept here. The package test (`tests/test_sensor_package.sh`) requires it.
+## 일산 자전거 fixture
 
-The file preserves all ten supplied names and original coordinates separately
-from their bicycle-road snaps. It contains exactly 100 synthetic GPS observations
-at 20-second intervals, with small deterministic position noise. The reference
-route visits all ten snapped stops in order and closes back to the first stop.
-Distance: 6.8221 km. Maximum anchor snap: 41.45 m. No altitude was invented.
-This is not an independently measured ride; the synthetic reference route and
-matcher share a map, so it proves pipeline behavior, not real-world accuracy.
+`ilsan-100.json`은 버전 관리할 수 있는 기준 테스트 입력이며, 여기 남은 유일한
+fixture다. 패키지 테스트(`tests/test_sensor_package.sh`)가 이를 요구한다.
 
-History: this file fed the Pi-side matcher that was removed (last present at
-commit `ae756f6`); a 2026-10-11 replay through it matched the complete ride,
-rejected the 320-second gap and left one low-confidence (0.447) window without
-inferred geometry. Matching now runs on the Mac. The two small inputs of the
-removed C simulator (`ride-stop-outage.json`, `stationary.json`) were deleted
-with it on 2026-10-12.
+이 파일은 주어진 이름 열 개와 원래 좌표를 자전거 도로에 맞춘 좌표와
+따로 모두 보존한다. 20초 간격의 합성 GPS 관측값이 정확히 100개 들어 있고,
+작은 결정적 위치 잡음이 있다. 기준 경로는 맞춘 정류 지점 열 곳을 모두
+순서대로 지나 첫 지점으로 돌아와 닫힌다.
+거리: 6.8221 km. 최대 기준점 맞춤 거리: 41.45 m. 고도는 지어내지 않았다.
+이는 독립적으로 측정한 주행이 아니다. 합성 기준 경로와 매처가
+같은 지도를 쓰므로, 이는 파이프라인 동작을 입증할 뿐 실제 정확도를 입증하지 않는다.
+
+내력: 이 파일은 제거된 Pi 쪽 매처의 입력이었다(마지막으로 있던 커밋은
+`ae756f6`). 2026-10-11에 그 매처로 재생했을 때 주행 전체를 매칭했고,
+320초 공백을 거부했으며, 신뢰도가 낮은(0.447) 구간 하나는
+추론 경로 없이 남겼다. 매칭은 이제 Mac에서 돈다. 제거된 C 시뮬레이터의
+작은 입력 두 개(`ride-stop-outage.json`, `stationary.json`)는 2026-10-12에
+시뮬레이터와 함께 삭제되었다.

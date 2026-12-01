@@ -1,30 +1,32 @@
-# pi2304 deployment — 2026-10-11
+# pi2304 배포 — 2026-10-11
 
-Deployed the current pi0805 sensor source snapshot and ARM64 executables to pi2304 at 17:23 KST. The recorder, history publisher, and new immediate live publisher are running and enabled for boot; GPSD starts through the recorder dependency. The native inspection CLI is available through `argosctl --host pi2304` on the Mac and `~/.local/bin/argosctl` on the Pi.
+**한국어** · [English](README.en.md)
 
-Source revision: `0160a2acf93c0e815d143cd5fd27051a69b9612b`, including the uncommitted deployed changes captured in `deployment.json`. The source was read without restarting pi0805. The archive SHA-256 is `65aa602a1918e31c6365762d41cdae1e43d9fc064686e7589c80373ae5f9bbf5`; all 139 installed source/binary files matched the archive checksums.
+현재 pi0805 센서 소스 스냅샷과 ARM64 실행 파일을 17:23 KST에 pi2304에 배포했다. 기록기, 이력 발행기, 새 즉시 실시간 발행기가 실행 중이며 부팅 시 시작되도록 활성화되어 있다. GPSD는 기록기 의존성을 통해 시작된다. 네이티브 점검 CLI는 Mac에서 `argosctl --host pi2304`로, Pi에서 `~/.local/bin/argosctl`로 쓸 수 있다.
 
-## Preserved pi2304 configuration and state
+소스 리비전: `0160a2acf93c0e815d143cd5fd27051a69b9612b`. `deployment.json`에 담긴, 커밋되지 않은 배포 변경을 포함한다. 소스는 pi0805를 재시작하지 않고 읽었다. 아카이브 SHA-256은 `65aa602a1918e31c6365762d41cdae1e43d9fc064686e7589c80373ae5f9bbf5`이며, 설치된 소스/바이너리 파일 139개가 모두 아카이브 체크섬과 일치했다.
 
-- Rider 2 credentials and private environment unchanged.
-- GPS remains on `/dev/ttyAMA3`; UWB adapter `5CDB259220` observes peer `AA01`.
-- Existing C radar receiver and BLE binding `7C:E8:B1:D3:A6:AA` retained.
-- Recorder database stays at `/home/pi/.local/state/argos-gps/gps.db`. A symlink at `~/argos-pi/src/gps.db` makes it visible to the inspection CLI.
-- The GPS database and publisher outbox retain their original inodes and row progression. Consistent SQLite backups and previous code/units are stored at `/home/pi/.local/share/argos-backups/pi2304-20261011T172022` on pi2304.
-- No radio settings, boot settings, Pi reboot, broker ACLs, or PostgreSQL consumer state changed.
+## 보존된 pi2304 설정과 상태
 
-## Verification
+- 라이더 2 자격 증명과 비공개 환경은 바뀌지 않았다.
+- GPS는 계속 `/dev/ttyAMA3`에 있다. UWB 어댑터 `5CDB259220`이 상대 `AA01`을 관측한다.
+- 기존 C 레이더 수신기와 BLE 바인딩 `7C:E8:B1:D3:A6:AA`를 유지했다.
+- 기록기 데이터베이스는 `/home/pi/.local/state/argos-gps/gps.db`에 그대로 있다. `~/argos-pi/src/gps.db`의 심볼릭 링크가 점검 CLI에서 이를 볼 수 있게 한다.
+- GPS 데이터베이스와 발행기 outbox는 원래 inode와 행 진행을 유지한다. 일관된 SQLite 백업과 이전 코드/유닛은 pi2304의 `/home/pi/.local/share/argos-backups/pi2304-20261011T172022`에 저장되어 있다.
+- 무선 설정, 부팅 설정, Pi 재부팅, 브로커 ACL, PostgreSQL consumer 상태는 바뀌지 않았다.
 
-Thirteen existing native test suites passed on pi2304, including a native build of the per-point recording regression test. Fixture tests used isolated temporary state; the optional disposable-broker test was skipped. The actual production path was checked with naturally occurring data: five rider2 live messages reached the Mac broker, while the history stream sequence advanced from 6408 to 6410. The publisher checkpoint caught up with the source, and fresh UWB ranges were recorded. Updated services remained active with zero automatic restarts.
+## 검증
 
-Evidence: `candidate-tests.log`, `activation.log`, `after-doctor.json`, `broker-after.json`, `final-services.txt`, and before/after database counters.
+per-point 기록 회귀 테스트의 네이티브 빌드를 포함해, 기존 네이티브 테스트 스위트 13개가 pi2304에서 통과했다. 픽스처 테스트는 격리된 임시 상태를 썼고, 선택 사항인 일회용 브로커 테스트는 건너뛰었다. 실제 운영 경로는 자연히 생긴 데이터로 확인했다. rider2 실시간 메시지 다섯 개가 Mac 브로커에 도착했고, 이력 스트림 시퀀스는 6408에서 6410으로 올라갔다. 발행기 체크포인트가 소스를 따라잡았고, 새로운 UWB 거리가 기록되었다. 업데이트된 서비스는 자동 재시작 0회로 활성 상태를 유지했다.
 
-## Limits
+증거: `candidate-tests.log`, `activation.log`, `after-doctor.json`, `broker-after.json`, `final-services.txt`, 전/후 데이터베이스 카운터.
 
-The target is a 2 GB Pi 4 (about 1.8 GiB usable). The country-wide OSRM graph used about 1.9 GiB of process memory on pi0805, so local routing/map matching were not activated and the large map was not copied. The current matcher executable, source, and service template are included for later use with a suitable map/runtime.
+## 한계
 
-GPS reports fresh observations but no satellite fix. The radar was disconnected before deployment and remains disconnected. LoRa is not expected in pi2304's discovered hardware profile. The pre-existing rider2 PostgreSQL consumer remains paused for the separate demo, so broker arrival does not establish a new database commit.
+대상은 2 GB Pi 4다(사용 가능 약 1.8 GiB). 전국 OSRM 그래프는 pi0805에서 프로세스 메모리를 약 1.9 GiB 썼으므로, 로컬 경로 탐색/맵매칭은 활성화하지 않았고 큰 지도는 복사하지 않았다. 현재 매처 실행 파일, 소스, 서비스 템플릿은 나중에 적합한 지도/런타임과 함께 쓰도록 포함되어 있다.
 
-## Rollback
+GPS는 새로운 관측을 보고하지만 위성 fix는 없다. 레이더는 배포 전에 분리되었고 여전히 분리되어 있다. pi2304에서 탐색된 하드웨어 프로필에는 LoRa가 없을 것으로 본다. 기존의 rider2 PostgreSQL consumer는 별도 데모를 위해 계속 일시 정지되어 있으므로, 브로커 도착이 새 데이터베이스 커밋을 입증하지는 않는다.
 
-`rollback.sh` restores the previous recorder path and publisher executable while preserving all new recordings and outbox progress. Run it through SSH only when rollback is desired. The full previous repository, unit configuration, and consistent databases are also retained in the backup directory above. Activation itself included automatic rollback on failure; no rollback was needed.
+## 롤백
+
+`rollback.sh`는 새 기록과 outbox 진행을 모두 보존하면서 이전 기록기 경로와 발행기 실행 파일을 복원한다. 롤백이 필요할 때만 SSH로 실행한다. 이전 저장소 전체, 유닛 설정, 일관된 데이터베이스도 위의 백업 디렉터리에 보관되어 있다. 활성화 자체에 실패 시 자동 롤백이 들어 있었으며, 롤백은 필요하지 않았다.

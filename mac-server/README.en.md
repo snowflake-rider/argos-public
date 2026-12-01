@@ -22,10 +22,10 @@ missing, in this order. Run commands from the workspace root.
 
 | # | Service | Containers | Start | Stop | Status | Docs |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | PostgreSQL, database `argos` | `argos-postgres-postgres-1` | `docker compose -f mac-server/postgres/compose.yaml -f mac-server/postgres/environment.yaml up -d` | same with `stop` | same with `ps` | [postgres](postgres/README.md) |
-| 2 | Broker and ingest (GPS, map matching) | `argos-jetstream-broker`, `argos-ingest` | `docker compose -f mac-server/nats/compose.yaml up -d` | same with `stop` | same with `ps` | [nats](nats/README.md), [ingest](ingest/README.md) |
-| 3 | OSRM bicycle routing, Mac port 15000 | `argos-osrm-osrm-1` | `make -C argos-osrm up` | `make -C argos-osrm stop` | `make -C argos-osrm status` | [argos-osrm](../argos-osrm/README.md) |
-| 4 | API behind Caddy, published over Tailscale | `argos-api-caddy-1`, `argos-api-api-1`, `argos-api-api-2`, `argos-api-tailscale-1` | `docker compose -f mac-server/api/compose.yaml -f mac-server/api/compose.tailscale.yaml --profile tailscale up -d` | same with `stop` | same with `ps` | [api](api/README.md), [TAILSCALE](api/README.md) |
+| 1 | PostgreSQL, database `argos` | `argos-postgres-postgres-1` | `docker compose -f mac-server/postgres/compose.yaml -f mac-server/postgres/environment.yaml up -d` | same with `stop` | same with `ps` | [postgres](postgres/README.en.md) |
+| 2 | Broker and ingest (GPS, map matching) | `argos-jetstream-broker`, `argos-ingest` | `docker compose -f mac-server/nats/compose.yaml up -d` | same with `stop` | same with `ps` | [nats](nats/README.en.md), [ingest](ingest/README.en.md) |
+| 3 | OSRM bicycle routing, Mac port 15000 | `argos-osrm-osrm-1` | `make -C argos-osrm up` | `make -C argos-osrm stop` | `make -C argos-osrm status` | [argos-osrm](../argos-osrm/README.en.md) |
+| 4 | API behind Caddy, published over Tailscale | `argos-api-caddy-1`, `argos-api-api-1`, `argos-api-api-2`, `argos-api-tailscale-1` | `docker compose -f mac-server/api/compose.yaml -f mac-server/api/compose.tailscale.yaml --profile tailscale up -d` | same with `stop` | same with `ps` | [api](api/README.en.md), [TAILSCALE](api/README.en.md) |
 
 Notes:
 
@@ -46,14 +46,14 @@ Notes:
 
 | Service | What runs | Start | Stop | Status | Docs |
 | --- | --- | --- | --- | --- | --- |
-| Grafana Cloud private tunnel | container `argos-grafana-cloud-pdc-1` (needs PostgreSQL) | `docker compose -f mac-server/grafana-cloud/compose.yaml up -d` | same with `down` | same with `ps` | [grafana-cloud](grafana-cloud/README.md) |
-| Simulated stack (ports 24222, 25432, 28767) | containers `argos-sim-*` | `mac-server/sim-stack/simctl start` | `mac-server/sim-stack/simctl stop` | `mac-server/sim-stack/simctl status` | [sim-stack](sim-stack/README.md) |
-| Riding light (Matter bulb) | LaunchAgent `com.argos.light` | `mac-server/light/lightctl start` | `mac-server/light/lightctl stop` | `mac-server/light/lightctl status` | [light](light/README.md) |
+| Grafana Cloud private tunnel | container `argos-grafana-cloud-pdc-1` (needs PostgreSQL) | `docker compose -f mac-server/grafana-cloud/compose.yaml up -d` | same with `down` | same with `ps` | [grafana-cloud](grafana-cloud/README.en.md) |
+| Simulated stack (ports 24222, 25432, 28767) | containers `argos-sim-*` | `mac-server/sim-stack/simctl start` | `mac-server/sim-stack/simctl stop` | `mac-server/sim-stack/simctl status` | [sim-stack](sim-stack/README.en.md) |
+| Riding light (Matter bulb) | LaunchAgent `com.argos.light` | `mac-server/light/lightctl start` | `mac-server/light/lightctl stop` | `mac-server/light/lightctl status` | [light](light/README.en.md) |
 | Qwen3-TTS ride narration, `127.0.0.1:18769` | LaunchAgent `com.argos.qwen-tts` | `mac-server/qwen-tts/qwenttsctl start` | `mac-server/qwen-tts/qwenttsctl stop` | `mac-server/qwen-tts/qwenttsctl status` | [qwen-tts](qwen-tts/README.md) |
-| STM32 display feed | LaunchAgent `com.argos.reverse-geocoding` | `argos-stm32/tools/stm32ctl start` | `argos-stm32/tools/stm32ctl stop` | `argos-stm32/tools/stm32ctl status` | [STM32.md](../STM32.md) |
-| Ingest tunnel, pi0805 | LaunchAgent `com.argos.tailscale-ingest-tunnel` | `launchctl kickstart gui/$(id -u)/com.argos.tailscale-ingest-tunnel` | `launchctl bootout gui/$(id -u)/com.argos.tailscale-ingest-tunnel` | `launchctl print gui/$(id -u)/com.argos.tailscale-ingest-tunnel` | [network](network/README.md) |
-| Ingest tunnel, pi2305 | LaunchAgent `com.argos.pi2305-ingest-tunnel` | as above with `com.argos.pi2305-ingest-tunnel` | as above | as above | [network](network/README.md) |
-| Beszel monitoring hub, `127.0.0.1:8090` | LaunchAgent `com.argos.beszel` | `launchctl kickstart gui/$(id -u)/com.argos.beszel` | `launchctl bootout gui/$(id -u)/com.argos.beszel` | `python3 mac-server/beszel/setup.py status` | [beszel](beszel/README.md) |
+| STM32 display feed | LaunchAgent `com.argos.reverse-geocoding` | `argos-stm32/tools/stm32ctl start` | `argos-stm32/tools/stm32ctl stop` | `argos-stm32/tools/stm32ctl status` | [STM32.md](../STM32.en.md) |
+| Ingest tunnel, pi0805 | LaunchAgent `com.argos.tailscale-ingest-tunnel` | `launchctl kickstart gui/$(id -u)/com.argos.tailscale-ingest-tunnel` | `launchctl bootout gui/$(id -u)/com.argos.tailscale-ingest-tunnel` | `launchctl print gui/$(id -u)/com.argos.tailscale-ingest-tunnel` | [network](network/README.en.md) |
+| Ingest tunnel, pi2305 | LaunchAgent `com.argos.pi2305-ingest-tunnel` | as above with `com.argos.pi2305-ingest-tunnel` | as above | as above | [network](network/README.en.md) |
+| Beszel monitoring hub, `127.0.0.1:8090` | LaunchAgent `com.argos.beszel` | `launchctl kickstart gui/$(id -u)/com.argos.beszel` | `launchctl bootout gui/$(id -u)/com.argos.beszel` | `python3 mac-server/beszel/setup.py status` | [beszel](beszel/README.en.md) |
 
 Notes:
 
@@ -92,11 +92,11 @@ valid data: read `health` and the freshness fields.
 
 | Folder | Purpose |
 | --- | --- |
-| [argosctl](argosctl/README.md) | Read-only Pi diagnostics over Tailscale SSH |
-| [argos-sensor-sim](argos-sensor-sim/README.md) | Synthetic sensor readings: CLI and the iOS HTTP contract |
-| [db-viewer](db-viewer/README.md) | Read-only database login for Beekeeper Studio |
-| [reverse-geocoding](reverse-geocoding/README.md) | Source of the STM32 display feed service (`com.argos.reverse-geocoding`) and the firmware's protobuf decoder |
+| [argosctl](argosctl/README.en.md) | Read-only Pi diagnostics over Tailscale SSH |
+| [argos-sensor-sim](argos-sensor-sim/README.en.md) | Synthetic sensor readings: CLI and the iOS HTTP contract |
+| [db-viewer](db-viewer/README.en.md) | Read-only database login for Beekeeper Studio |
+| [reverse-geocoding](reverse-geocoding/README.en.md) | Source of the STM32 display feed service (`com.argos.reverse-geocoding`) and the firmware's protobuf decoder |
 | `ble/` | Host-side installer that pins a Pi's rear-radar receiver address, and its test |
-| [deployments](deployments/README.md) | The current pi2305 preparation record |
-| [records](records/README.md) | Read-only history. Nothing there is run |
+| [deployments](deployments/README.en.md) | The current pi2305 preparation record |
+| [records](records/README.en.md) | Read-only history. Nothing there is run |
 | [backups](backups/README.md) | Recovery archives. Preserve byte for byte |

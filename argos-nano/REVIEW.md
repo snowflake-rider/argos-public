@@ -1,48 +1,49 @@
-# Repository and cleanup review — 2026-10-11
+# 저장소와 정리 검토 — 2026-10-11
 
-The working detector and its two asynchronous buffers are small enough to read
-directly. Retaining the newest camera frame prevents inference backlog; retaining
-the newest pending count report prevents network outages from blocking detection.
-Removing either would change behavior, so neither was simplified away.
+**한국어** · [English](REVIEW.en.md)
 
-## Separation
+동작하는 검출기와 두 비동기 버퍼는 직접 읽어도 될 만큼 작다. 가장 최근
+카메라 프레임만 남기면 추론이 밀리지 않는다. 가장 최근의 대기 중인 개수 보고만
+남기면 네트워크 장애가 검출을 막지 않는다. 둘 중 하나라도 없애면 동작이
+바뀌므로, 어느 것도 단순화하여 없애지 않았다.
 
-- `argos-nano` owns `detector.py`, `validate_model.py`, the Nano launcher/service,
-  Nano tests, and hardware validation records.
-- `argos-pi/vision-telemetry` owns the existing Pi receiver, receiver service,
-  and HTTP/storage tests.
-- `mac-server/vision-replay` owns the FFmpeg sender and host instructions.
+## 분리
 
-The C bridge, codec wrapper, generated protocol, and licensed nanopb sources
-remain on both devices. They are required build inputs, not unused duplicates.
-Sharing them through a separate package would add another release dependency
-without simplifying this small prototype. Check compatibility whenever changing
-the wire contract.
+- `argos-nano`는 `detector.py`, `validate_model.py`, Nano 런처와 서비스,
+  Nano 테스트, 하드웨어 검증 기록을 맡는다.
+- `argos-pi/vision-telemetry`는 기존 Pi 수신기, 수신기 서비스,
+  HTTP·저장소 테스트를 맡는다.
+- `mac-server/vision-replay`는 FFmpeg 송신기와 호스트 안내를 맡는다.
 
-## Removable artifacts
+C 브리지, 코덱 래퍼, 생성된 프로토콜, 라이선스가 붙은 nanopb 소스는
+두 장치 모두에 남아 있다. 이들은 꼭 필요한 빌드 입력이며, 쓰이지 않는 중복이
+아니다. 별도 패키지로 공유하면 이 작은 프로토타입을 단순하게 만들지 못하고
+릴리스 의존성만 하나 늘어난다. 와이어 계약을 바꿀 때마다 호환성을 확인한다.
 
-Temporary replay previews, staged deployment copies, backup copies, and run logs
-were already removed after their results were archived. Build output, `.venv`,
-runtime state, model binaries, databases, and videos are ignored by Git. Runtime
-builds and environments are still needed on the deployed Nano and are preserved.
+## 지울 수 있는 산출물
 
-The saved validation JSON is small and provides evidence that USB capture,
-positive detections, protobuf delivery, and recorded-video inference worked.
-It is retained. The native NVIDIA environment, pinned Docker image, `.pt`, ONNX,
-and TensorRT engine are retained for execution and rebuilding the engine.
+임시 재생 미리보기, 스테이징한 배포 사본, 백업 사본, 실행 로그는 결과를
+보관한 뒤 이미 지웠다. 빌드 출력, `.venv`, 런타임 상태, 모델 바이너리,
+데이터베이스, 영상은 Git에서 무시된다. 런타임 빌드와 환경은 배포된 Nano에서
+여전히 필요하므로 보존한다.
 
-## Launcher fixes
+저장된 검증 JSON은 작고, USB 캡처, 양성 검출, protobuf 전달, 녹화 영상
+추론이 동작했다는 근거가 된다. 그래서 남겨 둔다. 네이티브 NVIDIA 환경,
+고정한 Docker 이미지, `.pt`, ONNX, TensorRT 엔진은 실행과 엔진 재빌드를 위해
+남겨 둔다.
 
-The old launcher always mounted the original deployment directory and always
-passed `/dev/video0` to Docker. That could run a different checkout from the one
-being edited, and `--camera /dev/video2` would not expose the requested device.
-The launcher now resolves its own directory and honors the camera selection.
-Replay, fixture, and help modes do not mount a webcam. Targeted tests capture the
-Docker arguments without running Docker or opening a camera.
+## 런처 수정
 
-## Follow-up limitation
+예전 런처는 항상 원래 배포 디렉터리를 마운트하고 항상 `/dev/video0`을
+Docker에 넘겼다. 그래서 편집 중인 체크아웃과 다른 체크아웃이 실행될 수 있었고,
+`--camera /dev/video2`를 줘도 요청한 장치가 노출되지 않았다.
+이제 런처는 자기 디렉터리를 스스로 찾고 카메라 선택을 따른다.
+재생, 픽스처, 도움말 모드는 웹캠을 마운트하지 않는다. 대상 테스트는 Docker를
+실행하거나 카메라를 열지 않고 Docker 인자를 캡처한다.
 
-The Pi camera's 30 FPS setting does not imply that a live Mac-to-Nano relay exists.
-That connection still needs an adapter from the Mac recorder's live frames to a
-paced HTTP video stream, plus explicit live-source labeling on both devices.
-The verified file replay runs at 10 FPS and publishes counts about twice a second.
+## 남은 한계
+
+Pi 카메라의 30 FPS 설정이 Mac에서 Nano로 가는 실시간 중계가 있다는 뜻은
+아니다. 그 연결에는 여전히 Mac 녹화기의 실시간 프레임을 속도가 조절된 HTTP
+영상 스트림으로 바꾸는 어댑터와, 두 장치 모두에서 실시간 소스임을 명시하는
+라벨이 필요하다. 검증된 파일 재생은 10 FPS로 돌고 1초에 약 두 번 개수를 발행한다.

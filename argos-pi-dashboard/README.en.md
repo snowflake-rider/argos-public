@@ -8,7 +8,7 @@ Qt Quick/QML + C++ ride dashboard for Raspberry Pi 5, with a native MapLibre mov
 
 The map is the primary screen and defaults to **real OpenStreetMap streets through OpenFreeMap**, with no API key. Drag to explore; Recenter resumes following. Start/Pause/Resume/Stop controls a separate local recording worker that continues in Camera. Configure a read-only GPS socket for live fixes; `--demo` alone is entirely offline and uses fictional CC0 streets and deterministic replay (pictured above). Add `--map online` to preview the real map with simulated GPS. Camera uses a raw synthetic test source with `--demo`, or `ARGOS_VIDEO_URI`. Closing Camera stops and destroys its entire preview pipeline. Nothing is installed as an autostart service.
 
-**Build, GPS/map configuration, recording/export commands, architecture, offline workflow and target checklist:** [Moving map and tracks](docs/TRACKING.md). [Dependency versions/licenses](docs/DEPENDENCIES.md). [Milestone validation](docs/TRACKING_VALIDATION.md).
+**Build, GPS/map configuration, recording/export commands, architecture, offline workflow and target checklist:** [Moving map and tracks](docs/TRACKING.en.md). [Dependency versions/licenses](docs/DEPENDENCIES.en.md). [Milestone validation](docs/TRACKING_VALIDATION.en.md).
 
 ## Build on the Pi
 
@@ -77,7 +77,7 @@ The benchmark covers a five-minute baseline, ten minutes each of stationary map,
 
 The integration suite uses local loopback RTSP servers (port 18554) for H.264, H.265, and disconnect/recovery tests. These fixtures encode on the same Pi and are **functional tests, not representative performance benchmarks**. The lifecycle checks each open/close preview 50 times with raw synthetic video and with loopback H.264, sample RSS/CPU/threads, verify teardown, and flag more than 16 MiB of late idle RSS growth after allocator warmup. The H.264 check exercises decoder teardown as well as pipeline and GL resources.
 
-See [docs/VALIDATION.md](docs/VALIDATION.md) for measured results and pending hardware checks.
+See [docs/VALIDATION.md](docs/VALIDATION.en.md) for measured results and pending hardware checks.
 
 ## Implementation boundaries
 

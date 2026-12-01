@@ -1,77 +1,79 @@
-# GPSD reader in C
+# C로 작성한 GPSD 리더
 
-Implementation: `gpsd_reader.c` and `gpsd_reader.h`, using the official
-**C libgps API**. The runtime does not use Python. The sensor stream
-(`sensor_stream.c`) is its only user in production; the measurement type is in
-`gps_data.h`. The earlier direct serial/NMEA readers were removed and remain
-in Git history (last present at commit `2a47ddc`). The implementation follows the
-[GPSD Client HOWTO](https://gpsd.io/client-howto.html) and
-[libgps reference](https://gpsd.io/libgps.html): open, enable JSON streaming,
-wait/read, inspect validity masks, disable streaming, and close.
+**한국어** · [English](README-GPSD.en.md)
 
-The SQLite/JSON file recorder (`gps-recorder`, `gps-sensor-gpsd.service`) that
-also used this reader has been removed; it was last present at commit `ae756f6`.
+구현: `gpsd_reader.c`와 `gpsd_reader.h`. 공식
+**C libgps API**를 쓴다. 런타임은 Python을 쓰지 않는다. 운영 환경에서 이를 쓰는 것은
+센서 스트림(`sensor_stream.c`)뿐이며, 측정 타입은
+`gps_data.h`에 있다. 예전의 직접 시리얼/NMEA 리더는 제거되었고 Git 기록에
+남아 있다(마지막으로 있던 커밋은 `2a47ddc`). 구현은
+[GPSD Client HOWTO](https://gpsd.io/client-howto.html)와
+[libgps reference](https://gpsd.io/libgps.html)를 따른다. 열고, JSON 스트리밍을 켜고,
+기다리고 읽고, 유효성 마스크를 살피고, 스트리밍을 끄고, 닫는다.
 
-On pi0805 this project is `/home/pi/argos-pi/src`.
-The current UART wiring, clean-build checks, and versioned service overrides
-are documented in [the single-Pi setup](../docs/PI0805-SENSORS.md).
+이 리더를 함께 쓰던 SQLite/JSON 파일 기록기(`gps-recorder`, `gps-sensor-gpsd.service`)는
+제거되었다. 마지막으로 있던 커밋은 `ae756f6`이다.
 
-## Build on pi0805
+pi0805에서 이 프로젝트는 `/home/pi/argos-pi/src`다.
+현재 UART 배선, 클린 빌드 점검, 버전 관리되는 서비스 재정의는
+[단일 Pi 설정](../docs/PI0805-SENSORS.md)에 문서화되어 있다.
 
-GPSD/libgps 3.25 (Debian 3.25-5+deb13u2) and libgps-dev are unpacked under
-`/home/pi/.local/share/argos-gps/gpsd/runtime`. No sudo or system package changes
-were required. The compiled executables carry an rpath to that libgps directory.
-GPSD must own the receiver (`argos-gpsd.service`); the stream connects to it on
-localhost port 2947 and selects the device named by `GPSD_DEVICE`.
+## pi0805에서 빌드
 
-The daemon launcher `gps-logger/run-gpsd` uses the original u-blox USB path.
-pi0805 requires the versioned
-`config/pi0805/argos-gpsd.service.d/90-sensors.conf` override: read-only GPSD
-on `/dev/ttyAMA2`, 9600 baud, localhost port 2947.
-The Pi 5 replacement pi2305 uses the same GPSD UART override; its Rider 2
-identity, UWB adapter and radar binding remain separate from pi0805.
+GPSD/libgps 3.25(Debian 3.25-5+deb13u2)와 libgps-dev는
+`/home/pi/.local/share/argos-gps/gpsd/runtime` 아래에 풀려 있다. sudo나 시스템 패키지 변경은
+필요 없었다. 컴파일된 실행 파일에는 그 libgps 디렉터리로의 rpath가 들어 있다.
+GPSD가 수신기를 맡아야 한다(`argos-gpsd.service`). 스트림은
+localhost 포트 2947로 GPSD에 연결하고 `GPSD_DEVICE`로 지정한 장치를 고른다.
 
-There is no direct-serial fallback and no compile-time backend switch:
-GPSD/libgps is a required build dependency. `GPSD_ROOT` (for `make`) selects a user-local libgps installation when it is not
-installed system-wide.
+데몬 런처 `gps-logger/run-gpsd`는 원래의 u-blox USB 경로를 쓴다.
+pi0805에는 버전 관리되는
+`config/pi0805/argos-gpsd.service.d/90-sensors.conf` 재정의가 필요하다:
+`/dev/ttyAMA2`, 9600 baud, localhost 포트 2947의 읽기 전용 GPSD.
+대체 Pi 5인 pi2305도 같은 GPSD UART 재정의를 쓴다. 그 라이더 2
+신원, UWB 어댑터, 레이더 바인딩은 pi0805와 따로다.
 
-## Behavior
+직접 시리얼 폴백도, 컴파일 시점 백엔드 전환도 없다.
+GPSD/libgps는 필수 빌드 의존성이다. libgps가 시스템 전역에 설치되어 있지 않으면
+`GPSD_ROOT`(`make`용)가 사용자 로컬 libgps 설치를 고른다.
 
-`find-modules` prints the inventory without opening serial ports or sending
-radio commands. UWB USB identities are registered in `find_module.c` for
-pi0805 (serial `5CDB259119`, peer `AA02`) and pi2305 (serial `5CDB259220`,
-peer `AA01`). The retained pi2304 profile describes the previous Rider 2 Pi 4
-with that same USB adapter. Missing/ambiguous UWB devices do not stop GPS. LoRa discovery
-only reports its configured UART; it never enables a LoRa service.
+## 동작
 
-- The adapter returns one sample per second while continuously draining reports.
-  It retries daemon connections every two seconds and returns invalid samples
-  during outages. A short wait without data is not a connection failure.
-- No-fix reports clear position immediately. No fresh TPV for three seconds
-  clears all measurement flags; SKY and unrelated devices cannot refresh a fix.
-- `gps_open`/`gps_stream(WATCH_ENABLE | WATCH_JSON | WATCH_DEVICE)` subscribe to
-  the selected device. `gps_waiting`/`gps_read` handle buffering and JSON decoding.
-  The socket is nonblocking so a stalled partial packet cannot block sampling.
-  Public update masks and measurement fields are cleared before each read;
-  libgps retains ownership of its private receive buffer. Only complete packets
-  with relevant update masks and the matching device update the measurement cache.
-- Latitude/longitude are degrees, speed converts m/s to km/h, and altitude uses
-  `altMSL` only. Optional measurements require both their update mask and valid,
-  finite values. The existing contract treats date/time as invalid without a fix.
-- `fix_quality` retains NMEA-compatible codes, mapped from
-  TPV status. Unknown/non-equivalent statuses remain zero. Satellite count and
-  HDOP come exclusively from SKY; their caches expire independently after three
-  seconds. Missing satellite count remains zero and missing HDOP remains unknown.
-  Raw GGA no longer overrides any field. Old recordings lacking GSA can therefore
-  yield different satellite counts from the original direct parser.
-- Normal shutdown disables the watch and closes the session. Disconnects clear
-  all measurements before reconnecting. Decoded device-deactivation reports
-  also clear the cache. libgps 3.25 does not decode the legacy numeric
-  `activated: 0` form; those notifications rely on the three-second freshness
-  timeout instead.
-## Validation
+`find-modules`는 시리얼 포트를 열거나 무선 명령을 보내지 않고
+목록을 출력한다. UWB USB 신원은 `find_module.c`에
+pi0805(시리얼 `5CDB259119`, 상대 `AA02`)와 pi2305(시리얼 `5CDB259220`,
+상대 `AA01`)로 등록되어 있다. 남겨 둔 pi2304 프로필은 같은 USB 어댑터를 쓰던
+이전 라이더 2 Pi 4를 설명한다. UWB 장치가 없거나 모호해도 GPS는 멈추지 않는다. LoRa 탐색은
+설정된 UART만 보고하며, LoRa 서비스를 켜지 않는다.
 
-Build and run the hardware-free checks:
+- 어댑터는 보고를 계속 비우면서 1초에 샘플 하나를 돌려준다.
+  데몬 연결은 2초마다 다시 시도하고, 끊긴 동안에는 유효하지 않은
+  샘플을 돌려준다. 데이터 없이 잠깐 기다리는 것은 연결 실패가 아니다.
+- no-fix 보고는 위치를 즉시 지운다. 3초 동안 새 TPV가 없으면
+  모든 측정 플래그를 지운다. SKY나 관련 없는 장치로는 fix가 새로 고쳐지지 않는다.
+- `gps_open`/`gps_stream(WATCH_ENABLE | WATCH_JSON | WATCH_DEVICE)`이
+  선택된 장치를 구독한다. `gps_waiting`/`gps_read`가 버퍼링과 JSON 디코딩을 맡는다.
+  소켓은 논블로킹이라, 멈춘 부분 패킷이 샘플링을 막지 못한다.
+  공개 업데이트 마스크와 측정 필드는 매번 읽기 전에 지운다.
+  libgps는 자기 비공개 수신 버퍼의 소유권을 유지한다. 관련 업데이트 마스크가 있고
+  장치가 맞는 완전한 패킷만 측정 캐시를 갱신한다.
+- 위도/경도는 도 단위이고, 속도는 m/s를 km/h로 바꾸며, 고도는
+  `altMSL`만 쓴다. 선택 측정값은 업데이트 마스크와 유효하고
+  유한한 값이 모두 있어야 한다. 기존 계약은 fix가 없으면 날짜/시각을 유효하지 않은 것으로 다룬다.
+- `fix_quality`는 TPV status에서 매핑한 NMEA 호환 코드를
+  유지한다. 알 수 없거나 대응하지 않는 상태는 0으로 남는다. 위성 수와
+  HDOP는 SKY에서만 오며, 각 캐시는 3초 뒤 따로 만료된다.
+  위성 수가 없으면 0으로, HDOP가 없으면 unknown으로 남는다.
+  원시 GGA는 더 이상 어떤 필드도 덮어쓰지 않는다. 그래서 GSA가 없는 예전 녹화 데이터는
+  원래의 직접 파서와 다른 위성 수를 낼 수 있다.
+- 정상 종료 시 watch를 끄고 세션을 닫는다. 연결이 끊기면
+  다시 연결하기 전에 모든 측정값을 지운다. 디코딩된 장치 비활성화 보고도
+  캐시를 지운다. libgps 3.25는 예전 숫자 형식
+  `activated: 0`을 디코딩하지 않는다. 그런 알림은 대신 3초 최신성
+  시간 제한에 기댄다.
+## 검증
+
+하드웨어 없이 하는 점검을 빌드하고 실행한다:
 
 ```sh
 make build/test-find-module build/test-gpsd build/test-uwb-sensor build/test-gps-protobuf
@@ -79,7 +81,7 @@ make build/test-find-module build/test-gpsd build/test-uwb-sensor build/test-gps
 ./build/test-uwb-sensor && ./build/test-gps-protobuf
 ```
 
-The native module/UWB tests cover discovery, source ambiguity, USB identity and
-serial fragmentation without accessing the real sensors. The unit checks cover
-libgps conversion and validity masks. Hardware reception and USB unplug/replug
-are not covered.
+네이티브 모듈/UWB 테스트는 실제 센서에 접근하지 않고 탐색, 소스 모호성,
+USB 신원, 시리얼 조각화를 다룬다. 단위 점검은
+libgps 변환과 유효성 마스크를 다룬다. 하드웨어 수신과 USB 뽑기/다시 꽂기는
+다루지 않는다.

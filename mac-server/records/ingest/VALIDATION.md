@@ -1,25 +1,26 @@
-# Validation — 2026-10-08 (Asia/Seoul)
+# 검증 — 2026-10-08 (Asia/Seoul)
 
-- All 13 unittest cases passed, including the PostgreSQL and JetStream tests
-  (no skipped cases in the full run; 7.492 seconds).
-- Tests used a unique temporary PostgreSQL database in the existing container
-  and an isolated NATS 2.12 JetStream broker on loopback port 14222.
-- Verified missing versus explicit-zero fields, original payload retention,
-  double-precision UTC seconds, PostGIS null/zero-coordinate handling,
-  malformed wire input, nested proto2 required fields, and invalid floats.
-- Verified concurrent duplicate inserts, session ownership conflicts,
-  unregistered users, and full transaction rollback on an injected SQL error.
-- Verified delayed JetStream redelivery after an injected database outage,
-  terminal handling of malformed data, and durable offline resume.
-- Applied setup.sql and gps_ingest.sql to the existing `argos` database and
-  started the Docker Compose broker and receiver. PostgreSQL connectivity was
-  checked from the receiver container.
-- Published the same synthetic protobuf twice through the deployed broker:
-  both deliveries were acknowledged, exactly one point was stored, and absent
-  position/time stayed NULL. Removed only those synthetic database records and
-  the two test stream messages afterward.
-- Temporary test databases and the isolated test broker were removed.
+**한국어** · [English](VALIDATION.en.md)
 
-The actual source device has not yet published to this receiver. The source's
-LAN connection, subject, schema_version value, and real nanopb-produced payload
-remain to be verified together. Current defaults are documented in README.md.
+- PostgreSQL과 JetStream 테스트를 포함해 unittest 케이스 13개가 모두 통과했다
+  (전체 실행에서 건너뛴 케이스 없음, 7.492초).
+- 테스트는 기존 컨테이너 안의 고유한 임시 PostgreSQL 데이터베이스와, 루프백 포트
+  14222의 격리된 NATS 2.12 JetStream 브로커를 썼다.
+- 누락된 필드와 명시적 0 필드의 구분, 원래 페이로드 보존, 배정밀도 UTC 초,
+  PostGIS null/0 좌표 처리, 잘못된 와이어 입력, 중첩된 proto2 필수 필드, 잘못된
+  float를 확인했다.
+- 동시 중복 삽입, 세션 소유권 충돌, 등록되지 않은 사용자, 주입한 SQL 오류에 대한
+  전체 트랜잭션 롤백을 확인했다.
+- 주입한 데이터베이스 장애 뒤의 지연된 JetStream 재전달, 잘못된 데이터의 종결
+  처리, 영속적인 오프라인 재개를 확인했다.
+- 기존 `argos` 데이터베이스에 setup.sql과 gps_ingest.sql을 적용하고 Docker
+  Compose 브로커와 수신기를 시작했다. 수신기 컨테이너에서 PostgreSQL 연결을
+  확인했다.
+- 배포된 브로커로 같은 합성 protobuf를 두 번 발행했다. 두 전달 모두 확인 응답을
+  받았고, 정확히 한 지점만 저장되었으며, 없는 위치/시간은 NULL로 남았다. 끝난 뒤
+  그 합성 데이터베이스 레코드와 테스트 스트림 메시지 두 개만 제거했다.
+- 임시 테스트 데이터베이스와 격리된 테스트 브로커를 제거했다.
+
+실제 소스 기기는 아직 이 수신기로 발행하지 않았다. 소스의 LAN 연결, subject,
+schema_version 값, nanopb가 만든 실제 페이로드는 함께 검증해야 할 과제로 남아 있다.
+현재 기본값은 README.md에 문서화되어 있다.

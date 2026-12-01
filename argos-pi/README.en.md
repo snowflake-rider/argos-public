@@ -4,7 +4,7 @@
 
 ## Current data flow
 
-Both Pis send raw GPS to Mac JetStream with the native C `argos-sensor-stream` service. UWB ranges, rear-radar frames and the LoRa link state go only to the rider's phone. Nothing is recorded on the Pi; the SQLite recorder, forwarder and matcher code has been removed. Mac PostgreSQL retains GPS history. The Pis only send; since 2026-10-12 the Mac matches the stored raw GPS to the bicycle network itself (`mac-server/ingest`), so no Pi talks to OSRM. See [direct streaming and its RAM retry limits](docs/STREAM.md).
+Both Pis send raw GPS to Mac JetStream with the native C `argos-sensor-stream` service. UWB ranges, rear-radar frames and the LoRa link state go only to the rider's phone. Nothing is recorded on the Pi; the SQLite recorder, forwarder and matcher code has been removed. Mac PostgreSQL retains GPS history. The Pis only send; since 2026-10-12 the Mac matches the stored raw GPS to the bicycle network itself (`mac-server/ingest`), so no Pi talks to OSRM. See [direct streaming and its RAM retry limits](docs/STREAM.en.md).
 
 Rider 1 is `pi0805`. Rider 2 is assigned to the Pi 5 `pi2305`, replacing the
 Pi 4 `pi2304` with the same GPS, UWB, LoRa and rear-radar hardware on
@@ -14,14 +14,14 @@ After activation, pi2305 reported fresh GPS no-fix messages, UWB ranges,
 received LoRa packets and rear-radar frames, with increasing GPS PubAcks.
 Its transferred ESP32 retains the firmware name `pi2304_radar`.
 
-New to the code? Read [ARCHITECTURE.md](ARCHITECTURE.md) first: the threads,
+New to the code? Read [ARCHITECTURE.md](ARCHITECTURE.en.md) first: the threads,
 the data flow and a file-by-file map of `src/`.
 
 The first deployment profile contains **GPS, UWB, rear radar, LoRa, and GPS
 publishing**. LoRa is required, not an optional package component.
-Start with [deployment](docs/SENSORS-DEPLOY.md) and
-[pi0805 wiring and verification](docs/PI0805-SENSORS.md).
-Remote connectivity uses [Tailscale only](docs/TAILSCALE.md). GPS publishing
+Start with [deployment](docs/SENSORS-DEPLOY.en.md) and
+[pi0805 wiring and verification](docs/PI0805-SENSORS.en.md).
+Remote connectivity uses [Tailscale only](docs/TAILSCALE.en.md). GPS publishing
 reaches the Mac broker through a loopback SSH tunnel over the tailnet.
 NATS JetStream is the only supported messaging backend; the Pi publishes GPS
 batches to it.
@@ -53,17 +53,17 @@ Build `argosctl` with `make cli` and test with `make test-cli`. On the Pi,
 and publishing state; `doctor` adds diagnostic evidence. Discover all commands
 with `schema --json`. The Mac launcher in the parent workspace supports
 `argosctl --host pi0805 status --json` over Tailscale SSH. See
-[the CLI contract and installation guide](cli/README.md).
+[the CLI contract and installation guide](cli/README.en.md).
 
 ## Layout
 
 | Path | Responsibility |
 | --- | --- |
-| `src/` | All sensor C sources and one `Makefile`: the stream (`sensor_stream.c`, GPS, UWB, `lora_*`, `radar_*`), `find-modules`, `uwb-sensor` and the tests. See [src/README.md](src/README.md) |
+| `src/` | All sensor C sources and one `Makefile`: the stream (`sensor_stream.c`, GPS, UWB, `lora_*`, `radar_*`), `find-modules`, `uwb-sensor` and the tests. See [src/README.md](src/README.en.md) |
 | `src/tests/`, `src/fixtures/` | Native sensor tests and the one test fixture |
-| `cli/` | `argosctl`, read-only inspection ([details](cli/README.md)) |
+| `cli/` | `argosctl`, read-only inspection ([details](cli/README.en.md)) |
 | `gps-logger/run-gpsd` | Launcher used by `argos-gpsd.service` |
-| `watchdog/` | Temporary per-minute sensor auto-recovery ([details](watchdog/README.md)) |
+| `watchdog/` | Temporary per-minute sensor auto-recovery ([details](watchdog/README.en.md)) |
 | `config/systemd/` | Canonical sensor service templates |
 | `config/pi0805/` | Hardware-specific overrides and boot settings |
 | `docs/` | Deployment, wiring and verification; `docs/history/` holds dated notes that are no longer instructions |
@@ -98,7 +98,7 @@ packaged GPSD launcher and local recordings. Host deployment/orchestration remai
 This pass removes generated sensor recordings from Git tracking, consolidates
 service templates, and defines a tested package boundary. It does not delete
 local recordings or change database schemas. Both Pis run the native C radar
-receiver ([details](docs/REAR-RADAR.md)). The paired [LoRa GPS exchange](docs/LORA.md) uses C on both
+receiver ([details](docs/REAR-RADAR.en.md)). The paired [LoRa GPS exchange](docs/LORA.en.md) uses C on both
 Pis: one-way since 2026-10-12, rider 1 sends and rider 2 listens, without acknowledgments.
 
 Pre-merge backups remain under
@@ -108,7 +108,7 @@ recorder, forwarder and matcher sources were last present at commit `ae756f6`.
 ## Open items
 
 Carried over from the 2026-10-12 handoff
-([archived copy](docs/history/HANDOFF-2026-10-12.md)); none has been rechecked
+([archived copy](docs/history/HANDOFF-2026-10-12.en.md)); none has been rechecked
 on the devices since.
 
 - Stored coordinates and Mac-side matching are unverified with a real fix:

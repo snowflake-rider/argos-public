@@ -1,46 +1,48 @@
-# Sensor auto-recovery
+# 센서 자동 복구
 
-`argos-watchdog` is a temporary project aid. `argos-watchdog.timer` runs one
-pass a minute: it reads `argosctl status --json` and acts on what it finds.
-`argosctl` itself stays read-only.
+**한국어** · [English](README.en.md)
 
-| Finding | Action |
+`argos-watchdog`은 임시로 쓰는 프로젝트 보조 도구다. `argos-watchdog.timer`가 1분에
+한 번 점검을 돌린다. `argosctl status --json`을 읽고 찾은 것에 따라 조치한다.
+`argosctl` 자체는 읽기 전용으로 남는다.
+
+| 발견 | 조치 |
 | --- | --- |
-| Required or enabled service is `failed` or `inactive` | Restart that service |
-| GPS samples stale (no-fix is not a fault) | Restart the sensor stream, then GPSD |
+| 필수 또는 활성화된 서비스가 `failed`나 `inactive` | 그 서비스를 재시작한다 |
+| GPS 샘플이 오래됨(no-fix는 결함이 아니다) | 센서 스트림을 재시작하고, 이어서 GPSD를 재시작한다 |
 
-LoRa and the radar run inside the sensor stream. LoRa is optional: the
-stream reconfigures the radio itself after a module reset. UWB is optional:
-the stream retries a missing port every second, and the watchdog never acts on
-stale UWB ranges (the automatic USB power cycle was removed on 2026-10-12,
-because it also restarted the stream and interrupted GPS). The optional radar
-reconnects by itself, and a stale LoRa peer alone is not a fault of this Pi.
+LoRa와 레이더는 센서 스트림 안에서 돈다. LoRa는 선택 사항이다.
+모듈이 리셋되면 스트림이 무선기를 스스로 다시 설정한다. UWB는 선택 사항이다.
+스트림은 없는 포트를 1초마다 다시 시도하고, watchdog은 오래된 UWB 거리에
+대해 절대 조치하지 않는다(자동 USB 전원 재투입은 2026-10-12에 제거되었다.
+스트림까지 재시작해 GPS를 끊었기 때문이다). 선택 사항인 레이더는
+스스로 다시 연결하며, LoRa 상대가 오래된 것만으로는 이 Pi의 결함이 아니다.
 
-A finding must appear on two consecutive passes before the first action.
-Further attempts for the same finding wait 5, 15 and then 60 minutes; the
-history clears when the finding goes away. Every action is logged:
+어떤 발견이든 두 번 연속 점검에 나타나야 첫 조치를 한다.
+같은 발견에 대한 이후 시도는 5분, 15분, 그 다음 60분을 기다린다.
+발견이 사라지면 기록이 지워진다. 모든 조치는 로그로 남는다:
 
 ```sh
 journalctl _SYSTEMD_USER_UNIT=argos-watchdog.service --since today
 ```
 
-## Frozen UWB module
+## 멈춘 UWB 모듈
 
-A frozen EBYTE UWB module ignores AT commands and USB re-enumeration; only
-removing USB power recovers it. Nothing does this automatically. On a Pi 5,
-`watchdog/argos-usb-power-cycle` is a manual helper: it switches all four USB
-ports off for four seconds, so USB Wi-Fi or a webcam also drops briefly. Run it
-by hand when the phone shows no UWB distance although the other rider is close:
+멈춘 EBYTE UWB 모듈은 AT 명령과 USB 재열거를 무시한다. USB 전원을
+끊어야만 복구된다. 이를 자동으로 하는 것은 없다. Pi 5에서는
+`watchdog/argos-usb-power-cycle`이 직접 쓰는 도우미다. USB
+포트 네 개를 모두 4초 동안 끄므로, USB Wi-Fi나 웹캠도 잠깐 끊긴다. 다른 라이더가
+가까이 있는데 폰에 UWB 거리가 나오지 않을 때 직접 실행한다:
 
 ```sh
 sudo install -o root -g root -m 755 watchdog/argos-usb-power-cycle /usr/local/sbin/   # once
 sudo /usr/local/sbin/argos-usb-power-cycle
 ```
 
-The stream reopens the port by itself afterwards (`UWB opened` in its journal).
-A Pi 4 (pi2304) has no such switch; unplug and replug the adapter.
+그 뒤 스트림이 스스로 포트를 다시 연다(저널에 `UWB opened`).
+Pi 4(pi2304)에는 그런 스위치가 없다. 어댑터를 뽑았다가 다시 꽂는다.
 
-## Install
+## 설치
 
 ```sh
 make -C watchdog all test
@@ -49,10 +51,10 @@ systemctl --user daemon-reload
 systemctl --user enable --now argos-watchdog.timer
 ```
 
-## Maintenance and removal
+## 유지보수와 제거
 
-Stop the timer before working on a sensor by hand, otherwise the watchdog
-restarts what you stopped: `systemctl --user stop argos-watchdog.timer`.
+센서를 직접 다루기 전에 타이머를 멈춘다. 그렇지 않으면 watchdog이
+멈춘 것을 다시 시작한다: `systemctl --user stop argos-watchdog.timer`.
 
-To remove it, disable the timer and delete the two unit files and
-`~/.local/state/argos-watchdog`.
+제거하려면 타이머를 비활성화하고 유닛 파일 두 개와
+`~/.local/state/argos-watchdog`을 지운다.

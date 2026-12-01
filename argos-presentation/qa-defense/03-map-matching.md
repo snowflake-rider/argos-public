@@ -243,7 +243,7 @@ OSRM 이 입력 점을 스스로 빼거나 trace 를 나누지 않게 한다(파
 
 | 결정 | 버린 대안 | 이유 | 근거 코드 |
 | --- | --- | --- | --- |
-| Mac 에서 매칭 | Pi 에서 매칭(2026-10-12 까지의 방식) | OSRM 그래프와 엔진이 Mac 에만 있다(메모리 상한 4 GiB). 휴대폰 GPS 는 Mac API 로만 들어오므로 두 소스를 다 매칭할 수 있는 곳은 Mac 뿐이다. Pi SQLite, 매칭 전용 스트림, OSRM 터널이 사라진다 | [compose.yaml:12](../../argos-osrm/compose.yaml#L12), [sessions.py:166](../../mac-server/api/argos_api/sessions.py#L166), [MATCHED.md:110-115](../../mac-server/ingest/MATCHED.md#L110) |
+| Mac 에서 매칭 | Pi 에서 매칭(2026-10-12 까지의 방식) | OSRM 그래프와 엔진이 Mac 에만 있다(메모리 상한 4 GiB). 휴대폰 GPS 는 Mac API 로만 들어오므로 두 소스를 다 매칭할 수 있는 곳은 Mac 뿐이다. Pi SQLite, 매칭 전용 스트림, OSRM 터널이 사라진다 | [compose.yaml:12](../../argos-osrm/compose.yaml#L12), [sessions.py:166](../../mac-server/api/argos_api/sessions.py#L166), [MATCHED.md:110-115](../../mac-server/ingest/MATCHED.en.md#L112) |
 | DB 폴링(1초) | NATS 로 매칭 요청 전달 | 커밋된 행만 보면 되고 별도 스트림이 필요 없다. 휴대폰 행은 NATS 를 거치지 않는다 | [matcher.py:298-304](../../mac-server/ingest/argos_ingest/matcher.py#L298), [matcher.py:346](../../mac-server/ingest/argos_ingest/matcher.py#L346) |
 | 연속 두 점씩 요청 | 긴 윈도(여러 점)를 한 번에 요청 | 이전 Pi 매처의 정책을 그대로 옮겼다고 코드가 밝힌다. 쌍마다 독립이라 한 쌍의 실패가 다른 쌍에 번지지 않고, 저장 단위와 원본 연결이 단순하다(후자는 코드 구조에서 읽은 해석) | [matcher.py:12-13](../../mac-server/ingest/argos_ingest/matcher.py#L12), [matcher.py:244](../../mac-server/ingest/argos_ingest/matcher.py#L244) |
 | 기기별 별도 체인 | Pi 와 휴대폰 fix 를 시간순으로 섞어 한 체인 | 두 수신기는 오차가 서로 달라 섞으면 지그재그가 된다(해석). 코드상으로도 `source_session_id` 가 달라 섞인 쌍은 `session_change` 로 거절된다 | [matcher.py:309](../../mac-server/ingest/argos_ingest/matcher.py#L309), [matcher.py:56](../../mac-server/ingest/argos_ingest/matcher.py#L56), [sessions.py:188](../../mac-server/api/argos_api/sessions.py#L188) |
@@ -284,8 +284,8 @@ OSRM 이 입력 점을 스스로 빼거나 trace 를 나누지 않게 한다(파
 
 ## 문서와 다른 점
 
-- `argos-osrm/README.md` 는 장애 중 매처가 "OSRM 이 답할 때까지" 같은 쌍을 재시도한다고 쓰지만([README.md:32-33](../../argos-osrm/README.md#L32)), 코드는 30번 미룬 뒤 그 쌍을 건너뛴다 ([matcher.py:312-318](../../mac-server/ingest/argos_ingest/matcher.py#L312)). `MATCHED.md:21` 도 포기 조건을 적지 않는다.
-- `argos-osrm/README.md` 는 중앙 API 도 OSRM 을 쓴다고 쓰지만([README.md:13-14](../../argos-osrm/README.md#L13), [README.md:38-39](../../argos-osrm/README.md#L38)), `mac-server/api/README.md:11` 과 `openapi.json` 은 API 가 OSRM 을 부르지 않는다고 하고 API 코드에도 OSRM 호출이 없다. AGENTS.md("used only by `argos-ingest`")가 코드와 맞다.
+- `argos-osrm/README.md` 는 장애 중 매처가 "OSRM 이 답할 때까지" 같은 쌍을 재시도한다고 쓰지만([README.md:32-33](../../argos-osrm/README.en.md#L34)), 코드는 30번 미룬 뒤 그 쌍을 건너뛴다 ([matcher.py:312-318](../../mac-server/ingest/argos_ingest/matcher.py#L312)). `MATCHED.md:21` 도 포기 조건을 적지 않는다.
+- `argos-osrm/README.md` 는 중앙 API 도 OSRM 을 쓴다고 쓰지만([README.md:13-14](../../argos-osrm/README.en.md#L15), [README.md:38-39](../../argos-osrm/README.en.md#L40)), `mac-server/api/README.md:11` 과 `openapi.json` 은 API 가 OSRM 을 부르지 않는다고 하고 API 코드에도 OSRM 호출이 없다. AGENTS.md("used only by `argos-ingest`")가 코드와 맞다.
 - `argos-osrm/README.md:21-25` 의 그림은 Pi → SSH 터널 → Mac 구조를 아직 그리고 있다. 같은 파일 본문과 `docs/OPERATIONS.md` 는 터널이 2026-10-12 에 제거되었다고 한다.
 - `build-korea.sh:4` 주석("installed Pi runtime 과 같은 ARM64 build")과 README 의 "for pi0805 and pi2304" 는 Pi 가 OSRM 을 쓰던 때의 표현이다.
 - `MATCHED.md`, AGENTS.md 의 매칭 정책 숫자(hdop 10, 25 m, 120초, 15 m/s, 0.5, 50 m)는 코드와 일치한다.

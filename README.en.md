@@ -102,7 +102,7 @@ Checking and testing without hardware:
 
 | Document | Contents |
 | --- | --- |
-| [mac-server/README.md](mac-server/README.md) | Start, stop and status commands for each Mac service |
-| [RASPI.md](RASPI.md) · [GPIO.md](GPIO.md) | Pi sensors and services, wiring |
-| [STM32.md](STM32.md) | STM32 firmware and display feed |
+| [mac-server/README.md](mac-server/README.en.md) | Start, stop and status commands for each Mac service |
+| [RASPI.md](RASPI.en.md) · [GPIO.md](GPIO.en.md) | Pi sensors and services, wiring |
+| [STM32.md](STM32.en.md) | STM32 firmware and display feed |
 | [AGENTS.md](AGENTS.md) | Working rules and database notes |

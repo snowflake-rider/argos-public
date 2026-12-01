@@ -1,38 +1,40 @@
-# Verification — 2026-10-12 KST
+# 검증 — 2026-10-12 KST
 
-Performed on the development Mac, before transfer to the Windows host.
+**한국어** · [English](VERIFICATION.en.md)
 
-| Check | Result |
+Windows 호스트로 옮기기 전에 개발용 Mac에서 수행했다.
+
+| 확인 항목 | 결과 |
 |---|---|
-| Python application, agent, places, worker-boundary and pipeline tests | 72 passed; 16 additional subtests |
-| Browser controller/DOM contract tests | 15 passed |
-| Real Qwen-Agent 0.0.34 and OpenAI SDK tool parsing | Passed using simulated model SSE, Photon and web-search responses |
-| Public-area network smoke, no API key | Photon resolved fixed test coordinates 37.5700,126.9769 to 서울특별시 종로1가; bounded DDGS search returned five locality-matched sources with at least five named restaurants |
-| Real ffmpeg M4A/AAC and WebM/Opus decode | Passed |
-| Worker subprocess timeout/termination | Passed |
-| Linux x86_64 / Python 3.12 package resolution | Web, ASR and TTS lockfiles resolved; CUDA13.0 wheels selected |
-| HTTPS certificate creation, SAN validation, chain verification, CA reuse | Passed using temporary certificates |
-| Browser visual check | Rendered at 390 × 844; settings dialog opens/closes; screenshot in iphone-preview.jpg |
-| Source shell syntax and whitespace | Passed |
-| Reference audio | Exact 16s, PCM16 mono24kHz, expected SHA256 |
+| Python 애플리케이션, 에이전트, 장소, 워커 경계, 파이프라인 테스트 | 72개 통과, 추가 서브테스트 16개 |
+| 브라우저 컨트롤러/DOM 계약 테스트 | 15개 통과 |
+| 실제 Qwen-Agent 0.0.34와 OpenAI SDK 도구 파싱 | 모의 모델 SSE, Photon, 웹 검색 응답으로 통과 |
+| 공공 지역 네트워크 스모크, API 키 없음 | Photon이 고정 테스트 좌표 37.5700,126.9769를 서울특별시 종로1가로 해석함. 범위를 제한한 DDGS 검색이 지역이 일치하는 출처 5개를 반환했고, 이름이 있는 식당이 5곳 이상 들어 있었음 |
+| 실제 ffmpeg M4A/AAC와 WebM/Opus 디코딩 | 통과 |
+| 워커 하위 프로세스 시간 초과/종료 | 통과 |
+| Linux x86_64 / Python 3.12 패키지 해석 | Web, ASR, TTS lockfile이 해석됨. CUDA13.0 wheel이 선택됨 |
+| HTTPS 인증서 생성, SAN 검증, 체인 검증, CA 재사용 | 임시 인증서로 통과 |
+| 브라우저 시각 확인 | 390 × 844로 렌더링됨. 설정 대화상자가 열리고 닫힘. 스크린샷은 iphone-preview.jpg |
+| 소스 셸 문법과 공백 | 통과 |
+| 참조 오디오 | 정확히 16s, PCM16 mono24kHz, 예상 SHA256 일치 |
 
-The test suite explicitly substitutes network/model responses. Production code
-has no fake-mode switch. The separate live search smoke used fixed public-area
-test coordinates, not the user's current location. No real microphone permission
-or physical iPhone geolocation was used for development verification. Search
-snippets remain third-party claims; source links are shown and distances are not
-invented. Five source snippets do not prove an end-to-end generated five-place answer.
+테스트 모음은 네트워크/모델 응답을 명시적으로 대체한다. 프로덕션 코드에는 가짜
+모드 스위치가 없다. 별도의 실시간 검색 스모크는 사용자의 현재 위치가 아니라 고정된
+공공 지역 테스트 좌표를 썼다. 개발 검증에는 실제 마이크 권한이나 실제 iPhone 위치
+정보를 쓰지 않았다. 검색 스니펫은 여전히 제3자의 주장이다. 출처 링크를 보여 주며
+거리는 지어내지 않는다. 출처 스니펫 5개가 있다고 해서 처음부터 끝까지 생성된 다섯
+곳 답변이 증명되지는 않는다.
 
-Not yet executed: Windows/WSL installation, PowerShell LAN forwarding, RTX5070
-ASR/TTS/LLM inference, an actual model selection over live search results, or
-physical iPhone recording/playback. Run README's setup, doctor and smoke commands on
-that host to complete those checks. GPU latency and simultaneous model memory
-have not been claimed or extrapolated from the Mac.
+아직 실행하지 않은 것: Windows/WSL 설치, PowerShell LAN 포워딩, RTX5070
+ASR/TTS/LLM 추론, 실시간 검색 결과에 대한 실제 모델 선택, 실제 iPhone
+녹음/재생. 이 확인을 마치려면 그 호스트에서 README의 setup, doctor, smoke 명령을
+실행한다. GPU 지연 시간과 동시 모델 메모리는 주장하지 않았고 Mac 결과에서
+추정하지도 않았다.
 
-One non-failing warning comes from Qwen-Agent's transitive DashScope import
-about a deprecated cloud Assistants API. The application uses local Ollama;
-it does not invoke that cloud API.
+실패가 아닌 경고 하나가 Qwen-Agent가 간접적으로 가져오는 DashScope에서 나오며,
+폐기 예정인 클라우드 Assistants API에 관한 것이다. 애플리케이션은 로컬 Ollama를
+쓰며 그 클라우드 API를 호출하지 않는다.
 
-Cloudflare model capabilities and prices were read through the cf CLI and the
-user-provided dashboard. No Cloudflare inference, billing change, key creation
-or deployment was performed. The runtime in this package remains local Qwen.
+Cloudflare 모델 기능과 가격은 cf CLI와 사용자가 제공한 대시보드로 읽었다.
+Cloudflare 추론, 결제 변경, 키 생성, 배포는 수행하지 않았다. 이 패키지의 런타임은
+여전히 로컬 Qwen이다.

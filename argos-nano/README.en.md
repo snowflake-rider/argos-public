@@ -136,8 +136,8 @@ keep its protocol in step with these files.
 
 ## Evidence and provenance
 
-[Hardware validation](validation/README.md) records USB recovery, positive model
-fixtures, and the successful Mac replay. [Cleanup review](REVIEW.md) explains
+[Hardware validation](validation/README.en.md) records USB recovery, positive model
+fixtures, and the successful Mac replay. [Cleanup review](REVIEW.en.md) explains
 the extraction and which files are retained.
 
 This repository was extracted from `argos-pi/vision-telemetry` on 2026-10-11,

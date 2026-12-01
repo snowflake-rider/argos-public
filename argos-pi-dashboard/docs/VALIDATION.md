@@ -1,50 +1,52 @@
-# Validation record — 7 October 2026
+# 검증 기록 — 2026년 10월 7일
 
-## Environment and method
+**한국어** · [English](VALIDATION.en.md)
 
-Target: Raspberry Pi 5 Model B Rev 1.0, 8 GB RAM, Debian 13 arm64. Qt 6.8.2 and GStreamer 1.26.2; exact package revisions are listed in `dependency-versions.txt`. The release executable was clean-built with GCC 14.2.0, CMake and Ninja. The measured application source is commit `5704f0e`.
+## 환경과 방법
 
-Qt reported OpenGL on **Broadcom V3D 7.1.7.0**, Mesa 26.2.2. The current compositor is labwc with a **NOOP-1 headless output at 1920×1080**. The application window is 800×480. Both physical HDMI connectors were disconnected. These measurements exercise the GPU and application; they do not establish physical scanout timing or touchscreen latency.
+대상: Raspberry Pi 5 Model B Rev 1.0, 8 GB RAM, Debian 13 arm64. Qt 6.8.2와 GStreamer 1.26.2이며, 정확한 패키지 리비전은 `dependency-versions.txt`에 있다. 릴리스 실행 파일은 GCC 14.2.0, CMake, Ninja로 깨끗하게 빌드했다. 측정한 애플리케이션 소스는 커밋 `5704f0e`다.
 
-The full benchmark is sequential: 300 seconds without the dashboard, 600 seconds of map/telemetry, and 600 seconds of raw synthetic video preview. Existing Pi services continue running. Samples include startup and are not a controlled idle-system benchmark. Process CPU uses 100% per core; system CPU uses 100% across all four cores. RSS excludes some external GPU/compositor allocations. Temperature is measured from the Pi's thermal zone.
+Qt는 **Broadcom V3D 7.1.7.0**, Mesa 26.2.2의 OpenGL을 보고했다. 현재 컴포지터는 labwc이며 **1920×1080 NOOP-1 헤드리스 출력**을 쓴다. 애플리케이션 창은 800×480이다. 물리 HDMI 커넥터 두 개 모두 연결되어 있지 않았다. 이 측정은 GPU와 애플리케이션을 실행해 보지만, 실제 스캔아웃 타이밍이나 터치스크린 지연을 입증하지는 않는다.
 
-The map has bounded synthetic geometry and a 120-point trail, not online tiles. The video source is 640×360 at 15 fps and has **no codec decoding or network cost**. Those workloads must be evaluated separately with the Jetson.
+전체 벤치마크는 순차적이다. 대시보드 없이 300초, 지도/텔레메트리 600초, 원시 합성 영상 미리보기 600초다. 기존 Pi 서비스는 계속 돈다. 표본에는 시작 시간이 포함되며, 통제된 유휴 시스템 벤치마크가 아니다. 프로세스 CPU는 코어당 100%, 시스템 CPU는 네 코어 전체에 걸친 100%다. RSS에는 일부 외부 GPU/컴포지터 할당이 빠진다. 온도는 Pi의 thermal zone에서 잰다.
 
-## Functional checks
+지도는 크기가 제한된 합성 지오메트리와 120점 궤적을 쓰며, 온라인 타일이 아니다. 영상 소스는 640×360, 15 fps이며 **코덱 디코딩이나 네트워크 비용이 없다**. 그런 작업 부하는 Jetson과 함께 따로 평가해야 한다.
 
-- Clean release compilation: passed, with no compiler warnings.
-- Actual Wayland launch and V3D/OpenGL rendering: passed.
-- Screenshot review: map layout, telemetry, large Camera/Back controls, and displayed synthetic video confirmed.
-- Missing RTSP URI, invalid URI, and unreachable endpoint: visible error; event loop continues; process exits successfully when the expected error is observed.
-- Credential marker in invalid/unreachable test URLs: absent from application logs.
-- Loopback RTSP H.264: passed with `avdec_h264`.
-- Loopback RTSP H.265: passed with `avdec_h265` after an initial `v4l2slh265dec` negotiation failure. The application retries once with software decoding and records the fallback. Hardware HEVC decoding is **not qualified** on this stack.
-- Stream disconnection, visible failure, and reconnection: passed with the loopback H.264 fixture. Automatic retry is enabled only by the recovery-test flag; normal operation retries through Back → Camera.
-- 50 raw synthetic preview open/close cycles: passed. Each cycle required at least four sink-rendered frames, complete pipeline release, and a one-second hidden interval. Late idle RSS increased by approximately 0.55 MiB relative to the post-warmup interval, below the 16 MiB regression threshold.
+## 기능 확인
 
-## Completed measurements and interruption
+- 깨끗한 릴리스 컴파일: 통과, 컴파일러 경고 없음.
+- 실제 Wayland 실행과 V3D/OpenGL 렌더링: 통과.
+- 스크린샷 검토: 지도 배치, 텔레메트리, 큰 Camera/Back 컨트롤, 표시된 합성 영상 확인.
+- RTSP URI 없음, 무효 URI, 닿을 수 없는 엔드포인트: 오류가 보이고 이벤트 루프는 계속 돈다. 예상한 오류가 관찰되면 프로세스가 정상 종료한다.
+- 무효/닿을 수 없는 시험 URL의 자격 증명 표식: 애플리케이션 로그에 없음.
+- 루프백 RTSP H.264: `avdec_h264`로 통과.
+- 루프백 RTSP H.265: 처음 `v4l2slh265dec` 협상 실패 후 `avdec_h265`로 통과. 애플리케이션은 소프트웨어 디코딩으로 한 번 재시도하고 그 대체를 기록한다. 이 스택에서 하드웨어 HEVC 디코딩은 **검증되지 않았다**.
+- 스트림 끊김, 보이는 실패, 재연결: 루프백 H.264 픽스처로 통과. 자동 재시도는 복구 시험 플래그로만 켜진다. 일반 동작에서는 Back → Camera로 재시도한다.
+- 원시 합성 미리보기 열기/닫기 50주기: 통과. 주기마다 싱크가 렌더링한 프레임 최소 4개, 파이프라인 완전 해제, 1초 숨김 간격을 요구했다. 후반 유휴 RSS는 워밍업 직후 구간에 비해 약 0.55 MiB 늘었으며, 16 MiB 회귀 임계값보다 낮다.
 
-The Pi became unreachable over SSH and was reported offline by Tailscale during the video phase. The last confirmed video progress was 300 of 600 seconds. Final video results and raw files could not be retrieved; benchmark completion is **unverified**. A network or power cause has not been established.
+## 완료된 측정과 중단
 
-The completed baseline and map summaries were retrieved before the interruption:
+영상 단계 중에 Pi가 SSH로 닿지 않게 되었고 Tailscale은 오프라인으로 보고했다. 마지막으로 확인된 영상 진행은 600초 중 300초였다. 최종 영상 결과와 원시 파일을 가져오지 못했으므로, 벤치마크 완료는 **확인되지 않았다**. 네트워크 원인인지 전원 원인인지는 밝혀지지 않았다.
 
-| Phase | Duration | Dashboard CPU mean, one core | System CPU mean, all cores | Dashboard RSS mean / max | Temperature max |
+완료된 기준선과 지도 요약은 중단 전에 가져왔다.
+
+| 단계 | 시간 | 대시보드 CPU 평균, 코어 하나 | 시스템 CPU 평균, 모든 코어 | 대시보드 RSS 평균 / 최대 | 최고 온도 |
 |---|---:|---:|---:|---:|---:|
-| Baseline, dashboard stopped | 300 s | — | 2.18% | — | 43.0°C |
-| Map and telemetry | 600 s | 1.59% | 1.62% | 129.6 / 129.6 MiB | 43.6°C |
+| 기준선, 대시보드 정지 | 300 s | — | 2.18% | — | 43.0°C |
+| 지도와 텔레메트리 | 600 s | 1.59% | 1.62% | 129.6 / 129.6 MiB | 43.6°C |
 
-The lower system CPU during the map phase illustrates background-workload variability; do not subtract these means to estimate dashboard cost. Use the measured process CPU instead.
+지도 단계의 시스템 CPU가 더 낮은 것은 백그라운드 작업 부하가 들쭉날쭉함을 보여 준다. 이 평균들을 빼서 대시보드 비용을 추정하지 않는다. 대신 측정한 프로세스 CPU를 쓴다.
 
-During the partial video run, periodic samples showed about **7–8% of one core and 142.9 MiB RSS**. The last inspected sink counters at 252 seconds were **3,766 rendered, zero sink-dropped frames**. These are observations, not full-run averages or a complete-stream loss measurement.
+부분적으로 진행된 영상 실행 중 주기적 표본은 **코어 하나의 약 7–8%와 142.9 MiB RSS**를 보였다. 252초에 마지막으로 확인한 싱크 카운터는 **렌더링 3,766, 싱크 드롭 0 프레임**이었다. 이것은 관찰값일 뿐, 전체 실행 평균이나 스트림 전체 손실 측정이 아니다.
 
-A machine-readable copy of the retrieved baseline/map aggregates is in [measurements/observed-summary.json](measurements/observed-summary.json). Raw benchmark data remains on the Pi under `results/benchmark-20261007T072428Z/` if its storage is intact. The run began on 7 October 2026 at 16:24 KST.
+가져온 기준선/지도 집계의 기계가 읽을 수 있는 사본은 [measurements/observed-summary.json](measurements/observed-summary.json)에 있다. 원시 벤치마크 데이터는 저장소가 온전하다면 Pi의 `results/benchmark-20261007T072428Z/` 아래에 남아 있다. 실행은 2026년 10월 7일 16:24 KST에 시작했다.
 
-**Pending because the Pi went offline:** retrieve/finish the ten-minute video measurement and run the additional 50-cycle loopback H.264 decoder lifecycle test. The repeatable integration suite includes that additional check, but it has not yet been executed. The already completed 50-cycle check used raw synthetic video.
+**Pi가 오프라인이 되어 남은 일:** 10분 영상 측정을 가져오거나 끝내고, 추가 50주기 루프백 H.264 디코더 수명 주기 시험을 실행한다. 반복 가능한 통합 스위트에 그 추가 확인이 들어 있지만 아직 실행하지 않았다. 이미 완료된 50주기 확인은 원시 합성 영상을 썼다.
 
-## Remaining hardware and deployment checks
+## 남은 하드웨어와 배포 확인
 
-- Select and connect the physical touchscreen; validate native resolution, orientation, all touch targets, and input-to-display latency.
-- Supply the Jetson RTSP endpoint and representative relay traffic. Measure codec CPU, latency, stream drops, and relay throughput/latency against baseline.
-- Qualify a compatible HEVC hardware-decoder/GL-output path before claiming hardware decoding or zero-copy delivery.
-- Benchmark actual map-provider/tile workloads before choosing cache limits for production maps.
-- Verify resource behavior at the selected panel's native resolution. EGLFS, boot installation, live GPS integration, and production autostart remain outside this prototype.
+- 실제 터치스크린을 고르고 연결한다. 기본 해상도, 방향, 모든 터치 대상, 입력에서 화면 표시까지의 지연을 검증한다.
+- Jetson RTSP 엔드포인트와 대표적인 중계 트래픽을 마련한다. 코덱 CPU, 지연, 스트림 드롭, 그리고 기준선 대비 중계 처리량/지연을 측정한다.
+- 하드웨어 디코딩이나 zero-copy 전달을 주장하기 전에 호환되는 HEVC 하드웨어 디코더/GL 출력 경로를 검증한다.
+- 운영 지도의 캐시 한도를 고르기 전에 실제 지도 제공자/타일 작업 부하를 벤치마크한다.
+- 고른 패널의 기본 해상도에서 리소스 동작을 확인한다. EGLFS, 부팅 설치, 실시간 GPS 연동, 운영 자동 시작은 이 프로토타입 범위 밖에 남는다.

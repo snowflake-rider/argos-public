@@ -1,20 +1,22 @@
-# Argos messaging: NATS JetStream
+# Argos 메시징: NATS JetStream
 
-The Mac's message broker, container `argos-jetstream-broker`. Each Pi publishes
-its GPS to it through an SSH tunnel.
-`argos-ingest` ([../ingest/](../ingest/README.md)) reads it and writes PostgreSQL.
+**한국어** · [English](README.en.md)
 
-## Files
+Mac의 메시지 브로커, 컨테이너 `argos-jetstream-broker`다. 각 Pi는 SSH 터널을 거쳐 여기에
+GPS를 게시한다.
+`argos-ingest`([../ingest/](../ingest/README.md))가 이를 읽어 PostgreSQL에 쓴다.
 
-| File | Purpose |
+## 파일
+
+| 파일 | 용도 |
 |---|---|
-| `compose.yaml` | The broker (`nats`) and the ingestion container (`ingest`, built from `../ingest`) |
-| `setup.py` | Generates credentials and the broker configuration, starts the broker, creates missing streams, then builds and starts `ingest` |
-| `verify.py` | Read-only permission check; writes its report to `validation.json` |
-| `validation.json` | Latest `verify.py` report |
+| `compose.yaml` | 브로커(`nats`)와 수신 컨테이너(`ingest`, `../ingest`에서 빌드) |
+| `setup.py` | 자격 증명과 브로커 설정을 만들고, 브로커를 시작하고, 없는 스트림을 만든 뒤 `ingest`를 빌드해 시작한다 |
+| `verify.py` | 읽기 전용 권한 점검. 보고서를 `validation.json`에 쓴다 |
+| `validation.json` | 최신 `verify.py` 보고서 |
 
-The 2026-10-10 SQLite-forwarder deployment notes and its recovery harness are
-history, in [../records/nats/](../records/nats/).
+2026-10-10 SQLite 포워더 배포 기록과 그 복구 도구는 이제 이력이며,
+[../records/nats/](../records/nats/)에 있다.
 
 ```text
 pi0805 / pi2304 GPSD → argos-sensor-stream (C, bounded RAM retry queue)
@@ -23,131 +25,128 @@ pi0805 / pi2304 GPSD → argos-sensor-stream (C, bounded RAM retry queue)
                                NATS JetStream → PostgreSQL argos
 ```
 
-## Running components
+## 실행 중인 구성 요소
 
-| Resource | Value |
+| 자원 | 값 |
 |---|---|
-| Master broker | Mac loopback `127.0.0.1:4222`, authenticated |
-| Pi broker endpoint | Pi loopback `127.0.0.1:14222`, forwarded to the Mac |
-| Pi service | User service `argos-jetstream` |
-| Tunnels | LaunchAgents `com.argos.tailscale-ingest-tunnel` (pi0805) and `com.argos.pi2304-ingest-tunnel` (pi2304) |
-| Live GPS streams | `ARGOS_RIDER1_GPS` / `ARGOS_RIDER2_GPS`, subjects `argos.rider1.gps.batch` / `argos.rider2.gps.batch` |
-| Central database | `argos` |
+| 마스터 브로커 | Mac loopback `127.0.0.1:4222`, 인증 필요 |
+| Pi 브로커 엔드포인트 | Pi loopback `127.0.0.1:14222`, Mac으로 포워딩 |
+| Pi 서비스 | 사용자 서비스 `argos-jetstream` |
+| 터널 | LaunchAgent `com.argos.tailscale-ingest-tunnel`(pi0805)과 `com.argos.pi2304-ingest-tunnel`(pi2304) |
+| 라이브 GPS 스트림 | `ARGOS_RIDER1_GPS` / `ARGOS_RIDER2_GPS`, subject `argos.rider1.gps.batch` / `argos.rider2.gps.batch` |
+| 중앙 데이터베이스 | `argos` |
 
-The Mac opens SSH to the configured `pi0805` and `pi2304` Tailscale aliases
-using existing identities and host-key verification. The forwarded port listens only on Pi loopback.
-The Mac broker remains loopback-only; access uses the existing SSH tunnels.
-The tunnel reconnects automatically while the Mac
-user session is running. Keep this Mac awake with Docker and Tailscale connected.
-This is a single-master pilot, not a highly available cluster.
+Mac은 설정된 `pi0805`와 `pi2304` Tailscale 별칭으로 기존 identity와 호스트 키 검증을 써서
+SSH를 연다. 포워딩된 포트는 Pi loopback에서만 듣는다.
+Mac 브로커는 계속 loopback 전용이고, 접근은 기존 SSH 터널로 한다.
+터널은 Mac 사용자 세션이 돌고 있는 동안 자동으로 다시 연결된다. 이 Mac은 Docker와
+Tailscale이 연결된 채로 깨어 있게 둔다.
+이것은 고가용성 클러스터가 아니라 단일 마스터 파일럿이다.
 
-## View the data
+## 데이터 보기
 
-- GPS rows: the `app` schema of
-  database `argos`, using the read-only viewer login described in
-  [db-viewer](../db-viewer/README.md).
-- The webcam recorder and its `ARGOS_EVENTS` stream were removed on 2026-10-12.
-  Its MP4 clips and spool are archived in
-  [../backups/webcam-recording-20261012/](../backups/README.md).
+- GPS 행: 데이터베이스 `argos`의 `app` 스키마.
+  [db-viewer](../db-viewer/README.md)에 설명된 읽기 전용 viewer 로그인을 쓴다.
+- 웹캠 기록기와 그 `ARGOS_EVENTS` 스트림은 2026-10-12에 제거했다.
+  MP4 클립과 spool은
+  [../backups/webcam-recording-20261012/](../backups/README.md)에 보관되어 있다.
 
-## Start and deploy
+## 시작과 배포
 
-From the Argos workspace, with the existing PostgreSQL container running:
+Argos 작업 공간에서, 기존 PostgreSQL 컨테이너가 돌고 있는 상태로:
 
 ```sh
 mac-server/ingest/.venv/bin/python mac-server/nats/setup.py   # broker, credentials, streams, ingest
 ```
 
-`setup.py` requires the Python environment at `mac-server/ingest/.venv`.
-It is the only thing that creates streams. `argos-ingest` does not: started
-against a broker without them it exits with `JetStream stream ... does not
-exist` and Docker restarts it until `setup.py` has run. For that reason
-`setup.py` starts the broker and creates the streams before it starts `ingest`.
-It generates credentials outside the workspace at `~/.config/argos/jetstream`
-(directory mode 700) and binds each service's individual credential file read-only.
-Files are readable by container service UIDs; the host parent directory is private.
-Pi credentials are in `~/.config/argos/jetstream.env` (mode 600).
-The Pi side is built and installed from the `argos-pi` repository on each Pi
-(`make -C src`, then restart `argos-jetstream.service`); the former
-`install-pi.py` deployed the removed SQLite forwarder and was retired.
+`setup.py`에는 `mac-server/ingest/.venv`의 Python 환경이 필요하다.
+스트림을 만드는 것은 이것뿐이다. `argos-ingest`는 만들지 않는다. 스트림이 없는 브로커를
+상대로 시작하면 `JetStream stream ... does not
+exist`로 종료하고, `setup.py`가 실행될 때까지 Docker가 다시 시작한다. 그래서
+`setup.py`는 `ingest`를 시작하기 전에 브로커를 시작하고 스트림을 만든다.
+자격 증명은 작업 공간 밖의 `~/.config/argos/jetstream`(디렉터리 모드 700)에 만들고, 각
+서비스의 개별 자격 증명 파일을 읽기 전용으로 바인드한다.
+파일은 컨테이너 서비스 UID가 읽을 수 있고, 호스트의 상위 디렉터리는 비공개다.
+Pi 자격 증명은 `~/.config/argos/jetstream.env`(모드 600)에 있다.
+Pi 쪽은 각 Pi에서 `argos-pi` 저장소로 빌드해 설치한다
+(`make -C src` 후 `argos-jetstream.service` 재시작). 예전 `install-pi.py`는 제거된 SQLite
+포워더를 배포하던 것이라 폐기했다.
 
-The Pi credential can publish only its own rider's GPS subject (the telemetry
-subjects were closed on 2026-10-12, when the Pis stopped sending them) and subscribe only to
-its own reply inbox prefix. It cannot read streams or other clients' inboxes.
-Each rider GPS consumer enforces its numeric user ID (`1` or `2`); broker
-subjects alone do not validate payload ownership.
-Internal ingestion/admin roles remain trusted master roles. Each future rider
-and worker server needs its own credentials and inbox prefix; do not share the
-rider1 credential with rider2. Both pi0805 and pi2304 GPS pipelines are deployed. Physical LAN isolation
-is outside this setup.
+Pi 자격 증명은 자기 라이더의 GPS subject에만 게시할 수 있고(텔레메트리 subject는 Pi가 보내지
+않게 된 2026-10-12에 닫았다), 자기 reply inbox 접두사에만 구독할 수 있다. 스트림이나 다른
+클라이언트의 inbox는 읽을 수 없다.
+각 라이더 GPS consumer는 자기 숫자 사용자 ID(`1` 또는 `2`)를 강제한다. 브로커 subject만으로는
+페이로드 소유권을 검증하지 않는다.
+내부 수신/관리 역할은 신뢰하는 마스터 역할로 남는다. 앞으로 늘어날 라이더와 작업 서버는
+각자 자격 증명과 inbox 접두사가 필요하다. rider1 자격 증명을 rider2와 나눠 쓰지 않는다.
+pi0805와 pi2304 GPS 파이프라인은 모두 배포되어 있다. 물리적 LAN 격리는
+이 설정의 범위 밖이다.
 
-## Delivery and retention
+## 전달과 보존
 
-- Both Pis run `argos-sensor-stream` in direct mode (checked on pi0805 and
-  pi2304, 2026-10-12): each GPSD reading is published as it arrives. Nothing is
-  written to disk on the Pi; the SQLite recorder, forwarder and outbox were
-  removed on 2026-10-12.
-- Unacknowledged messages wait in a bounded RAM queue (2,048 messages / 4 MiB)
-  and are resent until PubAck. When the queue is full, new readings are dropped
-  and counted; a restart or power loss loses whatever was still queued.
-- Protobuf field 5, `source_row_id`, is a per-process sequence, and each process
-  start creates a new source session. GPS storage is append-only.
-- JetStream acknowledgment means broker storage; the GPS consumer separately
-  acknowledges after PostgreSQL commit. Malformed/wrong-owner GPS messages are
-  terminated but remain in the stream. No-fix rows are not proof of a GPS fix.
-- GPS streams use file storage, up to 1 GiB each, rejecting new messages when
-  full (`setup.py` also gives a stream it creates a one-day age limit; existing
-  streams are left as they are). Monitor capacity and retention before long
-  pilots. Both streams have one replica.
+- 두 Pi 모두 `argos-sensor-stream`을 direct 모드로 돌린다(pi0805와 pi2304에서
+  2026-10-12에 확인). GPSD 측정값은 들어오는 대로 게시된다. Pi에는 디스크에 쓰는 것이 없다.
+  SQLite 기록기, 포워더, outbox는 2026-10-12에 제거했다.
+- 확인 응답을 받지 못한 메시지는 크기가 제한된 RAM 큐(메시지 2,048개 / 4 MiB)에서 기다리며
+  PubAck를 받을 때까지 다시 보내진다. 큐가 가득 차면 새 측정값은 버리고 그 수를 센다.
+  재시작하거나 전원이 끊기면 아직 큐에 있던 것은 잃는다.
+- Protobuf 필드 5, `source_row_id`는 프로세스별 일련번호이고, 프로세스가 시작할 때마다 새
+  소스 세션이 생긴다. GPS 저장은 덧붙이기 전용이다.
+- JetStream 확인 응답은 브로커 저장을 뜻한다. GPS consumer는 PostgreSQL 커밋 뒤에 따로
+  확인 응답한다. 잘못되었거나 소유자가 틀린 GPS 메시지는 종료(terminate)되지만 스트림에는
+  남는다. fix 없는 행은 GPS fix가 있었다는 증거가 아니다.
+- GPS 스트림은 파일 저장소를 쓰며, 각각 최대 1 GiB이고 가득 차면 새 메시지를 거부한다
+  (`setup.py`는 자기가 만드는 스트림에 하루 보관 기간 제한도 준다. 이미 있는 스트림은 그대로
+  둔다). 긴 파일럿 전에는 용량과 보존을 지켜본다. 두 스트림 모두 복제본은 하나다.
 
-## Streams
+## 스트림
 
-The broker holds `ARGOS_RIDER1_GPS` and `ARGOS_RIDER2_GPS`, both on disk. Since
-2026-10-12 the Pis publish only GPS; `ARGOS_EVENTS` (video clip events) was
-deleted that day with the webcam recorder. The `ARGOS_GPS`, `ARGOS_GPS_MATCHED` and `ARGOS_GPS_LIVE` streams and
-their provisioning scripts were removed on 2026-10-12: map matching runs on the
-Mac without a channel, and current position is read from the database.
+브로커는 `ARGOS_RIDER1_GPS`와 `ARGOS_RIDER2_GPS`를 둘 다 디스크에 담고 있다.
+2026-10-12부터 Pi는 GPS만 게시한다. `ARGOS_EVENTS`(비디오 클립 이벤트)는 그날 웹캠 기록기와
+함께 지웠다. `ARGOS_GPS`, `ARGOS_GPS_MATCHED`, `ARGOS_GPS_LIVE` 스트림과
+그 준비 스크립트는 2026-10-12에 제거했다. 맵매칭은 채널 없이 Mac에서 돌고, 현재 위치는
+데이터베이스에서 읽는다.
 
-## iPhone fixes for the STM32 feed
+## STM32 피드용 iPhone fix
 
-Besides the two streams, the broker carries plain messages (no stream, nothing
-kept) on `argos.rider1.phone.gps` and `argos.rider2.phone.gps`: the newest
-point of each iPhone upload, as JSON in the field names of `GET /v1/gps/latest`.
+두 스트림 외에도 브로커는 `argos.rider1.phone.gps`와 `argos.rider2.phone.gps`에서 일반
+메시지(스트림 없음, 보관 안 함)를 나른다. 각 iPhone 업로드의 가장 새로운 점을
+`GET /v1/gps/latest`의 필드 이름으로 된 JSON으로 담는다.
 
-| Login | File | Rights |
+| 로그인 | 파일 | 권한 |
 |---|---|---|
-| `api` | `api.json`, mounted into the API replicas | Publish `argos.*.phone.gps`; no subscriptions |
-| `stm32-subscriber` | `stm32-subscriber.json`, read by the STM32 feed | Subscribe `argos.*.phone.gps`; no publishing |
+| `api` | `api.json`, API 복제본에 마운트 | `argos.*.phone.gps` 게시, 구독 없음 |
+| `stm32-subscriber` | `stm32-subscriber.json`, STM32 피드가 읽음 | `argos.*.phone.gps` 구독, 게시 없음 |
 
-`setup.py` creates both. A message sent while nobody listens is lost; the
-database row written by the API is the record.
+`setup.py`가 둘 다 만든다. 아무도 듣지 않을 때 보낸 메시지는 사라진다. 기록은 API가 쓴
+데이터베이스 행이다.
 
-## Check and test
+## 점검과 테스트
 
 ```sh
 mac-server/ingest/.venv/bin/python mac-server/nats/verify.py
 ```
 
-This verifies anonymous rejection and that a rider credential cannot publish
-another rider's GPS, a telemetry subject, or read another inbox. It stores
-nothing in the streams and rewrites `validation.json` with the latest report.
-This folder has no unit tests; the consumers are tested in
-[../ingest/tests](../ingest/README.md). Pi runtime code and its tests are native
-C under `argos-pi/`.
+익명 접속이 거부되는지, 그리고 라이더 자격 증명이 다른 라이더의 GPS나 텔레메트리 subject에
+게시하거나 다른 inbox를 읽을 수 없는지 확인한다. 스트림에는 아무것도 저장하지 않으며
+`validation.json`을 최신 보고서로 다시 쓴다.
+이 폴더에는 단위 테스트가 없다. consumer는
+[../ingest/tests](../ingest/README.md)에서 테스트한다. Pi 런타임 코드와 그 테스트는
+`argos-pi/` 아래의 네이티브 C다.
 
-Inspect runtime status:
+런타임 상태 보기:
 
 ```sh
 docker compose -f mac-server/nats/compose.yaml ps
 docker compose -f mac-server/nats/compose.yaml logs --tail 20 ingest
 ```
 
-## Direct sensor stream (both Pis)
+## 직접 센서 스트림(두 Pi 모두)
 
-Both Pis publish GPS from GPSD directly in C, with no SQLite recorder, outbox or
-matcher database. Since 2026-10-12 GPS is the only thing they send to the Mac:
-UWB, radar and LoRa readings go to the rider's phone over UDP and to the Pi's
-local status snapshot (`argosctl`), and `argos.riderN.telemetry.*` is no longer
-published. The rows of those kinds in `app.telemetry` end on that date.
-The Pi retries from bounded RAM only; unpublished data is lost on restart/power
-loss or when the queue fills. Broker persistence begins after JetStream PubAck.
+두 Pi 모두 SQLite 기록기, outbox, 매처 데이터베이스 없이 GPSD의 GPS를 C로 직접 게시한다.
+2026-10-12부터 Pi가 Mac에 보내는 것은 GPS뿐이다.
+UWB, 레이더, LoRa 측정값은 UDP로 라이더의 폰과 Pi의 로컬 상태 스냅샷(`argosctl`)으로 가며,
+`argos.riderN.telemetry.*`는 더 이상 게시되지 않는다. `app.telemetry`에서 그 종류의 행은
+그 날짜로 끝난다.
+Pi는 크기가 제한된 RAM에서만 재시도한다. 재시작이나 전원 차단, 큐가 가득 찰 때 게시되지
+않은 데이터는 잃는다. 브로커 보존은 JetStream PubAck 이후에 시작된다.

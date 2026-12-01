@@ -1,93 +1,90 @@
-# Common Argos sensor release — 2026-10-11
+# 공통 Argos 센서 릴리스 — 2026-10-11
 
-Release **`paired-20261011-0358ef7fe459`** uses one frozen package of 136 source
-files and 11 native ARM64 executables for both pi0805 and pi2304. The release ID
-is derived from the complete SHA-256 source manifest; the Pis' older Git HEADs
-are not used as evidence of installed software.
+**한국어** · [English](README.en.md)
 
-The deployment preserves each Pi's live systemd units, hardware configuration,
-credentials, and existing data. pi0805 retains its SQLite recorder/publisher
-flow and Python radar receiver. pi2304 retains its direct GPS-to-JetStream
-flow, RAM publish queue, local-only UWB state, and C radar receiver. The common
-package includes the existing C radar component on both Pis without selecting
-it on pi0805. GPSD and third-party runtime dependencies are unchanged.
+릴리스 **`paired-20261011-0358ef7fe459`**는 pi0805와 pi2304 모두에 대해 소스 파일
+136개와 네이티브 ARM64 실행 파일 11개로 된 동결된 패키지 하나를 쓴다. 릴리스 ID는
+전체 SHA-256 소스 매니페스트에서 도출된다. Pi들의 예전 Git HEAD는 설치된
+소프트웨어의 증거로 쓰지 않는다.
 
-## Build and validation
+배포는 각 Pi의 실제 systemd 유닛, 하드웨어 설정, 자격 증명, 기존 데이터를
+보존한다. pi0805는 SQLite 기록기/발행기 흐름과 Python 레이더 수신기를 유지한다.
+pi2304는 직접 GPS-to-JetStream 흐름, RAM 발행 큐, 로컬 전용 UWB 상태, C 레이더
+수신기를 유지한다. 공통 패키지는 두 Pi 모두에 기존 C 레이더 구성요소를 포함하지만,
+pi0805에서는 그것을 선택하지 않는다. GPSD와 서드파티 런타임 의존성은 바뀌지 않았다.
 
-All production binaries were built once from the frozen source in an isolated
-directory on pi0805, using GCC 14.2.0 and the existing GPSD and static NATS
-dependencies. Those exact executable bytes were staged on pi2304. Shared-library
-resolution passed on both Pis. The same 15 native fixture executables passed
-on both, covering discovery, GPS, UWB, database/protobuf behavior, JetStream
-queue/checkpoints, matching, live GPS, direct-stream RAM bounds, CLI diagnostics,
-LoRa protocol, and radar parsing. The source-package allowlist test also passed.
+## 빌드와 검증
 
-The optional live isolated-broker branch of `test-forwarder` was skipped
-because `NATS_TEST_URL` was unset. This release test did not publish synthetic
-readings to production or reopen live sensor ports. Runtime activation and
-subsequent live delivery checks are a separate step.
+모든 운영 바이너리는 pi0805의 격리된 디렉터리에서 동결된 소스로 한 번 빌드했다.
+GCC 14.2.0과 기존 GPSD 및 정적 NATS 의존성을 썼다. 그 정확한 실행 파일 바이트를
+pi2304에 스테이징했다. 공유 라이브러리 해석은 두 Pi 모두에서 통과했다. 같은 네이티브
+픽스처 실행 파일 15개가 두 Pi 모두에서 통과했으며, 탐색, GPS, UWB,
+데이터베이스/protobuf 동작, JetStream 큐/체크포인트, 매칭, 실시간 GPS, 직접
+스트림 RAM 한도, CLI 진단, LoRa 프로토콜, 레이더 파싱을 다룬다. 소스 패키지
+허용 목록 테스트도 통과했다.
 
-- `release.json`: release identity, source/binary archive hashes, architecture,
-  compiler, and dependency hashes.
-- `source.sha256` / `source.tar.gz`: exact common source manifest and package.
-- `binaries.sha256` / `binaries-and-tests.tar.gz`: exact production binary
-  hashes and the production/fixture executables.
+`test-forwarder`의 선택 사항인 실시간 격리 브로커 분기는 `NATS_TEST_URL`이
+설정되지 않아 건너뛰었다. 이 릴리스 테스트는 운영 환경에 합성 판독값을 발행하거나
+실제 센서 포트를 다시 열지 않았다. 런타임 활성화와 그 뒤의 실시간 전달 점검은 별도
+단계다.
+
+- `release.json`: 릴리스 식별자, 소스/바이너리 아카이브 해시, 아키텍처,
+  컴파일러, 의존성 해시.
+- `source.sha256` / `source.tar.gz`: 정확한 공통 소스 매니페스트와 패키지.
+- `binaries.sha256` / `binaries-and-tests.tar.gz`: 정확한 운영 바이너리 해시와
+  운영/픽스처 실행 파일.
 - `build-and-native-tests.log`, `pi2304-native-tests.log`, `package-test.log`:
-  validation results. Test diagnostics include intentionally rejected fixture
-  data; they are not production errors.
-- `pi0805-library-resolution.txt`, `pi2304-library-resolution.txt`: runtime
-  dependency resolution.
-- `*-before-install.json`, `*-after-install.json`: sanitized health/queue state,
-  process and disk hashes, and proof that live sensor unit files were unchanged.
+  검증 결과. 테스트 진단에는 일부러 거부한 픽스처 데이터가 들어 있다. 운영
+  오류가 아니다.
+- `pi0805-library-resolution.txt`, `pi2304-library-resolution.txt`: 런타임
+  의존성 해석.
+- `*-before-install.json`, `*-after-install.json`: 정제된 헬스/큐 상태, 프로세스
+  및 디스크 해시, 실제 센서 유닛 파일이 바뀌지 않았다는 증거.
 
-## Installation and activation boundary
+## 설치와 활성화의 경계
 
-`release.py install` backs up every replaced source file and binary, including
-copies of the currently running native executable inodes. It then replaces
-allowlisted source files and native binaries atomically, verifies both complete
-manifests, and writes `/home/pi/argos-pi/ARGOS_RELEASE.json`. It never changes
-`~/.config`, databases, outboxes, service enablement, or running processes.
-Packaged configuration templates are source files; installed device settings
-remain separate and unchanged.
+`release.py install`은 교체되는 모든 소스 파일과 바이너리를 백업하며, 현재 실행
+중인 네이티브 실행 파일 inode의 사본도 포함한다. 그런 다음 허용 목록에 있는 소스
+파일과 네이티브 바이너리를 원자적으로 교체하고, 두 전체 매니페스트를 확인하고,
+`/home/pi/argos-pi/ARGOS_RELEASE.json`을 쓴다. `~/.config`, 데이터베이스,
+outbox, 서비스 활성화 여부, 실행 중인 프로세스는 절대 바꾸지 않는다. 패키지에 든
+설정 템플릿은 소스 파일이다. 설치된 기기 설정은 별개이며 바뀌지 않는다.
 
-The `running_matches_installed` fields in the after-install reports identify
-processes that still need activation. The parent task owns these minimal
-service restarts and the live checks afterwards. Until activation is verified,
-the common release is installed on disk but older processes may still be
-running. pi2304's volatile publish queue must be checked immediately before
-restarting its direct-stream service.
+설치 후 보고서의 `running_matches_installed` 필드는 아직 활성화가 필요한 프로세스를
+가리킨다. 이 최소한의 서비스 재시작과 그 뒤의 실시간 점검은 상위 작업이 맡는다.
+활성화가 확인될 때까지 공통 릴리스는 디스크에 설치되어 있지만 예전 프로세스가 아직
+돌고 있을 수 있다. pi2304의 휘발성 발행 큐는 직접 스트림 서비스를 재시작하기 직전에
+확인해야 한다.
 
-Read-only verification from the workspace root:
+작업 공간 루트에서 읽기 전용으로 확인한다:
 
 ```sh
 python3 mac-server/deployments/paired-release-20261011/release.py verify
 ```
 
-Do not rerun installation merely to verify. The helper refuses to overwrite an
-existing recovery archive or silently reinstall this release.
+확인만을 위해 설치를 다시 실행하지 않는다. 이 도우미는 기존 복구 아카이브를
+덮어쓰거나 이 릴리스를 조용히 다시 설치하는 것을 거부한다.
 
-## Recovery
+## 복구
 
-Each Pi retains recovery files under:
+각 Pi는 복구 파일을 다음 아래에 보관한다:
 
 `~/.local/state/argos-releases/paired-20261011-0358ef7fe459/backup/`
 
-The same backups are copied into this directory as `pi0805-recovery.tar.gz`
-and `pi2304-recovery.tar.gz`. `replaced-source-and-binaries.tar.gz` contains
-only the files that were overwritten; `running/` also preserves native
-executables that were still active, including any deleted old inode. No live
-credential/configuration files or sensor databases are included.
+같은 백업이 이 디렉터리에 `pi0805-recovery.tar.gz`와 `pi2304-recovery.tar.gz`로
+복사되어 있다. `replaced-source-and-binaries.tar.gz`에는 덮어쓴 파일만 들어 있다.
+`running/`은 아직 활성 상태였던 네이티브 실행 파일도 보존하며, 삭제된 예전 inode도
+포함한다. 실제 자격 증명/설정 파일이나 센서 데이터베이스는 들어 있지 않다.
 
-Any rollback must be deliberate and coordinated with the owning services.
-Restore only the required source/binary paths from that host's backup, keep
-its existing service configuration, and verify ingestion afterwards. Data and
-outboxes were not changed by this installation and must not be replaced by
-an unrelated historical snapshot.
+롤백은 반드시 의도적으로, 해당 서비스를 맡은 쪽과 조율해서 한다. 그 호스트의
+백업에서 필요한 소스/바이너리 경로만 복원하고, 기존 서비스 설정은 유지하며, 그 뒤
+ingestion을 확인한다. 데이터와 outbox는 이 설치로 바뀌지 않았으므로 관련 없는
+과거 스냅샷으로 교체해서는 안 된다.
 
-## Preserved failed snapshots
+## 보존된 실패 스냅샷
 
-`failed-snapshots/` retains two packages that were never installed. The first
-exposed the obsolete discovery fixture expecting no LoRa on pi2304. The second
-caught a declaration error in the fixture edit. The final fixture verifies a
-missing UART followed by a configured `ttyS0` at 115200 baud, and passed on both
-Pis. Neither failed build changed a live service.
+`failed-snapshots/`에는 설치되지 않은 패키지 두 개가 남아 있다. 첫 번째는
+pi2304에 LoRa가 없다고 기대하던 낡은 탐색 픽스처를 드러냈다. 두 번째는 픽스처
+수정의 선언 오류를 잡아냈다. 최종 픽스처는 UART가 없는 경우와 그 뒤 115200 baud로
+설정된 `ttyS0`을 확인하며, 두 Pi 모두에서 통과했다. 실패한 빌드 어느 것도 실제
+서비스를 바꾸지 않았다.

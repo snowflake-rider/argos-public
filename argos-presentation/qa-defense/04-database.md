@@ -275,7 +275,7 @@ LIMIT 1
 | `gps_points_user_time (user_id, COALESCE(point_time,received_at) DESC)` | 최신 위치([store.py:72-76](../../mac-server/api/argos_api/store.py#L72)), 최근 fix([store.py:103-107](../../mac-server/api/argos_api/store.py#L103)), `_relink` 의 범위 조건([sessions.py:58](../../mac-server/api/argos_api/sessions.py#L58)) |
 | `gps_points_ride_cursor (session_id, point_id)` | 주행 이력의 `session_id = ...` 조건([history.py:68](../../mac-server/api/argos_api/history.py#L68), [history.py:91](../../mac-server/api/argos_api/history.py#L91)), `rides` 뷰 조인 |
 | `gps_points_session_cursor (source_session_id, point_id)` | 수집 세션 소유자 확인([store.py:58-59](../../mac-server/ingest/argos_ingest/store.py#L58), [match_store.py:134-136](../../mac-server/ingest/argos_ingest/match_store.py#L134)) |
-| `gps_points_arrival (received_at DESC, point_id DESC)` | 뷰어의 최근 도착 조회([db-viewer/README.md:34-38](../../mac-server/db-viewer/README.md#L34)) |
+| `gps_points_arrival (received_at DESC, point_id DESC)` | 뷰어의 최근 도착 조회([db-viewer/README.md:34-38](../../mac-server/db-viewer/README.en.md#L36)) |
 | `gps_points_session_time (source_session_id, point_time DESC)` | 읽은 Python 코드에서 이 순서를 쓰는 쿼리는 찾지 못함 |
 | `sessions_user_time (user_id, started_at DESC)` | 현재 주행([sessions.py:86](../../mac-server/api/argos_api/sessions.py#L86)), 주행 목록([history.py:38-41](../../mac-server/api/argos_api/history.py#L38)) |
 | `telemetry_delivery (stream, sequence)`, `telemetry_identity (subject, event_id)` | 이벤트 재전달·중복 발행 확인([events.py:119-126](../../mac-server/ingest/argos_ingest/events.py#L119)) |
@@ -308,7 +308,7 @@ LIMIT 1
   구간의 점은 붙지 않는다. 주행에 붙지 않으면 도착 1분 뒤 삭제 대상이 된다.
 - **`userpi` 가 비어 있으면**: `device` 가 NULL 로 저장되고 `session_at` 의 기기 조건을 만족하지 못해 어떤 주행에도
   붙지 않는다. `schema.sql:80` 이 두 라이더의 `userpi` 를 넣으므로 새 설치에서는 생기지 않는다. 설치 뒤 남는 필수
-  단계는 `userid`(Google 이메일) 설정이다([README.md:131-134](../../mac-server/postgres/README.md#L131)).
+  단계는 `userid`(Google 이메일) 설정이다([README.md:131-134](../../mac-server/postgres/README.en.md#L133)).
 - **세션 명령 재전송/경합**: 사용자 잠금 안에서 `revision` 을 비교해, 정확히 한 단계 뒤의 같은 상태면 기존 결과를
   돌려주고 그 밖의 불일치는 충돌로 거부한다([sessions.py:112-117](../../mac-server/api/argos_api/sessions.py#L112)).
 - **Finish 없이 방치된 주행**: 시작 12시간 뒤부터 `session_at` 이 더 이상 점을 붙이지 않는다. 행의 `stopped_at` 은
@@ -333,11 +333,11 @@ LIMIT 1
 - **미검증**: 실제 야외 주행 데이터로 `is_raw=false` 행이 쌓이는지와 이력 표시는 AGENTS.md 의 Open items 에
   미검증으로 남아 있다. 이 분석은 DB 에 접속하지 않았으므로 행 수, 청크 수, 쿼리 계획, job 실행 이력은 확인하지 않았다.
 - **테스트**: 이 폴더에 테스트는 없다. 스키마는 ingest/API 테스트와 sim-stack 이 `schema.sql` 을 일회용 DB 에
-  올려 검증한다([README.md:35-38](../../mac-server/postgres/README.md#L35)). 삭제 job 을 다루는 테스트는 찾지 못했다.
+  올려 검증한다([README.md:35-38](../../mac-server/postgres/README.en.md#L37)). 삭제 job 을 다루는 테스트는 찾지 못했다.
 
 ## 문서와 다른 점
 
-- [postgres/README.md:80-81](../../mac-server/postgres/README.md#L80) 과 SCHEMA_REVIEW.md 는 일시정지/주행 밖 데이터가
+- [postgres/README.md:80-81](../../mac-server/postgres/README.en.md#L82) 과 SCHEMA_REVIEW.md 는 일시정지/주행 밖 데이터가
   "remains available/queryable" 이라고 쓰지만, 코드상 `gps_points` 의 그런 행은 도착 1분 뒤 삭제된다
   ([schema.sql:252-253](../../mac-server/postgres/sql/schema.sql#L252)). 같은 README 53~55행은 삭제를 설명한다.
   `telemetry` 의 주행 밖 행은 삭제되지 않는다.
