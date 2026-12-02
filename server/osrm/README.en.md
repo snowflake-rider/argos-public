@@ -80,24 +80,22 @@ changes and the migration record. The map matcher that uses this engine runs
 on the Mac inside `argos-ingest`; its policy is documented in
 [server/ingest/MATCHED.md](../ingest/MATCHED.en.md).
 
-## GPS fixture and comparison
+## GPS fixture
 
-The synthetic 100-point Ilsan fixture for the native Pi matcher tests is
-generated here. JSON is the versioned source of truth; SQLite files under
-`devices/pi/jetstream/build/fixtures/` are generated test inputs, and the
-generator refuses to overwrite existing ones.
+`make-gps-fixture.mjs` regenerates the synthetic 100-point Ilsan ride in
+[`devices/pi/src/fixtures/ilsan-100.json`](../../devices/pi/src/fixtures/README.en.md)
+from this Mac's bicycle graph. The engine must be running (`make up`). The JSON
+is the versioned source, and the Pi release package includes it.
 
 ```sh
-node make-gps-fixture.mjs pi0805 --from-json
-node make-comparison.mjs
+node make-gps-fixture.mjs
 node --test tests/fixture.test.mjs
 ```
 
-Without `--from-json`, the fixture is regenerated from this Mac's bicycle graph. `make-comparison.mjs` writes
-`validation/ilsan-gps-comparison.html` from the replay outputs described in
-[the fixture README](../../devices/pi/src/fixtures/README.en.md). Browser checks
-in `tests/preview.cjs` need Playwright on the Mac. The fixture is synthetic and
-labelled; it contains no recorded GPS data.
+The fixture is synthetic and labelled; it contains no recorded GPS data. The
+SQLite replay inputs and the comparison page that this folder also produced
+were for the Pi-side matcher removed on 2026-10-12, so they
+have been deleted too.
 
 Map attribution: OpenStreetMap contributors, ODbL 1.0; extract by Geofabrik.
 The profile allows bicycle-accessible roads, paths and pushing-bike sections,
