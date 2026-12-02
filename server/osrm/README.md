@@ -76,23 +76,21 @@ Docker 엔진은 자체 작업 저장소를 따로 두고, 옮길 수 있는 이
 엔진을 쓰는 맵매처는 Mac의 `argos-ingest` 안에서 돌며, 그 정책은
 [server/ingest/MATCHED.md](../ingest/MATCHED.md)에 정리되어 있다.
 
-## GPS 픽스처와 비교
+## GPS 픽스처
 
-네이티브 Pi 맵매처 테스트용 합성 일산 100점 픽스처를 여기서 생성한다. 버전 관리되는
-원본은 JSON이다. `devices/pi/jetstream/build/fixtures/` 아래의 SQLite 파일은 생성된
-테스트 입력이고, 생성기는 이미 있는 파일을 덮어쓰지 않는다.
+`make-gps-fixture.mjs`는 이 Mac의 자전거 그래프로 합성 일산 100점 주행
+[`devices/pi/src/fixtures/ilsan-100.json`](../../devices/pi/src/fixtures/README.md)을
+다시 만든다. 엔진이 돌고 있어야 한다(`make up`). 버전 관리되는 원본은 이 JSON이고,
+Pi 배포 패키지에 들어간다.
 
 ```sh
-node make-gps-fixture.mjs pi0805 --from-json
-node make-comparison.mjs
+node make-gps-fixture.mjs
 node --test tests/fixture.test.mjs
 ```
 
-`--from-json` 없이 실행하면 이 Mac의 자전거 그래프로 픽스처를 다시 생성한다.
-`make-comparison.mjs`는 [픽스처 README](../../devices/pi/src/fixtures/README.md)에 설명된
-재생 결과로 `validation/ilsan-gps-comparison.html`을 만든다. `tests/preview.cjs`의
-브라우저 점검에는 Mac에 Playwright가 있어야 한다. 픽스처는 합성 데이터임을 표시해
-두었고, 실제로 기록한 GPS 데이터는 들어 있지 않다.
+픽스처는 합성 데이터임을 표시해 두었고, 실제로 기록한 GPS 데이터는 들어 있지 않다.
+이 폴더에서 함께 만들던 SQLite 재생 입력과 비교 페이지는 2026-10-12에 없앤 Pi 쪽
+맵매처용이어서 함께 지웠다.
 
 지도 저작자 표시: OpenStreetMap contributors, ODbL 1.0. 추출은 Geofabrik.
 프로필은 자전거가 다닐 수 있는 도로, 길, 자전거를 끌고 가는 구간을 허용하고 철도·페리
