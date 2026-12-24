@@ -1,7 +1,7 @@
 """GPS sharing between explicitly paired Tailscale Pis; a phone lease only gates its own view."""
 import hmac
+from http.client import HTTPException
 import json
-import math
 import socket
 from datetime import datetime
 import threading
@@ -17,6 +17,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 class Team:
     lease_seconds = 15
+    session_limit = 128
 
     def __init__(self, config=None, clock=time.monotonic):
         self.config, self.clock = config or {}, clock
@@ -47,12 +48,19 @@ class Team:
             raise ValueError('invalid sharing request')
         with self.lock:
             session, sequence = body['session'], body['sequence']
-            if sequence > self.sequences.get(session, -1):
-                if session not in self.sequences and len(self.sequences) >= 128:
-                    raise ValueError('too many sharing sessions; restart API')
-                self.sequences[session] = sequence
-                self.until = self.clock() + self.lease_seconds if body['enabled'] else 0
-        return dict(enabled=self.enabled(), lease_seconds=self.lease_seconds)
+            now = self.clock()
+            last = self.sequences.get(session)
+            if last is None or sequence > last[0]:
+                if last is None and len(self.sequences) >= self.session_limit:
+                    # Each app launch has a new session. Keep recent sequence
+                    # numbers across lease expiry so delayed requests lose.
+                    oldest = min(self.sequences, key=lambda key: self.sequences[key][1])
+                    if now - self.sequences[oldest][1] < 2 * self.lease_seconds:
+                        raise ValueError('too many recent sharing sessions')
+                    del self.sequences[oldest]
+                self.sequences[session] = (sequence, now)
+                self.until = now + self.lease_seconds if body['enabled'] else 0
+            return dict(enabled=now < self.until, lease_seconds=self.lease_seconds)
 
     def position(self):
         """This Pi's fix for the paired Pi. Riders always share; no phone needs to be open."""
@@ -66,11 +74,10 @@ class Team:
 
     @staticmethod
     def valid_position(p, age):
-        def finite(value):
-            return type(value) in (int, float) and math.isfinite(value)
-        return (isinstance(p, dict) and finite(age) and 0 <= age <= 3
-                and finite(p.get('lat')) and -90 <= p['lat'] <= 90
-                and finite(p.get('lon')) and -180 <= p['lon'] <= 180)
+        def between(value, low, high):
+            return type(value) in (int, float) and low <= value <= high
+        return (isinstance(p, dict) and between(age, 0, 3)
+                and between(p.get('lat'), -90, 90) and between(p.get('lon'), -180, 180))
 
     def snapshot(self):
         result = dict(configured=bool(self.config), enabled=self.enabled(), members=[])
@@ -87,15 +94,18 @@ class Team:
                 if len(raw) > 4096:
                     raise ValueError('oversized response')
                 peer = json.loads(raw)
-            if peer.get('sharing') is True:
+            if not isinstance(peer, dict) or type(peer.get('sharing')) is not bool:
+                raise ValueError('invalid sharing state')
+            if peer['sharing']:
                 member['status'] = 'waiting_for_gps'
-                age = peer.get('sample_age_s')
-                age = age + self.clock()-started if type(age) in (int, float) else None
-                if self.valid_position(peer.get('position'), age):
-                    member.update(status='live', position=peer['position'], sample_age_s=age)
+                position, age = peer.get('position'), peer.get('sample_age_s')
+                elapsed = self.clock() - started
+                if self.valid_position(position, age) and 0 <= elapsed <= 3 - age:
+                    member.update(status='live', position=dict(lat=position['lat'], lon=position['lon']),
+                                  sample_age_s=age + elapsed)
             else:
                 member['status'] = 'not_sharing'
-        except (OSError, ValueError, TypeError, AttributeError):
+        except (OSError, ValueError, TypeError, HTTPException, RecursionError):
             pass
         result['enabled'] = self.enabled()
         if result['enabled']:
@@ -143,6 +153,6 @@ def gpsd_state():
                     report = json.loads(line)
                     if isinstance(report, dict) and report.get('class') == 'POLL':
                         return gpsd_fix(report, time.time())
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         pass
     return dict(stale=True, fix_valid=False, position=None, sample_age_s=None)

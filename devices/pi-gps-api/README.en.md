@@ -75,7 +75,10 @@ discover or enroll others.
   `session` string and increasing `sequence` integer.
 - Dedicated peer token: GET `/v1/team/position` only; no owner API access.
 - A phone's viewing lease defaults off after an API restart and expires after 15
-  seconds without a renewal. Sequence checks prevent delayed requests from undoing a newer off.
+  seconds without a renewal. Sequence checks prevent delayed requests from
+  undoing a newer off. The Pi remembers up to 128 sessions in memory. When
+  full it reuses the oldest slot only after 30 seconds of inactivity in that
+  session. A burst of 128 recent sessions can temporarily block new sessions.
 - Since 2026-10-12 each Pi always gives its fix to the paired Pi, with no phone
   open; the lease only gates what a Pi returns to its own phone. No stale,
   missing or invalid GPS is published. No coordinates are logged or stored by
@@ -84,7 +87,9 @@ discover or enroll others.
 The position comes from the Pi's local GPSD (`?POLL`,
 https://gpsd.io/gpsd_json.html#_poll), the same feed `argos-sensor-stream`
 reads. It accepts exactly one receiver with mode 2/3, valid coordinates and a
-GPS timestamp no older than three seconds; otherwise no position is returned.
+GPS timestamp no older than three seconds. The receiving Pi checks the age
+both as sent and with request time added. Invalid or expired reports carry no
+position.
 Pi clocks must agree with UTC. There is no stored-GPS fallback: the Pi keeps no
 GPS database.
 
@@ -113,7 +118,8 @@ people is `argosctl status` on the Pi. The old
 ## HTTP contract
 
 Send `Authorization: Bearer YOUR_TOKEN` for a LAN install. All GET responses are
-JSON with `Cache-Control: no-store`. No CORS is enabled. Mutations return 405.
+JSON with `Cache-Control: no-store`. No CORS is enabled. The only write is the
+viewing lease on `POST /v1/team`.
 
 | Endpoint | Response |
 |---|---|

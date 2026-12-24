@@ -19,11 +19,9 @@ The signed-in tabs are **Navigation**, **History**, **Metrics**, **Telemetry**, 
   ride and all recorded rides. Navigation's ride controls use the iPhone's GPS.
 - Settings accepts Pi MagicDNS, IPv4, or IPv6 and confirms authenticated access.
 
-This repository contains the app from the Argos workspace's `iphone/Argos`
-folder. Open `Argos.xcodeproj` at the repository root. Pi services and hardware
-firmware are separate dependencies and are not included here.
-
 ## Run in Xcode
+
+Paths below are relative to `apps/ios/` in the [Argos repository](../../README.en.md).
 
 1. Open **Argos.xcodeproj** and select **Argos**. Allow Swift packages to resolve.
    GoogleSignIn 10.0.0 is pinned; Firebase and CocoaPods are not needed.
@@ -123,9 +121,9 @@ local timezone. A newer datagram never changes an older receipt timestamp. Previ
 remain visible during an outage with explicit stale/unavailable status; cached
 values are cleared when the selected Pi or credentials change.
 
-Telemetry has one input: the selected Pi's UDP feed on port 8770, the datagrams
-`argos-sensor-stream` pushes for GPS, UWB, radar and LoRa. The app sends nothing
-and calls no Pi API route for this screen. A malformed or missing sensor does
+Telemetry reads the selected Pi's UDP feed on port 8770, the datagrams
+`argos-sensor-stream` pushes for GPS, UWB, radar and LoRa. Opening this screen
+does not enable web sharing or call a Pi API route. A malformed or missing sensor does
 not hide the others. The screen reads the feed while visible and active,
 independently of team sharing and the Navigation radar panel. Freshness limits
 are three seconds for GPS data, eight for UWB, fifteen for LoRa, and two for
@@ -133,6 +131,21 @@ radar, including transit and display time. Six seconds without any datagram
 marks the Pi unavailable. A no-fix report alone does not prove the GPS receiver
 is present. The local simulator sends the same datagrams. See [contract and validation](docs/TELEMETRY.en.md).
 VoiceOver exposes device and latest-data status separately for each sensor.
+
+### Optional web dashboard sharing
+
+**Settings → Web dashboard → Share live sensors** is off by default. Each
+Google account has its own preference on this iPhone. When enabled, Argos
+shares UWB distance, rear radar target count and LoRa link status about once
+a second while the app is active, on any tab, even outside a ride. Only the
+signed-in rider's registered Pi can supply these readings. Both the configured
+address and the source of the UDP packets must match that Pi. Simulated feeds
+and iOS Simulator cannot publish.
+
+Switching the toggle off, leaving the app or signing out stops uploads. The
+dashboard hides expired values automatically. The phone skips missed updates
+and keeps no retry queue. This setting does not change GPS sharing, ride
+recording or local radar alerts. See [the fields shared](docs/TELEMETRY.en.md#web-dashboard).
 
 ## Navigation: rear radar picture-in-picture
 
@@ -199,14 +212,19 @@ time, newest first. Finish a ride, then open History; pull down to refresh or
 load older rides at the bottom. Select a session to see its route, start/end
 flags, distance and recorded time range. Drag the horizontal timeline to move
 the cyan point to that time and show its recorded speed. Tap START or END to
-jump to the exact boundary; the toolbar button fits the entire route.
+jump to the exact boundary, including fixes at fractional milliseconds. The
+toolbar button fits the entire route. Reopening History starts a fresh request
+even if a previous download is still winding down.
 
 The app reads PostgreSQL through the existing Google-authenticated Mac API.
-It uses the ride's iPhone GPS when available, falling back to its Pi GPS for
-older/demo rides. Sources are never combined into one trail. Pauses, GPS gaps
-over ten seconds and implausible jumps break the route; the timeline shows
+The server prefers iPhone GPS and fills gaps with Pi fixes. Pauses, GPS gaps
+over ten seconds and implausible jumps break the route. History measures the
+connected segments of that saved route. Its distance can differ from Metrics,
+which counts movement from the iPhone alone. The timeline shows
 "Paused" or "No GPS at this time" when no position can be determined.
-History does not start, stop or modify sessions.
+UUID rides use `GET /v1/history/{id}/points`. For older IDs the app uses
+`GET /v1/history/points?session_id=…` so punctuation and Unicode survive
+pagination. This requires the updated Mac API. History is read-only.
 
 `HistoryTests` checks completed-session validation, route continuity, time
 interpolation and authenticated pagination. `HistoryUITests` exercises the tabs,
@@ -215,14 +233,35 @@ builds. The physical-iPhone test uses a real Google session and a saved GPS ride
 
 ## iPhone GPS upload
 
-While a server-confirmed ride is recording, every iPhone GPS point that counts
-toward the ride is also queued for the Mac API (`POST /v1/session/points`) and
-sent as it arrives, about once a second (one request at a time; anything that
-queued up meanwhile goes in the next request), and immediately on Pause, Finish
-or session restore. Points wait in `Application Support/Argos/PendingPhoneGPS`
-through outages (newest 20,000 kept) and are removed only after the server
-confirms them; a batch the server rejects outright is dropped. Nothing is
-uploaded outside a recording ride or in the Pi simulator.
+During a server-confirmed ride, the app queues each accepted iPhone GPS point
+for `POST /v1/session/points`. It sends about once a second, one request at a
+time. If the last point arrives too soon, the app schedules it for the next
+interval. A temporary failure triggers another attempt after one second,
+doubling the wait up to one minute, even if no more GPS readings arrive.
+Pause, Finish and session restore can request an immediate retry.
+
+Before sending, the app saves the batch (up to 200 points) and its UUID in
+`Application Support/Argos/PendingPhoneGPS` alongside the newest 20,000 waiting
+points. A retry sends the same points and the same `Idempotency-Key` header,
+even after a relaunch or further GPS readings. The Mac API returns the original
+receipt if it already stored that request. Install the updated API first to
+enable this protection. Queues from older app versions receive keys on upload.
+Signing out stops retries. The next sign-in for the same account can resume
+the saved upload even if the current session lookup fails.
+
+The app checks that the server's `stored` count matches the batch size before
+clearing it. Missing configuration and malformed receipts leave points queued.
+New batches separate points older than seven days from newer ones. If a retry
+crosses the cutoff, the Mac checks for an existing receipt first. Only an HTTP
+400 with `point_time_out_of_range` and valid `min_t_ms` and `max_t_ms` bounds
+lets the app save and send a smaller batch under a new key. The app keeps
+points at both boundaries. Other HTTP 400, 404, 409 or 413 responses retire
+the rejected batch.
+
+Outside a recording ride the app shares the latest position for the other
+rider's map at most every three seconds, without queuing it. A newer upload
+or signing out cancels any pending position share. The Pi simulator does not
+upload positions to the Mac API.
 
 ## Rider voice (optional)
 
@@ -299,6 +338,10 @@ spoken commands and Doraemon playback still need an iPhone check.
 - Start/Resume exclude fixes from before the button tap. Pause preserves totals
   and breaks route continuity, so paused travel is excluded. Finish resets the
   speed, distance and moving time row to zero; the route stays on the map.
+- If a phone clock correction puts the last fix more than two seconds in the
+  future, the next usable fix starts a new segment of the same ride. The gap
+  adds no distance or moving time. Uploads and position sharing continue.
+  Team readings dated after the phone’s current time stay hidden.
 - Navigation gives the map most of the screen, with speed, distance and moving
   time in a compact row. A cyan trail with a dark outline marks the path already
   ridden. Green/checkered flags mark its start/end; **Route** frames every
@@ -319,10 +362,13 @@ spoken commands and Doraemon playback still need an iPhone check.
   Only recording enables background updates, with the system location indicator.
   Pi polling stops in the background. Pause, Finish and sign-out end background
   tracking; no Pi archive is merged into iPhone metrics on return.
-- The latest ride's route and measurements are saved locally per Google account
-  every five seconds and on Pause, Finish and backgrounding. A force quit can
-  lose the last few seconds of route points. Reopening restores the local route and obtains its recording/paused/finished
-  state from the session API; new measurements start a separate segment.
+- The app saves the confirmed ride ID for this Google account even before the
+  first recorded fix arrives. It saves the first fix in each segment immediately,
+  then every five seconds and on Pause, Finish and backgrounding. A force quit
+  can lose the last few seconds of route points. After relaunch the app waits
+  for the server to confirm the ride state before it resumes recording.
+  A relaunch or a pause and resume on another client starts a new segment
+  when the phone next confirms the change.
   A finished ride stays on the map until a new Start replaces it. Restoring a
   route does not add its measurements to All rides again. Earlier unsaved routes
   cannot be recovered; there is no multi-ride route library or device sync yet.
@@ -458,11 +504,14 @@ only an idempotency key. Server confirmation controls the displayed state;
 network failures show an error and leave the last confirmed state visible.
 Retrying Start is safe after an app restart. Pause/Resume keep the same ID;
 Finish records stopped_at. Reopening the app restores the server session state.
+If the app reopens offline, Resume first checks the saved ride. It resumes
+only if that same ride is still paused. If the ride ended elsewhere, starting
+a new one requires an explicit Start.
 
-Pi GPS and telemetry continue to arrive during pauses and after Finish. Those
-samples remain in PostgreSQL with NULL session_id. Completed pauses are retained
-so delayed samples are assigned correctly. The phone GPS route and local metrics
-remain independent; this integration writes session boundaries, not phone points.
+Pi GPS continues to arrive during pauses and after Finish. Those samples have
+NULL session_id. Completed pauses are retained so delayed samples are assigned
+correctly. The iPhone records its route and metrics locally and
+[uploads GPS points](#iphone-gps-upload) separately from session commands.
 
 `ARGOS_SESSION_API_URL` supplies the HTTPS service URL through xcconfig and
 Info.plist. `ARGOS_IOS_GOOGLE_CLIENT_ID` on the server must match GOOGLE_CLIENT_ID.

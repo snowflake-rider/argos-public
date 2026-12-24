@@ -107,7 +107,12 @@ pi0805와 pi2304 GPS 파이프라인은 모두 배포되어 있다. 물리적 LA
 그 준비 스크립트는 2026-10-12에 제거했다. 맵매칭은 채널 없이 Mac에서 돌고, 현재 위치는
 데이터베이스에서 읽는다.
 
-## STM32 피드용 iPhone fix
+## iPhone 실시간 메시지
+
+공유에 동의한 라이더의 UWB 거리, 레이더 대상 수, LoRa 상태를
+`argos.riderN.phone.sensors`로 전달한다. 각 API 복제본은 최신 값만 15초간
+메모리에 보관한다. JetStream이나 PostgreSQL에는 저장하지 않는다.
+
 
 두 스트림 외에도 브로커는 `argos.rider1.phone.gps`와 `argos.rider2.phone.gps`에서 일반
 메시지(스트림 없음, 보관 안 함)를 나른다. 각 iPhone 업로드의 가장 새로운 점을

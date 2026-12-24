@@ -11,3 +11,9 @@ PI_BY_RIDER = {1: 'pi0805', 2: 'pi2305'}
 # It names the pairing, not the phone hardware. Keep retired Pi assignments so
 # historical rides and delayed phone uploads still resolve their original pair.
 PHONE_DEVICE_BY_PI = {'pi0805': 'iphone08', 'pi2304': 'iphone23', 'pi2305': 'iphone23'}
+
+
+def has_assigned_pi(rider):
+    """An unregistered rider and a NULL assignment must never count as a match."""
+    return (rider is not None and rider['user_id'] in PI_BY_RIDER
+            and rider['userpi'] == PI_BY_RIDER[rider['user_id']])

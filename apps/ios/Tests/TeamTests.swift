@@ -21,6 +21,35 @@ final class TeamTests: XCTestCase {
     }
 
     @MainActor
+    func testFutureReceiptDoesNotKeepThePiOrPhoneVisibleAfterClockCorrection() throws {
+        let now = TelemetryFixture.now
+        let later = now.addingTimeInterval(30)
+        let feed = try TelemetryFixture.feed(device: "pi2305", at: 30, bodies: ["lora": [
+            "fix_valid": true, "latitude": 37.6, "longitude": 127.0, "fix_at_ms": TelemetryFixture.sent + 29000]])
+        XCTAssertNil(feed.teamUWB(at: now))
+        XCTAssertNil(feed.teamLoRa(at: now))
+        // A new GPS packet must not revive UWB or LoRa from before the clock change.
+        var next = feed
+        let gps = PiDatagram(kind: "gps", device: "pi2305", riderId: 2, session: feed.session, seq: 5,
+                             sentAtMs: TelemetryFixture.sent + 31_000, body: [:], receivedAt: now)
+        XCTAssertTrue(next.accept(gps))
+        XCTAssertNil(next.teamUWB(at: now))
+        XCTAssertNil(next.teamLoRa(at: now))
+
+        let range = TeamUWBRange(status: "live", distanceM: 3, sampleAgeS: 1)
+        let pi = TeamMember(id: "rider2", name: "Pi", status: "live",
+                            position: .init(lat: 37, lon: 127), sampleAgeS: 1, uwb: range)
+        XCTAssertNil(pi.coordinate(receivedAt: later, now: now))
+        XCTAssertNil(range.distance(receivedAt: later, now: now))
+        let mac = TeamMember(id: pi.id, name: "Mac", status: "live",
+                             position: .init(lat: 38, lon: 127), sampleAgeS: 1)
+        let merged = TeamModel.merge(pi: [pi], piAt: later, central: [mac], centralAt: now, now: now)
+        XCTAssertEqual(merged.first?.coordinate(receivedAt: now, now: now)?.latitude, 38)
+        XCTAssertNil(merged.first?.uwb)
+        XCTAssertTrue(TeamModel.merge(pi: [], piAt: now, central: [mac], centralAt: later, now: now).isEmpty)
+    }
+
+    @MainActor
     func testMacPositionFillsInOnlyWherePiHasNone() {
         let now = Date()
         let uwb = TeamUWBRange(status: "live", distanceM: 4, sampleAgeS: 0)

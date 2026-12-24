@@ -20,8 +20,9 @@ async function fixture(t, options = {}) {
     server.closeAllConnections()
   }))
   const base = `http://127.0.0.1:${server.address().port}/api/auth`
-  return async (path, { cookie, body, origin: requestOrigin = origin, method = "GET" } = {}) => {
+  return async (path, { cookie, body, origin: requestOrigin = origin, method = "GET", version } = {}) => {
     const headers = {}
+    if (version) headers["X-Argos-Session-Version"] = version
     if (cookie) headers.Cookie = cookie
     if (requestOrigin) headers.Origin = requestOrigin
     if (body !== undefined) headers["Content-Type"] = "application/json"
@@ -120,18 +121,31 @@ test("verified identity persists across server instances and sign-out clears the
   const response = await request("/google", { method: "POST", cookie: initialCookie, body: { credential: "test-fixture" } })
   assert.equal(response.status, 200)
   assert.deepEqual(await response.json(), { user: profile })
+  const version = response.headers.get("X-Argos-Session-Version")
+  assert.match(version, /^[A-Za-z0-9_-]{43}$/)
+  const remaining = Number(response.headers.get("X-Argos-Session-Remaining-Ms"))
+  assert.ok(remaining > 0 && remaining <= 3600000)
+  assert.equal(initial.headers.has("X-Argos-Session-Remaining-Ms"), false)
+  assert.equal(initial.headers.has("X-Argos-Session-Version"), false)
   const signedInCookie = cookieFrom(response)
   assert.notEqual(signedInCookie, initialCookie)
   assert.ok(!signedInCookie.includes(profile.email))
   assert.ok(!signedInCookie.includes("test-fixture"))
 
   const otherInstance = await fixture(t)
-  const restored = await (await otherInstance("/session", { cookie: signedInCookie })).json()
+  const restore = await otherInstance("/session", { cookie: signedInCookie })
+  assert.equal(restore.headers.get("X-Argos-Session-Version"), version)
+  const restoredMs = Number(restore.headers.get("X-Argos-Session-Remaining-Ms"))
+  assert.ok(restoredMs > 0 && restoredMs <= remaining)
+  const restored = await restore.json()
   assert.deepEqual(restored.user, profile)
   assert.equal(restored.nonce, null)
   assert.equal((await request("/google", { method: "POST", cookie: signedInCookie, body: { credential: "test-fixture" } })).status, 400)
 
-  const logout = await otherInstance("/logout", { method: "POST", cookie: signedInCookie })
+  const stale = await otherInstance("/logout", { method: "POST", cookie: signedInCookie, version: "obsolete" })
+  assert.equal(stale.status, 401)
+  assert.equal(stale.headers.has("set-cookie"), false)
+  const logout = await otherInstance("/logout", { method: "POST", cookie: signedInCookie, version })
   assert.equal(logout.status, 204)
   assert.match(logout.headers.get("set-cookie"), /Max-Age=0/)
   assert.equal((await (await request("/session")).json()).user, null)
@@ -157,4 +171,123 @@ test("oversized credentials are rejected without leaking parser errors", async (
   const response = await request("/google", { method: "POST", body: { credential: "x".repeat(20_000) } })
   assert.equal(response.status, 413)
   assert.deepEqual(Object.keys(await response.json()), ["error"])
+})
+
+test("a browser refreshes once on account change and drops late replies from its old session", async (t) => {
+  const { readSession, fetchAsUser, sessionChanged } = await import("../src/lib/auth.ts")
+  const events = new EventTarget()
+  const oldWindow = globalThis.window
+  globalThis.window = events
+  t.after(() => {
+    if (oldWindow === undefined) delete globalThis.window
+    else globalThis.window = oldWindow
+  })
+  const first = "a".repeat(43), second = "b".repeat(43)
+  let version = first, reloads = 0, complete
+  const seen = []
+  events.addEventListener(sessionChanged, () => { reloads++ })
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    if (path === "/api/auth/session")
+      return Response.json({ user: profile }, { headers: {
+        "X-Argos-Session-Version": version, "X-Argos-Session-Remaining-Ms": "60000"
+      } })
+    const headers = new Headers(options.headers)
+    seen.push({ version: headers.get("X-Argos-Session-Version"), mime: headers.get("Content-Type") })
+    if (path === "/api/ride" && options.method === "POST")
+      return new Promise((resolve) => { complete = () => resolve(Response.json({ ride: "old" })) })
+    return new Response(null, { status: version === first ? 401 : 200 })
+  })
+  await readSession()
+  const oldWrite = fetchAsUser("/api/ride", { method: "POST", headers: { "Content-Type": "application/json" } })
+  const stale = await Promise.allSettled([fetchAsUser("/api/team"), fetchAsUser("/api/sensors")])
+  assert.equal(stale.filter((r) => r.status === "fulfilled" && r.value.status === 401).length, 2)
+  assert.equal(reloads, 1)
+  assert.deepEqual(seen[0], { version: first, mime: "application/json" })
+  await assert.rejects(fetchAsUser("/api/ride", { method: "POST" }), { name: "AbortError" })
+  assert.equal(seen.length, 3)
+  version = second
+  await readSession()
+  complete()
+  await assert.rejects(oldWrite, { name: "AbortError" })
+  assert.equal((await fetchAsUser("/api/ride")).status, 200)
+  assert.equal(seen.at(-1).version, second)
+
+  // If a proxy keeps returning 401 but session checks succeed, stop after
+  // one automatic reload. Only a deliberate retry should reopen the app.
+  version = first
+  await readSession()
+  assert.equal((await fetchAsUser("/api/ride")).status, 401)
+  await assert.rejects(readSession(), /sign-in/i)
+  assert.equal(reloads, 2)
+  assert.deepEqual((await readSession()).user, profile)
+})
+
+test("a canceled feed's late 401 cannot interrupt ride polling", async (t) => {
+  const { readSession, fetchAsUser } = await import("../src/lib/auth.ts")
+  const headers = { "X-Argos-Session-Version": "f".repeat(43), "X-Argos-Session-Remaining-Ms": "60000" }
+  const controller = new AbortController()
+  t.mock.method(globalThis, "fetch", async (path) => {
+    if (path === "/api/auth/session") return Response.json({ user: profile }, { headers })
+    return new Response(null, { status: path === "/api/team" ? 401 : 200 })
+  })
+  await readSession()
+  const team = fetchAsUser("/api/team", { signal: controller.signal })
+  controller.abort()
+  await team
+  assert.equal((await fetchAsUser("/api/ride")).status, 200)
+})
+
+test("session checks account for time in transit and reject expired or unbound identities", async (t) => {
+  const { readSession } = await import("../src/lib/auth.ts")
+  let remaining = "60000", version = "x".repeat(43)
+  let time = Date.now()
+  t.mock.method(Date, "now", () => time)
+  t.mock.method(globalThis, "fetch", async (_path, options) => {
+    assert.ok(options.signal instanceof AbortSignal)
+    const headers = { "X-Argos-Session-Remaining-Ms": remaining }
+    if (version) headers["X-Argos-Session-Version"] = version
+    time += 123
+    return Response.json({ user: profile }, { headers })
+  })
+  const start = time
+  const good = await readSession()
+  assert.equal(good.validUntil, start + 60000)
+  assert.equal(good.version, version)
+  for (remaining of ["0", "100", "-1", "NaN", "3600001"]) await assert.rejects(readSession())
+  remaining = "60000"
+  for (version of [null, "wrong"]) await assert.rejects(readSession())
+})
+
+test("checking an unchanged session keeps an in-flight ride reply valid", async (t) => {
+  const { readSession, fetchAsUser } = await import("../src/lib/auth.ts")
+  const headers = { "X-Argos-Session-Version": "c".repeat(43), "X-Argos-Session-Remaining-Ms": "60000" }
+  let finish
+  t.mock.method(globalThis, "fetch", async (path) => path === "/api/auth/session"
+    ? Response.json({ user: profile }, { headers })
+    : new Promise((resolve) => { finish = () => resolve(Response.json({ ok: true })) }))
+  await readSession()
+  const pending = fetchAsUser("/api/ride", { method: "POST" })
+  await readSession()
+  finish()
+  assert.deepEqual(await (await pending).json(), { ok: true })
+})
+
+test("a later tab return supersedes a delayed session check without publishing the older account", async (t) => {
+  const { readSession } = await import("../src/lib/auth.ts")
+  const reply = (version) => Response.json({ user: profile }, { headers: {
+    "X-Argos-Session-Version": version.repeat(43), "X-Argos-Session-Remaining-Ms": "60000"
+  } })
+  let finish, requests = 0
+  t.mock.method(globalThis, "fetch", async () => {
+    requests++
+    if (requests === 1) return new Promise((resolve) => { finish = () => resolve(reply("d")) })
+    return reply("e")
+  })
+  const first = readSession()
+  const concurrent = readSession()
+  assert.equal(requests, 1)
+  const latest = readSession(true)
+  finish()
+  for (const result of await Promise.all([first, concurrent, latest])) assert.equal(result.version, "e".repeat(43))
+  assert.equal(requests, 2)
 })

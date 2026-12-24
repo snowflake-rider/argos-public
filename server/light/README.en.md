@@ -24,12 +24,14 @@ nothing controls the bulb; use its switch or app as usual.
 
 ## Rules
 
-- **On:** any rider has a valid GPS fix no older than 15 seconds at 5 km/h or
-  more, continuously for 10 seconds.
+- The light switches **on** when any rider travels at 5 km/h or more for
+  10 continuous seconds. Each fix must have been measured and received within
+  the last 15 seconds at decision time, after both polls have finished.
 - **Off:** nobody has met that for 3 minutes, and only if this service was the
   one that switched the light on. A light switched on by hand is left alone.
 - Missing data, no fix, or an unreachable API count as "not riding", never as
-  a measured speed of zero.
+  a measured speed of zero. An incomplete reply or a reply for the wrong
+  rider is ignored without skipping the other rider.
 - Commands are sent only on a change, and retried every 30 seconds until the
   bulb confirms. Stopping the service leaves the bulb as it is.
 

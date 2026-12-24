@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Run the API and ingest suites on private, disposable PostgreSQL and JetStream."""
+import argparse
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parent
+PGPORT = '27483'
+
+
+@contextmanager
+def postgres(tmp):
+    data = tmp / 'data'
+    log = tmp / 'postgres.log'
+    subprocess.run([
+        'initdb', '-D', data, '-U', 'postgres', '--no-locale', '--encoding=UTF8',
+        '--auth-local=trust', '--auth-host=reject', '--no-sync',
+    ], check=True, stdout=subprocess.DEVNULL)
+    # A private socket directory lets simultaneous runs use the same port.
+    with (data / 'postgresql.conf').open('a') as config:
+        config.write(f"""
+listen_addresses = ''
+unix_socket_directories = '{tmp}'
+port = {PGPORT}
+shared_preload_libraries = 'timescaledb'
+timescaledb.telemetry_level = 'off'
+""")
+    control = ['pg_ctl', '-D', data, '-w', '-s']
+    try:
+        subprocess.run([*control, 'start', '-l', log], check=True)
+        subprocess.run(['createdb', 'ingest_test'], check=True)
+        yield
+    except subprocess.CalledProcessError:
+        if log.exists():
+            print(log.read_text()[-2000:], file=sys.stderr)
+        raise
+    finally:
+        if (data / 'postmaster.pid').exists():
+            subprocess.run([*control, 'stop', '-m', 'fast'], check=True)
+
+
+@contextmanager
+def jetstream(tmp):
+    log = tmp / 'nats.log'
+    with log.open('w') as output:
+        broker = subprocess.Popen([
+            'nats-server', '-a', '127.0.0.1', '-p', '-1', '-js',
+            '-sd', tmp / 'streams', '--ports_file_dir', tmp,
+        ], stdout=output, stderr=output)
+    try:
+        ports = tmp / f'nats-server_{broker.pid}.ports'
+        deadline = time.monotonic() + 10
+        while broker.poll() is None and time.monotonic() < deadline:
+            if ports.exists() and ports.stat().st_size:
+                yield json.loads(ports.read_text())['nats'][0]
+                return
+            time.sleep(0.05)
+        raise SystemExit(f'JetStream failed to start.\n{log.read_text()}')
+    finally:
+        broker.terminate()
+        try:
+            broker.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            broker.kill()
+            broker.wait()
+
+
+def run_tests(component):
+    print(f'Running {component} tests', flush=True)
+    suite = unittest.TestLoader().discover(str(ROOT / component / 'tests'))
+    return unittest.TextTestRunner().run(suite)
+
+
+def main():
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    venv = ROOT / '.venv'
+    if (venv / 'bin/python').is_file() and Path(sys.prefix) != venv:
+        os.execv(venv / 'bin/python', [str(venv / 'bin/python'), __file__])
+    if sys.version_info < (3, 11):
+        raise SystemExit('Use Python 3.11 or newer. See server/README.md.')
+    path = os.pathsep.join((str(Path(sys.executable).parent), os.environ['PATH']))
+    tools = ('initdb', 'pg_ctl', 'createdb', 'nats-server')
+    missing = [name for name in tools if not shutil.which(name, path=path)]
+    if missing:
+        raise SystemExit(f"Missing {', '.join(missing)} on PATH. See server/README.md.")
+
+    # Keep inherited database endpoints, broker credentials and app settings out.
+    with tempfile.TemporaryDirectory(prefix='argos-tests-', dir='/tmp') as folder:
+        tmp = Path(folder)
+        os.environ.clear()
+        os.environ.update(
+            PATH=path, HOME=folder, TMPDIR=folder, PGHOST=folder, PGPORT=PGPORT,
+            PGUSER='postgres', PGDATABASE='postgres',
+            ARGOS_TEST_ADMIN_DSN='dbname=postgres', ARGOS_TEST_DATABASE_URL='dbname=ingest_test',
+            ARGOS_MATCH_TEST_POSTGRES='1', ARGOS_MATCH_SCHEMA=str(ROOT / 'postgres/sql/schema.sql'),
+            ARGOS_TEST_NATS_SERVER='nats-server',
+        )
+        sys.path[:0] = [str(ROOT / 'api'), str(ROOT / 'ingest')]
+        with postgres(tmp), jetstream(tmp) as broker:
+            os.environ['ARGOS_TEST_NATS_URL'] = broker
+            results = [run_tests(name) for name in ('api', 'ingest')]
+    total = sum(result.testsRun for result in results)
+    skipped = sum(len(result.skipped) for result in results)
+    if skipped or not all(result.testsRun and result.wasSuccessful() for result in results):
+        raise SystemExit(f'Backend checks failed or incomplete ({total} run, {skipped} skipped)')
+    print(f'Backend checks passed ({total} tests, 0 skipped)')
+
+
+if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    main()

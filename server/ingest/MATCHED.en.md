@@ -6,28 +6,53 @@ Since 2026-10-12 the Mac does the matching. `argos_ingest/matcher.py`, running
 inside `argos-ingest`, reads each rider's raw fixes newly committed during a
 ride from `app.gps_points`, asks the local OSRM engine (`ARGOS_OSRM_URL`, default
 `http://host.docker.internal:15000`) about each consecutive pair, and appends
-the inferred points as `is_raw=false` rows. It is a port of the former Pi
-matcher with the same policy and row format:
+the inferred points as `is_raw=false` rows. It keeps the former Pi row format.
 
 - Only fixes that belong to a ride (`session_id` set) are matched. Fixes outside
   a ride are skipped: only ride history reads matched points, and points outside
   a ride are deleted after a minute.
-- Every GPS source is matched, each as its own chain: a rider's Pi
-  (`pi0805`/`pi2304`) and paired phone (`iphone08`/`iphone23`) are never mixed
+- Every GPS source is matched, each as its own chain. A rider's Pi
+  (`pi0805`/`pi2305`, historically `pi2304`) and paired phone (`iphone08`/`iphone23`) are never mixed
   in one pair. The inferred rows keep the `device` they were matched from.
-- A Pi fix is usable with a position, a GPS time and HDOP of 10 or better; a
-  phone fix with a position, a time and an accuracy radius of 25 m or better.
+- Both sources need a position and measurement time. A Pi needs positive fix
+  quality and HDOP from 0 through 10. The phone needs horizontal accuracy from
+  0 through 25 m.
+- The [OSRM match service](https://project-osrm.org/docs/v5.24.0/api/#match-service)
+  uses each positive phone accuracy as the measurement uncertainty in metres.
+  Pi HDOP has no distance unit, so the Pi uses OSRM's default. A zero phone
+  radius also uses the default. The 50 m acceptance limit below still applies.
 - A pair is never bridged across a source session change, a ride change, a
-  non-increasing second, a gap over 120 seconds or a speed over 15 m/s.
-- OSRM's answer is used only as one matching with confidence 0.5 or more, every
-  point snapped within 50 m, bicycle modes only and a plausible leg speed.
+  pause, a non-increasing second, a gap over 120 seconds or a speed over 15 m/s.
+  The recorded pause intervals split the chain even if neither device sent a
+  fix during the pause.
+- Every delivery is stored. For each device, the matcher remembers the latest
+  usable time for up to 32 recent combinations of source session and ride.
+  Replaying an older batch from one of them leaves the current path intact.
+  A new source session can start with an earlier time, and a fix still ahead
+  of the server's clock can be replaced by a corrected time. This check
+  compares the original GPS timestamp with the exact receipt time.
+- OSRM must return one matching with confidence 0.5 or more and bicycle steps
+  that connect end to end. The matcher checks that both snapped positions
+  and the actual path endpoints are within 50 m of their measured fixes.
+  Both the reported leg distance and the length of the step geometry must
+  imply a speed of at most 15 m/s.
 - `after_row` and `before_row` are now Mac `point_id` values of the two raw fixes.
-- It starts at the newest raw point after a restart and does not backfill.
-  If OSRM is unreachable it retries the same pair; raw GPS storage is unaffected.
+- On restart, the matcher records both riders' latest committed raw points
+  before either GPS consumer starts. It skips those points and earlier history
+  while still processing queued batches. The first scan uses the same ten-minute
+  arrival window as the startup cursor so a batch still committing at startup
+  can be read afterward. Later scans also look back ten minutes from the last
+  receipt so a small backward adjustment of the database clock cannot hide
+  new points. The point ID determines which rows have already been processed.
+- The OSRM response has a ten-second deadline, including the headers and the
+  entire body. If OSRM is unreachable or sends an incomplete reply, the matcher
+  retries the same pair up to 30 times. A genuine `NoMatch` or `NoSegment`
+  ends the attempt. Raw GPS storage continues independently.
 
 Ride history (`server/api/argos_api/history.py`) uses both sources in one
 ride: the phone is preferred, and Pi fixes fill the times where the phone has no
-usable fix within five seconds. It returns matched points in place of the
+usable fix within five seconds in the same continuous recording segment.
+It returns matched points in place of the
 measured fixes they cover, keeps measured fixes no match covers, and marks each
 point with `matched`. Speed on a
 matched point is the measured speed of the fix it follows.
@@ -64,9 +89,12 @@ uniquely named `argos_matched_test_*` database, connecting to the `postgres`
 maintenance database to do so; `ARGOS_MATCH_SCHEMA` is the path
 to `../postgres/sql/schema.sql`.
 
-The matcher cannot be stopped on its own: stopping `argos-ingest` also pauses raw
-GPS and telemetry storage. Raw rows are kept either way, and matching resumes at
-the newest raw point when the container starts again.
+Stopping `argos-ingest` pauses both matching and raw GPS storage.
+On a graceful stop, both consumers finish writes already underway.
+The matcher then checks for their final commits using its existing cursors.
+It allows ten seconds to start outstanding pairs and finishes any pair already
+in progress. A database or OSRM outage, a longer backlog or an abrupt exit
+can leave some raw fixes unmatched. Restart still skips committed history.
 
 ## Stored rows
 
@@ -74,8 +102,10 @@ The matcher assigns evenly spaced timestamps to the OSRM coordinates between
 each consecutive pair of real GPS observations. For `N` coordinates spanning
 `t0` to `t1`, coordinate `i` receives `t0 + round(i*(t1-t0)/(N-1))` milliseconds.
 For example, five coordinates between 10:00:00 and 10:00:20 receive times
-00, 05, 10, 15 and 20 seconds. Coordinate spacing does not affect this formula;
-it does not estimate actual speed or stops. Original GPS timestamps remain intact.
+00, 05, 10, 15 and 20 seconds. Coordinate spacing does not affect this formula.
+It does not estimate actual speed or stops. When storing a path, coordinates
+at either endpoint's millisecond keep the exact timestamp of that GPS sample.
+This keeps even sub-millisecond ride and pause boundaries intact.
 
 - Rows are in `app.gps_points` with `is_raw=false`. They have a time and a
   position; altitude, speed, course and the receiver columns are NULL.

@@ -20,14 +20,19 @@ log = logging.getLogger(__name__)
 
 @dataclass
 class Worker:
-    """A running consumer: its broker connection, subscription and task."""
+    """A consumer with a broker subscription and a task waiting for permission to fetch."""
     nc: object
     subscription: object
     task: asyncio.Task
     stop: asyncio.Event
+    ready: asyncio.Event
+
+    def start(self):
+        self.ready.set()
 
     async def close(self):
         self.stop.set()
+        self.ready.set()  # Release a paused task so it exits without fetching.
         try:
             await self.task
         finally:
@@ -60,31 +65,34 @@ async def handle(msg, dsn, expected_user_id):
                  result["session_id"], result["point_count"])
 
 
-async def subscribe(dsn, servers, credentials, subject, stream, durable, expected_user_id=None):
-    """Connect to the broker and start consuming `stream`. Returns a Worker.
+async def subscribe(dsn, servers, credentials, subject, stream, durable, expected_user_id=None, *, autostart=True):
+    """Connect to the broker and return a Worker for `stream`.
 
     The stream must already exist (server/nats/setup.py creates it); the
     durable consumer is created here when missing. `credentials` is the user
     and password of the broker login. With `expected_user_id`, a batch for any
-    other user is rejected.
+    other user is rejected. With autostart=False, fetching waits for Worker.start().
     """
     async def error_cb(error):
         log.error("NATS error: %s", type(error).__name__)
 
     async def disconnected_cb():
-        log.warning("NATS disconnected; reconnecting")
+        # NATS also calls this on a deliberate close.
+        if nc.is_reconnecting:
+            log.warning("NATS disconnected, reconnecting")
 
     async def reconnected_cb():
         log.info("NATS reconnected")
 
-    nc = await nats.connect(
-        **credentials,
-        servers=servers, name="argos-mac-gps-ingest",
-        max_reconnect_attempts=-1, reconnect_time_wait=2, connect_timeout=5,
-        error_cb=error_cb, disconnected_cb=disconnected_cb,
-        reconnected_cb=reconnected_cb,
-    )
+    nc = nats.NATS()
     try:
+        await nc.connect(
+            **credentials,
+            servers=servers, name="argos-mac-gps-ingest",
+            max_reconnect_attempts=-1, reconnect_time_wait=2, connect_timeout=5,
+            error_cb=error_cb, disconnected_cb=disconnected_cb,
+            reconnected_cb=reconnected_cb,
+        )
         js = nc.jetstream()
         try:
             await js.stream_info(stream)
@@ -101,20 +109,29 @@ async def subscribe(dsn, servers, credentials, subject, stream, durable, expecte
         info = await sub.consumer_info()
         if info.config.ack_policy != AckPolicy.EXPLICIT:
             raise ValueError("durable consumer must use explicit acknowledgements")
-    except Exception:
+    except (Exception, asyncio.CancelledError):
         await nc.close()
         raise
     stop = asyncio.Event()
+    ready = asyncio.Event()
+    if autostart:
+        ready.set()
 
     async def consume():
+        await ready.wait()
         while not stop.is_set():
             try:
                 messages = await sub.fetch(1, timeout=1)
             except nats.errors.TimeoutError:
                 continue
             for msg in messages:
+                if stop.is_set():
+                    # The matcher is stopping. Return this late delivery to
+                    # JetStream so the next startup can process it.
+                    await msg.nak()
+                    return
                 await handle(msg, dsn, expected_user_id)
 
     task = asyncio.create_task(consume())
     log.info("Ready: stream=%s subject=%s durable=%s", stream, subject, durable)
-    return Worker(nc, sub, task, stop)
+    return Worker(nc, sub, task, stop, ready)

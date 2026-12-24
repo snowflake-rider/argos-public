@@ -10,6 +10,7 @@ final class PiSourceTests: XCTestCase {
     func testLivePositionExpires() {
         let now = Date()
         XCTAssertNotNil(state().livePoint(receivedAt: now, now: now))
+        XCTAssertNil(state().livePoint(receivedAt: now.addingTimeInterval(30), now: now))
         XCTAssertNil(state().livePoint(receivedAt: now, now: now.addingTimeInterval(4)))
         XCTAssertNil(state(age: 2).livePoint(receivedAt: now, now: now.addingTimeInterval(2)))
         XCTAssertNil(state(stale: true).livePoint(receivedAt: now, now: now))

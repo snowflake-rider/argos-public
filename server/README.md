@@ -62,6 +62,12 @@ LaunchAgent는 `KeepAlive`를 쓰므로, 재부팅 뒤 Docker Desktop이 실행�
 - `simctl start`는 작업 트리에서 시뮬레이션용 ingest, API, Pi 이미지를 다시 빌드한다.
   실제 운영 중인 OSRM 엔진만 공유한다.
 
+## 백엔드 테스트
+
+저장소 루트에서 `server/test-backend`를 실행하면 임시 PostgreSQL과 JetStream을 띄워
+API와 수집기 테스트를 함께 실행한다. TimescaleDB 확장과 `nats-server`가 필요하다.
+[실행 환경 설정](README.en.md#full-backend-tests)을 참고한다.
+
 ## 전체 점검 (읽기 전용)
 
 ```sh

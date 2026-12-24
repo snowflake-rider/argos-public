@@ -69,6 +69,7 @@ app.use("/api/gps/live", createLiveGps({
 }).router)
 for (const resource of ["ride", "sensors", "team"]) app.use(`/api/${resource}`, createRider({
   resource, baseUrl: process.env.ARGOS_API_BASE_URL, token: process.env.ARGOS_API_TOKEN,
+  rideToken: resource === "ride" ? process.env.ARGOS_WEB_RIDE_TOKEN : undefined,
   secret, secure, origins,
 }).router)
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }))

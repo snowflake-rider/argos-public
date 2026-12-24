@@ -1,7 +1,7 @@
-import { memo, useMemo } from "react"
+import { memo } from "react"
 import { CircleMarker, Marker, Polyline, Tooltip } from "react-leaflet"
 import { divIcon } from "leaflet"
-import type { Trail } from "@/lib/ride"
+import { matchedLines, type Trail } from "@/lib/ride"
 import type { LivePoint } from "@/lib/live-gps"
 import type { Teammate } from "@/lib/team"
 import type { Sensor } from "@/hooks/use-sensors"
@@ -75,55 +75,47 @@ export function TeammateMarker({
   )
 }
 
-export const TrailLayer = memo(function TrailLayer({
-  trail,
+const MatchedTrail = memo(function MatchedTrail({
+  matched,
 }: {
-  trail: Trail
+  matched: Trail["matched"]
 }) {
-  const { raw, matched } = trail
-  const segments = useMemo(() => {
-    const groups = new Map<string, typeof matched>()
-    for (const point of matched) {
-      const group = groups.get(point.segment) ?? []
-      group.push(point)
-      groups.set(point.segment, group)
-    }
-    return [...groups.entries()]
-      .map(([id, points]) => ({
-        id,
-        positions: points
-          .sort((a, b) => a.index - b.index)
-          .map((p): [number, number] => [p.lat, p.lng]),
-      }))
-      .filter((s) => s.positions.length > 1)
-  }, [matched])
+  const segments = matchedLines(matched)
+  return segments.map((s) => (
+    <Polyline
+      key={s.id}
+      positions={s.positions}
+      pathOptions={{ color: "#197954", weight: 6, opacity: 0.9 }}
+      interactive={false}
+    />
+  ))
+})
+
+const RawTrail = memo(function RawTrail({ raw }: { raw: Trail["raw"] }) {
+  return raw.map((p) => (
+    <CircleMarker
+      key={p.id}
+      center={[p.lat, p.lng]}
+      radius={3}
+      pathOptions={{
+        color: "#fff",
+        weight: 1,
+        fillColor: "#2563eb",
+        fillOpacity: 0.9,
+      }}
+      interactive={false}
+    />
+  ))
+})
+
+export function TrailLayer({ trail }: { trail: Trail }) {
   return (
     <>
-      {segments.map((s) => (
-        <Polyline
-          key={s.id}
-          positions={s.positions}
-          pathOptions={{ color: "#197954", weight: 6, opacity: 0.9 }}
-          interactive={false}
-        />
-      ))}
-      {raw.map((p) => (
-        <CircleMarker
-          key={p.id}
-          center={[p.lat, p.lng]}
-          radius={3}
-          pathOptions={{
-            color: "#fff",
-            weight: 1,
-            fillColor: "#2563eb",
-            fillOpacity: 0.9,
-          }}
-          interactive={false}
-        />
-      ))}
+      <MatchedTrail matched={trail.matched} />
+      <RawTrail raw={trail.raw} />
     </>
   )
-})
+}
 
 export function TrailLegend() {
   return (

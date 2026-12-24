@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent
 SECRETS = Path.home() / '.config/argos/jetstream'
 # Each rider's newest iPhone fix, as argos.riderN.phone.gps: plain messages, no stream.
 PHONE_GPS = 'argos.*.phone.gps'
+PHONE_SENSORS = 'argos.*.phone.sensors'
 
 
 def credentials():
@@ -36,8 +37,8 @@ def credentials():
         elif role in ('rider1', 'rider2'):
             publish, subscribe = {'allow': [f'argos.{role}.gps.batch']}, {'allow': [f'_INBOX.{role}.>']}
         elif role == 'api':
-            # The Mac API only announces phone fixes; it reads nothing from the broker.
-            publish, subscribe = {'allow': [PHONE_GPS]}, {'deny': ['>']}
+            # Replicas share transient sensor summaries. The GPS feed remains publish-only.
+            publish, subscribe = {'allow': [PHONE_GPS, PHONE_SENSORS]}, {'allow': [PHONE_SENSORS]}
         else:
             # stm32-subscriber: the STM32 feed only listens for phone fixes.
             publish, subscribe = {'deny': ['>']}, {'allow': [PHONE_GPS]}

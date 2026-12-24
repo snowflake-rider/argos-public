@@ -49,6 +49,7 @@
 		739490590E7445B99772B06F /* UserKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E0B4D8A569B4DD2FCC445D /* UserKeyTests.swift */; };
 		760AFD44E126AEA9210354DB /* RoomEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15CC232D18EF7CC8C6C35AF3 /* RoomEnvironment.swift */; };
 		796B4A810592EC87AF150718 /* VoiceCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 721ED3665798FA1D623F1F31 /* VoiceCommands.swift */; };
+		79D4E59BAD3D86A994E043DF /* WebSensorSharingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FEC36971BAC23BA0A7E6278 /* WebSensorSharingTests.swift */; };
 		7FE7DC20CB0A601A90B5ABEB /* TelemetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4526E2620D123AA949D24A72 /* TelemetryTests.swift */; };
 		82174123738429F974C7A017 /* RearRadar.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD20CA94A4E20F8355203F3 /* RearRadar.swift */; };
 		835DD536071D446E9AC8DACD /* PiSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CD72382C7155EF98743B2B6 /* PiSelection.swift */; };
@@ -71,6 +72,7 @@
 		BEF875E52FEB25F935D135B0 /* RideNarrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A03DBB8B1BA0579B2A1540A /* RideNarrationTests.swift */; };
 		C08EAAB84C11D6E21681C1B3 /* RearRadarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 107B6541D92876F1FBA50D6B /* RearRadarTests.swift */; };
 		C1E3E902E1D1C3FB6F5227A9 /* MacAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2892CDED7178628EB635576 /* MacAPITests.swift */; };
+		C27ADCEDA56873315D8F8060 /* WebSensorSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1CF3BBE0D60296513F873A8 /* WebSensorSharing.swift */; };
 		C3E7D108569545C1BD15AE3A /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28B8DEC5F8A2347A0819CFF6 /* MainTabView.swift */; };
 		C671A4B9BB58FF26BD041056 /* PiRideTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B55CB4E1009130FB8EE21C90 /* PiRideTracker.swift */; };
 		C9C21F8247DDAC5C3BC27799 /* TeamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 251F1ECA21BDEE72F4277D83 /* TeamView.swift */; };
@@ -119,6 +121,7 @@
 		163A5B738E280CC4A365C835 /* FloatingRearRadarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingRearRadarTests.swift; sourceTree = "<group>"; };
 		1D09FFE4A510FC5EACF43FE7 /* PhoneGPSUploadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneGPSUploadTests.swift; sourceTree = "<group>"; };
 		1F7DFC4A04FB7ADFFBED86C8 /* VoiceCommands.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = VoiceCommands.json; sourceTree = "<group>"; };
+		1FEC36971BAC23BA0A7E6278 /* WebSensorSharingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSensorSharingTests.swift; sourceTree = "<group>"; };
 		2008B10792F3D7A9C04F9102 /* PiConnectionUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiConnectionUITests.swift; sourceTree = "<group>"; };
 		2406FBEE244DD660F42A47B2 /* RecordedRide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordedRide.swift; sourceTree = "<group>"; };
 		24971EE0F53DC2D19ABC2186 /* PiConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiConnection.swift; sourceTree = "<group>"; };
@@ -176,6 +179,7 @@
 		CB84655BD3B7E0FAEF708BF2 /* TeamUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamUITests.swift; sourceTree = "<group>"; };
 		CD3AC653A136E494AD535400 /* ArgosTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ArgosTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		CF13B8972285B3E5A46413ED /* RideCommentary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideCommentary.swift; sourceTree = "<group>"; };
+		D1CF3BBE0D60296513F873A8 /* WebSensorSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSensorSharing.swift; sourceTree = "<group>"; };
 		D2149B47988AFBA73A649BC7 /* RideSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideSessionTests.swift; sourceTree = "<group>"; };
 		D22583BA601946AA098E8B57 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
 		D4C5E971B286AB3522DE19B7 /* RideStatistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideStatistics.swift; sourceTree = "<group>"; };
@@ -247,6 +251,7 @@
 				4526E2620D123AA949D24A72 /* TelemetryTests.swift */,
 				D5E0B4D8A569B4DD2FCC445D /* UserKeyTests.swift */,
 				B61BC58F19230A882310D675 /* VoiceCommandTests.swift */,
+				1FEC36971BAC23BA0A7E6278 /* WebSensorSharingTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -298,6 +303,7 @@
 				B161159C5BE06C1BED8FAAF1 /* UserKey.swift */,
 				1F7DFC4A04FB7ADFFBED86C8 /* VoiceCommands.json */,
 				721ED3665798FA1D623F1F31 /* VoiceCommands.swift */,
+				D1CF3BBE0D60296513F873A8 /* WebSensorSharing.swift */,
 				2EF52A083FE20239421BBD71 /* WelcomeView.swift */,
 				D051F24963F7E11C61C25202 /* Fonts */,
 			);
@@ -546,6 +552,7 @@
 				ED6E3A143B8C8A5BFA7A38A8 /* TelemetryView.swift in Sources */,
 				37B275936C24B0E671298FBE /* UserKey.swift in Sources */,
 				796B4A810592EC87AF150718 /* VoiceCommands.swift in Sources */,
+				C27ADCEDA56873315D8F8060 /* WebSensorSharing.swift in Sources */,
 				1B9BC9EEA998DC550C68E375 /* WelcomeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -594,6 +601,7 @@
 				7FE7DC20CB0A601A90B5ABEB /* TelemetryTests.swift in Sources */,
 				739490590E7445B99772B06F /* UserKeyTests.swift in Sources */,
 				91071A31350BDB19A97E77C8 /* VoiceCommandTests.swift in Sources */,
+				79D4E59BAD3D86A994E043DF /* WebSensorSharingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

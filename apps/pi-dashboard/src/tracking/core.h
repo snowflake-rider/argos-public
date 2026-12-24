@@ -42,7 +42,7 @@ class GpsState {
 
   private:
     bool connected_ = false, fresh_ = false;
-    qint64 received_ = -1, latestTimestamp_ = 0;
+    qint64 freshUntil_ = 0, latestTimestamp_ = 0;
     QString status_ = "Waiting for GPS";
     std::optional<Fix> position_;
 };

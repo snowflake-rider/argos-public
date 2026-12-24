@@ -1,3 +1,4 @@
+import Network
 import XCTest
 @testable import Argos
 
@@ -9,6 +10,7 @@ enum TelemetryFixture {
     /// One datagram per sensor, sent and received `offset` seconds after `now`.
     /// `bodies` overrides single fields; a nil entry leaves that sensor out.
     static func feed(device: String = "pi0805", at offset: TimeInterval = 0,
+                     sender: NWEndpoint? = nil, session: String = "a",
                      bodies: [String: [String: Any]?] = [:]) throws -> PiFeedState {
         let sentAt = sent + offset * 1000
         let defaults: [String: [String: Any]] = [
@@ -29,9 +31,10 @@ enum TelemetryFixture {
                 body.merge(change) { _, new in new }
             }
             let data = try JSONSerialization.data(withJSONObject: ["v": 1, "kind": kind, "device": device,
-                "rider_id": device == "pi0805" ? 1 : 2, "session": "a", "seq": index + 1,
+                "rider_id": device == "pi0805" ? 1 : 2, "session": session, "seq": index + 1,
                 "sent_at_ms": sentAt, "body": body])
-            state.accept(try XCTUnwrap(PiDatagram.decode(data, receivedAt: now.addingTimeInterval(offset))))
+            state.accept(try XCTUnwrap(PiDatagram.decode(data, receivedAt: now.addingTimeInterval(offset),
+                                                         sender: sender)))
         }
         return state
     }
@@ -250,5 +253,15 @@ final class TelemetryTests: XCTestCase {
         let row = model.row(for: .uwb, at: now.addingTimeInterval(1))
         XCTAssertEqual(row.value, "0.53 m")
         XCTAssertEqual(row.dataState, "Stale")
+    }
+
+    func testRestartWithCorrectedClockCanReplaceAnOlderSessionsReadings() throws {
+        let model = TelemetryModel()
+        model.receive(try TelemetryFixture.feed(at: 3_600, session: "before"))
+        model.stop()
+        model.receive(try TelemetryFixture.feed(session: "after", bodies: ["radar": nil]))
+        XCTAssertEqual(model.row(for: .uwb, at: now).dataState, "Live")
+        XCTAssertEqual(model.row(for: .uwb, at: now).receivedAt, now.addingTimeInterval(-0.5))
+        XCTAssertNil(model.row(for: .radar, at: now).receivedAt)
     }
 }

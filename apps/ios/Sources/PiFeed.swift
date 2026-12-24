@@ -12,23 +12,37 @@ struct PiDatagram {
     let sentAtMs: Double
     let body: [String: Any]
     let receivedAt: Date
+    /// Sharing needs a known sender. The local telemetry screen also accepts the simulator.
+    private(set) var fromPairedPi = false
 
     static let kinds = ["gps", "uwb", "radar", "lora"]
 
-    static func decode(_ data: Data, receivedAt: Date) -> PiDatagram? {
+    static func decode(_ data: Data, receivedAt: Date, sender: NWEndpoint? = nil) -> PiDatagram? {
         guard data.count <= 4096,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               json["v"] as? Int == 1,
               let kind = json["kind"] as? String, kinds.contains(kind),
               let device = json["device"] as? String,
               let rider = json["rider_id"] as? Int,
-              Rider.with(device: device)?.id == rider,
+              let owner = Rider.with(device: device), owner.id == rider,
               let session = json["session"] as? String, !session.isEmpty, session.count <= 64,
               let seq = json["seq"] as? Int, seq > 0,
               let sent = json["sent_at_ms"] as? Double, sent.isFinite, sent > 0, sent < 253_402_300_800_000,
               let body = json["body"] as? [String: Any] else { return nil }
+        let real = !session.hasPrefix("sim-") && json["synthetic"] as? Bool != true
+            && body["synthetic"] as? Bool != true
         return .init(kind: kind, device: device, riderId: rider, session: session, seq: seq,
-                     sentAtMs: sent, body: body, receivedAt: receivedAt)
+                     sentAtMs: sent, body: body, receivedAt: receivedAt,
+                     fromPairedPi: real && matches(sender, owner))
+    }
+
+    private static func matches(_ sender: NWEndpoint?, _ owner: Rider) -> Bool {
+        guard case .hostPort(let host, _) = sender else { return false }
+        switch host {
+        case .ipv4(let address): return address.rawValue == IPv4Address(owner.piIPv4)?.rawValue
+        case .ipv6(let address): return address.rawValue == IPv6Address(owner.piIPv6)?.rawValue
+        default: return false
+        }
     }
 
     func decodeBody<T: Decodable>(_ type: T.Type) -> T? {
@@ -37,12 +51,29 @@ struct PiDatagram {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return try? decoder.decode(type, from: data)
     }
+
+    /// Age at the newest packet's arrival. A delayed packet cannot make another
+    /// sensor younger than the time it has already spent on the phone.
+    func ageMs(of timestamp: Double, at newest: PiDatagram, frameAgeMs: Double = 0) -> Double? {
+        guard timestamp.isFinite, timestamp > 0, timestamp <= sentAtMs,
+              timestamp <= newest.sentAtMs else { return nil }
+        let onPi = newest.sentAtMs - sentAtMs
+        let onPhone = newest.receivedAt.timeIntervalSince(receivedAt) * 1000
+        return max(frameAgeMs, sentAtMs - timestamp) + max(0, onPi, onPhone)
+    }
 }
 
 /// Latest reading per sensor from one Pi. Readings keep the Pi's own clock, so
 /// ages never mix the Pi's and the iPhone's wall clocks.
 struct PiFeedState {
-    private(set) var session = ""
+    struct Stream: Equatable {
+        let device: String
+        let session: String
+        var clockResetSequence = 0
+    }
+    private(set) var stream: Stream?
+    private var retiredSessions: [String] = []
+    var session: String { stream?.session ?? "" }
     private(set) var latest: [String: PiDatagram] = [:]
 
     /// Reordered or repeated datagrams never replace a newer reading. A new
@@ -50,14 +81,29 @@ struct PiFeedState {
     @discardableResult
     mutating func accept(_ datagram: PiDatagram) -> Bool {
         if datagram.session != session {
-            session = datagram.session
+            guard !retiredSessions.contains(datagram.session) else { return false }
+            // Remember recent restarts without letting a simulator retire the real Pi.
+            if let previous = newest, previous.fromPairedPi == datagram.fromPairedPi {
+                retiredSessions.append(previous.session)
+                if retiredSessions.count > 8 { retiredSessions.removeFirst() }
+            }
+            stream = Stream(device: datagram.device, session: datagram.session)
             latest = [:]
-        } else if let previous = latest[datagram.kind], datagram.seq <= previous.seq { return false }
+        } else {
+            guard datagram.seq >= (stream?.clockResetSequence ?? 0),
+                  datagram.seq > (latest[datagram.kind]?.seq ?? 0) else { return false }
+            // Sequence is shared across sensor kinds. Ignore small timestamp skew
+            // between senders but discard readings on the old clock after a step.
+            if let newest, datagram.seq > newest.seq, newest.sentAtMs - datagram.sentAtMs > 1000 {
+                stream?.clockResetSequence = datagram.seq
+                latest = [:]
+            }
+        }
         latest[datagram.kind] = datagram
         return true
     }
 
-    var newest: PiDatagram? { latest.values.max { $0.sentAtMs < $1.sentAtMs } }
+    var newest: PiDatagram? { latest.values.max { $0.seq < $1.seq } }
 
     /// The supplementary map position, in the shape the ride tracker already uses.
     func position(now: Date) -> PiState? {
@@ -85,7 +131,7 @@ enum PiFeedError: LocalizedError {
 final class PiFeed {
     static let shared = PiFeed()
     static let port: UInt16 = 8770
-    static let piPort: UInt16 = 8771
+    nonisolated static let piPort: UInt16 = 8771
 
     private var listener: NWListener?
     private var returnPath: NWConnection?
@@ -165,8 +211,8 @@ final class PiFeed {
         return NWConnection(host: host, port: NWEndpoint.Port(rawValue: Self.piPort)!, using: parameters)
     }
 
-    func receive(_ data: Data, at date: Date = .now) {
-        guard let datagram = PiDatagram.decode(data, receivedAt: date),
+    func receive(_ data: Data, at date: Date = .now, sender: NWEndpoint? = nil) {
+        guard let datagram = PiDatagram.decode(data, receivedAt: date, sender: sender),
               states[datagram.device, default: .init()].accept(datagram) else { return }
         for handler in handlers.values { handler(datagram) }
         writeDiagnostics(datagram)
@@ -214,7 +260,7 @@ final class PiFeed {
 
     private nonisolated static func read(_ connection: NWConnection) {
         connection.receiveMessage { data, _, _, error in
-            if let data { Task { @MainActor in PiFeed.shared.receive(data) } }
+            if let data { Task { @MainActor in PiFeed.shared.receive(data, sender: connection.endpoint) } }
             if error == nil { read(connection) } else { connection.cancel() }
         }
     }

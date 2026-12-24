@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Argos central API",
-    "version": "2.0.0",
-    "description": "Argos central API on the Mac. Two credential families, both sent as Authorization: Bearer: a Google ID token for the iOS rider endpoints (session, session points, session narration, history, commentary, team, environment) and the shared ARGOS_API_TOKEN for the internal GET-only reader /v1/gps/latest (default security). /health needs no credential. The API reads and writes PostgreSQL, and calls the Mac Qwen3-TTS service for on-demand ride narration; it does not call OSRM."
+    "version": "2.1.0",
+    "description": "Private Mac API for iOS, the signed-in web proxy and Mac services. Each path accepts one credential family. PostgreSQL holds the shared rides. OSRM provides bicycle directions. Core NATS distributes live phone summaries. Health checks are public."
   },
   "servers": [
     {
@@ -96,21 +96,39 @@
       }
     },
     "/v1/gps/latest": {
+      "parameters": [
+        {
+          "in": "query",
+          "name": "user_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        {
+          "in": "query",
+          "name": "source",
+          "description": "Specify pi to include only non-synthetic raw measurements from the currently assigned Pi. Requires the account filter header.",
+          "schema": {
+            "type": "string",
+            "const": "pi"
+          }
+        },
+        {
+          "in": "header",
+          "name": "X-Argos-User-Email",
+          "description": "When source=pi, the expected email of the target rider. Only filters an already authenticated reader request. Ignored for the default read.",
+          "schema": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      ],
       "get": {
         "operationId": "getLatestGPS",
-        "description": "Newest raw point of the user, in a ride or not, from the Pi or the paired phone. Read from app.gps_points; ordered by recorded_at (received_at if missing), then received_at, then point id, descending. Uses the shared read token.",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "user_id",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 2147483647
-            }
-          }
-        ],
+        "description": "Newest raw point from the Pi or paired phone, including outside a ride. Reports dated at least 10 seconds ahead of receipt are used only when no other report exists. Sort by recorded_at (received_at if missing), then received_at and point ID descending. The shared reader token is required for both default and Pi-only reads.",
         "responses": {
           "200": {
             "description": "Newest GPS point for a registered user, or point=null when no samples exist.",
@@ -134,6 +152,16 @@
           },
           "401": {
             "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Pi-only request lacks an active account matching the requested user and current device.",
             "content": {
               "application/json": {
                 "schema": {
@@ -183,6 +211,36 @@
             }
           }
         }
+      },
+      "head": {
+        "operationId": "checkLatestGPS",
+        "description": "Check database access or a specific Pi assignment with the same credentials and filters as GET. The response has no body.",
+        "responses": {
+          "200": {
+            "description": "The request is authorized, even if the rider has no points."
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Missing or invalid token"
+          },
+          "403": {
+            "description": "The Pi-only request lacks an active account matching the requested user and current device."
+          },
+          "404": {
+            "description": "User not found"
+          },
+          "405": {
+            "description": "Read-only API"
+          },
+          "500": {
+            "description": "Internal error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        }
       }
     },
     "/v1/session": {
@@ -202,12 +260,14 @@
                   "type": "object",
                   "properties": {
                     "session": {
-                      "allOf": [
+                      "anyOf": [
                         {
                           "$ref": "#/components/schemas/NativeSession"
+                        },
+                        {
+                          "type": "null"
                         }
-                      ],
-                      "nullable": true
+                      ]
                     }
                   }
                 }
@@ -310,12 +370,14 @@
                   "type": "object",
                   "properties": {
                     "session": {
-                      "allOf": [
+                      "anyOf": [
                         {
                           "$ref": "#/components/schemas/NativeSession"
+                        },
+                        {
+                          "type": "null"
                         }
-                      ],
-                      "nullable": true
+                      ]
                     }
                   }
                 }
@@ -347,7 +409,7 @@
       "post": {
         "operationId": "postSessionPoints",
         "summary": "Append iPhone GPS points to one of the rider's own rides, or outside a ride",
-        "description": "Append-only: an upload repeated after a lost reply is stored again. Rows are stored in app.gps_points as raw points of the ride's paired phone (iphone08 for a pi0805 ride, iphone23 for pi2305 or historical pi2304); the device is taken from the owned ride, never from the caller. Each point is linked to the ride containing its time, so a point from a pause or before Start is stored without a ride. Without session_id the points are the rider's position outside a ride: stored with the phone label of the rider's current Pi and source_session_id iphone, so the other rider still sees this one. speed_mps is stored as km/h. Body limit 65536 bytes; no query parameters.",
+        "description": "The ride determines the paired phone. Measurement time assigns the ride and excludes pauses. The current assignment applies without session_id. The server converts speed_mps to km/h and accepts up to 65536 bytes with no query parameters. Unkeyed requests append every time.",
         "security": [
           {
             "googleIDToken": []
@@ -385,11 +447,28 @@
             }
           },
           "400": {
-            "description": "Invalid body, field, range or point time",
+            "description": "Invalid body, field, range or point time. Only point_time_out_of_range on a keyed upload permits a new key for a smaller batch. No receipt was found and no rows were inserted. Keep only samples within the inclusive server bounds.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/Error",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "if": {
+                        "properties": {
+                          "code": { "const": "point_time_out_of_range" }
+                        }
+                      },
+                      "then": {
+                        "required": ["min_t_ms", "max_t_ms"],
+                        "properties": {
+                          "min_t_ms": { "type": "integer", "description": "First eligible UTC Unix millisecond" },
+                          "max_t_ms": { "type": "integer", "description": "Last eligible UTC Unix millisecond" }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -453,8 +532,30 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The same rider used this key for different data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "description": "Ride uploads only. Keep the same lowercase UUID and ordered points on retry. A retained receipt can still be recovered when the measurement window moves. Use a new key for a new upload."
+          }
+        ]
       }
     },
     "/v1/environment/latest": {
@@ -562,7 +663,7 @@
             "name": "cursor",
             "schema": {
               "type": "string",
-              "maxLength": 4096
+              "maxLength": 4608
             },
             "description": "Opaque cursor from the previous page, scoped to this rider and endpoint."
           },
@@ -635,7 +736,7 @@
       "get": {
         "operationId": "getRideHistoryPoints",
         "summary": "Read a completed ride’s route by measurement time",
-        "description": "Read-only Google-authenticated history. Only sessions with both start and end timestamps are returned. No caller-supplied user_id is accepted. Both GPS sources are used: the paired phone is preferred and the ride’s Pi fills the times where the phone has no usable fix within 5 seconds. source is iphone when the ride has any usable phone fix, otherwise the Pi name. Cursor retains source and receipt cutoff. Follow next_cursor while more is true. Missing, unfinished or other-owned rides return 404; an empty finished ride returns points: [].",
+        "description": "Read only a finished ride owned by the signed-in rider. The paired phone is preferred. The Pi fills gaps when no phone fix is within five seconds in the same unpaused segment. Each cursor retains the source, receipt time and last committed point ID. Follow next_cursor while more is true. For legacy IDs containing reserved URL characters use GET /v1/history/points with a session_id query parameter.",
         "security": [
           {
             "googleIDToken": []
@@ -656,7 +757,7 @@
             "name": "cursor",
             "schema": {
               "type": "string",
-              "maxLength": 4096
+              "maxLength": 4608
             },
             "description": "Opaque cursor from the previous page, scoped to this rider and endpoint."
           },
@@ -864,8 +965,10 @@
                             "type": "string"
                           },
                           "position": {
-                            "type": "object",
-                            "nullable": true,
+                            "type": [
+                              "object",
+                              "null"
+                            ],
                             "properties": {
                               "lat": {
                                 "type": "number"
@@ -876,8 +979,10 @@
                             }
                           },
                           "sample_age_s": {
-                            "type": "number",
-                            "nullable": true
+                            "type": [
+                              "number",
+                              "null"
+                            ]
                           }
                         }
                       }
@@ -1051,6 +1156,440 @@
           }
         }
       }
+    },
+    "/v1/ride": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/VerifiedEmail"
+        },
+        {
+          "$ref": "#/components/parameters/VerifiedRider"
+        }
+      ],
+      "get": {
+        "operationId": "webRide",
+        "summary": "Read the shared ride and Pi trail",
+        "description": "Page by arrival order. Replace the trail on reset, then poll using the latest cursor for late fixes and matches. Only connect inferred points in the same segment.",
+        "security": [
+          {
+            "webRideToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4608
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebRidePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "changeWebRide",
+        "summary": "Start or finish a shared ride",
+        "description": "Start uses a new request UUID retained across retries. Stop uses the displayed ride UUID and revision, including when paused. Refresh on conflict.",
+        "security": [
+          {
+            "webRideToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "action",
+                      "id"
+                    ],
+                    "properties": {
+                      "action": {
+                        "const": "start"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "action",
+                      "id",
+                      "revision"
+                    ],
+                    "properties": {
+                      "action": {
+                        "const": "stop"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2147483646
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "device",
+                    "ride"
+                  ],
+                  "properties": {
+                    "device": {
+                      "type": "string",
+                      "enum": [
+                        "pi0805",
+                        "pi2305"
+                      ]
+                    },
+                    "ride": {
+                      "$ref": "#/components/schemas/WebRide"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/session/sensors": {
+      "post": {
+        "operationId": "shareSensors",
+        "summary": "Publish a transient phone summary",
+        "description": "The active paired iPhone sends only opted-in readings. Omitted readings clear previous values. The send time may be at most 250 ms ahead and must be less than 15 seconds old.",
+        "security": [
+          {
+            "googleIDToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensorSnapshot"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "accepted"
+                  ],
+                  "properties": {
+                    "accepted": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/sensors": {
+      "get": {
+        "operationId": "readSensors",
+        "summary": "Read current sensor summaries",
+        "description": "The assigned Pi supplies satellite count. Phone summaries expire independently. Unavailable values are null.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VerifiedEmail"
+          },
+          {
+            "$ref": "#/components/parameters/VerifiedRider"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "device",
+                    "observed_at_ms",
+                    "sensors"
+                  ],
+                  "properties": {
+                    "device": {
+                      "type": "string",
+                      "enum": [
+                        "pi0805",
+                        "pi2305"
+                      ]
+                    },
+                    "observed_at_ms": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "sensors": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebSensor"
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/route": {
+      "get": {
+        "operationId": "bicycleRoute",
+        "summary": "Get bicycle directions on the private Mac graph",
+        "description": "Supply two different positions in South Korea in decimal degrees. Returned coordinates use longitude then latitude.",
+        "parameters": [
+          {
+            "name": "origin_lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "origin_lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            }
+          },
+          {
+            "name": "destination_lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "destination_lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BicycleRoute"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/history/points": {
+      "get": {
+        "operationId": "getRideHistoryPointsByID",
+        "summary": "Read a completed ride by URL-encoded identifier",
+        "description": "Same ownership, playback and paging rules as the path form. Send the complete stored ID as one query value. Encode a literal plus sign as %2B.",
+        "security": [
+          {
+            "googleIDToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Stored ride identifier, up to 512 UTF-8 bytes. Older rides can have non-UUID IDs."
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 4608
+            },
+            "description": "Opaque cursor from the previous page, scoped to this rider and endpoint."
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000,
+              "default": 2000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryRoutePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1058,13 +1597,18 @@
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Shared private ARGOS_API_TOKEN for trusted Mac services (light, STM32 feed). GET/HEAD only; rejected by the Google-authenticated endpoints."
+        "description": "Private ARGOS_API_TOKEN for read-only access by Mac services and the web proxy."
       },
       "googleIDToken": {
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "Google ID JWT",
         "description": "Native iOS Google client audience, signature, issuer, expiry and verified registered email are checked."
+      },
+      "webRideToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Server-only ARGOS_WEB_RIDE_TOKEN. Required for the web recorder alongside verified rider headers. Must differ from the reader token."
       }
     },
     "schemas": {
@@ -1128,7 +1672,7 @@
           },
           "has_fix": {
             "type": "boolean",
-            "description": "Both coordinates are present; zero coordinates are valid."
+            "description": "Both coordinates must be present and receiver fix quality, if supplied, must be positive. Zero coordinates are valid."
           },
           "age_seconds": {
             "type": [
@@ -1139,7 +1683,15 @@
           },
           "stale": {
             "type": "boolean",
-            "description": "True if there is no point, receiver time is missing/future, or the unrounded age is at least 10 seconds. A current usable position also requires has_fix=true."
+            "description": "True if there is no point, receiver time is missing, or either measurement or receipt is in the future or at least 10 seconds old. A current usable position also requires has_fix=true."
+          },
+          "device": {
+            "type": "string",
+            "description": "Assigned Pi. Present only when source=pi, even before the first report.",
+            "enum": [
+              "pi0805",
+              "pi2305"
+            ]
           }
         }
       },
@@ -1255,7 +1807,9 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Stored ride identifier, up to 512 UTF-8 bytes. Older rides can have non-UUID IDs."
           },
           "device": {
             "type": "string"
@@ -1277,14 +1831,18 @@
             "format": "int64"
           },
           "stopped_at_ms": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "paused_at_ms": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -1303,7 +1861,9 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Stored ride identifier, up to 512 UTF-8 bytes. Older rides can have non-UUID IDs."
           },
           "device": {
             "type": "string",
@@ -1587,6 +2147,583 @@
           "age_seconds": {
             "type": "number",
             "description": "Server time minus receipt time."
+          }
+        }
+      },
+      "WebRide": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "device",
+          "revision",
+          "status",
+          "started_at_ms",
+          "stopped_at_ms",
+          "elapsed_s"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Current rides have UUIDs. Older saved rides can have legacy IDs."
+          },
+          "device": {
+            "type": "string",
+            "enum": [
+              "pi0805",
+              "pi2305",
+              "pi2304"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "recording",
+              "paused",
+              "saved"
+            ]
+          },
+          "started_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stopped_at_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "elapsed_s": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      },
+      "WebTrailPoint": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "lat",
+          "lng",
+          "recorded_at_ms"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "recorded_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "WebMatchPoint": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "lat",
+          "lng",
+          "recorded_at_ms",
+          "segment",
+          "index",
+          "inferred"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "recorded_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "segment": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "inferred": {
+            "const": true
+          }
+        }
+      },
+      "WebRidePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device",
+          "ride",
+          "raw",
+          "matched",
+          "window_start_ms",
+          "more",
+          "reset",
+          "cursor"
+        ],
+        "properties": {
+          "device": {
+            "type": "string",
+            "enum": [
+              "pi0805",
+              "pi2305"
+            ]
+          },
+          "ride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebRide"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "raw": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebTrailPoint"
+            },
+            "maxItems": 500
+          },
+          "matched": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebMatchPoint"
+            },
+            "maxItems": 500
+          },
+          "window_start_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "reset": {
+            "type": "boolean"
+          },
+          "cursor": {
+            "type": "string"
+          }
+        }
+      },
+      "SensorSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device",
+          "sent_at_ms"
+        ],
+        "properties": {
+          "device": {
+            "type": "string",
+            "enum": [
+              "pi0805",
+              "pi2305"
+            ]
+          },
+          "sent_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uwb": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "age_ms",
+                  "distance_m"
+                ],
+                "properties": {
+                  "age_ms": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMaximum": 8000
+                  },
+                  "distance_m": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 500
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "radar": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "age_ms",
+                  "targets"
+                ],
+                "properties": {
+                  "age_ms": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMaximum": 2000
+                  },
+                  "targets": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lora": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "age_ms"
+                ],
+                "properties": {
+                  "age_ms": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMaximum": 15000
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "WebSensor": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "unit",
+          "value",
+          "status",
+          "available",
+          "age_ms",
+          "stale_after_ms"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "gps",
+              "uwb",
+              "radar",
+              "lora"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "satellites",
+              "m",
+              "targets",
+              null
+            ]
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "status": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "age_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "stale_after_ms": {
+            "type": "integer",
+            "enum": [
+              5000,
+              8000,
+              2000,
+              15000
+            ]
+          }
+        }
+      },
+      "LonLat": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "BicycleTurn": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "modifier",
+          "exit",
+          "bearing",
+          "distance_m",
+          "location"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "modifier": {
+            "type": "string"
+          },
+          "exit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5000
+          },
+          "bearing": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 359
+          },
+          "distance_m": {
+            "type": "number",
+            "minimum": 0
+          },
+          "location": {
+            "$ref": "#/components/schemas/LonLat"
+          }
+        }
+      },
+      "BicycleRoute": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "profile",
+          "source",
+          "distance_m",
+          "duration_s",
+          "waypoints",
+          "geometry",
+          "steps"
+        ],
+        "properties": {
+          "profile": {
+            "const": "bicycle"
+          },
+          "source": {
+            "const": "mac-osrm"
+          },
+          "distance_m": {
+            "type": "number",
+            "minimum": 0
+          },
+          "duration_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "waypoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LonLat"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "geometry": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "coordinates"
+            ],
+            "properties": {
+              "type": {
+                "const": "LineString"
+              },
+              "coordinates": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LonLat"
+                },
+                "minItems": 2,
+                "maxItems": 100000
+              }
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BicycleTurn"
+            },
+            "minItems": 1,
+            "maxItems": 5000
+          }
+        }
+      }
+    },
+    "parameters": {
+      "VerifiedEmail": {
+        "name": "X-Argos-User-Email",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "email"
+        },
+        "description": "Verified session email derived by the web server."
+      },
+      "VerifiedRider": {
+        "name": "X-Argos-Rider-Id",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "description": "Expected rider ID from the fixed web roster."
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "Invalid request",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "Missing or invalid credential",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Inactive or mismatched rider or device",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Ride not found for this rider",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "Conflicting ride state or revision",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error413": {
+        "description": "Request body exceeds 4096 bytes",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error422": {
+        "description": "No bicycle route for these endpoints",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "Service temporarily unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
           }
         }
       }

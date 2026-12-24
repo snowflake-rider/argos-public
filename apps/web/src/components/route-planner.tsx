@@ -6,6 +6,7 @@ import {
   ArrowUp,
   Bike,
   ChevronUp,
+  CircleArrowOutUpRight,
   CornerDownLeft,
   CornerDownRight,
   Flag,
@@ -46,14 +47,20 @@ import {
   examplePoints,
   fetchRoute,
   instruction,
-  parsePoint,
+  isRoundaboutExit,
   pointText,
+  routeDrafts,
+  UnsupportedRoutePlanning,
   type BicycleRoute,
   type Point,
   type RouteStep,
 } from "@/lib/routing"
 
 function TurnIcon({ step }: { step: RouteStep }) {
+  if (isRoundaboutExit(step))
+    return <CircleArrowOutUpRight aria-hidden="true" />
+  if (step.type === "roundabout" || step.type === "rotary")
+    return <RotateCcw aria-hidden="true" />
   const Icon =
     step.type === "arrive"
       ? Flag
@@ -67,7 +74,12 @@ function TurnIcon({ step }: { step: RouteStep }) {
   return <Icon aria-hidden="true" />
 }
 
-type Result = { key: string; route: BicycleRoute | null; error: string }
+type Result = {
+  key: string
+  route: BicycleRoute | null
+  error: string
+  unsupported?: boolean
+}
 
 export default function RoutePlanner({
   live,
@@ -76,7 +88,7 @@ export default function RoutePlanner({
   teammate,
 }: {
   live: ReturnType<typeof useLiveGps>
-  trail: Trail
+  trail: Trail | null
   uwb: Sensor | null
   teammate: Teammate | null
 }) {
@@ -96,8 +108,9 @@ export default function RoutePlanner({
   const stopFollowing = useCallback(() => setFollowing(false), [])
   const key = `${points.map(pointText).join(";")}:${attempt}`
   const route = result?.key === key ? result.route : null
-  const error = result?.key === key ? result.error : ""
-  const loading = result?.key !== key
+  const unsupported = result?.unsupported === true
+  const error = unsupported || result?.key === key ? result.error : ""
+  const loading = !unsupported && result?.key !== key
 
   useEffect(() => {
     if (panelOpen) panelHeading.current?.focus({ preventScroll: true })
@@ -109,6 +122,7 @@ export default function RoutePlanner({
   }
 
   useEffect(() => {
+    if (unsupported) return
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       fetchRoute(points, controller.signal)
@@ -120,6 +134,7 @@ export default function RoutePlanner({
             setResult({
               key,
               route: null,
+              unsupported: reason instanceof UnsupportedRoutePlanning,
               error:
                 reason instanceof Error
                   ? reason.message
@@ -131,7 +146,7 @@ export default function RoutePlanner({
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [points, key])
+  }, [points, key, unsupported])
 
   const movePoint = useCallback(
     (index: 0 | 1, point: Point) => {
@@ -153,32 +168,23 @@ export default function RoutePlanner({
     [picking]
   )
 
-  function calculate(event: FormEvent) {
-    event.preventDefault()
-    const parsed = drafts.map(parsePoint)
-    setInvalid(parsed.map((point) => !point))
-    if (!parsed[0] || !parsed[1]) return
+  function applyDrafts(reverse = false) {
+    const next = routeDrafts(drafts, points, reverse)
+    setDrafts(next.drafts)
+    setInvalid(next.invalid)
+    if (!next.points) return
     setFollowing(false)
-    setPoints(
-      parsed.map((point, i) =>
-        pointText(points[i]) === pointText(point!) ? points[i] : point!
-      ) as [Point, Point]
-    )
+    setPoints(next.points)
     setPicking(null)
     setFocus(null)
     setSelectedStep(null)
     setAttempt((current) => current + 1)
-    closePanel()
+    if (!reverse) closePanel()
   }
 
-  function reverse() {
-    setFollowing(false)
-    setPoints([points[1], points[0]])
-    setDrafts([pointText(points[1]), pointText(points[0])])
-    setInvalid([false, false])
-    setPicking(null)
-    setFocus(null)
-    setSelectedStep(null)
+  function calculate(event: FormEvent) {
+    event.preventDefault()
+    applyDrafts()
   }
 
   function reset() {
@@ -290,7 +296,12 @@ export default function RoutePlanner({
               ))}
             </FieldGroup>
             <div className="flex gap-2">
-              <Button className="flex-1" size="lg" type="submit">
+              <Button
+                className="flex-1"
+                size="lg"
+                type="submit"
+                disabled={unsupported}
+              >
                 <Route data-icon="inline-start" />
                 Plan route
               </Button>
@@ -298,7 +309,7 @@ export default function RoutePlanner({
                 variant="outline"
                 size="lg"
                 type="button"
-                onClick={reverse}
+                onClick={() => applyDrafts(true)}
                 aria-label="Reverse start and destination"
               >
                 <ArrowDownUp data-icon="inline-start" />
@@ -349,12 +360,14 @@ export default function RoutePlanner({
                 <TriangleAlert />
                 <AlertTitle>Route unavailable</AlertTitle>
                 <AlertDescription>{error}</AlertDescription>
-                <Button
-                  variant="outline"
-                  onClick={() => setAttempt((current) => current + 1)}
-                >
-                  Try again
-                </Button>
+                {!unsupported && (
+                  <Button
+                    variant="outline"
+                    onClick={() => setAttempt((current) => current + 1)}
+                  >
+                    Try again
+                  </Button>
+                )}
               </Alert>
             )}
             {route && (
@@ -548,7 +561,9 @@ export default function RoutePlanner({
                     ? `${durationText(route.duration_s)} · ${distanceText(route.distance_m)} · Cycling`
                     : loading
                       ? "Finding your bicycle route…"
-                      : "Tap to plan your ride"}
+                      : unsupported
+                        ? "Route planning unavailable"
+                        : "Tap to plan your ride"}
                 </span>
               </span>
               <ChevronUp />

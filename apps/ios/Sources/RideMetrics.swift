@@ -2,6 +2,7 @@ import CoreLocation
 
 /// A deterministic accumulator, independent of permissions and the UI.
 struct RideMetrics {
+    static let futureTolerance: TimeInterval = 2
     private(set) var distanceMeters = 0.0
     private(set) var movingSeconds = 0.0
     private(set) var speedMetersPerSecond: Double?
@@ -40,7 +41,7 @@ struct RideMetrics {
             && location.horizontalAccuracy.isFinite && (0...25).contains(location.horizontalAccuracy)
             && location.speed.isFinite && location.speed <= 45
             && location.timestamp.timeIntervalSince1970.isFinite
-            && (-2...10).contains(now.timeIntervalSince(location.timestamp))
+            && (-futureTolerance...10).contains(now.timeIntervalSince(location.timestamp))
     }
 
     /// Returns false for stale, inaccurate, out-of-order or implausible fixes.
@@ -50,7 +51,12 @@ struct RideMetrics {
             breakContinuity()
             return false
         }
-        if let lastFix, location.timestamp <= lastFix.timestamp { return false }
+        if let lastFix, location.timestamp <= lastFix.timestamp {
+            // Reject duplicates and late callbacks. If the previous fix itself
+            // is on a clock that has jumped back, start a separate segment.
+            guard lastFix.timestamp.timeIntervalSince(now) > Self.futureTolerance else { return false }
+            breakContinuity()
+        }
 
         let reportedSpeed: Double? = location.speed >= 0 ? location.speed : nil
         if let previous {
@@ -89,7 +95,7 @@ struct RideMetrics {
     }
 
     func currentKilometersPerHour(at now: Date) -> Double? {
-        guard let lastFix, now.timeIntervalSince(lastFix.timestamp) <= 10 else { return nil }
+        guard let lastFix, Self.isUsable(lastFix, now: now) else { return nil }
         return speedMetersPerSecond.map { $0 * 3.6 }
     }
 

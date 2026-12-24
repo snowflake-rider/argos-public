@@ -49,12 +49,15 @@ flowchart LR
   subgraph Mac
     Broker["NATS JetStream"] --> Ingest["argos-ingest"]
     Ingest --> DB[("PostgreSQL<br/>argos")]
+    API -- "bicycle directions" --> OSRM
     Ingest <--> OSRM["OSRM<br/>bike-path map matching"]
     DB <--> API["API × 2<br/>behind Caddy"]
     API --> TTS["Qwen3-TTS<br/>spoken ride summary"]
   end
   Stream -- "GPS only, SSH tunnel" --> Broker
   Phone -- "rides · phone GPS · history<br/>(Tailscale)" --> API
+  Phone -. "optional live sensor summaries" .-> API
+  Web["signed-in web dashboard"] --> API
   Light["ride indicator light"] --> API
   STM32["STM32 display"] --> API
 ```
@@ -63,7 +66,7 @@ flowchart LR
 2. **Pi → phone — every sensor.** Sent directly over UDP. The rear-radar warning depends on this path.
 3. **Phone → Mac — rides.** Uploads start, pause and finish with the phone's GPS, and reads history back.
 
-The Pi only sends. Everything that stores or serves data runs on the Mac.
+The [web dashboard](apps/web/README.en.md) shares ride recording with iOS. It shows the Pi track and satellite count and can request bicycle directions. Enable **Share live sensors** on the paired iPhone and keep Argos active to see UWB distance, radar target count and LoRa status. These summaries expire in memory and stay out of ride history.
 
 ## Components
 
@@ -84,7 +87,7 @@ devices/        code that runs on the hardware
   jetson-vision/  Jetson Nano YOLO object detection (Python)
 apps/           what riders look at
   ios/            iPhone app (Swift)
-  web/            route planning, live team GPS (TypeScript)
+  web/            ride recording, bike directions, team GPS and sensors (TypeScript)
   pi-dashboard/   Pi Qt dashboard prototype (C++)
 server/         services on the Mac
   nats/ ingest/   broker, GPS ingest, map matching (Python)
@@ -111,6 +114,8 @@ experiments/    work that is not part of the running system
 | Tools | [tools/](tools/README.en.md) |
 
 ## Building and testing
+
+Run [`server/test-backend`](server/test-backend) to test the API and GPS ingestion together with a temporary database and broker.
 
 `make test` runs every test suite that needs no hardware: the Pi C tests, the Python
 services and tools, and the web app. `make help` lists the targets, including

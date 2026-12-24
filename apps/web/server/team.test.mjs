@@ -9,18 +9,18 @@ const secret = "team-test-only-session-secret-at-least-32-chars"
 const token = "team-test-only-upstream-token-at-least-32-chars"
 const riders = [
   { rider_id: 1, name: "KHS", device: "pi0805" },
-  { rider_id: 2, name: "LJH", device: "pi2304" },
+  { rider_id: 2, name: "LJH", device: "pi2305" },
 ]
 const emails = ["rider1@example.com", "rider2@example.com"]
-const gps = (rider) => ({
-  rider_id: rider.rider_id, device: rider.device, status: "live",
-  point: { lat: 0, lng: 0, recorded_at_ms: 1791708400000 },
-  received_at_ms: 1791708400000, age_seconds: 0.2, stale_after_ms: 5000,
+const latest = (rider) => ({
+  user_id: rider.rider_id, device: rider.device, has_fix: true, stale: false,
+  point: {
+    latitude_deg: 0, longitude_deg: 0, fix_quality: 1, recorded_at: new Date().toISOString(),
+    received_at: new Date().toISOString(), source_session_id: "private",
+  },
+  age_seconds: 0.2,
 })
-const team = (self = 0) => ({
-  team: { id: "argos-duo", name: "Argos Team" }, self: riders[self],
-  members: [{ ...riders[1 - self], gps: gps(riders[1 - self]) }],
-})
+const head = () => new Response(null, { headers: { "Content-Type": "application/json" } })
 
 async function cookie(email = emails[0], expiresAt = Date.now() + 60_000) {
   return `argos.sid=${encodeURIComponent(await sealData({
@@ -29,14 +29,16 @@ async function cookie(email = emails[0], expiresAt = Date.now() + 60_000) {
 }
 
 async function fixture(t, options = {}) {
+  const { request: upstream, ...rest } = options
   const seen = []
   const app = express()
   app.use("/api/team", createRider({
     resource: "team", baseUrl: "https://mac.example", token, secret,
     request: async (url, opts) => {
       seen.push({ url: String(url), ...opts })
-      return Response.json(team(emails.indexOf(opts.headers["X-Argos-User-Email"])))
-    }, ...options,
+      if (upstream) return upstream(url, opts)
+      return opts.method === "HEAD" ? head() : Response.json(latest(riders[emails.indexOf(opts.headers["X-Argos-User-Email"])]))
+    }, ...rest,
   }).router)
   const server = app.listen(0, "127.0.0.1")
   await once(server, "listening")
@@ -66,12 +68,30 @@ test("each verified teammate sees only their partner through a fixed private HTT
       "X-Argos-User-Email": emails[1 - self],
     })
     assert.equal(response.status, 200)
-    assert.deepEqual(await response.json(), team(self))
+    const data = await response.json()
+    const partner = riders[1 - self]
+    const gps = data.members[0].gps
+    assert.deepEqual(data, { team: { id: "argos-duo", name: "Argos Team" },
+      self: riders[self], members: [{ ...partner, gps }] })
+    assert.equal(gps.status, "live")
+    assert.equal(gps.rider_id, partner.rider_id)
+    assert.equal(gps.device, partner.device)
+    assert.equal(gps.point.lat, 0)
+    assert.equal(gps.point.lng, 0)
+    assert.doesNotMatch(JSON.stringify(data), /private|@/)
     assert.equal(response.headers.get("cache-control"), "private, no-store")
-    assert.equal(api.seen[self].url, "https://mac.example/v1/team")
-    assert.equal(api.seen[self].headers["X-Argos-User-Email"], emails[self])
-    assert.equal(api.seen[self].headers.Authorization, `Bearer ${token}`)
-    assert.equal(api.seen[self].redirect, "error")
+    assert.equal(api.seen.length, (self + 1) * 2)
+    const [check, read] = api.seen.slice(-2)
+    assert.equal(check.method, "HEAD")
+    assert.equal(read.method, "GET")
+    assert.equal(check.signal, read.signal)
+    for (const [call, index] of [[check, self], [read, 1 - self]]) {
+      assert.equal(call.url, `https://mac.example/v1/gps/latest?user_id=${riders[index].rider_id}&source=pi`)
+      assert.equal(call.headers["X-Argos-User-Email"], emails[index])
+      assert.equal(call.headers.Authorization, `Bearer ${token}`)
+      assert.equal(call.redirect, "error")
+      assert.equal(call.cache, "no-store")
+    }
   }
 })
 
@@ -85,75 +105,64 @@ test("callers cannot select team members, provide a cursor or mutate the team", 
   assert.equal(api.seen.length, 0)
 })
 
-test("team results must match the signed-in viewer and exact partner identity", async (t) => {
-  const good = team()
-  const peer = good.members[0]
-  for (const data of [
-    team(1),
-    { ...good, team: { ...good.team, id: "other-team" } },
-    { ...good, self: { ...good.self, name: "Other" } },
-    { ...good, members: [] },
-    { ...good, members: [peer, peer] },
-    { ...good, members: [{ ...peer, rider_id: 3 }] },
-    { ...good, members: [{ ...peer, device: "pi0805" }] },
-    { ...good, members: [{ ...peer, name: "Other" }] },
-    { ...good, members: [{ ...peer, gps: gps(riders[0]) }] },
-  ]) {
-    const api = await fixture(t, { request: async () => Response.json(data) })
-    assert.equal((await api.request(await cookie())).status, 503)
-  }
-})
-
-test("inactive partners and non-live GPS have no position; extra private fields are stripped", async (t) => {
-  const good = team()
-  const peer = good.members[0]
-  for (const snapshot of [null, ...["no_fix", "stale", "waiting", "offline"].map((status) => ({
-    ...peer.gps, status, point: null,
-  }))]) {
-    const expected = { ...good, members: [{ ...peer, gps: snapshot }] }
-    const api = await fixture(t, { request: async () => Response.json({
-      ...expected, private: "hidden", self: { ...good.self, private: "hidden" },
-      members: [{ ...peer, private: "hidden", gps: snapshot === null ? null : { ...snapshot, private: "hidden" } }],
-    }) })
+test("a failed viewer check never fetches the partner's position", async (t) => {
+  for (const status of [200, 401, 403, 404, 500]) {
+    const api = await fixture(t, { request: async () => new Response(null, { status }) })
     const response = await api.request(await cookie())
-    assert.equal(response.status, 200)
-    assert.deepEqual(await response.json(), expected)
+    assert.equal(response.status, status === 403 ? 403 : 503)
+    assert.equal(api.seen.length, 1)
+    assert.equal(api.seen[0].method, "HEAD")
   }
 })
 
-test("invalid or stale teammate coordinates fail closed", async (t) => {
-  const good = team()
-  const peer = good.members[0]
-  for (const snapshot of [
-    { ...peer.gps, age_seconds: 5 },
-    { ...peer.gps, age_seconds: -1 },
-    { ...peer.gps, age_seconds: null },
-    { ...peer.gps, received_at_ms: null },
-    { ...peer.gps, stale_after_ms: 60000 },
-    { ...peer.gps, status: "no_fix" },
-    { ...peer.gps, point: { ...peer.gps.point, lat: 91 } },
-    { ...peer.gps, point: { ...peer.gps.point, lng: -181 } },
-    { ...peer.gps, point: { ...peer.gps.point, recorded_at_ms: 0 } },
+test("a missing or inactive partner has no GPS, while a delayed fix has no marker", async (t) => {
+  const inactive = await fixture(t, {
+    request: async (_url, opts) => opts.method === "HEAD" ? head() : new Response(null, { status: 403 }),
+  })
+  const response = await inactive.request(await cookie())
+  assert.equal(response.status, 200)
+  assert.deepEqual((await response.json()).members, [{ ...riders[1], gps: null }])
+
+  const delayed = await fixture(t, {
+    request: async (_url, opts) => opts.method === "HEAD" ? head()
+      : Response.json({ ...latest(riders[1]), age_seconds: 5 }),
+  })
+  const gps = (await (await delayed.request(await cookie())).json()).members[0].gps
+  assert.equal(gps.status, "stale")
+  assert.equal(gps.point, null)
+})
+
+test("only the assigned partner's current Pi may supply a team position", async (t) => {
+  const good = latest(riders[1])
+  for (const sample of [
+    latest(riders[0]),
+    { ...good, user_id: 1 },
+    { ...good, device: "pi2304" },
+    { ...good, device: "iphone23" },
+    { ...good, device: undefined },
+    { ...good, point: { ...good.point, latitude_deg: 91 } },
+    { ...good, point: { ...good.point, longitude_deg: -181 } },
+    { ...good, private: "x".repeat(16385) },
   ]) {
-    const api = await fixture(t, { request: async () => Response.json({
-      ...good, members: [{ ...peer, gps: snapshot }],
-    }) })
+    const api = await fixture(t, {
+      request: async (_url, opts) => opts.method === "HEAD" ? head() : Response.json(sample),
+    })
     assert.equal((await api.request(await cookie())).status, 503)
   }
 })
 
-test("upstream failure, unsafe configuration and oversized team responses remain private", async (t) => {
-  for (const [options, status] of [
-    [{ baseUrl: "http://mac.example" }, 503],
-    [{ baseUrl: "https://mac.example/private" }, 503],
-    [{ request: async () => new Response("private upstream data", { status: 403 }) }, 403],
-    [{ request: async () => new Response("private upstream data", { status: 404 }) }, 503],
-    [{ request: async () => new Response("private upstream data", { status: 500 }) }, 503],
-    [{ request: async () => new Response("x".repeat(16385)) }, 503],
+test("bad configuration and partner request failures remain private", async (t) => {
+  for (const options of [
+    { baseUrl: "http://mac.example" },
+    { baseUrl: "https://mac.example/private" },
+    ...[401, 404, 500].map((status) => ({
+      request: async (_url, opts) => opts.method === "HEAD" ? head()
+        : new Response("private upstream data", { status }),
+    })),
   ]) {
     const api = await fixture(t, options)
     const response = await api.request(await cookie())
-    assert.equal(response.status, status)
+    assert.equal(response.status, 503)
     assert.doesNotMatch(await response.text(), /private upstream data/)
   }
 })

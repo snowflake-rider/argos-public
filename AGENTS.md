@@ -93,9 +93,7 @@ iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
   the stored point. The database insert stays the record; see [STM32.md](docs/hardware/STM32.md).
 - Check that deployed code matches the source before rebuilding a container:
   other sessions may have undeployed edits in the same folder.
-- The iOS app is the standalone Git repository `apps/ios/` (branch
-  `feature/merge-navigation-optics`). The old `iphone/` folder was removed; its
-  uncommitted work is on branch `backup/iphone-main-wip-2026-10-12` there.
+- The iOS app lives in [apps/ios/](apps/ios/README.md). Open `apps/ios/Argos.xcodeproj` in Xcode.
 - Kept on purpose: the STM32 display feed and Beszel monitoring are in use.
 - The webcam recording path was removed on 2026-10-12 as unused: the Pi camera
   publisher (`devices/pi/camera-stream/`), its Mac launcher (`camera-stream/`), the
@@ -147,16 +145,7 @@ DNS names are `<hostname>.example-tailnet.ts.net`. Without an alias, use
 Do not add VPN/tunnel clients or their firewall/routing configuration unless
 explicitly requested. Verify Tailscale and ingestion after network changes.
 
-### Stored credentials
-
-The user requested retaining these credentials here:
-
-- `pi0805`: password: `linuxclass`
-- `pi2304` : password: `raspberry`
-- Beekeeper Studio / PostgreSQL `Argos PostgreSQL`: host `127.0.0.1`, port `5432`,
-  database `argos`, user `argos_viewer` (read-only), password: `0000`.
-  The matching private login is `~/.config/argos/db-viewer/login.json`.
-
+Keep device and database credentials in a private credential store.
 
 ## Inspection and simulation
 

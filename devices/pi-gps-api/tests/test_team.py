@@ -38,6 +38,19 @@ class TeamTests(unittest.TestCase):
         self.update(True, 3)
         self.assertTrue(self.team.enabled())
 
+    def test_long_running_pi_can_accept_new_launches_and_still_reject_recent_replays(self):
+        for n in range(128):
+            self.team.update(dict(session=f'launch-{n}', sequence=1, enabled=True))
+        with self.assertRaises(ValueError):
+            self.update(True, 1)
+        self.now += 60
+        self.team.update(dict(session='launch-0', sequence=3, enabled=False))
+        self.assertTrue(self.update(True, 1)['enabled'])
+        self.update(False, 2)
+        self.assertFalse(self.team.update(dict(session='launch-0', sequence=2, enabled=True))['enabled'])
+        self.assertFalse(self.update(True, 1)['enabled'])
+        self.assertLessEqual(len(self.team.sequences), 128)
+
     def test_invalid_stale_missing_gps_never_published(self):
         self.update(True, 1)
         for changed in [dict(stale=True), dict(fix_valid=False),
@@ -59,6 +72,30 @@ class TeamTests(unittest.TestCase):
             member = self.team.snapshot()['members'][0]
             self.assertEqual(member['status'], status)
             self.assertEqual(member['position'] is not None, sharing)
+
+    def test_peer_age_must_be_valid_both_before_and_after_the_request(self):
+        self.team.opener = Mock()
+        self.update(True, 1)
+        for age, expected in [(-0.1, None), (2.9, None), (1, 1.25), (10**400, None)]:
+            def fetch(*args, **kwargs):
+                self.now += 0.25
+                return io.BytesIO(json.dumps(dict(sharing=True, sample_age_s=age,
+                    position=dict(lat=37, lon=127, extra='ignored'))).encode())
+            with self.subTest(age=age):
+                self.team.opener.open.side_effect = fetch
+                member = self.team.snapshot()['members'][0]
+                self.assertEqual(member['sample_age_s'], expected)
+                self.assertEqual(member['position'], dict(lat=37, lon=127) if expected else None)
+
+    def test_unreadable_peer_reports_do_not_break_the_phone_response(self):
+        self.team.opener = Mock()
+        self.update(True, 1)
+        for raw in [b'['*1200 + b']'*1200, b'{}', b'{"sharing":1}',
+                    json.dumps(dict(sharing=True, sample_age_s=1, position=dict(lat=10**400, lon=1))).encode()]:
+            self.team.opener.open.return_value = io.BytesIO(raw)
+            member = self.team.snapshot()['members'][0]
+            self.assertIsNone(member['position'])
+            self.assertNotEqual(member['status'], 'not_sharing')
 
     def test_scoped_credentials_and_mutation_validation(self):
         server = create_server(port=0, token='owner-secret', team=self.team)

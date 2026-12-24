@@ -2,7 +2,9 @@
 """Turn the Matter bulb on while either rider is riding. See README.md."""
 import argparse
 from datetime import datetime, timezone
+import http.client
 import json
+import math
 import os
 from pathlib import Path
 import select
@@ -27,6 +29,7 @@ ON_AFTER_SECONDS = 10
 OFF_AFTER_SECONDS = 180
 POLL_SECONDS = 3
 RETRY_SECONDS = 30
+MAX_GPS_BYTES = 65536
 COMMANDS = {
     "on": ("commands onoff on 1 1", "Command On 1/1/6/1 invoked"),
     "off": ("commands onoff off 1 1", "Command Off 1/1/6/0 invoked"),
@@ -38,10 +41,19 @@ def moving(reading):
     """True only for a fresh, valid fix at riding speed. Missing data is not riding."""
     try:
         speed, age = reading["point"]["speed_kmh"], reading["age_seconds"]
+        # The first rider's measurement can expire while the second poll is in flight.
+        now = datetime.now(timezone.utc)
+        for field in ("recorded_at", "received_at"):
+            stamp = reading["point"][field]
+            if not isinstance(stamp, str):
+                return False
+            when = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            if not 0 <= (now - when).total_seconds() <= FRESH_SECONDS:
+                return False
         return (reading["has_fix"] is True and type(age) in (int, float)
                 and 0 <= age <= FRESH_SECONDS
-                and type(speed) in (int, float) and speed >= MOVING_KMH)
-    except (KeyError, TypeError):
+                and type(speed) in (int, float) and math.isfinite(speed) and speed >= MOVING_KMH)
+    except (KeyError, TypeError, ValueError, OverflowError):
         return False
 
 
@@ -98,17 +110,33 @@ def matter(command, timeout=30):
     return confirmed
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def read_riders(token):
-    readings = {}
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    readings = dict.fromkeys(RIDERS)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     for rider in RIDERS:
         try:
             request = urllib.request.Request(f"{API}/v1/gps/latest?user_id={rider}",
                                              headers={"Authorization": "Bearer " + token})
             with opener.open(request, timeout=5) as response:
-                readings[rider] = json.loads(response.read(65536))
-        except (OSError, ValueError):
-            readings[rider] = None
+                if response.status != 200:
+                    continue
+                header = response.getheader("Content-Length")
+                length = int(header) if header is not None else None
+                if length is not None and not 0 <= length <= MAX_GPS_BYTES:
+                    continue
+                body = response.read(MAX_GPS_BYTES + 1)
+            if len(body) > MAX_GPS_BYTES or (length is not None and len(body) != length):
+                continue
+            data = json.loads(body)
+            if isinstance(data, dict) and type(data.get("user_id")) is int and data["user_id"] == rider:
+                readings[rider] = data
+        except (OSError, http.client.HTTPException, ValueError, RecursionError):
+            continue
     return readings
 
 

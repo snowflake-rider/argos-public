@@ -2,12 +2,10 @@
 
 Every delivery is stored: a repeated message appends its points again.
 """
-from datetime import datetime, timedelta, timezone
-
 from psycopg.types.json import Jsonb
 
 from . import db
-from .decoder import point_values
+from .decoder import point_values, utc_timestamp
 
 INSERT = """
     INSERT INTO app.gps_points
@@ -31,11 +29,7 @@ def point_row(batch, device, received, point):
      year, month, day, hour, minute, second,
      satellites, fix_quality, hdop) = point_values(point)
     utc = [year, month, day, hour, minute, second]
-    point_time = None
-    if year is not None:
-        # `second` carries the fraction, and may be 60 for a leap second.
-        point_time = (datetime(year, month, day, hour, minute, tzinfo=timezone.utc)
-                      + timedelta(seconds=second))
+    point_time = utc_timestamp(point.datetime_utc) if year is not None else None
     return (batch.user_id, device, batch.session_id, point_time, received,
             lat, lon, altitude, speed, course,
             satellites, fix_quality, hdop, Jsonb({"utc": utc}))
@@ -48,8 +42,7 @@ def ingest(dsn, batch):
     """
     with db.connect(dsn) as conn:
         conn.execute("SET LOCAL statement_timeout = '10s'")
-        db.lock_gps_inserts(conn)
-        db.lock_user(conn, batch.user_id)
+        db.lock_gps_write(conn, batch.user_id)
         user = conn.execute("SELECT userpi FROM app.users WHERE user_id=%s",
                             (batch.user_id,)).fetchone()
         if user is None:

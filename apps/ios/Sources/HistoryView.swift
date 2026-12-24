@@ -210,7 +210,7 @@ struct HistoryRideView: View {
                     }
                 } else { Text("No GPS at this time").font(.caption).foregroundStyle(ArgosStyle.secondary) }
             }
-            Slider(value: $elapsed, in: 0...max(track.duration, 1))
+            Slider(value: $elapsed, in: 0...(track.duration > 0 ? track.duration : 1))
                 .tint(.cyan).disabled(track.duration <= 0 || track.points.isEmpty)
                 .accessibilityLabel("Ride time")
                 .accessibilityValue(HistoryView.clock(track.session.start.addingTimeInterval(elapsed)))

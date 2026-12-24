@@ -115,7 +115,8 @@ final class LayoutTests: XCTestCase {
                 }
                 .background(ArgosStyle.background)
             }.preferredColorScheme(.dark))),
-            ("settings", AnyView(SettingsView(tracker: PiRideTracker(), team: TeamModel(), onSignOut: {}).preferredColorScheme(.dark)))
+            ("settings", AnyView(SettingsView(tracker: PiRideTracker(), team: TeamModel(),
+                webSensors: WebSensorSharing(userID: nil), onSignOut: {}).preferredColorScheme(.dark)))
         ] {
             let host = UIHostingController(rootView: view)
             window.rootViewController = host

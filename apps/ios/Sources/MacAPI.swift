@@ -58,8 +58,13 @@ struct MacAPI {
 
     /// The body of a 200 reply to `POST path` with `body` as JSON.
     @discardableResult
-    func post<Body: Encodable>(_ path: String, _ body: Body, timeout: TimeInterval = 12) async throws -> Data {
-        try await send(path, query: [], json: { try JSONEncoder().encode(body) }, timeout: timeout)
+    func post<Body: Encodable>(_ path: String, _ body: Body, timeout: TimeInterval = 12,
+                               idempotencyKey: UUID? = nil) async throws -> Data {
+        try await send(path, query: [], json: {
+            let encoder = JSONEncoder()
+            if idempotencyKey != nil { encoder.outputFormatting = .sortedKeys }
+            return try encoder.encode(body)
+        }, timeout: timeout, idempotencyKey: idempotencyKey)
     }
 
     nonisolated static func decode<Reply: Decodable>(_ type: Reply.Type, from data: Data) throws -> Reply {
@@ -68,18 +73,27 @@ struct MacAPI {
     }
 
     private func send(_ path: String, query: [URLQueryItem], json: (() throws -> Data)?,
-                      timeout: TimeInterval) async throws -> Data {
+                      timeout: TimeInterval, idempotencyKey: UUID? = nil) async throws -> Data {
         guard let url = url(path), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw MacAPIError.configuration
         }
-        if !query.isEmpty { parts.queryItems = query }
+        if !query.isEmpty {
+            parts.queryItems = query
+            // The Mac parses form-style queries, where an unescaped plus means a space.
+            parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        }
         guard let url = parts.url else { throw MacAPIError.configuration }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.setValue("Bearer " + (try await token()), forHTTPHeaderField: "Authorization")
+        // Token refresh may complete after sign-out or after the rider stopped sharing.
+        try Task.checkCancellation()
         if let json {
             request.httpMethod = "POST"
             do { request.httpBody = try json() } catch { throw MacAPIError.json(error) }
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if let idempotencyKey {
+                request.setValue(idempotencyKey.uuidString.lowercased(), forHTTPHeaderField: "Idempotency-Key")
+            }
         }
         guard let (data, response) = try? await transport.data(for: request),
               let status = (response as? HTTPURLResponse)?.statusCode else { throw MacAPIError.noReply }

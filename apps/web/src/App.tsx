@@ -2,7 +2,13 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { GoogleSignIn } from "@/components/google-sign-in"
-import { readSession, signIn, signOut, type AuthSession } from "@/lib/auth"
+import {
+  readSession,
+  sessionChanged,
+  signIn,
+  signOut,
+  type AuthSession,
+} from "@/lib/auth"
 
 const AppShell = lazy(() => import("@/components/app-shell"))
 
@@ -14,6 +20,8 @@ export default function App() {
 
   useEffect(() => {
     let active = true
+    const changed = () => void reloadSession()
+    window.addEventListener(sessionChanged, changed)
     readSession()
       .then((result) => {
         if (active) setSession(result)
@@ -26,6 +34,7 @@ export default function App() {
       })
     return () => {
       active = false
+      window.removeEventListener(sessionChanged, changed)
     }
   }, [])
 
@@ -33,8 +42,7 @@ export default function App() {
     setBusy("Signing in…")
     setError("")
     try {
-      const user = await signIn(credential)
-      setSession((current) => current && { ...current, user, nonce: null })
+      setSession(await signIn(credential))
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -46,25 +54,56 @@ export default function App() {
     }
   }, [])
 
-  async function reloadSession() {
+  async function reloadSession(fresh = false) {
     setLoading(true)
     setError("")
     try {
-      setSession(await readSession())
+      setSession(await readSession(fresh))
     } catch {
+      setSession(null)
       setError("Could not load sign-in. Please try again.")
     } finally {
       setLoading(false)
     }
   }
 
+  useEffect(() => {
+    if (!session?.user) return
+    // A tab can outlive its cookie, even with all rider polls disabled.
+    // Switching browser windows may change focus without hiding the page.
+    let inactive = document.hidden
+    const blur = () => {
+      inactive = true
+    }
+    const check = () => {
+      if (document.hidden) {
+        inactive = true
+        setLoading(true)
+      } else if (inactive) {
+        inactive = false
+        void reloadSession(true)
+      }
+    }
+    const expiry = window.setTimeout(
+      () => void reloadSession(true),
+      Math.max(0, session.validUntil - Date.now())
+    )
+    document.addEventListener("visibilitychange", check)
+    window.addEventListener("blur", blur)
+    window.addEventListener("focus", check)
+    return () => {
+      window.clearTimeout(expiry)
+      document.removeEventListener("visibilitychange", check)
+      window.removeEventListener("blur", blur)
+      window.removeEventListener("focus", check)
+    }
+  }, [session])
+
   async function handleSignOut() {
     setBusy("Signing out…")
     setError("")
     try {
-      await signOut()
-      setSession(null)
-      setSession(await readSession())
+      if (await signOut()) await reloadSession(true)
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -85,12 +124,21 @@ export default function App() {
           </main>
         }
       >
-        <AppShell
-          user={session.user}
-          onSignOut={handleSignOut}
-          busy={Boolean(busy)}
-          authError={error}
-        />
+        {loading && (
+          <main className="planner-loading" role="status">
+            Checking your sign-in…
+          </main>
+        )}
+        <div hidden={loading}>
+          <AppShell
+            key={session.version}
+            sessionVersion={session.version}
+            user={session.user}
+            onSignOut={handleSignOut}
+            busy={Boolean(busy)}
+            authError={error}
+          />
+        </div>
       </Suspense>
     )
 
@@ -129,7 +177,11 @@ export default function App() {
               onCredential={handleCredential}
             />
           ) : !session ? (
-            <Button size="welcome" className="w-full" onClick={reloadSession}>
+            <Button
+              size="welcome"
+              className="w-full"
+              onClick={() => void reloadSession()}
+            >
               Try again
             </Button>
           ) : (

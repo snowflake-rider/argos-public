@@ -1,33 +1,43 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { fetchAsUser } from "../lib/auth.ts"
 import {
   currentLiveStatus,
+  liveLifetimeMs,
+  validLiveSnapshot,
   type LiveSnapshot,
   type LiveStatus,
 } from "@/lib/live-gps"
 
-type Reading = { data: LiveSnapshot; polledAt: number } | null
-
-export function useLiveGps() {
-  const [reading, setReading] = useState<Reading>(null)
-  const [failure, setFailure] = useState<LiveStatus>("connecting")
+export function useGpsFeed<T>(
+  path: "/api/gps/live" | "/api/team",
+  fixes: (data: T) => (LiveSnapshot | null)[],
+  enabled: boolean
+) {
+  const [reading, setReading] = useState<{
+    data: T
+    polledAt: number
+    positions: (LiveSnapshot | null)[]
+  } | null>(null)
+  const [failure, setFailure] = useState<LiveStatus | null>("connecting")
   const [now, setNow] = useState(() => performance.now())
+  const terminal = useRef(false)
   useEffect(() => {
-    let disposed = false
-    let terminal = false
+    if (!enabled || terminal.current) return
     let pending: AbortController | null = null
     async function poll() {
+      if (terminal.current || document.hidden) return
       setNow(performance.now())
-      if (disposed || pending || terminal || document.hidden) return
+      if (pending) return
       const controller = new AbortController()
       pending = controller
       const startedAt = performance.now()
       const timeout = window.setTimeout(() => controller.abort(), 5000)
       try {
-        const response = await fetch("/api/gps/live", {
+        const response = await fetchAsUser(path, {
           signal: controller.signal,
           cache: "no-store",
         })
-        if (disposed) return
+        if (pending !== controller) return
         if (!response.ok) {
           const status =
             response.status === 401
@@ -35,50 +45,85 @@ export function useLiveGps() {
               : response.status === 403
                 ? "forbidden"
                 : "unavailable"
-          terminal = status === "expired" || status === "forbidden"
-          setReading(null)
+          terminal.current = status === "expired" || status === "forbidden"
+          if (terminal.current || path === "/api/gps/live") setReading(null)
           setFailure(status)
           return
         }
-        const data: LiveSnapshot = await response.json()
-        if (!disposed) {
-          // Include request travel time in freshness rather than rejuvenating an old fix.
-          setReading({ data, polledAt: startedAt })
+        const data: T = await response.json()
+        const positions = fixes(data)
+        if (
+          positions.some((point) => point !== null && !validLiveSnapshot(point))
+        )
+          throw new Error()
+        if (pending === controller) {
+          // Account for the time spent waiting for this response.
+          setReading({ data, polledAt: startedAt, positions })
+          setFailure(null)
           setNow(performance.now())
         }
       } catch {
-        if (!disposed) {
-          setReading(null)
+        if (pending === controller) {
+          if (path === "/api/gps/live") setReading(null)
           setFailure("unavailable")
         }
       } finally {
         window.clearTimeout(timeout)
-        pending = null
+        if (terminal.current) window.clearInterval(timer)
+        if (pending === controller) pending = null
       }
     }
-    void poll()
     const timer = window.setInterval(() => void poll(), 1000)
-    const visibility = () => {
-      if (!document.hidden) void poll()
+    void poll()
+    function pause() {
+      pending?.abort()
+      pending = null
+      setReading(null)
+      if (!terminal.current) setFailure("connecting")
     }
+    const visibility = () => (document.hidden ? pause() : void poll())
     document.addEventListener("visibilitychange", visibility)
     return () => {
-      disposed = true
       window.clearInterval(timer)
-      pending?.abort()
       document.removeEventListener("visibilitychange", visibility)
+      pause()
     }
-  }, [])
+  }, [enabled, path, fixes])
+
+  // A fix can expire while the next one-second poll is still in flight.
+  const deadlines = reading
+    ? reading.positions.map((gps) => reading.polledAt + liveLifetimeMs(gps))
+    : []
+  const next = Math.min(...deadlines.filter((deadline) => deadline > now))
+  useEffect(() => {
+    if (!Number.isFinite(next)) return
+    const timer = window.setTimeout(
+      () => setNow(performance.now()),
+      Math.ceil(next - performance.now())
+    )
+    return () => window.clearTimeout(timer)
+  }, [next, now])
+
   const elapsed = reading ? Math.max(0, now - reading.polledAt) : 0
-  const status = reading ? currentLiveStatus(reading.data, elapsed) : failure
+  return { data: reading?.data, elapsed, failure }
+}
+
+const ownFix = (gps: LiveSnapshot) => [gps]
+
+export function useLiveGps(enabled: boolean) {
+  const { data, failure, elapsed } = useGpsFeed(
+    "/api/gps/live",
+    ownFix,
+    enabled
+  )
+  const status =
+    failure ?? (data ? currentLiveStatus(data, elapsed) : "connecting")
   return {
     status,
-    point: status === "live" ? (reading?.data.point ?? null) : null,
-    device: reading?.data.device ?? "Your Pi",
-    receivedAt: reading?.data.received_at_ms ?? null,
+    point: status === "live" ? (data?.point ?? null) : null,
+    device: data?.device ?? "Your Pi",
+    receivedAt: data?.received_at_ms ?? null,
     ageSeconds:
-      reading?.data.age_seconds != null
-        ? reading.data.age_seconds + elapsed / 1000
-        : null,
+      data?.age_seconds != null ? data.age_seconds + elapsed / 1000 : null,
   }
 }

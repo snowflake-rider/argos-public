@@ -4,6 +4,7 @@ import SwiftUI
 struct MainTabView: View {
     @StateObject private var tracker: PiRideTracker
     @StateObject private var team = TeamModel()
+    @StateObject private var webSensors: WebSensorSharing
     @Environment(\.scenePhase) private var phase
     @State private var selectedTab = initialTab
     let onSignOut: () -> Void
@@ -13,6 +14,7 @@ struct MainTabView: View {
     init(userID: String? = nil, onSignOut: @escaping () -> Void,
          historyService: (any RideHistoryService)? = nil) {
         _tracker = StateObject(wrappedValue: Self.makeTracker(userID: userID))
+        _webSensors = StateObject(wrappedValue: WebSensorSharing(userID: userID))
         self.onSignOut = onSignOut
         self.userID = userID
         self.historyService = historyService
@@ -78,20 +80,28 @@ struct MainTabView: View {
                 .tabItem { Label("Telemetry", systemImage: "waveform.path.ecg") }
                 .tag(3)
 
-            SettingsView(tracker: tracker, team: team, onSignOut: onSignOut)
+            SettingsView(tracker: tracker, team: team, webSensors: webSensors, onSignOut: onSignOut)
                 .modifier(SimulationBanner())
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
                 .tag(4)
         }
         .defaultAppStorage(preferences)
         .tint(.white)
-        .task { tracker.activateMap(); team.activate() }
-        .onChange(of: tracker.address) { _, _ in team.changedPi() }
+        .task {
+            tracker.activateMap()
+            team.activate()
+            webSensors.update(active: phase == .active, address: tracker.address)
+        }
+        .onChange(of: tracker.address) { _, address in
+            team.changedPi()
+            webSensors.update(active: phase == .active, address: address)
+        }
         .onChange(of: phase) { _, phase in
             if phase == .active { tracker.activateMap(); team.activate() }
             else if phase == .background { tracker.suspendMap(); team.suspend() }
+            webSensors.update(active: phase == .active, address: tracker.address)
         }
-        .onDisappear { tracker.shutDown(); team.suspend() }
+        .onDisappear { webSensors.stop(); tracker.shutDown(); team.suspend() }
     }
 }
 

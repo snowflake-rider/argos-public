@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 @testable import Argos
 
@@ -139,6 +140,9 @@ final class MacAPIClientErrorTests: XCTestCase {
         let none = try await sessionClient().current()
         XCTAssertNil(none)
         if case RideSessionError.unavailable? = await sessionError() {} else { XCTFail("a command must return a session") }
+        reply(200, "{}")
+        let missing = await sessionError(post: false)
+        XCTAssertTrue(missing is DecodingError, "a missing session key is not confirmation of an empty account")
         reply(200, "not json")
         let malformed = await sessionError()
         XCTAssertTrue(malformed is DecodingError, "a malformed 200 surfaces the decoding error")
@@ -155,13 +159,20 @@ final class MacAPIClientErrorTests: XCTestCase {
 
     // MARK: Phone GPS
 
+    private let gpsPoint = PhoneGPSPoint(CLLocation(
+        coordinate: .init(latitude: 37.5, longitude: 126.9), altitude: 0,
+        horizontalAccuracy: 5, verticalAccuracy: -1, course: -1, speed: -1,
+        timestamp: Date(timeIntervalSince1970: 1_791_700_000)))
+    private let gpsKey = UUID()
+
     private func gpsError(_ client: PhoneGPSClient? = nil) async -> PhoneGPSUploadError? {
-        do { try await (client ?? gpsClient()).send(sessionID: "s", points: []); return nil }
+        let batch = PhoneGPSBatch(key: gpsKey, sessionID: "s", points: [gpsPoint])
+        do { try await (client ?? gpsClient()).send(batch); return nil }
         catch { return error as? PhoneGPSUploadError }
     }
 
     func testPhoneGPSPostsToSessionPointsAndMapsStatuses() async throws {
-        reply(200)
+        reply(200, #"{"stored":1}"#)
         let accepted = await gpsError()
         XCTAssertNil(accepted)
         let request = try XCTUnwrap(StubURLProtocol.requests.first)
@@ -169,15 +180,19 @@ final class MacAPIClientErrorTests: XCTestCase {
         XCTAssertEqual(request.url?.absoluteString, "https://example.invalid/v1/session/points")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer identity")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        let key = try XCTUnwrap(request.value(forHTTPHeaderField: "Idempotency-Key"))
+        XCTAssertEqual(key, gpsKey.uuidString.lowercased())
         XCTAssertEqual(request.timeoutInterval, 12)
         let body = try XCTUnwrap(StubURLProtocol.body(request))
-        XCTAssertEqual(try JSONSerialization.jsonObject(with: body) as? NSDictionary, ["session_id": "s", "points": []])
-        for status in [400, 404, 413] {
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: body) as? NSDictionary, [
+            "session_id": "s", "points": [["t_ms": 1_791_700_000_000, "lat": 37.5, "lon": 126.9, "accuracy_m": 5]]
+        ])
+        for status in [400, 404, 409, 413] {
             reply(status)
             let error = await gpsError()
             XCTAssertEqual(error, .rejected, "\(status) can never succeed")
         }
-        for status in [401, 409, 429, 500, 503] {
+        for status in [401, 429, 500, 503] {
             reply(status)
             let error = await gpsError()
             XCTAssertEqual(error, .unavailable, "\(status) is retried")
@@ -187,15 +202,110 @@ final class MacAPIClientErrorTests: XCTestCase {
         XCTAssertEqual(offline, .unavailable)
     }
 
-    func testPhoneGPSWithoutAddressIsRejectedAndWithoutTokenIsRetried() async {
+    func testPhoneGPSRequiresAReceiptForTheWholeBatch() async throws {
+        for body in ["", "<html>Sign in</html>", "{}", #"{"stored":0}"#, #"{"stored":2}"#] {
+            reply(200, body)
+            let error = await gpsError()
+            XCTAssertEqual(error, .unavailable, "Unexpected receipt for one point: \(body)")
+        }
+        reply(200, #"{"stored":2}"#)
+        try await gpsClient().send(PhoneGPSBatch(key: UUID(), sessionID: "s", points: [gpsPoint, gpsPoint]))
+    }
+
+    func testOnlyExplicitTimeRejectionWithValidBoundsAllowsAnotherKey() async {
+        let code = "point_time_out_of_range"
+        for (status, reason, lower, upper) in [
+            (400, "bad_request", 1, 2), (409, code, 1, 2), (400, code, 2, 1),
+            (400, code, -1, 2), (400, code, 1, Int.max)
+        ] {
+            reply(status, """
+                {"error":{"code":"\(reason)","min_t_ms":\(lower),"max_t_ms":\(upper)}}
+                """)
+            let error = await gpsError()
+            XCTAssertEqual(error, .rejected)
+        }
+        reply(400, #"{"error":{"code":"point_time_out_of_range","min_t_ms":1}}"#)
+        let incomplete = await gpsError()
+        XCTAssertEqual(incomplete, .rejected)
+    }
+
+    func testRideGPSRetriesAnIdenticalRequestAfterTimeoutAndSharingIsUnkeyed() async throws {
+        let client = gpsClient()
+        let batch = PhoneGPSBatch(key: gpsKey, sessionID: "s", points: [gpsPoint])
+        StubURLProtocol.respond = { _ in throw URLError(.timedOut) }
+        do { try await client.send(batch); XCTFail("expected a timeout") }
+        catch PhoneGPSUploadError.unavailable {}
+        reply(200, #"{"stored":1}"#)
+        let restored = try JSONDecoder().decode(PhoneGPSBatch.self, from: JSONEncoder().encode(batch))
+        try await client.send(restored)
+        await client.share(gpsPoint)
+
+        let requests = StubURLProtocol.requests
+        XCTAssertEqual(requests.map { $0.value(forHTTPHeaderField: "Idempotency-Key") },
+                       [gpsKey.uuidString.lowercased(), gpsKey.uuidString.lowercased(), nil])
+        let original = try XCTUnwrap(StubURLProtocol.body(requests[0]))
+        XCTAssertEqual(StubURLProtocol.body(requests[1]), original)
+        let shared = try XCTUnwrap(StubURLProtocol.body(requests[2]))
+        XCTAssertNil((try JSONSerialization.jsonObject(with: shared) as? NSDictionary)?["session_id"])
+    }
+
+    func testPhoneGPSWithoutAddressOrTokenIsRetried() async {
         reply(200)
         let unconfigured = await gpsError(gpsClient(configured: false))
-        XCTAssertEqual(unconfigured, .rejected)
+        XCTAssertEqual(unconfigured, .unavailable)
         var client = gpsClient()
         client.api.token = { throw MacAPIError.signIn }
         let signedOut = await gpsError(client)
         XCTAssertEqual(signedOut, .unavailable)
         XCTAssertTrue(StubURLProtocol.requests.isEmpty)
+    }
+
+    func testDelayedPositionShareCannotOutliveANewerFixOrAccountSwitch() async throws {
+        reply(200, #"{"stored":1}"#)
+        for switchAccount in [false, true] {
+            StubURLProtocol.requests = []
+            let refreshing = expectation(description: "First token refresh started")
+            let finished = expectation(description: "Both share attempts finished")
+            finished.expectedFulfillmentCount = 2
+            var held: CheckedContinuation<Void, Never>?
+            var account = "first"
+            var clock = Date()
+            var client = gpsClient()
+            client.api.token = {
+                let token = account
+                if held == nil {
+                    await withCheckedContinuation { continuation in
+                        held = continuation
+                        refreshing.fulfill()
+                    }
+                }
+                return token // The SDK can return the old account's token after sign-out.
+            }
+            func makeUploader() -> PhoneGPSUploader {
+                PhoneGPSUploader(file: nil, now: { clock }, share: { point in
+                    await client.share(point)
+                    finished.fulfill()
+                }, send: client.send)
+            }
+            let first = makeUploader()
+            first.share(CLLocation(latitude: 37, longitude: 127))
+            await fulfillment(of: [refreshing], timeout: 2)
+            if switchAccount {
+                first.stop()
+                account = "second"
+            }
+            let current = switchAccount ? makeUploader() : first
+            clock += PhoneGPSUploader.shareInterval
+            current.share(CLLocation(latitude: 37.1, longitude: 127))
+            held?.resume()
+            await fulfillment(of: [finished], timeout: 3)
+            XCTAssertEqual(StubURLProtocol.requests.count, 1)
+            let request = try XCTUnwrap(StubURLProtocol.requests.first)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer " + account)
+            let data = try XCTUnwrap(StubURLProtocol.body(request))
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            XCTAssertEqual((body["points"] as? [[String: Double]])?.first?["lat"], 37.1)
+        }
     }
 
     // MARK: History

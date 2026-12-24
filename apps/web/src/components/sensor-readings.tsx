@@ -17,7 +17,8 @@ export function SensorReadings({
       <CardHeader>
         <CardTitle>Sensor readings</CardTitle>
         <CardDescription>
-          {readings.device} · Green means fresh readings.
+          {readings.device} · Green means fresh readings. For UWB, radar and
+          LoRa, turn on “Share live sensors” in Argos Settings on your iPhone.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -26,7 +27,7 @@ export function SensorReadings({
             {readings.error}
           </p>
         )}
-        {!readings.sensors.length && (
+        {!readings.error && !readings.sensors.length && (
           <p role="status">Waiting for sensor readings…</p>
         )}
         <ul className="sensor-list">

@@ -4,7 +4,7 @@ import test from "node:test"
 import express from "express"
 import { sealData } from "iron-session"
 import { createRouting } from "./routing.mjs"
-import { parsePoint, instruction, durationText } from "../src/lib/routing.ts"
+import { routeDrafts, pointText, parsePoint, instruction, durationText, fetchRoute, examplePoints, UnsupportedRoutePlanning } from "../src/lib/routing.ts"
 
 const secret = "route-test-only-session-secret-at-least-32-characters"
 const token = "route-test-only-upstream-token-at-least-32-characters"
@@ -12,7 +12,7 @@ const query =
   "origin_lat=37.650984&origin_lon=126.770795&destination_lat=37.657503&destination_lon=126.766874"
 const route = {
   profile: "bicycle",
-  source: "pi0805",
+  source: "mac-osrm",
   distance_m: 1189.4,
   duration_s: 347,
   geometry: {
@@ -77,7 +77,7 @@ async function fixture(t, options = {}) {
   }
 }
 
-test("anonymous, forged, and expired sessions never reach the Pi", async (t) => {
+test("anonymous, forged, and expired sessions never reach the routing engine", async (t) => {
   const api = await fixture(t)
   for (const session of [undefined, "argos.sid=forged", await cookie(1)]) {
     assert.equal((await api.request(query, session)).status, 401)
@@ -104,7 +104,7 @@ test("only valid unique coordinates reach a fixed authenticated HTTPS endpoint",
       assert.equal(url.origin, "https://argos-api.example")
       assert.equal(url.pathname, "/v1/route")
       assert.equal(url.searchParams.get("origin_lon"), "126.7707950")
-      assert.equal(options.headers.Authorization, `Bearer ${token}`)
+      assert.deepEqual(options.headers, { Authorization: `Bearer ${token}`, Accept: "application/json" })
       assert.equal(options.redirect, "error")
       assert.ok(options.signal instanceof AbortSignal)
       return Response.json({ ...route, unexpected: token })
@@ -114,6 +114,17 @@ test("only valid unique coordinates reach a fixed authenticated HTTPS endpoint",
   assert.equal(response.status, 200)
   assert.equal(response.headers.get("cache-control"), "no-store")
   assert.deepEqual(await response.json(), route)
+  const legacy = { ...route, source: "pi0805" }
+  const older = await fixture(t, { request: async () => Response.json(legacy) })
+  assert.deepEqual(await (await older.request(query, session)).json(), legacy)
+})
+test("bicycle directions accept at most 4,000,000 bytes of JSON", async (t) => {
+  const session = await cookie()
+  let body = JSON.stringify(route).padEnd(4_000_000)
+  const api = await fixture(t, { request: async () => new Response(body) })
+  assert.equal((await api.request(query, session)).status, 200)
+  body += " "
+  assert.equal((await api.request(query, session)).status, 503)
 })
 test("bad upstream configuration, failures, and invalid routes reveal no private content", async (t) => {
   const session = await cookie()
@@ -123,6 +134,8 @@ test("bad upstream configuration, failures, and invalid routes reveal no private
     { token: "short" },
     { secret: undefined },
     { request: async () => Response.json({ error: token }, { status: 401 }) },
+    { request: async () => Response.json({ ...route, source: "untrusted" }) },
+    { request: async () => Response.json({ ...route, profile: "driving" }) },
     {
       request: async () =>
         Response.json({
@@ -136,7 +149,7 @@ test("bad upstream configuration, failures, and invalid routes reveal no private
           },
         }),
     },
-    { request: async () => new Response("x".repeat(4_000_001)) },
+    { request: async () => new Response("invalid JSON") },
     {
       timeoutMs: 10,
       request: (_url, { signal }) =>
@@ -195,4 +208,71 @@ test("coordinate entry, time and turn descriptions handle real OSRM cases", () =
     instruction({ ...route.steps[0], type: "arrive" }),
     "Arrive at your destination"
   )
+})
+
+test("a missing Mac route endpoint is distinct from a temporary OSRM failure", async (t) => {
+  const session = await cookie()
+  for (const [upstream, expected] of [[404, 501], [405, 501], [503, 503]]) {
+    const api = await fixture(t, {
+      request: async () => new Response("private diagnostic", { status: upstream }),
+    })
+    const response = await api.request(query, session)
+    assert.equal(response.status, expected)
+    const { error } = await response.json()
+    assert.doesNotMatch(error, /private/i)
+    if (upstream === 404) assert.match(error, /does not support route planning/)
+  }
+})
+
+test("the route planner can distinguish missing support from a retryable failure", async (t) => {
+  let status = 501
+  t.mock.method(globalThis, "fetch", async () => Response.json({ error: "Route unavailable" }, { status }))
+  const calculate = () => fetchRoute(examplePoints, new AbortController().signal)
+  await assert.rejects(calculate, UnsupportedRoutePlanning)
+  status = 503
+  await assert.rejects(calculate, (error) => !(error instanceof UnsupportedRoutePlanning))
+})
+
+test("roundabout and rotary exits are not ordinary right turns", () => {
+  for (const type of ["exit roundabout", "exit rotary"]) {
+    const step = { ...route.steps[0], type, modifier: "right", name: "North Loop" }
+    assert.equal(instruction(step), "Exit the roundabout onto North Loop")
+    assert.equal(instruction({ ...step, name: "" }), "Exit the roundabout")
+  }
+})
+
+test("Reverse uses the current drafts, preserves invalid input and keeps labels on unchanged endpoints", () => {
+  const edited = ["37.491234, 126.731234", "37.515678, 126.735678"]
+  const reversed = routeDrafts(edited, examplePoints, true)
+  assert.deepEqual(reversed.drafts, [edited[1], edited[0]])
+  assert.deepEqual(reversed.points, [parsePoint(edited[1]), parsePoint(edited[0])])
+  assert.deepEqual(reversed.invalid, [false, false])
+  const broken = routeDrafts(["incomplete", edited[1]], examplePoints, true)
+  assert.deepEqual(broken.drafts, [edited[1], "incomplete"])
+  assert.equal(broken.points, null)
+  assert.deepEqual(broken.invalid, [false, true])
+  const original = examplePoints.map(pointText)
+  assert.deepEqual(routeDrafts(original, examplePoints).points, examplePoints)
+  assert.deepEqual(routeDrafts(original, examplePoints, true).points, [examplePoints[1], examplePoints[0]])
+})
+
+test("the planner distinguishes unsupported HTML replies and rejects malformed routes before rendering", async (t) => {
+  let reply
+  t.mock.method(globalThis, "fetch", async (_path, options) => {
+    assert.ok(options.signal instanceof AbortSignal)
+    return reply
+  })
+  const calculate = () => fetchRoute(examplePoints, new AbortController().signal)
+  for (const status of [404, 405, 501]) {
+    reply = new Response("<html>upstream diagnostics</html>", { status })
+    await assert.rejects(calculate, (error) =>
+      error instanceof UnsupportedRoutePlanning && !/html|diagnostic|JSON/.test(error.message))
+  }
+  for (const bad of [{}, { ...route, steps: [{}] }, { ...route, geometry: { coordinates: [null] } },
+    { ...route, steps: [{ ...route.steps[0], distance_m: null, bearing: undefined }] }]) {
+    reply = Response.json(bad)
+    await assert.rejects(calculate, /route/i)
+  }
+  reply = Response.json(route)
+  assert.deepEqual(await calculate(), route)
 })

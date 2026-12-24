@@ -15,6 +15,8 @@ Browse it in Beekeeper Studio with the read-only login described in
 | `compose.yaml`, `environment.yaml` | The container. The running container was created from both files, so pass both |
 | `postgres.env` | Administrator credentials (not in Git) |
 | `apply-schema.sh` | Loads `sql/schema.sql` into an empty `argos` database; refuses when tables exist |
+| [sql/phone-upload-index.sql](sql/phone-upload-index.sql) | Optional index for keyed iPhone retries on an existing database. Run once as owner in a quiet period. It is included in new installations. |
+| [sql/history-synthetic-index.sql](sql/history-synthetic-index.sql) | Optional index for finding rides with synthetic GPS points in History. See [existing installations](#speeding-up-history-on-an-existing-database). |
 | `verify_sessions.sql`, `verify_telemetry.sql`, `verify_gps_points.sql` | Read-only checks of the live schema |
 | `roles.py`, `sql/roles/` | One definition per database login (attributes, settings, grants) and the helper that applies it with a password |
 | [SCHEMA_REVIEW.md](SCHEMA_REVIEW.en.md) | One-paragraph summary of what is stored |
@@ -44,16 +46,20 @@ There is no test suite in this folder: the schema is exercised by the
 | Table | Contents |
 |---|---|
 | users | Registered users, active status and assigned Raspberry Pi |
-| sessions | One native iOS ride, controlled with Start/Pause/Resume/Finish |
+| sessions | One ride, controlled from iOS or the signed-in web app with Start/Pause/Resume/Finish |
 | gps_points | Every received raw or inferred GPS point: Pi receivers (`pi0805`, `pi2305`, historical `pi2304`) and, during a recorded ride, the paired iPhone (`iphone08` for `pi0805`, `iphone23` for `pi2304`/`pi2305`, with `horizontal_accuracy_m` instead of satellites/fix/hdop) |
 | telemetry | Detection counts and video clip references (UWB, radar and LoRa were removed on 2026-10-12; see Measurements) |
 | environment | STM32 room temperature, humidity and relative light, one row per board poll; not tied to a rider or ride |
 
 `rides` and `ride_paths` are the only views; they store no rows of their own.
-`ride_paths` is the one use of PostGIS: one row per ride with `distance_m`,
-`moving_s` and the route line `path`, calculated from the measured points of one
-GPS source (the paired phone when it has data, otherwise the Pi). The Grafana
-rider-stats dashboard reads its distances from it. The former `location` and
+`ride_paths` calculates `distance_m`, `moving_s` and `path` with PostGIS for the
+Grafana rider-stats dashboard. It uses the paired phone with at least 11 usable
+measurements. Otherwise it uses the source with the most usable measurements.
+Pauses, gaps over 10 seconds and jumps over 72 km/h break the route and contribute
+neither distance nor moving time. Moving time counts speeds of at least 1.8 km/h.
+`path` is a LineString for one continuous line, a MultiLineString for separated
+lines, or NULL when there is no measurable movement. Coordinates use SRID 4326.
+The former `location` and
 `matched_gps_points` compatibility views were dropped (migration 040): read
 `gps_points` and filter on `is_raw`.
 GPS points outside a ride are kept for one minute, then removed by the every-minute
@@ -63,13 +69,59 @@ that belong to a ride are kept.
 and the ride's start and stop; filter by `session_id` to see one ride.
 PostgreSQL, PostGIS and TimescaleDB internal objects remain system-managed.
 
-## iOS sessions
+### Speeding up History on an existing database
+
+Fresh installations include `gps_points_synthetic_session`. This partial index
+groups raw and inferred points marked `details->>'synthetic' = 'true'` by session
+ID so [History](../api/argos_api/history.py) can quickly flag each ride.
+The API works without the index.
+
+For an existing installation, follow the [live schema precautions](#changing-the-live-schema).
+Run only the index script as the owner from `server/postgres` during a quiet
+period. The build can block GPS writes. Each lock wait is limited to three
+seconds, and the build itself can take longer. If a lock times out, retry later.
+
+```sh
+docker compose -f compose.yaml -f environment.yaml exec -T postgres \
+  sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d argos' \
+  < sql/history-synthetic-index.sql
+```
+
+The script skips an existing index with the same name. Verify the definition
+and confirm that GPS ingestion resumes.
+
+```sql
+SELECT indexdef FROM pg_indexes
+WHERE schemaname = 'app' AND tablename = 'gps_points'
+  AND indexname = 'gps_points_synthetic_session';
+```
+
+### Updating ride statistics on an existing database
+
+Fresh installations already include the view. For an existing installation,
+run only the view definition and its comment as the owner from `server/postgres`.
+This preserves the existing grants and stored measurements. A busy database can
+time out after three seconds while acquiring the view lock. Retry in a quiet period.
+
+```sh
+sed -n '/^CREATE OR REPLACE VIEW app\.ride_paths /,/^COMMENT ON VIEW app\.ride_paths /p' sql/schema.sql | \
+  docker compose exec -T -e PGOPTIONS='-c lock_timeout=3s' postgres \
+  sh -c 'exec psql -X -1 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d argos'
+```
+
+Expect `CREATE VIEW` and `COMMENT`. Refresh the rider-stats dashboard to recalculate
+the totals. The [view tests](../api/tests/test_ride_paths.py) exercise this query
+as `grafana_reader` in a disposable database.
+
+## Ride sessions
 
 The iOS app sends its Google ID token to the Mac `/v1/session` API. The API verifies
 the native client audience and active registered account, then selects the user's
 assigned Pi. There is no caller-supplied email header or user ID for this operation.
+The authenticated web server uses the separate [web ride API](../api/README.en.md)
+to control the same session.
 
-PostgreSQL generates `session_id` with `gen_random_uuid()::text`. The iPhone creates
+PostgreSQL generates `session_id` with `gen_random_uuid()::text`. The client creates
 only `start_request_id`, a retry key. `started_at` and `stopped_at` are server times.
 `paused_at` identifies the current pause; `pauses` retains completed pause ranges.
 `revision` protects against stale commands from retries or a second phone.

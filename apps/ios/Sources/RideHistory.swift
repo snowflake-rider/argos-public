@@ -84,9 +84,11 @@ struct RideHistoryClient: RideHistoryService {
 
     init(userID: String?) { api = MacAPI(userID: userID) }
 
-    private func get<T: Decodable>(_ type: T.Type, path: String, cursor: String?) async throws -> T {
+    private func get<T: Decodable>(_ type: T.Type, path: String, cursor: String?,
+                                   storedID: String? = nil) async throws -> T {
         do {
-            let query = cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? []
+            var query = storedID.map { [URLQueryItem(name: "session_id", value: $0)] } ?? []
+            if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
             let data = try await api.get(path, query: query, timeout: 20)
             try Task.checkCancellation()
             return try MacAPI.decode(type, from: data)
@@ -111,12 +113,17 @@ struct RideHistoryClient: RideHistoryService {
     }
 
     func route(for sessionID: String) async throws -> HistoryTrack {
-        guard UUID(uuidString: sessionID) != nil else { throw HistoryError.invalidResponse }
+        guard (1...512).contains(sessionID.utf8.count), !sessionID.contains("\u{0}") else {
+            throw HistoryError.invalidResponse
+        }
+        // Older stored IDs can contain slashes and other characters with a meaning in a URL path.
+        let storedID = UUID(uuidString: sessionID) == nil ? sessionID : nil
+        let path = storedID == nil ? "v1/history/" + sessionID + "/points" : "v1/history/points"
         var points: [HistoryPoint] = [], cursor: String?, seen = Set<String>()
         var first: HistoryRoutePage?
         for _ in 0..<250 {
             try Task.checkCancellation()
-            let page = try await get(HistoryRoutePage.self, path: "v1/history/" + sessionID + "/points", cursor: cursor)
+            let page = try await get(HistoryRoutePage.self, path: path, cursor: cursor, storedID: storedID)
             guard page.session.id == sessionID, page.session.isValid, page.snapshotAtMs.isFinite,
                   page.snapshotAtMs >= page.session.startedAtMs,
                   page.pauses.allSatisfy({ $0.count == 2 && $0.allSatisfy(\.isFinite) && $0[0] <= $0[1] }) else {
@@ -136,8 +143,8 @@ struct RideHistoryClient: RideHistoryService {
     }
 }
 
-/// One coherent source per ride. Pauses, missing fixes and implausible jumps
-/// split both the displayed trail and the time interpolation.
+/// The server fills gaps in phone coverage with Pi fixes. Pauses, missing fixes
+/// and implausible jumps split both the displayed trail and the time interpolation.
 struct HistoryTrack {
     struct Segment: Identifiable {
         let id: Int
@@ -153,20 +160,22 @@ struct HistoryTrack {
     }
     let session: HistorySession
     let source: String
-    let end: Date
+    private let endMs: Double
     let points: [HistoryPoint]
     let pauses: [[Double]]
     let segments: [Segment]
     let distanceMeters: Double
-    var duration: Double { max(0, end.timeIntervalSince(session.start)) }
+    var end: Date { Date(timeIntervalSince1970: endMs / 1000) }
+    var duration: Double { max(0, (endMs - session.startedAtMs) / 1000) }
     var synthetic: Bool { session.synthetic || points.contains(where: \.synthetic) }
 
     init(page: HistoryRoutePage, points incoming: [HistoryPoint]) {
         session = page.session
         source = page.source
-        end = page.session.end ?? Date(timeIntervalSince1970: page.snapshotAtMs / 1000)
+        // A Date round trip can put the slider just beyond the final GPS fix.
+        let endMs = page.session.stoppedAtMs ?? page.snapshotAtMs
+        self.endMs = endMs
         pauses = page.pauses
-        let endMs = end.timeIntervalSince1970 * 1000
         let ordered = incoming.filter { point in
             point.isValid && point.timeMs >= page.session.startedAtMs && point.timeMs <= endMs
                 && !page.pauses.contains { $0[0] <= point.timeMs && point.timeMs < $0[1] }
@@ -202,14 +211,18 @@ struct HistoryTrack {
             && distance(a.coordinate, b.coordinate) / seconds <= 45
     }
 
+    private func timestamp(at elapsed: Double) -> Double {
+        elapsed >= duration ? endMs : session.startedAtMs + max(0, elapsed) * 1000
+    }
+
     func isPaused(at elapsed: Double) -> Bool {
-        let stamp = session.startedAtMs + max(0, min(duration, elapsed)) * 1000
+        let stamp = timestamp(at: elapsed)
         return pauses.contains { $0[0] <= stamp && stamp < $0[1] }
     }
 
     func position(at elapsed: Double) -> Position? {
         guard !points.isEmpty, !isPaused(at: elapsed) else { return nil }
-        let stamp = session.startedAtMs + max(0, min(duration, elapsed)) * 1000
+        let stamp = timestamp(at: elapsed)
         var low = 0, high = points.count
         while low < high {
             let mid = (low + high) / 2
@@ -238,7 +251,8 @@ struct HistoryTrack {
 @MainActor
 final class RideHistoryModel: ObservableObject {
     @Published private(set) var sessions: [HistorySession] = []
-    @Published private(set) var loading = false
+    @Published private var request: UUID?
+    var loading: Bool { request != nil }
     @Published private(set) var error: String?
     @Published private(set) var more = false
     private var cursor: String?
@@ -246,25 +260,28 @@ final class RideHistoryModel: ObservableObject {
     init(service: any RideHistoryService) { self.service = service }
 
     func load(refresh: Bool = true) async {
-        guard !loading else { return }
-        loading = true; error = nil
-        defer { loading = false }
+        // SwiftUI can reopen this tab before its cancelled request returns.
+        guard !Task.isCancelled, refresh || !loading else { return }
+        let id = UUID()
+        request = id; error = nil
+        defer { if request == id { request = nil } }
         do {
             let page = try await service.sessions(after: refresh ? nil : cursor)
-            try Task.checkCancellation()
+            guard request == id, !Task.isCancelled else { return }
             let existing = refresh ? [] : sessions
             var ids = Set(existing.map(\.id))
             sessions = existing + page.sessions.filter { ids.insert($0.id).inserted }
             cursor = page.nextCursor; more = page.more
         } catch is CancellationError { }
-        catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        catch { if request == id, !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }
 
 @MainActor
 final class HistoryDetailModel: ObservableObject {
     @Published private(set) var track: HistoryTrack?
-    @Published private(set) var loading = false
+    @Published private var request: UUID?
+    var loading: Bool { request != nil }
     @Published private(set) var error: String?
     private let service: any RideHistoryService
     private let sessionID: String
@@ -272,14 +289,15 @@ final class HistoryDetailModel: ObservableObject {
         self.service = service; self.sessionID = sessionID
     }
     func load() async {
-        guard !loading else { return }
-        loading = true; error = nil
-        defer { loading = false }
+        guard !Task.isCancelled else { return }
+        let id = UUID()
+        request = id; error = nil
+        defer { if request == id { request = nil } }
         do {
             let value = try await service.route(for: sessionID)
-            try Task.checkCancellation()
+            guard request == id, !Task.isCancelled else { return }
             track = value
         } catch is CancellationError { }
-        catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        catch { if request == id, !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }

@@ -1,19 +1,21 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import http.client
 import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 import urllib.error
 
 from google.protobuf.json_format import ParseDict
 
 from argos_reverse import location_pb2 as pb
 from argos_reverse.app import create_app
-from argos_reverse.clients import NaverClient, UpstreamError
+from argos_reverse.clients import GpsClient, NaverClient, UpstreamError
 from argos_reverse.model import location_from_gps, parse_address
-from argos_reverse.phone import newer, payload_from_fix
+from argos_reverse.phone import PhoneSubscriber, newer, payload_from_fix
 from fixtures import gps, naver_payload, naver_result
 
 
@@ -130,6 +132,17 @@ class APITests(unittest.TestCase):
         self.assertEqual(data["locations"][0]["age_seconds"], 11)
         self.assertEqual(data["generated_at"], finished.isoformat().replace("+00:00", "Z"))
 
+    def test_old_receipt_cannot_look_live_when_a_bad_clock_catches_up(self):
+        now = datetime.now(timezone.utc)
+        sample = gps(timestamp=(now - timedelta(seconds=1)).isoformat())
+        sample["point"]["received_at"] = (now - timedelta(hours=2)).isoformat()
+        self.gps.latest.return_value = sample
+        self.gps.latest.side_effect = None
+        self.assertEqual(location_from_gps(1, sample, now).state, pb.STALE)
+        result = self.get("?user_id=1&format=protobuf")
+        packet = pb.LocationResponse.FromString(result.data)
+        self.assertEqual(packet.locations[0].state, pb.STALE)
+
     def test_rate_limit_does_not_spend_an_extra_call(self):
         client = create_app(self.gps, self.naver, "a" * 64, minimum_interval=60).test_client()
         self.assertEqual(client.get("/v1/locations/latest?user_id=1", headers=AUTH).status_code, 200)
@@ -199,6 +212,8 @@ class PhoneSubscriberTests(unittest.TestCase):
         self.assertEqual((payload["user_id"], payload["point"]["latitude_deg"]), (1, 37.6))
         self.assertTrue(location_from_gps(1, payload, self.now).has_fix)
         for subject, data in (("argos.rider2.phone.gps", self.fix()), ("argos.rider1.gps.batch", self.fix()),
+                              ("argos.rider3.phone.gps", self.fix(user=3)),
+                              ("argos.rider1.phone.gps", self.fix(user=True)),
                               ("argos.rider1.phone.gps", self.fix(latitude_deg=91)),
                               ("argos.rider1.phone.gps", self.fix(latitude_deg=None)),
                               ("argos.rider1.phone.gps", self.fix(speed_kmh="fast")),
@@ -227,11 +242,87 @@ class PhoneSubscriberTests(unittest.TestCase):
         self.assertIs(newer({"user_id": 1, "has_fix": False, "stale": True, "point": None}, held), held)
         self.assertIs(newer(fresh, None), fresh)
 
+    def test_held_phone_fix_expires_and_cannot_mask_a_newer_undated_no_fix(self):
+        held = payload_from_fix("argos.rider1.phone.gps", self.fix(seconds_ago=2), self.now)
+        lost = gps(fix=False)
+        lost["point"].update(recorded_at=None, received_at=self.now.isoformat())
+        self.assertIs(newer(lost, held), lost)
+        lost["point"]["received_at"] = (self.now - timedelta(seconds=3)).isoformat()
+        self.assertIs(newer(lost, held), held)
+        empty = {"user_id": 1, "has_fix": False, "stale": True, "point": None}
+        with patch("argos_reverse.phone.datetime") as clock:
+            clock.now.return_value = self.now + timedelta(seconds=8)
+            self.assertIs(newer(empty, held), empty)
+
+    def test_future_and_expired_phone_messages_cannot_replace_a_current_fix(self):
+        for age in (-60, 10, 3600):
+            with self.subTest(age=age):
+                self.assertIsNone(payload_from_fix("argos.rider1.phone.gps", self.fix(age), self.now))
+        held = payload_from_fix("argos.rider1.phone.gps", self.fix(seconds_ago=2), self.now)
+        ahead = gps(timestamp=(self.now + timedelta(hours=2)).isoformat())
+        self.assertIs(newer(ahead, held), held)
+
+    def test_clock_correction_cannot_make_an_invalid_receipt_win(self):
+        held = payload_from_fix("argos.rider1.phone.gps", self.fix(seconds_ago=2), self.now)
+        current = gps(timestamp=(self.now - timedelta(seconds=1)).isoformat())
+        for when in (self.now + timedelta(minutes=1), self.now - timedelta(minutes=1)):
+            with self.subTest(when=when):
+                current["point"]["received_at"] = when.isoformat()
+                self.assertIs(newer(current, held), held)
+                empty = {"user_id": 1, "point": None}
+                invalid = dict(held, point=dict(held["point"], received_at=when.isoformat()))
+                self.assertIs(newer(empty, invalid), empty)
+
     def test_health_reports_the_subscription(self):
         phone = Mock(connected=False)
         for subscriber, expected in ((None, "disabled"), (phone, "disconnected")):
             client = create_app(Mock(), Mock(), "a" * 64, phone=subscriber).test_client()
             self.assertEqual(client.get("/health").json["phone_subscriber"], expected)
+
+    def test_close_while_waiting_for_credentials_stops_the_subscriber(self):
+        with tempfile.TemporaryDirectory() as folder:
+            subscriber = PhoneSubscriber("nats://example:4222", Path(folder) / "missing")
+            subscriber.close()
+            subscriber.close()
+        self.assertFalse(subscriber.connected)
+        self.assertFalse(subscriber.thread.is_alive())
+        self.assertTrue(subscriber.loop.is_closed())
+
+
+class SubscriptionSetupTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        # Exercise connection setup on the test loop without a second thread.
+        self.phone = PhoneSubscriber.__new__(PhoneSubscriber)
+        self.phone.url = "nats://example:4222"
+        self.phone.credentials_file = Mock()
+        self.phone.credentials_file.read_text.return_value = "{}"
+        self.phone.client = None
+
+    async def test_failed_setup_releases_connection_before_retry_and_checks_readiness(self):
+        for step in ("subscribe", "flush"):
+            with self.subTest(step=step):
+                self.phone.client = None
+                failed, ready = AsyncMock(), AsyncMock()
+                getattr(failed, step).side_effect = OSError("disconnected")
+                seen = []
+                ready.flush.side_effect = lambda **kw: seen.append(self.phone.connected)
+                with patch("argos_reverse.phone.nats.connect", side_effect=[failed, ready]), \
+                     patch("argos_reverse.phone.asyncio.sleep", new_callable=AsyncMock) as sleep, \
+                     self.assertLogs("argos_reverse.phone", level="WARNING"):
+                    await self.phone._connect()
+                self.assertEqual(seen, [False])
+                failed.close.assert_awaited_once()
+                sleep.assert_awaited_once()
+                self.assertIs(self.phone.client, ready)
+                ready.close.assert_not_called()
+
+    async def test_cancelled_setup_closes_connection_without_retry(self):
+        client = AsyncMock()
+        client.subscribe.side_effect = asyncio.CancelledError()
+        with patch("argos_reverse.phone.nats.connect", return_value=client), self.assertRaises(asyncio.CancelledError):
+            await self.phone._connect()
+        client.close.assert_awaited_once()
+        self.assertFalse(self.phone.connected)
 
 
 class NaverClientTests(unittest.TestCase):
@@ -250,6 +341,41 @@ class NaverClientTests(unittest.TestCase):
         self.assertIn("coords=127.00000000%2C37.50000000", request.full_url)
         self.assertNotIn("testingsecret", request.full_url)
         self.assertEqual(request.get_header("X-ncp-apigw-api-key"), "testingsecret")
+
+    @patch("argos_reverse.clients.urllib.request.build_opener")
+    def test_incomplete_or_nested_provider_reply_preserves_coordinates(self, build):
+        api = create_app(Mock(latest=gps), self.client, "a" * 64, minimum_interval=0).test_client()
+        response = build.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        body = json.dumps(naver_payload()).encode()
+        for length, result in ((str(len(body) + 1), body), (None, http.client.HTTPException("chunk")),
+                               (None, b'[' * 2000 + b']' * 2000), ("bad", body)):
+            with self.subTest(length=length, kind=type(result)):
+                response.getheader.return_value = length
+                response.read.side_effect = [result]
+                reply = api.get("/v1/locations/latest?user_id=1", headers=AUTH)
+                self.assertEqual(reply.status_code, 200)
+                location = reply.json["locations"][0]
+                self.assertEqual(location["address"]["status"], "UPSTREAM_ERROR")
+                self.assertEqual(location["display_text"], "37.500000, 127.000000")
+        for length in (None, str(len(body))):
+            response.getheader.return_value = length
+            response.read.side_effect = [body]
+            self.assertEqual(self.client.reverse(37.5, 127)[0], pb.OK)
+
+    @patch("argos_reverse.clients.urllib.request.build_opener")
+    def test_incomplete_gps_reply_is_a_source_outage(self, build):
+        api = create_app(GpsClient("testing"), Mock(), "a" * 64, minimum_interval=0).test_client()
+        response = build.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        body = json.dumps(gps(fix=False)).encode()
+        for length, result in ((str(len(body) + 1), body), (None, http.client.HTTPException("chunk"))):
+            with self.subTest(length=length):
+                response.getheader.return_value = length
+                response.read.side_effect = [result]
+                reply = api.get("/v1/locations/latest?user_id=1", headers=AUTH)
+                self.assertEqual(reply.status_code, 503)
+                self.assertNotIn("chunk", reply.text)
 
     def test_missing_keys_skip_network_and_http_errors_are_classified(self):
         self.path.write_text("NAVER_MAPS_CLIENT_ID=\nNAVER_MAPS_CLIENT_SECRET=\n")

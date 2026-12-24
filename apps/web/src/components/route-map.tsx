@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { memo, useEffect, useRef } from "react"
 import {
   divIcon,
   type FitBoundsOptions,
@@ -47,7 +47,7 @@ function fitOptions(map: LeafletMap): FitBoundsOptions {
 }
 
 type Props = {
-  trail: Trail
+  trail: Trail | null
   points: [Point, Point]
   route: BicycleRoute | null
   picking: 0 | 1 | null
@@ -171,7 +171,7 @@ function MapBehavior({
   return null
 }
 
-function RouteLine({ route }: { route: BicycleRoute }) {
+const RouteLine = memo(function RouteLine({ route }: { route: BicycleRoute }) {
   const map = useMap()
   const positions: [number, number][] = route.geometry.coordinates.map(
     ([lng, lat]) => [lat, lng]
@@ -197,7 +197,7 @@ function RouteLine({ route }: { route: BicycleRoute }) {
       />
     </>
   )
-}
+})
 
 export function RouteMap(props: Props) {
   return (
@@ -218,7 +218,7 @@ export function RouteMap(props: Props) {
       <ScaleControl position="bottomleft" imperial={false} />
       <MapBehavior {...props} />
       {props.route && <RouteLine route={props.route} />}
-      <TrailLayer trail={props.trail} />
+      {props.trail && <TrailLayer trail={props.trail} />}
       <RoutePin point={props.points[0]} index={0} onMove={props.onMove} />
       <RoutePin point={props.points[1]} index={1} onMove={props.onMove} />
       <LiveMarker point={props.livePoint} />

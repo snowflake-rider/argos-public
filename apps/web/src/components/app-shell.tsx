@@ -53,6 +53,7 @@ function readView(): View {
 
 type Props = {
   user: User
+  sessionVersion: string
   onSignOut: () => void
   busy: boolean
   authError: string
@@ -61,10 +62,15 @@ type Props = {
 export default function AppShell(props: Props) {
   const { user, onSignOut, busy, authError } = props
   const [view, setView] = useState<View>(readView)
-  const live = useLiveGps()
-  const recording = useRide()
-  const sensors = useSensors()
-  const team = useTeam()
+  const onMap = view === "routes" || view === "record"
+  // Load each map on demand, then preserve its zoom and planner drafts.
+  const [visited, setVisited] = useState<View[]>([])
+  if (onMap && !visited.includes(view)) setVisited([...visited, view])
+
+  const live = useLiveGps(view !== "settings")
+  const recording = useRide(props.sessionVersion)
+  const sensors = useSensors(onMap || view === "settings")
+  const team = useTeam(onMap || view === "profile")
   const displayName = riderName(user.email, user.name)
   const firstName = displayName.trim().split(/\s+/)[0] || "rider"
 
@@ -91,7 +97,7 @@ export default function AppShell(props: Props) {
       className="app-shell planner"
       data-view={view}
     >
-      {view !== "routes" && view !== "record" && (
+      {!onMap && (
         <header className="planner-header">
           <a
             className="planner-brand"
@@ -180,7 +186,11 @@ export default function AppShell(props: Props) {
         </main>
       </TabsContent>
 
-      <TabsContent value="routes" keepMounted className="app-tab-panel">
+      <TabsContent
+        value="routes"
+        keepMounted={visited.includes("routes")}
+        className="app-tab-panel"
+      >
         <Suspense
           fallback={
             <div className="planner-loading" role="status">
@@ -190,14 +200,18 @@ export default function AppShell(props: Props) {
         >
           <RoutePlanner
             live={live}
-            trail={recording.trail}
+            trail={view === "routes" ? recording.trail : null}
             uwb={sensors.uwb}
             teammate={team.members[0] ?? null}
           />
         </Suspense>
       </TabsContent>
 
-      <TabsContent value="record" keepMounted className="app-tab-panel">
+      <TabsContent
+        value="record"
+        keepMounted={visited.includes("record")}
+        className="app-tab-panel"
+      >
         <Suspense
           fallback={
             <div className="planner-loading" role="status">
@@ -206,6 +220,7 @@ export default function AppShell(props: Props) {
           }
         >
           <RecordView
+            showTrail={view === "record"}
             riderName={displayName}
             live={live}
             recording={recording}

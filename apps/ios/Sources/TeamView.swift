@@ -10,7 +10,7 @@ struct TeamUWBRange: Decodable {
     func distance(receivedAt: Date, now: Date) -> Double? {
         guard status == "live", let distanceM, distanceM.isFinite, distanceM >= 0,
               let sampleAgeS, sampleAgeS.isFinite, sampleAgeS >= 0,
-              sampleAgeS + max(0, now.timeIntervalSince(receivedAt)) <= 8 else { return nil }
+              now >= receivedAt, sampleAgeS + now.timeIntervalSince(receivedAt) <= 8 else { return nil }
         return distanceM
     }
 }
@@ -18,27 +18,26 @@ struct TeamUWBRange: Decodable {
 extension PiFeedState {
     /// The range to the paired Pi from this Pi's phone feed, the only place UWB is sent.
     func teamUWB(at date: Date) -> TeamUWBRange? {
-        guard let newest, let datagram = latest["uwb"],
-              let peer = Rider.with(device: datagram.device)?.peerUWBAddress,
-              datagram.body["peer_address"] as? String == peer,
-              let distance = datagram.body["distance_m"] as? Double,
-              let received = datagram.body["received_at_ms"] as? Double, received.isFinite,
-              received > 0, received <= newest.sentAtMs else { return nil }
-        let age = (newest.sentAtMs - received) / 1000 + max(0, date.timeIntervalSince(newest.receivedAt))
-        return TeamUWBRange(status: "live", distanceM: distance, sampleAgeS: age)
+        // The newest packet can belong to another sensor on the corrected clock.
+        guard let datagram = latest["uwb"], date >= datagram.receivedAt,
+              let reading = reading(.uwb), date >= reading.arrivedAt,
+              case let .uwb(distance) = reading.measurement else { return nil }
+        return TeamUWBRange(status: "live", distanceM: distance, sampleAgeS: reading.age(at: date))
     }
 
     /// The other rider's position as this Pi heard it over LoRa. The link is
     /// one-way, so only rider 2's Pi has one. It needs no internet, unlike the
     /// Pi-to-Pi and Mac API positions.
     func teamLoRa(at date: Date) -> TeamMember? {
-        guard let newest, let datagram = latest["lora"], let rider = Rider.with(device: datagram.device),
+        guard let newest, date >= newest.receivedAt,
+              let datagram = latest["lora"], date >= datagram.receivedAt,
+              let rider = Rider.with(device: datagram.device),
               datagram.body["connected"] as? Bool == true, datagram.body["fix_valid"] as? Bool == true,
               let lat = datagram.body["latitude"] as? Double, let lon = datagram.body["longitude"] as? Double,
-              let fix = datagram.body["fix_at_ms"] as? Double, fix.isFinite, fix > 0, fix <= newest.sentAtMs
+              let fix = datagram.body["fix_at_ms"] as? Double, let ageMs = datagram.ageMs(of: fix, at: newest)
         else { return nil }
         let peer = Rider.all.first { $0.id != rider.id }?.id ?? 0
-        let age = (newest.sentAtMs - fix) / 1000 + max(0, date.timeIntervalSince(newest.receivedAt))
+        let age = ageMs / 1000 + date.timeIntervalSince(newest.receivedAt)
         return TeamMember(id: "rider\(peer)", name: "Rider \(peer)", status: "live",
                           position: .init(lat: lat, lon: lon), sampleAgeS: age, positionLimit: 15)
     }
@@ -59,7 +58,7 @@ struct TeamMember: Decodable, Identifiable {
 
     func coordinate(receivedAt: Date, now: Date) -> CLLocationCoordinate2D? {
         guard status == "live", let p = position, let age = sampleAgeS,
-              age.isFinite, age >= 0, age + max(0, now.timeIntervalSince(receivedAt)) <= positionLimit,
+              age.isFinite, age >= 0, now >= receivedAt, age + now.timeIntervalSince(receivedAt) <= positionLimit,
               p.lat.isFinite, p.lon.isFinite, (-90...90).contains(p.lat), (-180...180).contains(p.lon)
         else { return nil }
         return .init(latitude: p.lat, longitude: p.lon)
@@ -141,7 +140,12 @@ final class TeamModel: ObservableObject {
                       now: Date) -> [TeamMember] {
         func rebased(_ member: TeamMember, _ receivedAt: Date) -> TeamMember {
             var member = member
-            let waited = max(0, now.timeIntervalSince(receivedAt))
+            let waited = now.timeIntervalSince(receivedAt)
+            guard waited >= 0 else {
+                member.sampleAgeS = nil
+                member.uwb = nil
+                return member
+            }
             member.sampleAgeS = member.sampleAgeS.map { $0 + waited }
             if let uwb = member.uwb {
                 member.uwb = TeamUWBRange(status: uwb.status, distanceM: uwb.distanceM,

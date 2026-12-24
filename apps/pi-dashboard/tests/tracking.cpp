@@ -2,6 +2,7 @@
 #include "tracking/core.h"
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -109,6 +110,18 @@ class TrackingTest : public QObject {
         QVERIFY(!gps.accept(f, f.timestamp + 5000, 6002));
         QVERIFY(!gps.accept(f, f.timestamp - 2001, 6003));
     }
+    void freshnessIncludesTheTimeBeforeDelivery() {
+        GpsState gps;
+        auto f = demoFix(0);
+        QVERIFY(gps.accept(f, f.timestamp + 4900, 10));
+        QVERIFY(gps.fresh(109));
+        QVERIFY(!gps.fresh(110));
+        QCOMPARE(gps.status(110), "GPS stale");
+        f = demoFix(10);
+        QVERIFY(gps.accept(f, f.timestamp - 1000, 200));
+        QVERIFY(gps.fresh(5199));
+        QVERIFY(!gps.fresh(5200));
+    }
     void statesSamplesAndExport() {
         QTemporaryDir dir;
         TrackStore s(dir.path());
@@ -208,6 +221,40 @@ class TrackingTest : public QObject {
         QVERIFY_EXCEPTION_THROWN(reader.exportGpx("missing", dir.path() + "/missing.gpx"),
                                  std::runtime_error);
     }
+    void exportProtectsRecordingFilesThroughAliases() {
+        QTemporaryDir dir;
+        const auto records = dir.filePath("recordings");
+        const auto alias = dir.filePath("alias");
+        QString id;
+        {
+            TrackStore writer(records);
+            writer.start(1);
+            writer.record(demoFix(0));
+            id = writer.id();
+            QVERIFY(QFile::link(records, alias));
+            TrackStore reader(alias, false);
+            for (const auto &name : {"tracks.sqlite3", "tracks.sqlite3-wal", "tracks.sqlite3-shm",
+                                     "tracks.sqlite3-journal", "writer.lock"}) {
+                const auto indirect = alias + "/" + name;
+                const auto link = dir.filePath(QString(name) + ".gpx");
+                QVERIFY(QFile::link(indirect, link));
+                QVERIFY_EXCEPTION_THROWN(reader.exportGpx(id, indirect), std::runtime_error);
+                QVERIFY_EXCEPTION_THROWN(reader.exportGpx(id, link), std::runtime_error);
+            }
+            QVERIFY(QDir().mkdir(records + "/subdir"));
+            QVERIFY_EXCEPTION_THROWN(reader.exportGpx(id, records + "/subdir/../tracks.sqlite3"),
+                                     std::runtime_error);
+            writer.record(demoFix(1));
+            writer.stop(2);
+        }
+        TrackStore reopened(records, false);
+        const auto output = alias + "/ride.gpx";
+        reopened.exportGpx(id, output);
+        QCOMPARE(counts(output).points, 2);
+        QVERIFY(QFile::link(output, dir.filePath("current.gpx")));
+        reopened.exportGpx(id, dir.filePath("current.gpx"));
+        QCOMPARE(counts(output).points, 2);
+    }
     void boundedLongDisplay() {
         DisplayTrail trail;
         for (int i = 0; i < 1000000; ++i) {
@@ -302,7 +349,10 @@ class TrackingTest : public QObject {
         QTRY_VERIFY(!controller.telemetry().value("error").toString().isEmpty());
         QCOMPARE(controller.telemetry().value("samples").toInt(), 0);
         QVERIFY(!controller.telemetry().value("fresh").toBool());
+        QCOMPARE(controller.telemetry().value("state").toString(), "idle");
         controller.shutdown();
+        TrackStore recovered(options.directory);
+        QVERIFY(recovered.id().isEmpty());
     }
     void socketReconnectAndRecording() {
         QTemporaryDir dir;

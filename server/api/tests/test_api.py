@@ -14,6 +14,7 @@ from psycopg.conninfo import make_conninfo
 from argos_api import devices
 from argos_api.app import InvalidRequest, RIDER_PATHS, canonical_uuid, create_app
 from argos_api.google_auth import InvalidIdentity
+from argos_api.sessions import PhoneReceipt
 from argos_api.store import Store
 
 TOKEN = "a" * 64
@@ -68,17 +69,50 @@ class BoundaryTests(unittest.TestCase):
         app = create_app(self.store, TOKEN)
         routes = {(rule.rule, method) for rule in app.url_map.iter_rules() if rule.endpoint != "static"
                   for method in rule.methods - {"HEAD", "OPTIONS"}}
-        self.assertEqual(routes, {
-            ("/health", "GET"), ("/v1/session", "GET"), ("/v1/session", "POST"),
-            ("/v1/session/points", "POST"), ("/v1/environment/latest", "GET"),
-            ("/v1/session/narration", "POST"),
-            ("/v1/commentary", "POST"), ("/v1/team", "GET"), ("/v1/history", "GET"),
-            ("/v1/history/<session_id>/points", "GET"), ("/v1/gps/latest", "GET")})
-        # Every rider path of the access table is a real route, and the rest need the token.
+        spec = json.loads((Path(__file__).resolve().parents[1] / 'openapi.json').read_text())
+        documented = set()
+        for path, operations in spec['paths'].items():
+            for method, operation in operations.items():
+                if method in ('parameters', 'head'):
+                    continue
+                documented.add((path.replace('{session_id}', '<session_id>'), method.upper()))
+                security = operation.get('security', spec['security'])
+                if path == '/health':
+                    expected = []
+                elif path == '/v1/ride':
+                    expected = [{'webRideToken': []}]
+                elif path in RIDER_PATHS or path.startswith('/v1/history/'):
+                    expected = [{'googleIDToken': []}]
+                else:
+                    expected = [{'bearerAuth': []}]
+                self.assertEqual(security, expected, (path, method))
+        self.assertEqual(routes, documented)
+        # Catch additional routes even if the documentation changes at the same time.
         paths = {rule for rule, _ in routes}
         self.assertLessEqual(set(RIDER_PATHS), paths)
         self.assertEqual(paths - set(RIDER_PATHS),
-                         {"/health", "/v1/gps/latest", "/v1/history/<session_id>/points"})
+                         {"/health", "/v1/gps/latest", "/v1/history/<session_id>/points",
+                          "/v1/history/points", "/v1/route",
+                          "/v1/ride", "/v1/sensors"})
+
+    def test_bicycle_route_only_uses_the_reader_and_does_not_leak_engine_errors(self):
+        from argos_api import routing
+        with patch.object(routing, 'bicycle_route') as route:
+            for headers in ({}, {'Authorization': 'Bearer google-token'}):
+                self.assertEqual(self.client.get('/v1/route', headers=headers).status_code, 401)
+            self.assertEqual(self.client.post('/v1/route', headers=AUTH).status_code, 405)
+            route.assert_not_called()
+            for exc, status in ((routing.InvalidCoordinates, 400), (routing.NoRoute, 422),
+                                (routing.RoutingUnavailable, 503)):
+                route.side_effect = exc('private engine detail')
+                response = self.client.get('/v1/route', headers=AUTH)
+                self.assertEqual(response.status_code, status, response.text)
+                self.assertNotIn('private engine detail', response.text)
+                self.assertEqual(response.headers['Cache-Control'], 'no-store')
+            route.side_effect = None
+            route.return_value = {'profile': 'bicycle', 'source': 'mac-osrm'}
+            self.assertEqual(self.client.get('/v1/route', headers=AUTH).json, route.return_value)
+        self.assertEqual(self.store.method_calls, [])
 
     def test_each_path_accepts_only_its_own_credential(self):
         identity = Mock()
@@ -89,7 +123,8 @@ class BoundaryTests(unittest.TestCase):
         client = create_app(self.store, TOKEN, identity).test_client()
         google = {"Authorization": "Bearer google-token"}
         rider_paths = ("/v1/session", "/v1/session/points", "/v1/session/narration", "/v1/commentary", "/v1/team", "/v1/environment/latest",
-                       "/v1/history", "/v1/history/x/points", "/v1/history/unknown/deeper/path")
+                       "/v1/history", "/v1/history/x/points", "/v1/history/unknown/deeper/path",
+                       "/v1/session/sensors")
         for path in rider_paths:
             for headers in ({}, AUTH, {"Authorization": "google-token"}):
                 response = client.get(path, headers=headers)
@@ -152,6 +187,8 @@ class BoundaryTests(unittest.TestCase):
         for device, status in (("pi2305", 200), ("pi2304", 403), ("pi0805", 403)):
             self.store.rider_for_email.return_value = {"user_id": 2, "userpi": device}
             self.assertEqual(client.get("/v1/environment/latest", headers=google).status_code, status)
+        self.store.rider_for_email.return_value = {"user_id": 3, "userpi": None}
+        self.assertEqual(client.get("/v1/environment/latest", headers=google).status_code, 403)
 
     def test_health_probes_only_base_tables(self):
         conn = Mock()
@@ -192,7 +229,7 @@ class BoundaryTests(unittest.TestCase):
         now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
         points = [{"t_ms": now_ms - offset, "lat": 37.5, "lon": 126.9 + offset / 1e6, "accuracy_m": 5,
                    "speed_mps": 5} for offset in (2000, 0, 1000)]
-        with patch("argos_api.app.Sessions.add_phone_points", return_value=3):
+        with patch("argos_api.app.Sessions.add_phone_points", return_value=PhoneReceipt(3)):
             self.assertEqual(client.post("/v1/session/points", headers={"Authorization": "Bearer google-token"},
                                          json={"points": points}).json, {"stored": 3})
         (user_id, session_id, row), _ = feed.publish.call_args
@@ -210,6 +247,20 @@ class BoundaryTests(unittest.TestCase):
                                          json={"points": points}).status_code, 404)
         feed.publish.assert_not_called()
 
+    def test_phone_feed_uses_the_last_fix_at_a_tied_time_and_skips_clock_outliers(self):
+        identity, feed = Mock(), Mock()
+        identity.verify.return_value = "rider@example.com"
+        self.store.rider_for_email.return_value = {"user_id": 2, "userpi": "pi2305"}
+        client = create_app(self.store, TOKEN, identity, feed).test_client()
+        now = int(datetime.now(timezone.utc).timestamp() * 1000)
+        points = [dict(t_ms=now + delta, lat=lat, lon=126, accuracy_m=4)
+                  for lat, delta in ((37, -1000), (38, -1000), (39, 60000))]
+        with patch("argos_api.app.Sessions.add_phone_points", return_value=PhoneReceipt(3)):
+            response = client.post("/v1/session/points", headers={"Authorization": "Bearer google-token"},
+                                   json={"points": points})
+        self.assertEqual(response.json, {"stored": 3})
+        self.assertEqual(feed.publish.call_args.args[2][1], 38)
+
     def test_phone_points_are_validated_before_storage(self):
         identity = Mock()
         identity.verify.return_value = "rider@example.com"
@@ -226,7 +277,7 @@ class BoundaryTests(unittest.TestCase):
                        [{**good, "accuracy_m": -1}], [{k: v for k, v in good.items() if k != "accuracy_m"}],
                        [{**good, "t_ms": now_ms + 600000}], [{**good, "t_ms": now_ms - 8 * 86400000}],
                        [{**good, "t_ms": 1.5}], [{**good, "speed_mps": -1}], [{**good, "course_deg": 361}],
-                       [{**good, "lat": float("nan")}], [{**good, "extra": 1}]):
+                       [{**good, "lat": float("nan")}], [{**good, "lat": 10**400}], [{**good, "extra": 1}]):
             self.assertEqual(post(points).status_code, 400, points)
         self.assertEqual(post([good], session_id="not-a-uuid").status_code, 400)
         self.assertEqual(post([good], other=1).status_code, 400)
@@ -234,7 +285,10 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual(self.client.post("/v1/session/points", headers=AUTH, json={}).status_code, 503)
         # 200 points with every field fit the per-route body limit.
         full = {**good, "altitude_m": 12.5, "speed_mps": 6.25, "course_deg": 271.5, "lat": 37.123456, "lon": 126.123456}
-        self.assertNotEqual(post([full] * 200).status_code, 413)
+        with patch("argos_api.app.Sessions.add_phone_points", return_value=PhoneReceipt(200)) as write:
+            response = post([full] * 200)
+        self.assertEqual((response.status_code, response.json), (200, {"stored": 200}))
+        self.assertEqual(len(write.call_args.args[2]), 200)
 
     def test_query_validation(self):
         for query in ("user_id=1&limit=1", "user_id=1&user_id=2", "surprise=1", "user_id=x", ""):
@@ -374,6 +428,16 @@ class DatabaseTests(unittest.TestCase):
         self.assertFalse(empty['has_fix'])
         self.assertTrue(empty['stale'])
         self.assertEqual(self.client.get('/v1/gps/latest?user_id=2147483647', headers=AUTH).status_code, 404)
+
+    def test_latest_preserves_coordinates_but_respects_a_receiver_reporting_no_fix(self):
+        with psycopg.connect(self.dsn) as conn:
+            conn.execute("INSERT INTO app.users(user_id,username) VALUES (105,'no-fix')")
+            conn.execute("""INSERT INTO app.gps_points
+                (user_id,source_session_id,point_time,is_raw,lat,lon,satellites_used,fix_quality)
+                VALUES (105,'no-fix',now(),true,37,127,2,0)""")
+        result = self.get('/v1/gps/latest', user_id=105)
+        self.assertEqual(result['point']['latitude_deg'], 37)
+        self.assertFalse(result['has_fix'])
 
 
 if __name__ == "__main__":

@@ -14,17 +14,19 @@ WHERE = {'ahead': '앞쪽', 'behind': '뒤쪽', 'beside': '옆쪽', 'N': '북쪽
 def offset_m(a, b):
     """East and north metres from a to b; flat-earth is fine at riding distances."""
     north = (b['lat'] - a['lat']) * 110540
-    east = (b['lon'] - a['lon']) * 111320 * math.cos(math.radians(a['lat']))
+    east = math.remainder(b['lon'] - a['lon'], 360) * 111320 * math.cos(math.radians(a['lat']))
     return east, north
 
 
-def at(rows, time):
-    """Newest fix at or before `time`; rows are oldest first."""
-    found = None
-    for row in rows:
-        if row['t'] <= time:
-            found = row
-    return found
+def at(rows, time, source=None):
+    """Compare movement only within one receiver stream, including its boot ID."""
+    for row in reversed(rows):
+        if row['t'] > time:
+            continue
+        if source is None or (row.get('device') == source.get('device')
+                              and row.get('source_session_id') == source.get('source_session_id')):
+            return row
+    return None
 
 
 def speed(now, before):
@@ -41,7 +43,7 @@ def facts(mine, theirs, now, uwb_m=None):
     if not me or not other or min(me['t'], other['t']) < now - timedelta(seconds=FRESH_SECONDS):
         return None
     earlier = now - timedelta(seconds=HEADING_SECONDS)
-    me_before, other_before = at(mine, earlier), at(theirs, earlier)
+    me_before, other_before = at(mine, earlier, me), at(theirs, earlier, other)
     east, north = offset_m(me, other)
     gap = math.hypot(east, north)
     # While the caller is moving the other rider is ahead or behind; otherwise a compass side.

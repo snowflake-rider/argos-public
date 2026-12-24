@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var tracker: PiRideTracker
     @ObservedObject var team: TeamModel
+    @ObservedObject var webSensors: WebSensorSharing
     let onSignOut: () -> Void
 
     private var rideInProgress: Bool {
@@ -19,10 +20,25 @@ struct SettingsView: View {
                     .disabled(PiSimulation.configuration != nil)
                     #endif
 
+                Section {
+                    Toggle("Share live sensors", isOn: $webSensors.isEnabled)
+                        .disabled(!webSensors.isEnabled && webSensors.device(for: tracker.address) == nil)
+                        .accessibilityIdentifier("shareWebSensors")
+                } header: {
+                    Text("Web dashboard")
+                } footer: {
+                    if webSensors.device(for: tracker.address) == nil {
+                        Text("Sharing requires this account’s own Pi and a real iPhone.")
+                    } else {
+                        Text("Share UWB distance, rear radar target count and LoRa status while Argos is active, even outside a ride. This setting is saved for your Google account on this iPhone.")
+                    }
+                }
+
                 RiderVoiceSettings()
 
                 Section {
                     Button("Sign out", role: .destructive) {
+                        webSensors.stop()
                         tracker.shutDown()
                         onSignOut()
                     }

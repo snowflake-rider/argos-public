@@ -55,3 +55,16 @@ test("rejects empty, degenerate or under-budget geometry", () => {
     ),
   );
 });
+
+test("the offline command reads the canonical synthetic fixture without the retired Pi database", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const script = fileURLToPath(new URL("../make-gps-fixture.mjs", import.meta.url));
+  const read = (...args) => JSON.parse(execFileSync(process.execPath, [script, ...args], {encoding: "utf8"}));
+  const fixture = read("--from-json");
+  assert.equal(fixture.points, 100);
+  assert.equal(fixture.valid_gapped, 90);
+  assert.equal(fixture.synthetic, true);
+  assert.match(fixture.fixture, /devices\/pi\/src\/fixtures\/ilsan-100\.json$/);
+  assert.deepEqual(read("pi0805", "--from-json"), fixture);
+});

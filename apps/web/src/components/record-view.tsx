@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import {
   CircleDot,
   LocateFixed,
+  Pause,
   Satellite,
   Square,
   Route,
@@ -37,6 +38,7 @@ import "leaflet/dist/leaflet.css"
 
 type Props = {
   riderName: string
+  showTrail: boolean
   live: ReturnType<typeof useLiveGps>
   recording: ReturnType<typeof useRide>
   uwb: Sensor | null
@@ -107,6 +109,7 @@ function RecordMapBehavior({
 
 export default function RecordView({
   riderName,
+  showTrail,
   live,
   recording,
   uwb,
@@ -116,19 +119,29 @@ export default function RecordView({
   const [fitVersion, setFitVersion] = useState(0)
   const [focus, setFocus] = useState<LivePoint[] | null>(null)
   const active = recording.ride?.status === "recording"
-  const [clock, setClock] = useState(Date.now)
-  useEffect(() => {
-    const timer = window.setInterval(() => setClock(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
-  const seconds = recording.ride
-    ? active
-      ? Math.max(
-          recording.ride.elapsed_s,
-          (clock - recording.ride.started_at_ms) / 1000
-        )
-      : recording.ride.elapsed_s
-    : 0
+  const paused = recording.ride?.status === "paused"
+  const canFinish = active || paused
+  const unavailable = !recording.ready && Boolean(recording.error)
+  // Only the Mac knows how much time was spent paused on the iPhone.
+  const seconds = recording.ride?.elapsed_s ?? 0
+  let title = "Ready to ride?"
+  let description = "Press Start. Your Pi supplies the points as you ride."
+  if (unavailable) {
+    title = "Recording unavailable"
+    description = recording.error
+  } else if (paused) {
+    title = "Ride paused"
+    description = "Resume on your iPhone, or finish and save here."
+  } else if (active) {
+    title = "Recording your ride"
+    description =
+      live.status === "live"
+        ? "Capturing Pi GPS. The road path updates as estimates arrive."
+        : "Waiting for the next GPS point."
+  } else if (recording.ride) {
+    title = "Ride saved"
+    description = "Saved on your Mac. Start a new ride whenever you’re ready."
+  }
   return (
     <main
       className="route-explorer record-explorer"
@@ -157,7 +170,7 @@ export default function RecordView({
               stopFollowing={() => setFollowing(false)}
               fitVersion={fitVersion}
             />
-            <TrailLayer trail={recording.trail} />
+            {showTrail && <TrailLayer trail={recording.trail} />}
             <LiveMarker point={live.point} name={riderName} />
             <TeammateMarker member={teammate} direction="right" />
           </MapContainer>
@@ -214,7 +227,11 @@ export default function RecordView({
             <Button
               variant="map"
               size="map-icon"
-              disabled={!recording.trail.raw.length}
+              disabled={
+                !recording.ready ||
+                recording.loadingTrail ||
+                !recording.trail.raw.length
+              }
               aria-label="Fit recorded ride"
               onClick={() => {
                 setFollowing(false)
@@ -228,32 +245,26 @@ export default function RecordView({
           <Card className="record-control">
             <CardHeader>
               <div className="record-heading">
-                <CardTitle id="record-title">
-                  {active
-                    ? "Recording your ride"
-                    : recording.ride
-                      ? "Ride saved"
-                      : "Ready to ride?"}
-                </CardTitle>
-                {active && (
+                <CardTitle id="record-title">{title}</CardTitle>
+                {canFinish && !unavailable && (
                   <Badge variant="secondary">
-                    <CircleDot data-icon="inline-start" />
-                    REC
+                    {paused ? (
+                      <Pause data-icon="inline-start" />
+                    ) : (
+                      <CircleDot data-icon="inline-start" />
+                    )}
+                    {paused ? "Paused" : "REC"}
                   </Badge>
                 )}
               </div>
-              <CardDescription>
-                {active
-                  ? live.status === "live"
-                    ? "Capturing Pi GPS. The road path updates as estimates arrive."
-                    : "Waiting for GPS. Valid points will appear automatically."
-                  : recording.ride
-                    ? "Saved on your Mac. Start a new ride whenever you’re ready."
-                    : "Press Start. Your Pi supplies the points as you ride."}
+              <CardDescription role="status">
+                {recording.loadingTrail && !unavailable
+                  ? "Loading ride points…"
+                  : description}
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              <dl className="record-metrics">
+            <CardContent hidden={unavailable}>
+              <dl className="record-metrics" aria-busy={recording.loadingTrail}>
                 <div>
                   <dt>Time</dt>
                   <dd>{elapsedText(seconds)}</dd>
@@ -267,23 +278,23 @@ export default function RecordView({
                   <dd>{recording.trail.matched.length}</dd>
                 </div>
               </dl>
-              {recording.error && (
+              {!unavailable && recording.error && (
                 <Alert variant="destructive">
                   <AlertTitle>Recording connection</AlertTitle>
                   <AlertDescription>{recording.error}</AlertDescription>
                 </Alert>
               )}
             </CardContent>
-            <CardFooter>
+            <CardFooter hidden={unavailable}>
               <Button
                 size="map"
                 className="w-full"
                 disabled={recording.busy || !recording.ready}
                 onClick={() =>
-                  void (active ? recording.stop() : recording.start())
+                  void (canFinish ? recording.stop() : recording.start())
                 }
               >
-                {active ? (
+                {canFinish ? (
                   <Square data-icon="inline-start" />
                 ) : (
                   <CircleDot data-icon="inline-start" />
@@ -292,9 +303,11 @@ export default function RecordView({
                   ? "Saving…"
                   : !recording.ready
                     ? "Connecting…"
-                    : active
-                      ? "Stop & save"
-                      : "Start recording"}
+                    : paused
+                      ? "Finish & save"
+                      : active
+                        ? "Stop & save"
+                        : "Start recording"}
               </Button>
             </CardFooter>
           </Card>

@@ -32,9 +32,12 @@ class FirmwareTests(unittest.TestCase):
         class Provider:
             def reverse(self, latitude, longitude):
                 return pb.OK, naver_payload()
+        # Take the reference time after both simulated GPS receipts.
+        samples = [gps(user) for user in (1, 2)]
         now = datetime.now(timezone.utc)
-        locations = [enrich(location_from_gps(user, gps(user, timestamp=now.isoformat()), now), Provider())
-                     for user in (1, 2)]
+        locations = [enrich(location_from_gps(sample["user_id"], sample, now), Provider())
+                     for sample in samples]
+        self.assertEqual([item.state for item in locations], [pb.LIVE, pb.LIVE])
         self.packet = pb.LocationResponse(schema_version=1, generated_at=now.isoformat(),
                                            locations=locations, poll_after_ms=10000)
 

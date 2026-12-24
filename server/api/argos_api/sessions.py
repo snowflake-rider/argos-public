@@ -1,18 +1,45 @@
-"""Rides controlled by the iOS app: Start, Pause, Resume, Finish, and phone GPS.
+"""Shared iOS and web ride controls and iPhone GPS uploads.
 
 A ride is one row of app.sessions. The Pis keep collecting whatever the ride
-state is; after every change the rider's samples are re-linked to the ride
-that contains their time.
+state is. Each change revisits samples whose ride membership may have changed.
 """
+from datetime import datetime, timedelta, timezone
+from typing import NamedTuple
+
+from psycopg.types.json import Jsonb
+
 from .devices import PHONE_DEVICE_BY_PI
 
 
 # The state each command leads to.
 TARGET_STATUS = {'pause': 'paused', 'resume': 'recording', 'finish': 'finished'}
+PHONE_BACKLOG = timedelta(days=7)
+PHONE_LEAD = timedelta(minutes=2)
 
 
 class SessionConflict(ValueError):
     """The command does not fit the ride's current state (HTTP 409)."""
+
+
+class PhoneReceipt(NamedTuple):
+    stored: int
+    replayed: bool = False
+
+
+def phone_times_valid(rows, now):
+    return all(-PHONE_BACKLOG <= row[0] - now <= PHONE_LEAD for row in rows)
+
+
+class PhoneTimeRangeError(ValueError):
+    """The batch has no stored receipt and cannot be inserted as submitted."""
+
+    def __init__(self, now):
+        super().__init__('Point time out of range.')
+        elapsed = now - datetime(1970, 1, 1, tzinfo=timezone.utc)
+        ms = timedelta(milliseconds=1)
+        # Round the inclusive limits inward at the phone's integer precision.
+        self.min_t_ms = -((PHONE_BACKLOG - elapsed) // ms)
+        self.max_t_ms = (elapsed + PHONE_LEAD) // ms
 
 
 def milliseconds(value):
@@ -49,43 +76,54 @@ class Sessions:
         conn.execute('SELECT pg_advisory_xact_lock(8767,%s)', (user_id,))
 
     @staticmethod
-    def _relink(conn, user_id, start):
-        """Point the rider's samples since `start` at the ride that contains their time."""
+    def _relink(conn, ride, since):
+        """Only the interval from this transition to the ride limit can change.
+
+        Already stored samples can be ahead of the server clock. Later arrivals
+        go through the insert trigger, including late uploads from before a pause.
+        """
         for table, time in [('gps_points', 'point_time'), ('telemetry', 'sample_time')]:
             conn.execute(
                 f'''UPDATE app.{table}
                     SET session_id=app.session_at(user_id,device,COALESCE({time},received_at))
-                    WHERE user_id=%s AND COALESCE({time},received_at)>=%s
+                    WHERE user_id=%s AND COALESCE({time},received_at)
+                          BETWEEN %s AND %s::timestamptz + interval '12 hours'
                       AND session_id IS DISTINCT FROM
                           app.session_at(user_id,device,COALESCE({time},received_at))''',
-                (user_id, start))
+                (ride['user_id'], since, ride['started_at']))
 
-    @staticmethod
-    def _expire(conn, user_id):
-        """Close the rider's unfinished rides that started more than 12 hours ago."""
-        rows = conn.execute(
+    def _lock_and_expire(self, conn, user_id):
+        """Use one instant for expiry and the command, after any wait for this rider."""
+        self._lock(conn, user_id)
+        stamp = conn.execute('SELECT clock_timestamp() AS stamp').fetchone()['stamp']
+        expired = conn.execute(
             '''UPDATE app.sessions
                 SET stopped_at=started_at+interval '12 hours', paused_at=NULL,
-                    pauses=CASE WHEN paused_at IS NULL THEN pauses ELSE
+                    pauses=CASE WHEN paused_at IS NULL OR paused_at>=started_at+interval '12 hours'
+                      THEN pauses ELSE
                       pauses + tstzmultirange(
                         tstzrange(paused_at,started_at+interval '12 hours','[)')) END,
                     revision=revision+1
-                WHERE user_id=%s AND stopped_at IS NULL AND started_at < now()-interval '12 hours'
-                RETURNING started_at''',
-            (user_id,)).fetchall()
-        if rows:
-            Sessions._relink(conn, user_id, min(row['started_at'] for row in rows))
+                WHERE user_id=%s AND stopped_at IS NULL AND started_at <= %s::timestamptz-interval '12 hours'
+                RETURNING user_id,started_at,stopped_at''',
+            (user_id, stamp)).fetchone()
+        if expired:
+            # session_at already capped this ride. Closing a pause at the
+            # inclusive end can only change membership at that exact instant.
+            self._relink(conn, expired, expired['stopped_at'])
+        return stamp
 
     def current(self, rider):
         """The rider's latest ride, or None. Writes: it first expires a stale ride."""
-        user = rider['user_id']
         with self.store.connection(write=True) as conn:
-            self._lock(conn, user)
-            self._expire(conn, user)
-            row = conn.execute(
-                'SELECT * FROM app.sessions WHERE user_id=%s ORDER BY started_at DESC LIMIT 1',
-                (user,)).fetchone()
-            return session_json(row)
+            return session_json(self.latest_locked(conn, rider['user_id']))
+
+    def latest_locked(self, conn, user):
+        """Keep expiry, revision and any incremental trail read in the same transaction."""
+        self._lock_and_expire(conn, user)
+        return conn.execute(
+            'SELECT * FROM app.sessions WHERE user_id=%s ORDER BY started_at DESC, session_id DESC LIMIT 1',
+            (user,)).fetchone()
 
     def active(self, rider, session_id):
         """Read one owned, unfinished ride without expiring or relinking samples.
@@ -97,11 +135,14 @@ class Sessions:
             row = conn.execute(
                 """SELECT * FROM app.sessions
                    WHERE user_id=%s AND session_id=%s AND stopped_at IS NULL
-                     AND started_at >= now()-interval '12 hours'""",
+                     AND started_at > now()-interval '12 hours' AND started_at <= now()""",
                 (rider['user_id'], session_id)).fetchone()
             return session_json(row)
 
-    def change(self, rider, action, *, request_id=None, session_id=None, revision=None):
+    def change(self, rider, action, **fields):
+        return session_json(self.change_row(rider, action, **fields))
+
+    def change_row(self, rider, action, *, request_id=None, session_id=None, revision=None):
         """Apply start, pause, resume or finish.
 
         Returns the session, or None when the session is not the rider's.
@@ -109,52 +150,57 @@ class Sessions:
         """
         user = rider['user_id']
         with self.store.connection(write=True) as conn:
-            self._lock(conn, user)
-            self._expire(conn, user)
+            stamp = self._lock_and_expire(conn, user)
             if action == 'start':
-                row = self._start(conn, user, rider['userpi'], request_id)
-            else:
-                row = conn.execute(
-                    'SELECT * FROM app.sessions WHERE user_id=%s AND session_id=%s',
-                    (user, session_id)).fetchone()
-                if row is None:
-                    return None
-                status = session_json(row)['status']
-                target = TARGET_STATUS[action]
-                # A lost reply can repeat exactly one transition. Older commands
-                # cannot pause/resume a later revision or another phone's action.
-                if row['revision'] == revision + 1 and status == target:
-                    return session_json(row)
-                if row['revision'] != revision or status == 'finished':
-                    raise SessionConflict('Session changed. Refresh before trying again.')
+                return self._start(conn, user, rider['userpi'], request_id, stamp)
+            row = conn.execute(
+                '''SELECT *, GREATEST(started_at, paused_at, upper(pauses)) AS last_change
+                   FROM app.sessions WHERE user_id=%s AND session_id=%s''',
+                (user, session_id)).fetchone()
+            if row is None:
+                return None
+            status = session_json(row)['status']
+            target = TARGET_STATUS[action]
+            # A lost reply can repeat exactly one transition. Older commands
+            # cannot pause/resume a later revision or another phone's action.
+            if row['revision'] == revision + 1 and status == target:
+                return row
+            if row['revision'] == revision and status != 'finished':
                 if status == target:
-                    return session_json(row)
-                row = self._transition(conn, action, session_id)
-            self._relink(conn, user, row['started_at'])
-            return session_json(row)
+                    return row
+                if stamp < row['last_change']:
+                    raise SessionConflict('Server clock precedes the last ride change. Try again later.')
+                row = self._transition(conn, action, session_id, stamp)
+                self._relink(conn, row, stamp)
+                return row
+        # A stale command must not roll back automatic expiry.
+        raise SessionConflict('Session changed. Refresh before trying again.')
 
-    @staticmethod
-    def _start(conn, user, device, request_id):
+    def _start(self, conn, user, device, request_id, stamp):
         """The ride this Start request created earlier, or a new one."""
         row = conn.execute(
             'SELECT * FROM app.sessions WHERE user_id=%s AND start_request_id=%s',
             (user, request_id)).fetchone()
         if row is not None:
             return row
-        unfinished = conn.execute(
-            'SELECT 1 FROM app.sessions WHERE user_id=%s AND stopped_at IS NULL',
-            (user,)).fetchone()
-        if unfinished is not None:
+        conflict = conn.execute(
+            '''SELECT stopped_at FROM app.sessions
+               WHERE user_id=%s AND (stopped_at IS NULL OR stopped_at >= %s) LIMIT 1''',
+            (user, stamp)).fetchone()
+        if conflict is not None:
+            if conflict['stopped_at'] is not None:
+                raise SessionConflict('Server clock overlaps a finished ride. Try again later.')
             raise SessionConflict('An unfinished session already exists. Refresh to continue it.')
-        return conn.execute(
-            '''INSERT INTO app.sessions(user_id,device,start_request_id)
-               VALUES (%s,%s,%s) RETURNING *''',
-            (user, device, request_id)).fetchone()
+        row = conn.execute(
+            '''INSERT INTO app.sessions(user_id,device,start_request_id,started_at)
+               VALUES (%s,%s,%s,%s) RETURNING *''',
+            (user, device, request_id, stamp)).fetchone()
+        self._relink(conn, row, stamp)
+        return row
 
     @staticmethod
-    def _transition(conn, action, session_id):
-        """Write a pause, resume or finish at the database's current time."""
-        stamp = conn.execute('SELECT clock_timestamp() AS stamp').fetchone()['stamp']
+    def _transition(conn, action, session_id, stamp):
+        """Write a pause, resume or finish at the instant checked for expiry."""
         if action == 'pause':
             return conn.execute(
                 '''UPDATE app.sessions SET paused_at=%s,revision=revision+1
@@ -177,12 +223,40 @@ class Sessions:
                WHERE session_id=%s RETURNING *''',
             (stamp, stamp, session_id)).fetchone()
 
-    def add_phone_points(self, rider, session_id, rows):
+    @staticmethod
+    def _replayed(conn, user, source, key, rows, *, include_old):
+        """Look up this explicit request ID under the same lock as the insert.
+
+        The original count and ordinal survive on every point. Retention may
+        have removed part of an upload taken outside the ride or during a pause.
+        Compare the remaining typed values, independent of JSON field order.
+        Ordinary uploads only need eight days of receipts. For an expired
+        request check all retained rows before allowing a smaller retry.
+        """
+        prior = conn.execute(
+            """SELECT source_session_id, details->'upload_index' AS i,
+                      details->'upload_size' AS n, point_time, lat, lon, altitude_m,
+                      ground_speed_kmh, course_deg, horizontal_accuracy_m
+               FROM app.gps_points
+               WHERE user_id=%s AND is_raw AND details ? 'upload_id'
+                 AND details->>'upload_id'=%s
+                 AND (%s OR received_at >= now() - interval '8 days')
+               LIMIT 201""", (user, key, include_old)).fetchall()
+        for point in prior:
+            i = point['i']
+            values = (point['point_time'], point['lat'], point['lon'], point['altitude_m'],
+                      point['ground_speed_kmh'], point['course_deg'], point['horizontal_accuracy_m'])
+            if (point['source_session_id'] != source or point['n'] != len(rows)
+                    or type(i) is not int or not 0 <= i < len(rows) or values != rows[i]):
+                raise SessionConflict('Upload key already used for a different request.')
+        return bool(prior)
+
+    def add_phone_points(self, rider, session_id, rows, *, upload_id=None):
         """Append iPhone GPS for one of the rider's own rides, or outside a ride
         when session_id is None, so the other rider still sees this one.
 
-        Returns the number of stored rows, or None when the ride is not the rider's.
-        Append-only like Pi GPS: an upload repeated after a lost reply is stored again.
+        Returns a receipt, or None when the ride is not the rider's. Only
+        explicit retries share a receipt. Equal measurements still append.
         The insert trigger links each point to the ride containing its time.
         """
         user = rider['user_id']
@@ -199,10 +273,27 @@ class Sessions:
                 pi, source = ride['device'], 'iphone-' + session_id
             # Use the owned ride's or the rider's assignment, never a caller-supplied device name.
             device = PHONE_DEVICE_BY_PI[pi]
+            # The matcher advances by point ID and receipt time. The column's
+            # default now() predates any Pi batch we waited for at the rider
+            # lock. Stamp this upload once after the lock, as Pi ingest does.
+            received = conn.execute('SELECT clock_timestamp() AS received_at').fetchone()['received_at']
+            if upload_id:
+                eligible = phone_times_valid(rows, received)
+                if self._replayed(conn, user, source, upload_id, rows, include_old=not eligible):
+                    return PhoneReceipt(len(rows), replayed=True)
+                if not eligible:
+                    raise PhoneTimeRangeError(received)
+
+            def details(index):
+                fields = {'source': 'iphone'}
+                if upload_id:
+                    fields.update(upload_id=upload_id, upload_index=index, upload_size=len(rows))
+                return Jsonb(fields)
+
             with conn.cursor() as cursor:
                 cursor.executemany(
-                    """INSERT INTO app.gps_points (source_session_id,user_id,device,is_raw,point_time,lat,lon,
+                    """INSERT INTO app.gps_points (source_session_id,user_id,device,is_raw,received_at,point_time,lat,lon,
                            altitude_m,ground_speed_kmh,course_deg,horizontal_accuracy_m,details)
-                       VALUES (%s,%s,%s,true,%s,%s,%s,%s,%s,%s,%s,'{"source":"iphone"}')""",
-                    [(source, user, device, *row) for row in rows])
-            return len(rows)
+                       VALUES (%s,%s,%s,true,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    [(source, user, device, received, *row, details(i)) for i, row in enumerate(rows)])
+            return PhoneReceipt(len(rows))

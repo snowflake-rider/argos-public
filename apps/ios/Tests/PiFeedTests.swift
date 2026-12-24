@@ -88,6 +88,36 @@ final class PiFeedTests: XCTestCase {
         XCTAssertEqual(state.latest["uwb"]?.body["distance_m"] as? Double, 1)
         XCTAssertTrue(try accept(1, session: "b", distance: 2))
         XCTAssertEqual(state.latest["uwb"]?.body["distance_m"] as? Double, 2)
+        XCTAssertFalse(try accept(6, session: "a", distance: 99), "Delayed packet from before the restart")
+        XCTAssertEqual(state.session, "b")
+        XCTAssertEqual(state.latest["uwb"]?.body["distance_m"] as? Double, 2)
+    }
+
+    func testAClockCorrectionCannotLeaveAnOldSensorInChargeOfNewReadings() throws {
+        var feed = PiFeedState()
+        let ahead = sent + 3_600_000
+        let old = try datagram("uwb", seq: 1, sentAt: ahead, body: [
+            "distance_m": 44, "peer_address": "AA02", "received_at_ms": ahead - 100])
+        feed.accept(try XCTUnwrap(PiDatagram.decode(old, receivedAt: now)))
+        let model = TelemetryModel()
+        model.receive(feed)
+        let corrected = now.addingTimeInterval(1)
+        let gps = try datagram("gps", seq: 3, sentAt: sent + 1000, body: [
+            "fix_valid": true, "latitude": 37, "longitude": 127, "received_at_ms": sent + 800])
+        feed.accept(try XCTUnwrap(PiDatagram.decode(gps, receivedAt: corrected)))
+        model.receive(feed)
+        XCTAssertEqual(feed.newest?.seq, 3)
+        XCTAssertEqual(model.row(for: .gps, at: corrected).dataState, "Live")
+        XCTAssertNil(feed.reading(.uwb))
+        let delayed = try datagram("uwb", seq: 2, sentAt: ahead + 10, body: [
+            "distance_m": 45, "peer_address": "AA02", "received_at_ms": ahead])
+        XCTAssertFalse(feed.accept(try XCTUnwrap(PiDatagram.decode(delayed, receivedAt: corrected))))
+        let fresh = try datagram("uwb", seq: 4, sentAt: sent + 1000, body: [
+            "distance_m": 2, "peer_address": "AA02", "received_at_ms": sent + 900])
+        feed.accept(try XCTUnwrap(PiDatagram.decode(fresh, receivedAt: corrected)))
+        model.receive(feed)
+        XCTAssertEqual(model.row(for: .uwb, at: corrected).value, "2.00 m")
+        XCTAssertEqual(model.row(for: .uwb, at: corrected).dataState, "Live")
     }
 
     func testRadarBodyDecodesAndAgesFromArrival() throws {

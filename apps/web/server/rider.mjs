@@ -1,67 +1,85 @@
 import express from "express"
 import { isSignedIn, readSession } from "./session.mjs"
-import { liveResult } from "./live-gps.mjs"
+import { createLiveGps, registeredRider } from "./live-gps.mjs"
+import { apiEndpoint, boundedJson } from "./upstream.mjs"
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const uuid = (s) => typeof s === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s)
+const revision = (n) => Number.isInteger(n) && n >= 0 && n <= 2147483647
+const cursor = (s) => typeof s === "string" && /^[A-Za-z0-9_-]{1,4608}$/.test(s)
 const coordinate = (p) => p && Number.isFinite(p.lat) && Math.abs(p.lat) <= 90 &&
   Number.isFinite(p.lng) && Math.abs(p.lng) <= 180 && Number.isFinite(p.recorded_at_ms) && p.recorded_at_ms > 0
-const short = (s) => typeof s === "string" && s.length > 0 && s.length <= 512
-const teammates = {
-  "rider1@example.com": { rider_id: 1, name: "KHS", device: "pi0805" },
-  "rider2@example.com": { rider_id: 2, name: "LJH", device: "pi2304" },
+const short = (s) => typeof s === "string" && s.length <= 512 && s.trim().length > 0
+const validToken = (s) => typeof s === "string" && /^[!-~]{32,}$/.test(s)
+
+function rideCommand(body) {
+  if (!uuid(body?.id)) return null
+  const fields = Object.keys(body).length
+  if (body.action === "start" && fields === 2)
+    return { action: "start", id: body.id }
+  if (body.action === "stop" && fields === 3 && revision(body.revision))
+    return { action: "stop", id: body.id, revision: body.revision }
+  return null
 }
 
-function teamResult(data, email) {
-  const self = teammates[email]
-  const partner = Object.values(teammates).find((member) => member.rider_id !== self?.rider_id)
-  const sameMember = (actual, expected) => actual?.rider_id === expected?.rider_id &&
-    actual?.name === expected?.name && actual?.device === expected?.device
-  if (!self || data?.team?.id !== "argos-duo" || data.team.name !== "Argos Team" ||
-      !sameMember(data.self, self) || !Array.isArray(data.members) || data.members.length !== 1 ||
-      !sameMember(data.members[0], partner)) throw new Error("Invalid team")
-  const gps = data.members[0].gps === null ? null : liveResult(data.members[0].gps)
-  if (gps && (gps.rider_id !== partner.rider_id || gps.device !== partner.device))
-    throw new Error("Invalid teammate GPS")
-  return { team: { id: "argos-duo", name: "Argos Team" }, self: { ...self },
-    members: [{ ...partner, gps }] }
-}
-
-function rideResult(ride) {
+function rideResult(ride, profile, readOnly) {
   if (ride === null) return null
-  if (!uuid.test(ride?.id) || !["pi0805", "pi2304"].includes(ride.device) ||
-      !["recording", "saved"].includes(ride.status) || !Number.isFinite(ride.started_at_ms) ||
-      ride.started_at_ms <= 0 || !Number.isFinite(ride.elapsed_s) || ride.elapsed_s < 0 ||
-      (ride.status === "recording" ? ride.stopped_at_ms !== null :
-        !Number.isFinite(ride.stopped_at_ms) || ride.stopped_at_ms < ride.started_at_ms)) throw new Error("Invalid ride")
-  return { id: ride.id, device: ride.device, status: ride.status, started_at_ms: ride.started_at_ms,
-    stopped_at_ms: ride.stopped_at_ms, elapsed_s: ride.elapsed_s }
+  const saved = ride?.status === "saved"
+  const historical = saved && readOnly
+  const retired = historical && profile.rider_id === 2 && ride.device === "pi2304"
+  if (!(historical ? short(ride.id) : uuid(ride?.id)) || (ride.device !== profile.device && !retired) ||
+      !["recording", "paused", "saved"].includes(ride.status) || !revision(ride.revision) ||
+      !Number.isFinite(ride.started_at_ms) || ride.started_at_ms <= 0 ||
+      !Number.isFinite(ride.elapsed_s) || ride.elapsed_s < 0 ||
+      (saved ? !Number.isFinite(ride.stopped_at_ms) || ride.stopped_at_ms < ride.started_at_ms :
+        ride.stopped_at_ms !== null)) throw new Error("Invalid ride")
+  return { id: ride.id, device: ride.device, status: ride.status, revision: ride.revision,
+    started_at_ms: ride.started_at_ms, stopped_at_ms: ride.stopped_at_ms, elapsed_s: ride.elapsed_s }
 }
 
-function sanitize(data, resource, method, email) {
-  if (resource === "team") return teamResult(data, email)
-  if (resource === "sensors") {
-    if (!["pi0805", "pi2304"].includes(data?.device) || !Array.isArray(data.sensors) || data.sensors.length !== 4 ||
-        (data.observed_at_ms !== null && !Number.isFinite(data.observed_at_ms))) throw new Error("Invalid sensors")
-    const seen = new Set()
-    const sensors = data.sensors.map((s) => {
-      if (!["gps", "uwb", "radar", "lora"].includes(s.id) || seen.has(s.id) || typeof s.available !== "boolean" ||
-          !short(s.name) || !short(s.status) || !Number.isFinite(s.stale_after_ms) || s.stale_after_ms <= 0 ||
-          (s.age_ms !== null && (!Number.isFinite(s.age_ms) || s.age_ms < 0)) ||
-          (s.value !== null && (!Number.isFinite(s.value) || s.value < 0)) ||
-          (s.unit !== null && !["m", "satellites", "targets"].includes(s.unit)) ||
-          (!s.available && s.value !== null) ||
-          (s.available && (s.age_ms === null || s.age_ms >= s.stale_after_ms))) throw new Error("Invalid sensor")
-      seen.add(s.id)
-      return { id: s.id, name: s.name, available: s.available, status: s.status, value: s.value,
-        unit: s.unit, age_ms: s.age_ms, stale_after_ms: s.stale_after_ms }
-    })
-    return { device: data.device, observed_at_ms: data.observed_at_ms, sensors }
+const sensorLimits = {
+  gps: { unit: "satellites", maxAge: 5000, maxValue: Number.MAX_SAFE_INTEGER },
+  uwb: { unit: "m", maxAge: 8000, maxValue: 500 },
+  radar: { unit: "targets", maxAge: 2000, maxValue: 10 },
+  lora: { unit: null, maxAge: 15000 },
+}
+
+function sensorResult(data) {
+  if (!Array.isArray(data.sensors) || data.sensors.length !== 4 ||
+      (data.observed_at_ms != null && !Number.isFinite(data.observed_at_ms))) throw new Error("Invalid sensors")
+  const seen = new Set()
+  const sensors = data.sensors.map((s) => {
+    if (typeof s.id !== "string" || !Object.hasOwn(sensorLimits, s.id) || seen.has(s.id))
+      throw new Error("Unknown or repeated sensor")
+    const { unit, maxAge, maxValue } = sensorLimits[s.id]
+    if (typeof s.available !== "boolean" || !short(s.name) || !short(s.status) ||
+        !Number.isFinite(s.stale_after_ms) || s.stale_after_ms <= 0 || s.stale_after_ms > maxAge ||
+        (s.age_ms !== null && (!Number.isFinite(s.age_ms) || s.age_ms < 0)) ||
+        (s.available && (s.age_ms === null || s.age_ms >= s.stale_after_ms)) ||
+        (s.unit !== null && s.unit !== unit)) throw new Error("Invalid sensor")
+    if (s.available && unit !== null) {
+      if (s.unit !== unit || !Number.isFinite(s.value) || s.value < 0 || s.value > maxValue ||
+          (unit !== "m" && !Number.isSafeInteger(s.value))) throw new Error("Invalid reading")
+    } else if (s.value !== null) throw new Error("Unexpected reading")
+    seen.add(s.id)
+    return { id: s.id, name: s.name, available: s.available, status: s.status, value: s.value,
+      unit: s.unit, age_ms: s.age_ms, stale_after_ms: s.stale_after_ms }
+  })
+  return { device: data.device, observed_at_ms: data.observed_at_ms ?? null, sensors }
+}
+
+function sanitize(data, resource, profile, command) {
+  if (data?.device !== profile.device) throw new Error("Wrong assigned Pi")
+  if (resource === "sensors") return sensorResult(data)
+  const ride = rideResult(data.ride, profile, !command)
+  if (command) {
+    if (!ride || (command.action === "stop" && (ride.id !== command.id || ride.status !== "saved" ||
+        ride.revision <= command.revision))) throw new Error("Invalid command result")
+    return { ride }
   }
-  const ride = rideResult(data?.ride)
-  if (method === "POST") return { ride }
   if (!Array.isArray(data.raw) || data.raw.length > 500 || !Array.isArray(data.matched) || data.matched.length > 1000 ||
-      typeof data.more !== "boolean" || typeof data.reset !== "boolean" || typeof data.cursor !== "string" ||
-      data.cursor.length > 4096 || !Number.isFinite(data.window_start_ms)) throw new Error("Invalid trail")
+      typeof data.more !== "boolean" || typeof data.reset !== "boolean" ||
+      (!(data.cursor === "" && !data.more) && !cursor(data.cursor)) || !Number.isFinite(data.window_start_ms) ||
+      (!ride && (data.more || data.raw.length || data.matched.length))) throw new Error("Invalid trail")
   const raw = data.raw.map((p) => {
     if (!coordinate(p) || !short(p.id)) throw new Error("Invalid measurement")
     return { id: p.id, lat: p.lat, lng: p.lng, recorded_at_ms: p.recorded_at_ms }
@@ -72,36 +90,22 @@ function sanitize(data, resource, method, email) {
     return { id: p.id, segment: p.segment, index: p.index, lat: p.lat, lng: p.lng,
       recorded_at_ms: p.recorded_at_ms, inferred: true }
   })
-  return { ride, raw, matched, more: data.more, reset: data.reset, cursor: data.cursor, window_start_ms: data.window_start_ms }
+  return { device: data.device, ride, raw, matched, more: data.more, reset: data.reset,
+    cursor: data.cursor, window_start_ms: data.window_start_ms }
 }
 
-async function boundedJson(response, maxBytes = 1_000_000) {
-  const reader = response.body.getReader()
-  const chunks = []
-  let bytes = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      bytes += value.byteLength
-      if (bytes > maxBytes) throw new Error("Oversized response")
-      chunks.push(value)
-    }
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"))
-  } finally { await reader.cancel() }
-}
-
-export function createRider({ resource, baseUrl, token, secret, secure = false, origins = [], request = fetch, timeoutMs = 8000 }) {
+export function createRider(options) {
+  if (options.resource === "team") return createLiveGps({ ...options, team: true })
+  const { resource, baseUrl, token, rideToken, secret, secure = false, origins = [], request = fetch, timeoutMs = 8000 } = options
+  const isRide = resource === "ride"
+  const credential = isRide ? rideToken : token
   const router = express.Router()
-  let endpoint
-  try {
-    const base = new URL(baseUrl)
-    if (base.protocol === "https:" && !base.username && !base.password && base.pathname === "/" && !base.search && !base.hash)
-      endpoint = new URL(`/v1/${resource}`, base)
-  } catch { /* Invalid configuration fails closed. */ }
-  const unavailable = (res) => res.status(503).json({ error: resource === "ride" ?
-    "Could not reach ride recording. Reconnecting…" : resource === "team" ?
-      "Team GPS unavailable. Reconnecting…" : "Sensor readings unavailable. Reconnecting…" })
+  const endpoint = apiEndpoint(baseUrl, resource)
+  const unavailable = (res) => res.status(503).json({ error: isRide ?
+    "Could not reach ride recording. Reconnecting…" : "Sensor readings unavailable. Reconnecting…" })
+  const forbidden = (res) => res.status(403).json({ error: "An active rider with an assigned Pi is required." })
+  const unconfigured = (res) => res.status(501).json({ error: isRide ?
+    "Web recording is not configured. You can still use the iOS app." : "Web sensor access is not configured." })
   router.use((_req, res, next) => {
     res.set("Cache-Control", "private, no-store").set("X-Content-Type-Options", "nosniff")
     next()
@@ -109,43 +113,57 @@ export function createRider({ resource, baseUrl, token, secret, secure = false, 
   router.use(async (req, res, next) => {
     if (typeof secret !== "string" || secret.length < 32) return unavailable(res)
     const session = await readSession(req, res, { secret, secure })
-    if (!isSignedIn(session)) return res.status(401).json({ error: "Sign in again to see your rider data." })
-    res.locals.email = session.user.email.trim().toLowerCase()
-    if (resource === "team" && !Object.hasOwn(teammates, res.locals.email))
-      return res.status(403).json({ error: "Team sharing is available to team members." })
-    if (resource === "ride" && req.method === "POST" && !origins.includes(req.get("origin")))
+    const rideWrite = isRide && req.method === "POST"
+    if (!isSignedIn(session, req, rideWrite))
+      return res.status(401).json({ error: "Sign in again to see your rider data." })
+    res.locals.rider = registeredRider(session.user.email)
+    if (!res.locals.rider) return forbidden(res)
+    if (rideWrite && !origins.includes(req.get("origin")))
       return res.status(403).json({ error: "Request origin not allowed." })
     next()
   })
   router.use(express.json({ limit: "1kb" }))
   router.all("/", async (req, res) => {
-    if (!["GET", "HEAD"].includes(req.method) && !(resource === "ride" && req.method === "POST"))
+    const post = req.method === "POST"
+    if (!["GET", "HEAD"].includes(req.method) && !(isRide && post))
       return res.status(405).json({ error: "Method not allowed." })
-    if (Object.keys(req.query).some((key) => key !== "cursor" || resource !== "ride" || req.method !== "GET") ||
-        (req.query.cursor !== undefined && (typeof req.query.cursor !== "string" || !/^[A-Za-z0-9_-]{1,4096}$/.test(req.query.cursor))))
+    if (Object.keys(req.query).some((key) => key !== "cursor" || !isRide || req.method !== "GET") ||
+        (req.query.cursor !== undefined && !cursor(req.query.cursor)))
       return res.status(400).json({ error: "Invalid request parameters." })
-    if (req.method === "POST" && (!req.body || Object.keys(req.body).length !== 2 ||
-        !["start", "stop"].includes(req.body.action) || !uuid.test(req.body.id)))
-      return res.status(400).json({ error: "Expected a start or stop action and ride id." })
-    if (!endpoint || typeof token !== "string" || token.length < 32) return unavailable(res)
+    const command = post ? rideCommand(req.body) : null
+    if (post && !command) return res.status(400).json({ error: "Invalid ride command." })
+    // Never substitute the shared reader token for the ride control credential.
+    if (isRide && (!validToken(rideToken) || rideToken === token || rideToken === secret)) return unconfigured(res)
+    if (!endpoint || !validToken(credential)) return unavailable(res)
     const url = new URL(endpoint)
     if (req.query.cursor) url.searchParams.set("cursor", req.query.cursor)
+    const { email, profile } = res.locals.rider
     try {
       const response = await request(url, {
-        method: req.method === "POST" ? "POST" : "GET", redirect: "error", cache: "no-store",
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json",
-          "X-Argos-User-Email": res.locals.email, ...(req.method === "POST" ? { "Content-Type": "application/json" } : {}) },
-        ...(req.method === "POST" ? { body: JSON.stringify({ action: req.body.action, id: req.body.id }) } : {}),
+        method: post ? "POST" : "GET", redirect: "error", cache: "no-store",
+        headers: { Authorization: `Bearer ${credential}`, Accept: "application/json",
+          "X-Argos-User-Email": email, "X-Argos-Rider-Id": String(profile.rider_id),
+          ...(post ? { "Content-Type": "application/json" } : {}) },
+        ...(post ? { body: JSON.stringify(command) } : {}),
         signal: AbortSignal.timeout(timeoutMs),
       })
       if (!response.ok) {
         await response.body?.cancel()
-        if (response.status === 403) return res.status(403).json({ error: "A registered rider with an assigned Pi is required." })
-        if (response.status === 404 && resource === "ride") return res.status(404).json({ error: "Ride not found." })
+        if (response.status === 401) return unconfigured(res)
+        if (response.status === 403) return forbidden(res)
+        if (isRide && response.status === 409)
+          return res.status(409).json({ error: "The ride changed. Refreshing your ride…" })
+        if (req.query.cursor && response.status === 400)
+          return res.status(400).json({ error: "Invalid ride cursor." })
+        if (response.status === 404 && isRide && (command?.action === "stop" || req.query.cursor))
+          return res.status(404).json({ error: "Ride not found." })
+        if ([404, 405, 501].includes(response.status))
+          return res.status(501).json({ error: isRide
+            ? "This Mac API does not support web recording. Use the iOS app to record a ride."
+            : "This Mac API does not provide sensor readings. Check the iOS app." })
         return unavailable(res)
       }
-      return res.json(sanitize(await boundedJson(response, resource === "team" ? 16_384 : 1_000_000),
-        resource, req.method, res.locals.email))
+      return res.json(sanitize(await boundedJson(response, 1_000_000), resource, profile, command))
     } catch { return unavailable(res) }
   })
   router.use((_req, res) => res.status(404).json({ error: "Not found." }))

@@ -113,12 +113,14 @@ bool GpsState::accept(const Fix &fix, qint64 wallMs, qint64 monotonicMs) {
     }
     position_ = fix;
     fresh_ = true;
-    received_ = monotonicMs;
+    // Transit consumes the fix's lifetime. A slightly fast receiver cannot
+    // extend it beyond five seconds from arrival.
+    freshUntil_ = monotonicMs + StaleMs - std::max<qint64>(0, wallMs - fix.timestamp);
     status_ = "GPS fix";
     return true;
 }
 bool GpsState::fresh(qint64 now) const {
-    return connected_ && fresh_ && received_ >= 0 && now - received_ < StaleMs;
+    return connected_ && fresh_ && now < freshUntil_;
 }
 QString GpsState::status(qint64 now) const {
     if (!connected_)
@@ -437,14 +439,24 @@ void TrackStore::exportGpx(const QString &id, const QString &path) {
     Statement check(d->db, "SELECT id FROM tracks WHERE id=?");
     check.text(1, id);
     require(sqlite3_step(check.s) == SQLITE_ROW, "Track ID not found");
-    // Do not replace the live database or its lock/WAL with an export.
-    const QString absolute = QFileInfo(path).absoluteFilePath();
+    // SQLite and Qt can use different paths to the same directory (including
+    // /var and /private/var on macOS). Check and write the same resolved file.
+    const QFileInfo destination(path);
+    QString target = destination.canonicalFilePath();
+    if (target.isEmpty()) {
+        const auto directory = destination.dir().canonicalPath();
+        require(!directory.isEmpty() && !destination.fileName().isEmpty() &&
+                    !destination.exists() && !destination.isSymbolicLink(),
+                "Cannot resolve GPX export destination");
+        target = QDir(directory).filePath(destination.fileName());
+    }
     const QString database =
-        QFileInfo(QString::fromUtf8(sqlite3_db_filename(d->db, "main"))).absoluteFilePath();
-    require(absolute != database && !absolute.startsWith(database + "-") &&
-                QFileInfo(path).fileName() != "writer.lock",
+        QFileInfo(QString::fromUtf8(sqlite3_db_filename(d->db, "main"))).canonicalFilePath();
+    require(!database.isEmpty() && target.compare(database, Qt::CaseInsensitive) != 0 &&
+                !target.startsWith(database + "-", Qt::CaseInsensitive) &&
+                QFileInfo(target).fileName().compare("writer.lock", Qt::CaseInsensitive) != 0,
             "Unsafe GPX export destination");
-    QSaveFile file(path);
+    QSaveFile file(target);
     require(file.open(QIODevice::WriteOnly), "Cannot write GPX destination");
     QXmlStreamWriter xml(&file);
     xml.setAutoFormatting(true);

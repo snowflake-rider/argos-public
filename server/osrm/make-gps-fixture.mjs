@@ -76,79 +76,95 @@ const anchors = [
   ["주제광장 (한울광장 복귀 직전)", 37.6575, 126.767],
 ];
 
-function main() {
-  const root = resolve(fileURLToPath(new URL("../../", import.meta.url)));
-  const fixturePath = resolve(root, "devices/pi/src/fixtures/ilsan-100.json");
-  const coordinates = [...anchors, anchors[0]]
-    .map((p) => `${p[2]},${p[1]}`)
-    .join(";");
-  // The engine runs only on this Mac; the Pis no longer have an OSRM tunnel.
-  const url = `http://127.0.0.1:15000/route/v1/bike/${coordinates}?overview=full&geometries=geojson&steps=true&radiuses=${Array(11).fill(100).join(";")}`;
-  const response = JSON.parse(
-    execFileSync(
-      "curl",
-      ["--silent", "--show-error", "--fail", "--max-time", "30", url],
-      { encoding: "utf8", timeout: 40000, maxBuffer: 8 * 1024 * 1024 },
-    ),
-  );
-  assert.equal(response.code, "Ok");
-  assert(response.waypoints.every((w) => w.distance < 60));
-  const route = response.routes[0];
-  assert(
-    route.legs.every((l) =>
-      l.steps.every((s) => ["cycling", "pushing bike"].includes(s.mode)),
-    ),
-  );
-  const legs = route.legs.map((l) =>
-    l.steps
-      .flatMap((s) => s.geometry.coordinates)
-      .filter((p, i, a) => !i || distance(p, a[i - 1]) > 0.001),
-  );
-  const sampled = sampleLegs(legs, 100);
-  const removed = [20, 21, 22, 48, 49, 50, 51, 74, 75, 76];
-  const epoch = Date.parse("2026-10-10T20:00:00Z");
-  const fixture = {
-    schema_version: 1,
-    synthetic: true,
-    session: "ilsan-osrm-fixture-v1",
-    description:
-      "Synthetic closed bicycle route; not a measured GPS journey. Small deterministic GPS noise added.",
-    sample_interval_ms: 20000,
-    distance_m: route.distance,
-    closed_loop: true,
-    map: JSON.parse(
-      readFileSync(resolve(root, "server/osrm/docs/map-manifest.json"), "utf8"),
-    ),
-    anchors: anchors.map(([name, latitude, longitude], i) => ({
-      name,
-      latitude,
-      longitude,
-      sample_index: sampled.anchorIndices[i],
-      snapped: response.waypoints[i].location,
-      snap_distance_m: response.waypoints[i].distance,
-    })),
-    dropped_indices: removed,
-    points: sampled.points.map(([lon, lat], i) => ({
-      index: i,
-      ts_ms: epoch + i * 20000,
-      latitude: Number((lat + Math.sin(i * 2.3) * 0.000015).toFixed(8)),
-      longitude: Number((lon + Math.cos(i * 1.7) * 0.000015).toFixed(8)),
-      reference: [lon, lat],
-    })),
-  };
-  mkdirSync(resolve(fixturePath, ".."), { recursive: true });
-  writeFileSync(fixturePath, JSON.stringify(fixture, null, 2) + "\n");
+const root = resolve(fileURLToPath(new URL("../../", import.meta.url)));
+const fixturePath = resolve(root, "devices/pi/src/fixtures/ilsan-100.json");
+
+export function loadFixture() {
+  const fixture = JSON.parse(readFileSync(fixturePath, "utf8"));
+  assert.equal(fixture.synthetic, true);
   assert.equal(fixture.points.length, 100);
-  console.log(
-    JSON.stringify(
-      {
-        fixture: fixturePath,
-        points: fixture.points.length,
-      },
-      null,
-      2,
-    ),
-  );
+  assert.equal(fixture.dropped_indices.length, 10);
+  assert(fixture.points.every((p, i) => p.index === i && p.reference.length === 2));
+  return fixture;
+}
+
+function main() {
+  // Accept the old optional Pi label without contacting a Pi.
+  const args = process.argv.slice(2);
+  if (args[0] === "pi0805") args.shift();
+  assert(args.length === 0 || (args.length === 1 && args[0] === "--from-json"),
+    "Expected --from-json or no arguments");
+  if (!args.length) {
+    const coordinates = [...anchors, anchors[0]]
+      .map((p) => `${p[2]},${p[1]}`)
+      .join(";");
+    // The engine runs only on this Mac; the Pis no longer have an OSRM tunnel.
+    const url = `http://127.0.0.1:15000/route/v1/bike/${coordinates}?overview=full&geometries=geojson&steps=true&radiuses=${Array(11).fill(100).join(";")}`;
+    const response = JSON.parse(
+      execFileSync(
+        "curl",
+        ["--silent", "--show-error", "--fail", "--max-time", "30", url],
+        { encoding: "utf8", timeout: 40000, maxBuffer: 8 * 1024 * 1024 },
+      ),
+    );
+    assert.equal(response.code, "Ok");
+    assert(response.waypoints.every((w) => w.distance < 60));
+    const route = response.routes[0];
+    assert(
+      route.legs.every((l) =>
+        l.steps.every((s) => ["cycling", "pushing bike"].includes(s.mode)),
+      ),
+    );
+    const legs = route.legs.map((l) =>
+      l.steps
+        .flatMap((s) => s.geometry.coordinates)
+        .filter((p, i, a) => !i || distance(p, a[i - 1]) > 0.001),
+    );
+    const sampled = sampleLegs(legs, 100);
+    const removed = [20, 21, 22, 48, 49, 50, 51, 74, 75, 76];
+    const epoch = Date.parse("2026-10-10T20:00:00Z");
+    const fixture = {
+      schema_version: 1,
+      synthetic: true,
+      session: "ilsan-osrm-fixture-v1",
+      description:
+        "Synthetic closed bicycle route; not a measured GPS journey. Small deterministic GPS noise added.",
+      sample_interval_ms: 20000,
+      distance_m: route.distance,
+      closed_loop: true,
+      map: JSON.parse(
+        readFileSync(
+          resolve(root, "server/osrm/docs/map-manifest.json"),
+          "utf8",
+        ),
+      ),
+      anchors: anchors.map(([name, latitude, longitude], i) => ({
+        name,
+        latitude,
+        longitude,
+        sample_index: sampled.anchorIndices[i],
+        snapped: response.waypoints[i].location,
+        snap_distance_m: response.waypoints[i].distance,
+      })),
+      dropped_indices: removed,
+      points: sampled.points.map(([lon, lat], i) => ({
+        index: i,
+        ts_ms: epoch + i * 20000,
+        latitude: Number((lat + Math.sin(i * 2.3) * 0.000015).toFixed(8)),
+        longitude: Number((lon + Math.cos(i * 1.7) * 0.000015).toFixed(8)),
+        reference: [lon, lat],
+      })),
+    };
+    mkdirSync(resolve(fixturePath, ".."), { recursive: true });
+    writeFileSync(fixturePath, JSON.stringify(fixture, null, 2) + "\n");
+  }
+  const fixture = loadFixture();
+  console.log(JSON.stringify({
+    fixture: fixturePath,
+    synthetic: true,
+    points: fixture.points.length,
+    valid_gapped: fixture.points.length - fixture.dropped_indices.length,
+  }, null, 2));
 }
 if (
   process.argv[1] &&

@@ -53,7 +53,16 @@ struct RideSessionClient: RideSessionService {
         api = MacAPI(userID: userID, info: info)
     }
 
-    private struct Envelope: Decodable { let session: ServerRideSession? }
+    private struct Envelope: Decodable {
+        let session: ServerRideSession?
+        enum CodingKeys: CodingKey { case session }
+
+        init(from decoder: Decoder) throws {
+            // Only an explicit null means the account has no ride. A missing key is a broken reply.
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            session = try fields.decode(ServerRideSession?.self, forKey: .session)
+        }
+    }
     private struct Failure: Decodable {
         struct Detail: Decodable { let message: String }
         let error: Detail

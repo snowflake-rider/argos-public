@@ -42,6 +42,24 @@ class FactsTests(unittest.TestCase):
         self.assertIsNone(commentary.facts(ride(0, 150), [fix(40, 0)], NOW))
         self.assertIsNone(commentary.facts([], ride(0, 150), NOW))
 
+    def test_heading_and_derived_speed_do_not_jump_between_receivers_or_pi_boots(self):
+        me = dict(fix(1, 0), device='pi0805', source_session_id='current')
+        other = [fix(1, 40)]
+        for device, source in [('iphone08', 'iphone'), ('pi0805', 'old')]:
+            before = dict(fix(21, -1000), device=device, source_session_id=source)
+            found = commentary.facts([before, me], other, NOW)
+            self.assertEqual(found['where'], 'N')
+            self.assertIsNone(found['my_speed_kmh'])
+        earlier = dict(fix(21, -100), device='pi0805', source_session_id='current')
+        found = commentary.facts([earlier, before, me], other, NOW)
+        self.assertEqual((found['where'], found['my_speed_kmh']), ('ahead', 18))
+
+    def test_relative_gap_across_the_date_line_uses_the_short_arc(self):
+        me = dict(fix(1, 0), lat=0, lon=179.9999)
+        other = dict(me, lon=-179.9999)
+        found = commentary.facts([me], [other], NOW)
+        self.assertEqual((found['gap_m'], found['where']), (22, 'E'))
+
 
 class RouteTests(unittest.TestCase):
     def setUp(self):
@@ -86,8 +104,21 @@ class RouteTests(unittest.TestCase):
             dict(user_id=2, username='KHS', t=None, lat=None, lon=None, speed_kmh=None)]
         self.assertEqual(self.post({}).json, {'line': None, 'facts': None})
 
+    def test_slow_team_query_cannot_freeze_the_age_or_publish_an_expired_fix(self):
+        clock = Mock(now=Mock(return_value=NOW))
+
+        def wait_for_rows(seconds):
+            clock.now.return_value = NOW + timedelta(seconds=2)
+            return [dict(fix(14, 0), user_id=2, username='KHS')]
+
+        self.store.recent_fixes.side_effect = wait_for_rows
+        with patch('argos_api.app.datetime', clock):
+            member = self.client.get('/v1/team', headers={'Authorization': 'Bearer google-token'}).json['members'][0]
+        self.assertIsNone(member['position'])
+        self.assertIsNone(member['sample_age_s'])
+
     def test_validation_and_identity(self):
-        for body in ({'uwb_m': -1}, {'uwb_m': '3'}, {'uwb_m': 501}, {'user_id': 2}, []):
+        for body in ({'uwb_m': -1}, {'uwb_m': '3'}, {'uwb_m': 501}, {'uwb_m': 10**400}, {'user_id': 2}, []):
             with self.subTest(body=body):
                 self.assertEqual(self.post(body).status_code, 400)
         self.assertEqual(self.client.get('/v1/commentary', headers={'Authorization': 'Bearer g'}).status_code, 405)

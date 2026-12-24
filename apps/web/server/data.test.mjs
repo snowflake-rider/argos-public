@@ -31,7 +31,7 @@ async function fixture(t, options = {}) {
     baseUrl: "https://api.example", token, secret,
     request: async () => {
       calls++
-      return Response.json({ users: [{ user_id: 1, username: "Private rider" }] })
+      return new Response(null, { headers: { "Content-Type": "application/json" } })
     },
     ...options,
   }).router)
@@ -87,13 +87,13 @@ test("a verified sign-in works with the data endpoint and returns only connectiv
 
 test("the upstream token is sent only to the fixed HTTPS API with a timeout and no redirects", async (t) => {
   const api = await fixture(t, { request: async (url, options) => {
-    assert.equal(url.href, "https://api.example/v1/users?limit=1")
+    assert.equal(url.href, "https://api.example/v1/gps/latest?user_id=1")
     assert.equal(options.headers.Authorization, `Bearer ${token}`)
-    assert.equal(options.method, "GET")
+    assert.equal(options.method, "HEAD")
     assert.equal(options.redirect, "error")
     assert.equal(options.cache, "no-store")
     assert.ok(options.signal instanceof AbortSignal)
-    return Response.json({ users: [] })
+    return new Response(null, { headers: { "Content-Type": "application/json; charset=utf-8" } })
   } })
   assert.equal((await api.request("/status", { cookie: await cookieFor() })).status, 200)
 })
@@ -105,6 +105,7 @@ test("missing credentials and unsafe upstream URLs fail closed", async (t) => {
     { baseUrl: undefined }, { baseUrl: "http://api.example" },
     { baseUrl: "https://user:password@api.example" },
     { baseUrl: "https://api.example/other" }, { baseUrl: "https://api.example/?destination=other" },
+    { baseUrl: "https://api.example/#fragment" },
   ]) {
     const api = await fixture(t, options)
     const response = await api.request("/status", { cookie })
@@ -119,7 +120,7 @@ test("upstream authentication failures, outages, and invalid responses reveal no
   for (const request of [
     async () => Response.json({ error: token }, { status: 401 }),
     async () => Response.json({ error: "private database diagnostic" }, { status: 503 }),
-    async () => Response.json({ unexpected: "private content" }),
+    async () => new Response(null, { status: 204 }),
     async () => new Response("not JSON"),
     async () => { throw new Error(`Network error: ${token}`) },
   ]) {

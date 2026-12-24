@@ -1,80 +1,76 @@
 import express from "express"
 import { isSignedIn, readSession } from "./session.mjs"
+import { apiEndpoint, boundedJson } from "./upstream.mjs"
 
-function endpointFor(baseUrl) {
-  try {
-    const url = new URL(baseUrl)
-    if (
-      url.protocol !== "https:" ||
-      url.username ||
-      url.password ||
-      url.pathname !== "/" ||
-      url.search ||
-      url.hash
-    )
-      return null
-    return new URL("/v1/gps/live", url)
-  } catch {
-    return null
-  }
+const riders = [
+  { email: "rider1@example.com", profile: { rider_id: 1, name: "KHS", device: "pi0805" } },
+  { email: "rider2@example.com", profile: { rider_id: 2, name: "LJH", device: "pi2305" } },
+]
+const staleAfterMs = 5000
+const maxGpsBytes = 16_384
+
+export function registeredRider(email) {
+  const normalized = email.trim().toLowerCase()
+  return riders.find((rider) => rider.email === normalized)
 }
 
-export function liveResult(data) {
-  const devices = { 1: "pi0805", 2: "pi2304" }
+function timestamp(value) {
+  if (value === null) return null
+  const ms = Date.parse(value)
+  if (typeof value !== "string" || !value.endsWith("Z") || !Number.isFinite(ms))
+    throw new Error("Invalid GPS timestamp")
+  return ms
+}
+
+export function liveResult(data, rider, now = Date.now()) {
   if (
-    !devices[data?.rider_id] ||
-    devices[data.rider_id] !== data.device ||
-    !["live", "no_fix", "stale", "waiting", "offline"].includes(data.status) ||
-    data.stale_after_ms !== 5000 ||
-    (data.received_at_ms !== null &&
-      (!Number.isFinite(data.received_at_ms) || data.received_at_ms <= 0)) ||
-    (data.age_seconds !== null &&
-      (!Number.isFinite(data.age_seconds) || data.age_seconds < 0))
+    data?.user_id !== rider.rider_id || data.device !== rider.device ||
+    typeof data.has_fix !== "boolean" || typeof data.stale !== "boolean" ||
+    (data.age_seconds !== null && !Number.isFinite(data.age_seconds))
   )
     throw new Error("Invalid GPS status")
-  let point = null
-  if (data.status === "live") {
-    const p = data.point
-    if (
-      !p ||
-      ![p.lat, p.lng, p.recorded_at_ms].every(Number.isFinite) ||
-      Math.abs(p.lat) > 90 ||
-      Math.abs(p.lng) > 180 ||
-      p.recorded_at_ms <= 0 ||
-      data.received_at_ms === null ||
-      data.age_seconds === null ||
-      data.age_seconds >= 5
-    )
-      throw new Error("Invalid GPS point")
-    point = { lat: p.lat, lng: p.lng, recorded_at_ms: p.recorded_at_ms }
-  } else if (data.point !== null) throw new Error("Unexpected GPS point")
-  return {
-    rider_id: data.rider_id,
-    device: data.device,
-    status: data.status,
-    point,
-    received_at_ms: data.received_at_ms,
-    age_seconds: data.age_seconds,
-    stale_after_ms: data.stale_after_ms,
+  const snapshot = {
+    rider_id: rider.rider_id,
+    device: rider.device,
+    status: "waiting",
+    point: null,
+    received_at_ms: null,
+    age_seconds: null,
+    stale_after_ms: staleAfterMs,
   }
-}
+  const p = data.point
+  if (p === null) {
+    if (data.has_fix || !data.stale || data.age_seconds !== null)
+      throw new Error("Invalid empty GPS report")
+    return snapshot
+  }
 
-async function boundedJson(response) {
-  const reader = response.body.getReader()
-  const chunks = []
-  let size = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      size += value.byteLength
-      if (size > 16_384) throw new Error("Oversized GPS response")
-      chunks.push(value)
-    }
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"))
-  } finally {
-    await reader.cancel()
+  const recorded = timestamp(p.recorded_at)
+  const received = timestamp(p.received_at)
+  snapshot.received_at_ms = received
+  snapshot.status = "stale"
+  if (received === null || received > now) return snapshot
+
+  // An indoor no-fix report may have only a receipt time. A position always
+  // requires both clocks, and the web window is shorter than the Mac's.
+  let age = now - received
+  if (recorded === null) {
+    if (data.has_fix || data.age_seconds !== null) return snapshot
+  } else {
+    if (recorded > now || data.age_seconds === null || data.age_seconds < 0)
+      return snapshot
+    age = Math.max(age, now - recorded, data.age_seconds * 1000)
   }
+  snapshot.age_seconds = age / 1000
+  if (age >= staleAfterMs || (data.stale && recorded !== null)) return snapshot
+  if (!data.has_fix || !Number.isInteger(p.fix_quality) || p.fix_quality < 1)
+    return { ...snapshot, status: "no_fix" }
+
+  const { latitude_deg: lat, longitude_deg: lng } = p
+  if (!Number.isFinite(lat) || Math.abs(lat) > 90 ||
+      !Number.isFinite(lng) || Math.abs(lng) > 180)
+    throw new Error("Invalid GPS point")
+  return { ...snapshot, status: "live", point: { lat, lng, recorded_at_ms: recorded } }
 }
 
 export function createLiveGps({
@@ -84,11 +80,38 @@ export function createLiveGps({
   secure = false,
   request = fetch,
   timeoutMs = 4000,
+  team = false,
 }) {
   const router = express.Router()
-  const endpoint = endpointFor(baseUrl)
+  const endpoint = apiEndpoint(baseUrl, "gps/latest")
   const unavailable = (res) =>
-    res.status(503).json({ error: "GPS feed unavailable. Reconnecting…" })
+    res.status(503).json({ error: team ? "Team GPS unavailable. Reconnecting…" : "GPS feed unavailable. Reconnecting…" })
+  const forbidden = (res) =>
+    res.status(403).json({ error: "An active rider with an assigned Pi is required." })
+
+  async function latest(rider, method, signal) {
+    const url = new URL(endpoint)
+    url.searchParams.set("user_id", rider.profile.rider_id)
+    url.searchParams.set("source", "pi")
+    const response = await request(url, {
+      method,
+      redirect: "error",
+      cache: "no-store",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        "X-Argos-User-Email": rider.email,
+      },
+      signal,
+    })
+    const ok = response.status === 200 &&
+      response.headers.get("content-type")?.split(";")[0] === "application/json"
+    if (!ok || method === "HEAD") await response.body?.cancel()
+    if (response.status === 403) return null
+    if (!ok) throw new Error("GPS unavailable")
+    return response
+  }
+
   router.use((_req, res, next) => {
     res.set("Cache-Control", "private, no-store")
     res.set("X-Content-Type-Options", "nosniff")
@@ -98,34 +121,30 @@ export function createLiveGps({
     if (typeof secret !== "string" || secret.length < 32)
       return unavailable(res)
     const session = await readSession(req, res, { secret, secure })
-    if (!isSignedIn(session))
+    if (!isSignedIn(session, req))
       return res.status(401).json({ error: "Sign in again to see live GPS." })
     if (Object.keys(req.query).length)
       return res.status(400).json({ error: "GPS uses your assigned Pi." })
+    const self = registeredRider(session.user.email)
+    if (!self) return forbidden(res)
     if (!endpoint || typeof token !== "string" || token.length < 32)
       return unavailable(res)
     try {
-      const response = await request(endpoint, {
-        method: "GET",
-        redirect: "error",
-        cache: "no-store",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/json",
-          "X-Argos-User-Email": session.user.email,
-        },
-        signal: AbortSignal.timeout(timeoutMs),
+      // The team endpoint checks the viewer first, without reading their
+      // position. Both requests share a single timeout.
+      const signal = AbortSignal.timeout(timeoutMs)
+      const viewer = await latest(self, team ? "HEAD" : "GET", signal)
+      if (!viewer) return forbidden(res)
+      if (!team) return res.json(liveResult(await boundedJson(viewer, maxGpsBytes), self.profile))
+
+      const partner = riders.find((rider) => rider !== self)
+      const response = await latest(partner, "GET", signal)
+      const gps = response ? liveResult(await boundedJson(response, maxGpsBytes), partner.profile) : null
+      return res.json({
+        team: { id: "argos-duo", name: "Argos Team" },
+        self: self.profile,
+        members: [{ ...partner.profile, gps }],
       })
-      if (!response.ok) {
-        await response.body?.cancel()
-        if (response.status === 403)
-          return res.status(403).json({
-            error:
-              "Live GPS is available to registered riders with an assigned Pi.",
-          })
-        return unavailable(res)
-      }
-      return res.json(liveResult(await boundedJson(response)))
     } catch {
       return unavailable(res)
     }

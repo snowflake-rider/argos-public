@@ -115,6 +115,7 @@ final class SimulationIntegrationTests: XCTestCase {
         try await scenario("healthy", client: client)
         model.start(configuration: client.configuration)
         try await waitUntil { model.rows(at: .now).allSatisfy { $0.dataState == "Live" } }
+        XCTAssertTrue(WebSensorSnapshot(device: Rider.simulated.pi, feed: model.feed, at: .now).isEmpty)
         try await scenario("gps-loss", client: client)
         try await waitUntil { model.row(for: .gps, at: .now).dataState == "Waiting" }
         XCTAssertEqual(model.row(for: .gps, at: .now).device, "Receiver detected")

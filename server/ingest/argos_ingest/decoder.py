@@ -2,7 +2,7 @@
 
 Nothing is invented: an optional field the Pi left out stays absent.
 """
-from datetime import date
+from datetime import datetime, timedelta, timezone
 import math
 
 from google.protobuf.message import DecodeError
@@ -25,7 +25,7 @@ def decode(payload):
     batch = GpsBatch()
     try:
         batch.ParseFromString(payload)
-    except DecodeError as exc:
+    except (DecodeError, UnicodeDecodeError) as exc:
         raise InvalidBatch("malformed protobuf") from exc
     if not batch.IsInitialized():
         missing = ", ".join(batch.FindInitializationErrors()[:10])
@@ -33,6 +33,9 @@ def decode(payload):
     if batch.schema_version != 1:
         raise InvalidBatch("unsupported schema_version; expected 1")
     session = batch.session_id
+    # Some proto2 runtimes return bytes for a malformed string field.
+    if not isinstance(session, str):
+        raise InvalidBatch("session_id must be valid UTF-8")
     if not session.strip() or "\x00" in session or len(session.encode()) > MAX_SESSION_ID_BYTES:
         raise InvalidBatch("session_id must be nonblank, NUL-free and at most 512 UTF-8 bytes")
     if batch.user_id <= 0:
@@ -58,11 +61,18 @@ def validate_point(point):
         if point.HasField(name) and not math.isfinite(getattr(point, name)):
             raise ValueError(f"{name} must be finite")
     if point.HasField("datetime_utc"):
-        dt = point.datetime_utc
-        date(dt.year, dt.month, dt.day)
-        # Preserve a leap-second reading as supplied, including its fraction.
-        if not (0 <= dt.hour < 24 and 0 <= dt.minute < 60 and 0 <= dt.second < 61):
-            raise ValueError("invalid UTC time components")
+        utc_timestamp(point.datetime_utc)
+
+
+def utc_timestamp(dt):
+    """Validate the stored timestamp, including carry from a fractional leap second."""
+    if not 0 <= dt.second < 61:
+        raise ValueError("invalid UTC second")
+    minute = datetime(dt.year, dt.month, dt.day, dt.hour, dt.minute, tzinfo=timezone.utc)
+    try:
+        return minute + timedelta(seconds=dt.second)
+    except OverflowError as exc:
+        raise ValueError("UTC timestamp out of range") from exc
 
 
 def point_values(point):

@@ -1,5 +1,6 @@
 import express from "express"
 import { isSignedIn, readSession } from "./session.mjs"
+import { apiEndpoint, boundedJson } from "./upstream.mjs"
 
 const coordinateNames = [
   "origin_lat",
@@ -9,24 +10,6 @@ const coordinateNames = [
 ]
 const unavailableMessage =
   "The routing engine is temporarily unavailable. Please try again."
-
-function endpointFor(baseUrl) {
-  try {
-    const url = new URL(baseUrl)
-    if (
-      url.protocol !== "https:" ||
-      url.username ||
-      url.password ||
-      url.pathname !== "/" ||
-      url.search ||
-      url.hash
-    )
-      return null
-    return new URL("/v1/route", url)
-  } catch {
-    return null
-  }
-}
 
 function validCoordinate(point) {
   return (
@@ -41,7 +24,7 @@ function validCoordinate(point) {
 function routeResult(result) {
   if (
     result?.profile !== "bicycle" ||
-    result.source !== "pi0805" ||
+    !["mac-osrm", "pi0805"].includes(result.source) ||
     ![result.distance_m, result.duration_s].every(
       (n) => Number.isFinite(n) && n >= 0
     ) ||
@@ -90,24 +73,6 @@ function routeResult(result) {
   }
 }
 
-async function boundedJson(response) {
-  const reader = response.body.getReader()
-  const chunks = []
-  let length = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      length += value.byteLength
-      if (length > 4_000_000) throw new Error("Oversized route")
-      chunks.push(value)
-    }
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"))
-  } finally {
-    await reader.cancel()
-  }
-}
-
 export function createRouting({
   baseUrl,
   token,
@@ -117,7 +82,7 @@ export function createRouting({
   timeoutMs = 16000,
 }) {
   const router = express.Router()
-  const endpoint = endpointFor(baseUrl)
+  const endpoint = apiEndpoint(baseUrl, "route")
   const unavailable = (res) =>
     res.status(503).json({ error: unavailableMessage })
 
@@ -130,7 +95,7 @@ export function createRouting({
     if (typeof secret !== "string" || secret.length < 32)
       return unavailable(res)
     const session = await readSession(req, res, { secret, secure })
-    if (!isSignedIn(session))
+    if (!isSignedIn(session, req))
       return res
         .status(401)
         .json({
@@ -173,6 +138,10 @@ export function createRouting({
       })
       if (!response.ok) {
         await response.body?.cancel()
+        if ([404, 405, 501].includes(response.status))
+          return res.status(501).json({
+            error: "This Mac API does not support route planning.",
+          })
         if (response.status === 422)
           return res
             .status(422)
@@ -182,7 +151,7 @@ export function createRouting({
             })
         return unavailable(res)
       }
-      return res.json(routeResult(await boundedJson(response)))
+      return res.json(routeResult(await boundedJson(response, 4_000_000)))
     } catch {
       // Never include upstream URLs, coordinates, credentials or error bodies in logs.
       console.warn("Argos route request failed")

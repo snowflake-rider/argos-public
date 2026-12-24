@@ -3,10 +3,10 @@
 **한국어** · [English](README.en.md)
 
 대한민국 자전거 경로 탐색과 맵매칭을 Mac에서 pi0805와 pi2304에 제공한다.
-`~/Dropbox/Argos/argos-osrm`에 있는 독립 OSRM 프로젝트다.
+`server/osrm`에 있는 독립 OSRM 프로젝트다.
 
 ```sh
-cd ~/Dropbox/Argos/argos-osrm
+cd server/osrm
 make up
 make status
 make verify
@@ -20,9 +20,8 @@ OSRM 엔진과 전국 그래프는 Mac에서만 돈다. 2026-10-12부터는 맵�
 접속하지 않는다.
 
 ```text
-Pi C client -> Pi localhost:15000 -> SSH/Tailscale -> Mac localhost:15000
-                                                          |
-                                                   OSRM container
+Pi와 iPhone GPS → PostgreSQL → argos-ingest → OSRM /match
+웹 경로 탐색 → Mac API /v1/route → OSRM /route
 ```
 
 컨테이너는 검증된 ARM64 OSRM v26.10.0 이미지를 대한민국 MLD 그래프와
@@ -89,8 +88,9 @@ node --test tests/fixture.test.mjs
 ```
 
 픽스처는 합성 데이터임을 표시해 두었고, 실제로 기록한 GPS 데이터는 들어 있지 않다.
-이 폴더에서 함께 만들던 SQLite 재생 입력과 비교 페이지는 2026-10-12에 없앤 Pi 쪽
-맵매처용이어서 함께 지웠다.
+기존 JSON만 검증하려면 `node make-gps-fixture.mjs --from-json`을 실행한다.
+Mac의 OSRM에서 `ARGOS_PYTHON=../ingest/.venv/bin/python node make-comparison.mjs`를 실행하면
+`validation/ilsan-gps-comparison.html`에서 정상 경로와 GPS 누락 시의 결과를 비교할 수 있다.
 
 지도 저작자 표시: OpenStreetMap contributors, ODbL 1.0. 추출은 Geofabrik.
 프로필은 자전거가 다닐 수 있는 도로, 길, 자전거를 끌고 가는 구간을 허용하고 철도·페리

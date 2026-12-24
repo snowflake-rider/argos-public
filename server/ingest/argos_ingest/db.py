@@ -19,19 +19,11 @@ def connect(dsn):
     return psycopg.connect(dsn, connect_timeout=5)
 
 
-def lock_gps_inserts(conn):
-    """Let one transaction of this service insert GPS points at a time.
+def lock_gps_write(conn, user_id):
+    """Lock GPS inserts first, then the rider, for both raw and matched points.
 
-    Raw batches and matched points then commit in point_id order, which the
-    matcher relies on when it reads new raw rows by ascending point_id.
+    The global lock keeps commits in point_id order for the matcher. The
+    rider lock serializes writes with API ride changes and phone uploads.
     """
     conn.execute("SELECT pg_advisory_xact_lock(%s, %s)", (LOCK_NAMESPACE, LOCK_GPS_INSERTS))
-
-
-def lock_user(conn, user_id):
-    """Take the per-user lock the API takes for Start, Pause, Stop and phone uploads.
-
-    A ride cannot start or stop while this user's rows are being inserted and
-    linked to the ride that contains their time.
-    """
     conn.execute("SELECT pg_advisory_xact_lock(%s, %s)", (LOCK_NAMESPACE, user_id))

@@ -6,13 +6,13 @@ import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import nats
 import psycopg
 
-from argos_ingest import decoder
-from argos_ingest.consumer import subscribe
+from argos_ingest import db, decoder
+from argos_ingest.consumer import handle, subscribe
 from argos_ingest.decoder import InvalidBatch, decode, point_values
 from argos_ingest.gps_pb2 import GpsBatch
 from argos_ingest.store import SessionConflict, UnknownUser, ingest
@@ -107,6 +107,30 @@ class DecoderTests(unittest.TestCase):
         value.ClearField("points")
         # An unknown varint field must survive storage of the original payload.
         self.assertEqual(len(decode(value.SerializeToString() + b"\xa0\x06\x01").points), 0)
+
+
+class DeliveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_invalid_session_and_timestamp_terminate_before_storage(self):
+        value = batch()
+        invalid_utf8 = value.SerializeToString().replace(b"test-", b"\xffest-", 1)
+        dt = value.points[1].datetime_utc
+        dt.year, dt.month, dt.day = 9999, 12, 31
+        dt.hour, dt.minute, dt.second = 23, 59, 60.25
+        for name, payload in (("session", invalid_utf8), ("timestamp", value.SerializeToString())):
+            with self.subTest(name=name), patch("argos_ingest.consumer.ingest") as write:
+                message = AsyncMock(data=payload)
+                with self.assertLogs("argos_ingest.consumer", level="ERROR"):
+                    await handle(message, "unused", 1)
+                message.term.assert_awaited_once()
+                write.assert_not_called()
+
+
+class LockTests(unittest.TestCase):
+    def test_gps_writes_lock_inserts_before_the_rider(self):
+        conn = Mock()
+        db.lock_gps_write(conn, 2)
+        self.assertEqual([call.args[1] for call in conn.execute.call_args_list],
+                         [(8767, 71), (8767, 2)])
 
 
 DSN = os.environ.get("ARGOS_TEST_DATABASE_URL")
@@ -215,8 +239,28 @@ class DatabaseTests(unittest.TestCase):
             await worker.close()
             worker = None
             await js.publish(subject, batch().SerializeToString())
-            worker = await subscribe(DSN, [NATS_URL], auth, subject, name, DURABLE)
+            # Another rider's setup may fail. A subscription that never starts
+            # must leave its batch pending for the next successful startup.
+            worker = await subscribe(DSN, [NATS_URL], auth, subject, name, DURABLE, autostart=False)
+            with self.assertNoLogs("argos_ingest.consumer", level="WARNING"):
+                await asyncio.wait_for(worker.close(), 3)
+            worker = None
+            info = await js.consumer_info(name, DURABLE)
+            self.assertEqual((info.num_pending, info.num_ack_pending), (1, 0))
+            worker = await subscribe(DSN, [NATS_URL], auth, subject, name, DURABLE, autostart=False)
+            worker.start()
             await self.wait_ack(js, name, 4)
+            # A pull already in flight can still deliver after the matcher stops.
+            async with asyncio.timeout(3):
+                while not (await js.consumer_info(name, DURABLE)).num_waiting:
+                    await asyncio.sleep(0.01)
+            worker.stop.set()
+            await js.publish(subject, batch().SerializeToString())
+            await worker.close()
+            worker = None
+            self.assertEqual((await js.consumer_info(name, DURABLE)).ack_floor.stream_seq, 4)
+            worker = await subscribe(DSN, [NATS_URL], auth, subject, name, DURABLE)
+            await self.wait_ack(js, name, 5)
             with psycopg.connect(DSN) as conn:
                 count = conn.execute("SELECT count(*) FROM app.gps_points WHERE source_session_id=%s", (value.session_id,)).fetchone()[0]
             self.assertEqual(count, 4)

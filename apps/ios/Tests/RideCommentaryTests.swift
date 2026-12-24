@@ -119,15 +119,20 @@ final class RideCommentaryTests: XCTestCase {
 
     func testUWBDistanceNeedsAFreshReadingFromThePeer() {
         let now = Date(timeIntervalSince1970: 1_791_700_000)
-        func state(device: String = "pi0805", peer: String, distance: Double, age: TimeInterval) -> PiFeedState {
+        func state(device: String = "pi0805", peer: String, distance: Double, age: TimeInterval,
+                   ageOnPi: Double = 0) -> PiFeedState {
             var state = PiFeedState()
-            state.accept(PiDatagram(kind: "uwb", device: device, riderId: 1, session: "s", seq: 1, sentAtMs: 1,
-                                    body: ["peer_address": peer, "distance_m": distance],
+            let sent = (now.timeIntervalSince1970 - age) * 1000
+            state.accept(PiDatagram(kind: "uwb", device: device, riderId: 1, session: "s", seq: 1, sentAtMs: sent,
+                                    body: ["peer_address": peer, "distance_m": distance,
+                                           "received_at_ms": sent - 1000 * ageOnPi],
                                     receivedAt: now.addingTimeInterval(-age)))
             return state
         }
         XCTAssertEqual(RideCommentator.uwbDistance(state(peer: "AA02", distance: 12.5, age: 1), now: now), 12.5)
         XCTAssertNil(RideCommentator.uwbDistance(state(peer: "AA02", distance: 12.5, age: 9), now: now))
+        XCTAssertNil(RideCommentator.uwbDistance(state(peer: "AA02", distance: 12.5, age: 1, ageOnPi: 4), now: now))
+        XCTAssertNil(RideCommentator.uwbDistance(state(peer: "AA02", distance: 12.5, age: -1), now: now))
         XCTAssertNil(RideCommentator.uwbDistance(state(peer: "AA01", distance: 12.5, age: 1), now: now))
         // Rider 2's Pi ranges against rider 1's module.
         XCTAssertEqual(RideCommentator.uwbDistance(state(device: "pi2305", peer: "AA01", distance: 7, age: 1), now: now), 7)

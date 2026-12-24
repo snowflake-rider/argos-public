@@ -166,8 +166,14 @@ each panel; the figures are unchanged (KHS 6.63 km / 8.9 km/h, LJH 4.88 km /
 9.9 km/h). Distance is the sum of the gaps between consecutive measured GPS fixes of a
 ride, ignoring gaps over 10 seconds and jumps faster than 72 km/h. Average
 moving speed counts only time moving at 1.8 km/h or more. Each ride uses one
-GPS source: the paired phone when it has data, otherwise the Pi. All four
+GPS source. The paired phone takes priority with at least 11 usable fixes.
+Otherwise the source with the most usable fixes wins. All four
 queries were run with the read-only `grafana_reader` role on 2026-10-12.
+
+The current view also excludes short pauses from both totals and splits the
+route at each pause, outage over 10 seconds or jump over 72 km/h. For an
+existing database, [update just the view](../postgres/README.en.md#updating-ride-statistics-on-an-existing-database).
+The panels use the same columns and need no edits.
 
 ### Session GPS map and speed profile
 

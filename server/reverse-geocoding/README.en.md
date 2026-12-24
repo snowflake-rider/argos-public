@@ -21,11 +21,15 @@ PostgreSQL → existing GPS API (127.0.0.1:8767)
 The service also subscribes to the Mac broker (`127.0.0.1:4222`) as
 `stm32-subscriber` and holds each rider's newest iPhone fix from
 `argos.riderN.phone.gps` in memory ([argos_reverse/phone.py](argos_reverse/phone.py)).
-A location is built from that fix when it was measured after the point the GPS
-API returned. The GPS API is still asked on every poll. The subscription starts
+A phone fix is used only while both measurement and receipt are live and
+the fix is newer than the GPS report. Only the two display riders are held.
+An undated Pi report is ordered by its receipt time, so a fresh loss of fix
+supersedes an older phone position. A future phone timestamp cannot block
+a correction. The GPS API is still asked on every poll. The subscription starts
 only when `~/.config/argos/jetstream/stm32-subscriber.json` exists
 (`server/nats/setup.py` creates it) and reconnects by itself; `/health`
-shows `phone_subscriber`.
+shows `phone_subscriber`. The subscriber flushes its subscription before
+reporting connected and closes a failed connection before retrying.
 
 Nanopb decodes **binary Protobuf**, not JSON. This API exposes both encodings
 of [the same schema](proto/location.proto); the STM32 requests Protobuf.
@@ -163,15 +167,16 @@ identifies the containing area; it does not identify the user's building.
 
 | GPS state | Meaning |
 | --- | --- |
-| `LIVE` | Valid fix with recorded time less than 10 seconds old |
-| `STALE` | Valid fix at least 10 seconds old, unknown time, or future time |
+| `LIVE` | Valid fix measured and received within the last 10 seconds |
+| `STALE` | Valid fix with a missing, future or at least 10-second-old timestamp |
 | `NO_DATA` | No stored point for this user |
 | `NO_FIX` | A record exists without a usable fix |
 
 NAVER status is independently `OK`, `NO_RESULTS`, `NOT_CONFIGURED`,
 `AUTH_ERROR`, `RATE_LIMITED`, `UPSTREAM_ERROR`, or `NOT_REQUESTED` (no fix).
 A NAVER failure preserves the GPS response with HTTP 200. A failed GPS source
-returns HTTP 503, never a false `NO_DATA`. Invalid requests return 400;
+returns HTTP 503, never a false `NO_DATA`. Both checks include truncated
+responses even when the received bytes happen to form valid JSON. Invalid requests return 400;
 missing/wrong authentication 401; overlapping requests or requests less than
 one second apart 429. The STM32 drains the 429 response and retries after two
 seconds on the same TCP connection; successful responses restore ten-second
@@ -249,7 +254,7 @@ Manual requests and reconnections can add calls.
   `속도 8.3 km/h`. These lines occupy 264 and 156 pixels of the 300-pixel content
   width. User 2 displays `GPS 데이터 없음`. The wrapper now honors explicit newlines.
 - A redeployment from the other Argos directory had removed `/v1/gps/latest`.
-  It was restored in the active `/Users/alexpereira/Library/CloudStorage/Dropbox/Argos/mac-server/api`
+  It was restored in the active `server/api`
   source while preserving `/v1/route`. Both users and public health returned 200
   before the reverse-geocoding service was paused.
 

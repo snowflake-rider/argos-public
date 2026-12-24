@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { fetchAsUser } from "../lib/auth.ts"
 import { Button } from "@/components/ui/button"
 
 type Connection = "checking" | "connected" | "unavailable" | "expired"
@@ -11,10 +12,10 @@ export function DataConnection() {
     const controller = new AbortController()
     async function check() {
       try {
-        const response = await fetch("/api/data/status", {
+        const response = await fetchAsUser("/api/data/status", {
           credentials: "same-origin",
           cache: "no-store",
-          signal: controller.signal,
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
         })
         const data = await response.json()
         if (!controller.signal.aborted) {

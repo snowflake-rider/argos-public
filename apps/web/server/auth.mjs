@@ -1,9 +1,14 @@
 import { randomBytes } from "node:crypto"
 import express from "express"
 import { OAuth2Client } from "google-auth-library"
-import { isSignedIn, readSession, sessionLifetime } from "./session.mjs"
+import { isSignedIn, readSession, sessionLifetime, sessionVersion, versionHeader } from "./session.mjs"
 
 const google = new OAuth2Client()
+
+function setSessionHeaders(res, session) {
+  res.set(versionHeader, sessionVersion(session))
+  res.set("X-Argos-Session-Remaining-Ms", String(Math.max(0, session.expiresAt - Date.now())))
+}
 
 export function createAuth({
   clientId,
@@ -41,6 +46,7 @@ export function createAuth({
       req.session.nonce ??= randomBytes(32).toString("hex")
       await req.session.save()
     }
+    if (req.session.user) setSessionHeaders(res, req.session)
     res.json({
       clientId: configured ? clientId : null,
       nonce: req.session.user ? null : req.session.nonce ?? null,
@@ -84,10 +90,13 @@ export function createAuth({
     req.session.user = user
     req.session.expiresAt = Math.min(payload.exp * 1000, Date.now() + sessionLifetime)
     await req.session.save()
+    setSessionHeaders(res, req.session)
     res.json({ user })
   })
 
   router.post("/logout", (req, res) => {
+    if (req.get(versionHeader) !== undefined && !isSignedIn(req.session, req))
+      return res.status(401).json({ error: "Your sign-in changed. Reloading…" })
     req.session.destroy()
     res.status(204).end()
   })

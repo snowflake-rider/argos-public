@@ -61,7 +61,12 @@ docker compose exec -T postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POST
 나열한다. 한 주행만 보려면 `session_id`로 거른다.
 PostgreSQL, PostGIS, TimescaleDB 내부 객체는 시스템이 관리하도록 둔다.
 
-## iOS 세션
+## 기존 데이터베이스의 선택 인덱스
+
+[업로드 재시도](sql/phone-upload-index.sql)와 [합성 GPS 기록 조회](sql/history-synthetic-index.sql)
+인덱스는 새 설치에 포함된다. 기존 시스템은 주행이 없는 시간에 소유자 권한으로 적용한다.
+
+## 주행 세션
 
 iOS 앱은 Google ID 토큰을 Mac `/v1/session` API로 보낸다. API는 네이티브 클라이언트
 audience와 활성 등록 계정을 확인한 뒤, 사용자에게 배정된 Pi를 선택한다. 이 동작에는

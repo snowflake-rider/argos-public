@@ -1,4 +1,5 @@
 """Bounded reads; no response bodies, coordinates or credentials in logs."""
+import http.client
 import json
 from pathlib import Path
 import urllib.error
@@ -22,16 +23,21 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def read_json(request, limit, timeout, opener=None):
     opener = opener or urllib.request.build_opener(NoRedirect())
-    with opener.open(request, timeout=timeout) as response:
-        if response.status != 200:
-            raise UpstreamError("unexpected upstream status")
-        raw = response.read(limit + 1)
-    if len(raw) > limit:
-        raise UpstreamError("oversized upstream response")
     try:
+        with opener.open(request, timeout=timeout) as response:
+            if response.status != 200:
+                raise UpstreamError("unexpected upstream status")
+            header = response.getheader("Content-Length")
+            length = int(header) if header is not None else None
+            if length is not None and not 0 <= length <= limit:
+                raise UpstreamError("invalid upstream length")
+            raw = response.read(limit + 1)
+        # A bounded read can return short at EOF, even after a complete JSON object.
+        if len(raw) > limit or (length is not None and len(raw) != length):
+            raise UpstreamError("invalid upstream length")
         value = json.loads(raw)
-    except (ValueError, UnicodeError):
-        raise UpstreamError("invalid upstream JSON") from None
+    except (http.client.HTTPException, ValueError, RecursionError):
+        raise UpstreamError("invalid upstream response") from None
     if not isinstance(value, dict):
         raise UpstreamError("invalid upstream object")
     return value

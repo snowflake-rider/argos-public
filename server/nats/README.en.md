@@ -110,19 +110,29 @@ deleted that day with the webcam recorder. The `ARGOS_GPS`, `ARGOS_GPS_MATCHED` 
 their provisioning scripts were removed on 2026-10-12: map matching runs on the
 Mac without a channel, and current position is read from the database.
 
-## iPhone fixes for the STM32 feed
+## Live iPhone messages
 
 Besides the two streams, the broker carries plain messages (no stream, nothing
 kept) on `argos.rider1.phone.gps` and `argos.rider2.phone.gps`: the newest
-point of each iPhone upload, as JSON in the field names of `GET /v1/gps/latest`.
+point of each newly stored iPhone upload, as JSON in the field names of
+`GET /v1/gps/latest`. Retrying a confirmed upload with the same key does not
+send it again.
+
+When a rider enables **Share live sensors**, the API relays the phone's UWB
+distance, radar target count and LoRa status to all API replicas over
+`argos.riderN.phone.sensors`. These Core NATS messages have no stream or
+replay. Each replica holds only the newest summary per rider in memory for up
+to 15 seconds. They never enter the Pi GPS streams or PostgreSQL.
 
 | Login | File | Rights |
 |---|---|---|
-| `api` | `api.json`, mounted into the API replicas | Publish `argos.*.phone.gps`; no subscriptions |
-| `stm32-subscriber` | `stm32-subscriber.json`, read by the STM32 feed | Subscribe `argos.*.phone.gps`; no publishing |
+| `api` | `api.json`, mounted into the API replicas | Publish `argos.*.phone.gps`, publish and subscribe to `argos.*.phone.sensors` |
+| `stm32-subscriber` | `stm32-subscriber.json`, read by the STM32 feed | Subscribe to `argos.*.phone.gps` only |
 
-`setup.py` creates both. A message sent while nobody listens is lost; the
-database row written by the API is the record.
+`setup.py` creates both. On an existing installation, rerun it to update
+broker permissions before deploying the API replicas. This also rebuilds
+ingest, so schedule it between rides. A broker outage does not interrupt
+phone GPS storage. The web dashboard expires missing sensor summaries.
 
 ## Check and test
 

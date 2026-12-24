@@ -212,6 +212,9 @@ void TrackingWorker::drain() {
     }
 }
 void TrackingWorker::command(const QString &command) {
+    // A rejected replay has no data source. Preserve the last stored track.
+    if (command == "start" && !options_.replayPath.isEmpty() && replay_.isEmpty())
+        return;
     try {
         if (store_) {
             accountTime();

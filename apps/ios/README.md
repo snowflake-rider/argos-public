@@ -133,6 +133,12 @@ GPS 수신기가 있다는 것을 증명하지 못한다. 로컬 시뮬레이터
 [계약과 검증](docs/TELEMETRY.md)을 본다.
 VoiceOver는 센서마다 장치 상태와 최신 데이터 상태를 따로 읽어 준다.
 
+### 웹 대시보드 센서 공유
+
+**Share live sensors**는 계정마다 별도로 설정하며 기본값은 꺼짐이다. 활성화하면 앱을 사용하는 동안
+등록된 Pi에서 수신한 UWB 거리, 후방 레이더 목표물 수, LoRa 상태를 약 1초마다 공유한다.
+앱을 떠나거나 로그아웃하면 전송이 멈춘다. 시뮬레이션 데이터는 공유하지 않는다.
+
 ## Navigation: 후방 레이더 PiP
 
 지도의 재중심 화살표 옆에 있는 레이더 버튼을 눌러 작은 정사각형 후방 패널을 보이거나
@@ -192,8 +198,7 @@ History는 로그인한 라이더의 세션 중 시작 시각과 종료 시각�
 START나 END를 누르면 정확한 경계로 이동하며, 툴바 버튼은 경로 전체를 화면에 맞춘다.
 
 앱은 기존의 Google 인증 Mac API를 통해 PostgreSQL을 읽는다.
-가능하면 주행의 iPhone GPS를 쓰고, 예전/데모 주행에는 Pi GPS로 대신한다. 서로 다른
-출처를 하나의 궤적으로 합치지 않는다. 일시정지, 10초를 넘는 GPS 공백, 비현실적인
+서버는 iPhone GPS를 우선하고 빈 구간을 Pi GPS로 채운다. History는 연결된 구간의 거리만 합산한다. 일시정지, 10초를 넘는 GPS 공백, 비현실적인
 도약에서 경로가 끊긴다. 위치를 정할 수 없을 때 타임라인은 "Paused" 또는
 "No GPS at this time"을 표시한다.
 History는 세션을 시작, 중지, 수정하지 않는다.
@@ -205,12 +210,11 @@ GPS 주행을 쓴다.
 
 ## iPhone GPS 업로드
 
-서버가 확인한 주행을 기록하는 동안, 주행에 반영되는 모든 iPhone GPS 점은 Mac API
-(`POST /v1/session/points`)용 대기열에도 들어가며 도착하는 대로, 대략 1초에 한 번
-전송된다(한 번에 요청 하나씩, 그 사이 쌓인 것은 다음 요청에 담긴다). Pause, Finish,
-세션 복원 때는 즉시 전송된다. 점은 장애 동안 `Application Support/Argos/PendingPhoneGPS`에서
-기다리며(최신 20,000개 보관), 서버가 확인한 뒤에만 지워진다. 서버가 아예 거부한 묶음은
-버린다. 기록 중인 주행 밖이나 Pi 시뮬레이터에서는 아무것도 올리지 않는다.
+서버가 확인한 주행 중에는 iPhone GPS 점을 최대 200개씩 `POST /v1/session/points`에 보낸다.
+최신 20,000개를 `Application Support/Argos/PendingPhoneGPS`에 보관한다. 전송 전에 묶음과 UUID를
+저장하고 앱을 다시 열어도 동일한 `Idempotency-Key`로 재시도한다. 일시적 실패 시 대기 시간은
+1초부터 최대 1분까지 두 배씩 늘어난다. 로그아웃하면 중단하고 같은 계정으로 로그인하면 재개한다.
+기록 중이 아닐 때는 팀 지도에 최신 위치를 3초에 한 번 이하로 전송하며 대기열에 저장하지 않는다.
 
 ## 라이더 음성 (선택)
 
@@ -424,7 +428,7 @@ GPS는 3초, UWB는 8초가 지나면 만료되며, 네트워크 전송 시간�
 
 ## PostgreSQL 세션
 
-이 네이티브 앱이 주행 컨트롤러다. Start/Pause/Resume/Finish는 갱신된 Google ID
+웹과 iPhone이 주행 상태를 공유한다. Start/Pause/Resume/Finish는 갱신된 Google ID
 토큰과 함께 Mac HTTPS `/v1/session` 엔드포인트로 바로 간다.
 세션 ID는 PostgreSQL이 만든다. iPhone에 저장되는 Start 요청 UUID는 멱등성 키일
 뿐이다. 표시되는 상태는 서버 확인이 결정한다. 네트워크 오류가 나면 오류를 보여 주고
@@ -434,8 +438,7 @@ Finish는 stopped_at을 기록한다. 앱을 다시 열면 서버 세션 상태�
 
 Pi GPS와 텔레메트리는 일시정지 중과 Finish 뒤에도 계속 도착한다. 그 샘플은
 session_id가 NULL인 채로 PostgreSQL에 남는다. 완료된 일시정지 구간은 보존되므로 늦게
-도착한 샘플도 올바르게 배정된다. 폰 GPS 경로와 로컬 지표는 독립적으로 유지된다. 이
-연동은 세션 경계를 쓰며, 폰의 점을 쓰지는 않는다.
+도착한 샘플도 올바르게 배정된다. 폰 GPS 경로와 로컬 지표는 독립적으로 유지된다. 오프라인 재시작 후에는 저장된 주행이 여전히 일시정지 상태인지 확인한 뒤에만 재개한다.
 
 `ARGOS_SESSION_API_URL`은 xcconfig와 Info.plist를 통해 HTTPS 서비스 URL을 공급한다.
 서버의 `ARGOS_IOS_GOOGLE_CLIENT_ID`는 GOOGLE_CLIENT_ID와 같아야 한다.

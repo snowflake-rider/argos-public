@@ -1,16 +1,6 @@
 import express from "express"
 import { isSignedIn, readSession } from "./session.mjs"
-
-function upstreamEndpoint(baseUrl) {
-  try {
-    const url = new URL(baseUrl)
-    if (url.protocol !== "https:" || url.username || url.password
-      || url.pathname !== "/" || url.search || url.hash) return null
-    return new URL("/v1/users?limit=1", url)
-  } catch {
-    return null
-  }
-}
+import { apiEndpoint } from "./upstream.mjs"
 
 const networkErrorCodes = new Set([
   "ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT",
@@ -21,7 +11,7 @@ const networkErrorCodes = new Set([
 
 export function createData({ baseUrl, token, secret, secure = false, request = fetch, timeoutMs = 8000 }) {
   const router = express.Router()
-  const endpoint = upstreamEndpoint(baseUrl)
+  const endpoint = apiEndpoint(baseUrl, "gps/latest?user_id=1")
   const configured = endpoint && typeof token === "string" && token.length >= 32
     && typeof secret === "string" && secret.length >= 32
 
@@ -44,7 +34,7 @@ export function createData({ baseUrl, token, secret, secure = false, request = f
   router.get("/status", async (req, res) => {
     if (typeof secret !== "string" || secret.length < 32) return unavailable(res, "session_configuration")
     const session = await readSession(req, res, { secret, secure })
-    if (!isSignedIn(session)) {
+    if (!isSignedIn(session, req)) {
       return res.status(401).json({ error: "Please sign in to Argos." })
     }
     if (Object.keys(req.query).length) {
@@ -53,18 +43,18 @@ export function createData({ baseUrl, token, secret, secure = false, request = f
     if (!configured) return unavailable(res, "upstream_configuration")
 
     try {
-      // A small authenticated SELECT proves API and database access. Its rows
-      // stay on the server: this shared API token can read every rider.
+      // Check authenticated database access without receiving GPS details.
       const response = await request(endpoint, {
-        method: "GET",
+        method: "HEAD",
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
         redirect: "error",
         cache: "no-store",
         signal: AbortSignal.timeout(timeoutMs),
       })
-      if (!response.ok) return unavailable(res, "upstream_response", { status: response.status })
-      const result = await response.json()
-      if (!Array.isArray(result?.users)) return unavailable(res, "response_format")
+      await response.body?.cancel()
+      if (response.status !== 200) return unavailable(res, "upstream_response", { status: response.status })
+      if (response.headers.get("content-type")?.split(";")[0] !== "application/json")
+        return unavailable(res, "response_format")
       return res.json({ connected: true })
     } catch (error) {
       // Do not expose upstream data, URLs, credentials, or database errors.

@@ -35,7 +35,7 @@ sqlite3 "$HOME/argos-dashboard-tracks/tracks.sqlite3" \
 ./scripts/run.sh --route "$HOME/routes/planned.gpx"
 ```
 
-The GPX dialog also accepts absolute local paths. An onscreen file browser/keyboard is not bundled. Export uses an atomic destination replacement; choose a destination you intend to replace. Export includes all committed valid samples, original UTC timestamps, optional accuracy/speed/heading extensions and segment boundaries. Single-point segments are preserved in GPX but have no line to draw. There is no upload to the history service or remote provider.
+The GPX dialog also accepts absolute local paths. An onscreen file browser/keyboard is not bundled. Export resolves symbolic links before replacing the destination atomically. Choose a file you intend to replace. The recorder refuses the open database, its side files, the writer lock and unresolved links. Export includes all committed valid samples, original UTC timestamps, optional accuracy/speed/heading extensions and segment boundaries. Single-point segments are preserved in GPX but have no line to draw. There is no upload to the history service or remote provider.
 
 ## Read-only GPS interface
 
@@ -59,7 +59,9 @@ One UTF-8 JSON object followed by a newline per observation, at up to **20 Hz**:
 
 `timestamp` is mandatory ISO 8601 with an explicit timezone; `valid` is a mandatory JSON boolean. For valid fixes, latitude [-90,90] and longitude [-180,180] are mandatory finite numbers. Optional values must be finite, nonnegative; accuracy <=100000 m, speed <=1000 m/s, heading <=360 degrees. Unknown keys are ignored. Invalid-fix messages may omit coordinates. These are schema bounds, not a promise that an extreme reading is plausible.
 
-Records are limited to 4096 bytes including newline, socket buffering to 64 KiB, processing batches to 32 records before yielding. The socket applies backpressure if disk is slower than ingestion; there is no unbounded Qt signal queue of samples. The publisher must tolerate a slow/disconnected subscriber; this interface has no replay acknowledgement or delivery guarantee. Malformed frames create a gap; oversized frames disconnect and retry. Valid telemetry timestamps must increase within a process. On the live feed, fixes >=5 seconds old or >2 seconds in the future are rejected. Synchronize the Pi and publisher clock. Absence of fresh fixes for 5 seconds marks data stale using a monotonic clock; reconnect does not fabricate a new fix. Last position remains visible in gray, speed becomes unavailable. Source timestamps remain unchanged in storage.
+Records are limited to 4096 bytes including newline and socket buffering to 64 KiB. Processing yields after 32 records. The socket applies backpressure if disk is slower than ingestion. The publisher must tolerate a slow or disconnected subscriber. This interface has no replay acknowledgement or delivery guarantee. Malformed frames create a gap. Oversized frames disconnect and retry. A rejected replay file cannot start a new recording.
+
+Valid telemetry timestamps must increase within a process. On the live feed, fixes at least 5 seconds old or more than 2 seconds in the future are rejected. Synchronize the Pi and publisher clock. The five-second freshness limit includes the age of the fix at delivery. A monotonic clock tracks the remaining time, and a slightly fast receiver cannot extend the limit. The last position stays visible in gray once stale and speed becomes unavailable. Source timestamps remain unchanged in storage.
 
 `--replay` accepts <=10 MiB / 100000 monotonically timestamped records, paced by their time differences without looping; after EOF, GPS becomes stale/disconnected. `--demo` uses `demoFix(index)` at 1 Hz with a fixed source epoch. Neither adapter is labelled live GPS. Demo route distance is not proof of real GPS quality.
 

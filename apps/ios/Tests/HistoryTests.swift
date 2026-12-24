@@ -35,6 +35,34 @@ final class HistoryTrackTests: XCTestCase {
         XCTAssertGreaterThan(value.distanceMeters,8)
     }
 
+    func testScrubbingToTheExactEndDoesNotOvershootTheFinalMillisecond() throws {
+        let start = 1_791_800_000_001.0, stop = start + 307
+        let session = HistorySession(id: "ride", device: "iphone", startedAtMs: start,
+                                     stoppedAtMs: stop, status: "finished", synthetic: true)
+        let fix = HistoryPoint(id: "1", timeMs: stop, lat: 37, lon: 127, speedKmh: nil, synthetic: true)
+        let page = HistoryRoutePage(session: session, source: "iphone", pauses: [],
+                                    snapshotAtMs: stop, points: [fix], nextCursor: nil, more: false)
+        let value = HistoryTrack(page: page, points: page.points)
+        XCTAssertEqual(value.duration, 0.307, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(value.position(at: value.duration)).coordinate.longitude, 127)
+    }
+
+    func testFractionalMillisecondBoundariesKeepStartAndEndFixes() throws {
+        let start = 1_791_800_000_000.75, stop = 1_791_800_001_000.125
+        let session = HistorySession(id: "ride", device: "iphone", startedAtMs: start,
+                                     stoppedAtMs: stop, status: "finished", synthetic: true)
+        let fixes = [HistoryPoint(id: "1", timeMs: start, lat: 37, lon: 127, speedKmh: 8, synthetic: true),
+                     HistoryPoint(id: "2", timeMs: stop, lat: 37, lon: 127.0001, speedKmh: 9, synthetic: true)]
+        let page = HistoryRoutePage(session: session, source: "iphone", pauses: [],
+                                    snapshotAtMs: stop, points: fixes, nextCursor: nil, more: false)
+        let track = HistoryTrack(page: page, points: fixes)
+        XCTAssertEqual(track.duration, 0.999375, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(track.position(at: 0)).speedKmh, 8)
+        XCTAssertEqual(try XCTUnwrap(track.position(at: track.duration)).speedKmh, 9)
+        XCTAssertEqual(try XCTUnwrap(track.position(at: track.duration / 2)).coordinate.longitude,
+                       127.00005, accuracy: 1e-8)
+    }
+
     func testPausesGapsAndImpossibleJumpsNeverInterpolateOrJoin() {
         let value = track([point("1",0),point("2",1,lon:126.76001),point("3",6,lon:126.76003),
                            point("4",20,lon:126.76004),point("5",21,lon:128)],
@@ -60,6 +88,61 @@ final class HistoryTrackTests: XCTestCase {
     }
 }
 
+/// The first request can finish after its view has disappeared and reopened.
+@MainActor
+private final class SlowHistory: RideHistoryService {
+    var first: CheckedContinuation<Void, Never>?
+    var requests = 0
+
+    private func session() async -> HistorySession {
+        requests += 1
+        let old = requests == 1
+        if old { await withCheckedContinuation { first = $0 } }
+        return HistorySession(id: "ride", device: "pi0805", startedAtMs: 1_000,
+                              stoppedAtMs: old ? 2_000 : 3_000, status: "finished", synthetic: true)
+    }
+
+    func sessions(after cursor: String?) async throws -> HistoryPage {
+        HistoryPage(sessions: [await session()], nextCursor: nil, more: false)
+    }
+
+    func route(for sessionID: String) async throws -> HistoryTrack {
+        let page = HistoryRoutePage(session: await session(), source: "pi0805", pauses: [],
+                                    snapshotAtMs: 5_000, points: [], nextCursor: nil, more: false)
+        return HistoryTrack(page: page, points: [])
+    }
+}
+
+@MainActor
+final class HistoryLoadingTests: XCTestCase {
+    func testReopeningHistoryWhileItsCancelledRequestFinishesFetchesRides() async throws {
+        let service = SlowHistory()
+        let model = RideHistoryModel(service: service)
+        let old = Task { await model.load() }
+        for _ in 0..<100 where service.first == nil { await Task.yield() }
+        let held = try XCTUnwrap(service.first)
+        old.cancel()
+        await model.load()
+        held.resume()
+        await old.value
+        XCTAssertEqual(model.sessions.first?.stoppedAtMs, 3_000)
+        XCTAssertFalse(model.loading)
+    }
+
+    func testNewerPlaybackRequestWinsEvenIfThePreviousDownloadReturnsLast() async throws {
+        let service = SlowHistory()
+        let model = HistoryDetailModel(service: service, sessionID: "ride")
+        let old = Task { await model.load() }
+        for _ in 0..<100 where service.first == nil { await Task.yield() }
+        let held = try XCTUnwrap(service.first)
+        await model.load()
+        held.resume()
+        await old.value
+        XCTAssertEqual(model.track?.duration, 2)
+        XCTAssertFalse(model.loading)
+    }
+}
+
 private final class HistoryURLProtocol: URLProtocol {
     static var respond: ((URLRequest) throws -> (Int, Data))?
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -78,6 +161,42 @@ private final class HistoryURLProtocol: URLProtocol {
 
 @MainActor
 final class HistoryClientTests: XCTestCase {
+    func testStoredNonUUIDUsesQueryOnEveryPageWithoutChangingTheID() async throws {
+        let transport = StubURLProtocol.session()
+        defer { transport.invalidateAndCancel(); StubURLProtocol.respond = nil }
+        var client = RideHistoryClient(userID: nil)
+        client.api.baseURL = URL(string: "https://example.invalid")
+        client.api.transport = transport
+        client.api.token = { "test-identity" }
+        let prefix = "a/서울?x + &cursor=other#%2F"
+        let id = prefix + String(repeating: "x", count: 512 - prefix.utf8.count)
+        var requests = 0
+        StubURLProtocol.respond = { request in
+            requests += 1
+            let parts = try XCTUnwrap(URLComponents(url: request.url!, resolvingAgainstBaseURL: false))
+            XCTAssertEqual(parts.path, "/v1/history/points")
+            XCTAssertFalse(parts.percentEncodedQuery?.contains("+") ?? true, "A literal + is a space in a form query")
+            let items = try XCTUnwrap(parts.queryItems)
+            XCTAssertEqual(items.filter { $0.name == "session_id" }.compactMap(\.value), [id])
+            XCTAssertEqual(items.filter { $0.name == "cursor" }.compactMap(\.value), requests == 1 ? [] : ["next"])
+            let payload: [String: Any] = [
+                "session": ["id": id, "device": "pi0805", "started_at_ms": 100_000,
+                            "stopped_at_ms": 101_000, "status": "finished", "synthetic": true],
+                "source": "pi0805", "pauses": [], "snapshot_at_ms": 200_000, "points": [],
+                "more": requests == 1, "next_cursor": requests == 1 ? "next" : NSNull()
+            ]
+            return (200, try JSONSerialization.data(withJSONObject: payload))
+        }
+        let result = try await client.route(for: id)
+        XCTAssertEqual(result.session.id, id)
+        XCTAssertEqual(requests, 2)
+        for invalid in ["", "a\u{0}b", String(repeating: "한", count: 171)] {
+            do { _ = try await client.route(for: invalid); XCTFail("Invalid ID accepted") }
+            catch HistoryError.invalidResponse { }
+        }
+        XCTAssertEqual(requests, 2, "Invalid IDs must not reach the server")
+    }
+
     func testAuthenticatedPaginationLoadsAllPointsAndPreservesSource() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [HistoryURLProtocol.self]

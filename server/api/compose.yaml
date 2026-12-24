@@ -44,7 +44,9 @@ services:
       PGUSER: argos_api_reader
       ARGOS_API_HOST: 0.0.0.0
       ARGOS_API_PORT: "8767"
-      # Phone fixes are announced on the broker for the STM32 feed (argos_api/phone_feed.py).
+      # The same private bicycle graph used by the matcher. No public OSRM proxy.
+      ARGOS_OSRM_URL: "${ARGOS_OSRM_URL:-http://host.docker.internal:15000}"
+      # Core NATS carries phone fixes to the STM32 feed and live sensor summaries to API replicas.
       NATS_URL: nats://nats:4222
       NATS_AUTH_FILE: /run/secrets/nats.json
     volumes:

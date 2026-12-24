@@ -80,11 +80,9 @@ final class RideCommentator {
 
     /// The fresh UWB distance to the other rider's Pi, when this rider's Pi reports one.
     static func uwbDistance(_ state: PiFeedState?, now: Date = .now) -> Double? {
-        guard let datagram = state?.latest["uwb"], now.timeIntervalSince(datagram.receivedAt) < 5,
-              let peer = Rider.with(device: datagram.device)?.peerUWBAddress,
-              datagram.body["peer_address"] as? String == peer,
-              let distance = datagram.body["distance_m"] as? Double, distance.isFinite,
-              (0...500).contains(distance) else { return nil }
+        guard let state, state.reachable(at: now), let reading = state.reading(.uwb),
+              reading.age(at: now) < 5, case let .uwb(distance) = reading.measurement,
+              distance <= 500 else { return nil }
         return distance
     }
 

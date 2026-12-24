@@ -2,17 +2,10 @@
 
 **한국어** · [English](README.en.md)
 
-Mac에서 도는 작은 Flask 서비스 하나다(`argos_api/`, waitress로 서비스한다). 저장된
-데이터에 관해 iPhone 앱과 Mac 보조 서비스가 이야기하는 상대는 이것뿐이다.
-
-- iOS 앱은 주행을 제어하고(**Start → Pause → Resume → Finish**), 폰의 GPS를 올리며,
-  주행 기록, 다른 라이더의 위치, 실내 측정값을 읽는다.
-- Mac 서비스는 각 라이더의 최신 GPS 위치를 읽는다.
-
-PostgreSQL(`argos`, 스키마 `app`)만 읽고 쓰며 그 밖에는 아무것도 하지 않는다. **OSRM을
-호출하지 않는다**. 맵매칭은 `argos-ingest`가 하고, API는 매칭된 행을 읽기만 한다. 상태를
-갖지 않으므로 어느 복제본이든 어떤 요청에나 답할 수 있다. Pi는 이 API를 호출하지 않는다.
-기계가 읽을 수 있는 계약은 [openapi.json](openapi.json)이다.
+iPhone과 웹 대시보드는 두 Flask 복제본을 통해 PostgreSQL의 주행 세션을 공유한다.
+API는 자전거 경로 탐색에 Mac의 OSRM을, 음성 안내에 Qwen3-TTS를 사용한다.
+기록된 GPS의 맵매칭은 별도 서비스인 `argos-ingest`가 맡는다.
+요청과 응답 형식은 [openapi.json](openapi.json)에 있다.
 
 ## 소스
 
@@ -65,7 +58,13 @@ PostgreSQL(`argos`, 스키마 `app`)만 읽고 쓰며 그 밖에는 아무것도
 | `/v1/commentary` | POST | 라이더 | iOS `Sources/RideCommentary.swift` |
 | `/v1/team` | GET | 라이더 | iOS `Sources/TeamView.swift` |
 | `/v1/environment/latest` | GET | 라이더 | iOS `Sources/RoomEnvironment.swift` |
-| `/v1/gps/latest?user_id=N` | GET | 내부 | `server/light/argos_light.py`; STM32 피드 `server/reverse-geocoding/argos_reverse/clients.py` |
+| `/v1/session/sensors` | POST | 라이더 | iPhone 센서 공유 |
+| `/v1/history/points` | GET | 라이더 | 이전 세션 ID로 기록 조회 |
+| `/v1/route` | GET | 내부 | 자전거 경로 탐색 |
+| `/v1/sensors` | GET | 내부 | 로그인한 라이더의 센서 패널 |
+| `/v1/ride` | GET, POST | 웹 전용 | 웹 주행 기록 |
+| `/v1/gps/latest?user_id=N&source=pi` | GET, HEAD | 내부 | 웹 지도와 팀 위치 |
+| `/v1/gps/latest?user_id=N` | GET, HEAD | 내부 | `server/light/argos_light.py`; STM32 피드 `server/reverse-geocoding/argos_reverse/clients.py` |
 
 호출자가 없던 `/v1/users`, `/v1/gps/sessions`, `/v1/gps/points`는 2026-10-12에
 제거되었다. 오류는 언제나 `{"error": {"code", "message"}}`이다. 알 수 없거나 반복된 쿼리
@@ -208,6 +207,10 @@ Mac 루프백(`http://127.0.0.1:8767`)에서 읽는다. STM32 보드 자체는 �
 보드는 작업 공간의 [STM32 안내](../../docs/hardware/STM32.md)에 설명된 Mac 피드를 폴링한다.
 
 ## 배포
+
+먼저 브로커 권한을 업데이트한 뒤 API를 배포한다. 웹 기록 기능은 웹 서버와 API에
+동일한 `ARGOS_WEB_RIDE_TOKEN`을 설정해야 켜진다. 브라우저나 앱에 토큰을 전달하지 않는다.
+[전체 배포 순서](README.en.md#deployment)를 확인한다.
 
 `compose.yaml`은 Caddy 로드 밸런서 하나([Caddyfile](Caddyfile), 라운드 로빈) 뒤에 `api`
 복제본 두 개(읽기 전용 컨테이너, 사용자 `nobody`)를 띄우고, `127.0.0.1:8767`에 공개한다.

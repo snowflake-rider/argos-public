@@ -2,11 +2,11 @@
 
 [한국어](README.md) · **English**
 
-South Korea bicycle routing and map matching, served on the Mac for pi0805 and
-pi2304. This is the standalone OSRM project at `~/Dropbox/Argos/argos-osrm`.
+South Korea bicycle routing and map matching for both Argos riders. Run
+these commands from the Argos workspace on the Mac.
 
 ```sh
-cd ~/Dropbox/Argos/argos-osrm
+cd server/osrm
 make up
 make status
 make verify
@@ -21,18 +21,18 @@ and asks this engine directly (`server/ingest/MATCHED.md`). The Pi sensor
 streams and the Pi iPhone API no longer contact OSRM.
 
 ```text
-Pi C client -> Pi localhost:15000 -> SSH/Tailscale -> Mac localhost:15000
-                                                          |
-                                                   OSRM container
+Pi and phone GPS → PostgreSQL → argos-ingest → OSRM /match
+Web route planner → Mac API /v1/route        → OSRM /route
 ```
 
 The container uses the verified ARM64 OSRM v26.10.0 image with the South Korea
 MLD graph and `bicycle-no-transit` profile. It has a 4 GiB memory limit and four
 CPU cores. Only Mac loopback is published. Docker restarts it when the engine
 starts. The Mac must remain awake with Docker running for routing to be
-available. During
-outages the Pis keep sending raw GPS, and the Mac matcher retries the same pair
-of fixes until OSRM answers. Mac PostgreSQL stores the delivered GPS history.
+available. During outages the Pis keep sending raw GPS and PostgreSQL stores
+the delivered GPS history. The matcher retries a pair up to 30 times. The
+[API](../api/README.en.md#bicycle-directions) returns 503 when the
+private engine is unavailable.
 
 ## Local configuration
 
@@ -82,20 +82,34 @@ on the Mac inside `argos-ingest`; its policy is documented in
 
 ## GPS fixture
 
-`make-gps-fixture.mjs` regenerates the synthetic 100-point Ilsan ride in
-[`devices/pi/src/fixtures/ilsan-100.json`](../../devices/pi/src/fixtures/README.en.md)
-from this Mac's bicycle graph. The engine must be running (`make up`). The JSON
-is the versioned source, and the Pi release package includes it.
+The [100-point Ilsan ride](../../devices/pi/src/fixtures/README.en.md) contains
+synthetic measurements and a reference position for each sample. From
+`server/osrm`, validate the checked-in JSON without a running engine, then
+replay it against local OSRM with the Mac ingest Python environment.
 
 ```sh
-node make-gps-fixture.mjs
+node make-gps-fixture.mjs --from-json
 node --test tests/fixture.test.mjs
+ARGOS_PYTHON=../ingest/.venv/bin/python node make-comparison.mjs
 ```
 
-The fixture is synthetic and labelled; it contains no recorded GPS data. The
-SQLite replay inputs and the comparison page that this folder also produced
-were for the Pi-side matcher removed on 2026-10-12, so they
-have been deleted too.
+The [replay](../ingest/replay.py) uses the same pair decisions as
+ingest. It calls only loopback OSRM on port 15000, or an isolated test graph
+with `node make-comparison.mjs --port PORT`. It needs no database, broker or Pi.
+Only run `make-gps-fixture.mjs` **without** `--from-json` when intentionally
+regenerating the tracked fixture from the pinned Mac graph.
+
+Open `validation/ilsan-gps-comparison.html` to compare the complete trace,
+ten missing samples and a 320-second outage. The plot works offline. **Load
+street map** optionally requests Leaflet and OpenStreetMap tiles. The paired
+results are in `validation/ilsan-matching-results.json`. Both files are
+generated and ignored by Git. To check the report, run `node tests/preview.cjs`
+with Playwright, Chrome and the web app's local Leaflet dependency installed.
+
+Errors use one position per retained sampling time. A shared endpoint uses
+the later accepted pair. Uncovered samples keep their raw position. The
+reference comes from a bicycle graph, so these results test pipeline behavior
+and cannot establish physical GPS accuracy.
 
 Map attribution: OpenStreetMap contributors, ODbL 1.0; extract by Geofabrik.
 The profile allows bicycle-accessible roads, paths and pushing-bike sections,

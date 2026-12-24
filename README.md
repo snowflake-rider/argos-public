@@ -48,12 +48,15 @@ flowchart LR
   subgraph Mac
     Broker["NATS JetStream"] --> Ingest["argos-ingest"]
     Ingest --> DB[("PostgreSQL<br/>argos")]
+    API -- "자전거 길찾기" --> OSRM
     Ingest <--> OSRM["OSRM<br/>자전거 도로 맵매칭"]
     DB <--> API["API × 2<br/>Caddy 뒤"]
     API --> TTS["Qwen3-TTS<br/>주행 음성 요약"]
   end
   Stream -- "GPS만, SSH 터널" --> Broker
   Phone -- "주행 · 폰 GPS · 기록<br/>(Tailscale)" --> API
+  Phone -. "실시간 센서 요약 (선택)" .-> API
+  Web["로그인한 웹 대시보드"] --> API
   Light["주행 표시등"] --> API
   STM32["STM32 디스플레이"] --> API
 ```
@@ -62,7 +65,7 @@ flowchart LR
 2. **Pi → 폰 — 모든 센서.** UDP로 바로 보냅니다. 후방 레이더 경고는 이 경로에 달려 있습니다.
 3. **폰 → Mac — 주행.** 시작·일시정지·종료와 폰 GPS를 올리고, 기록을 다시 읽습니다.
 
-Pi는 보내기만 합니다. 저장하고 제공하는 것은 모두 Mac에서 돕니다.
+[웹 대시보드](apps/web/README.md)에서도 iOS와 같은 주행 기록을 시작하거나 종료할 수 있습니다. Pi의 이동 경로와 GPS 위성 수를 보고 자전거 길찾기를 이용할 수 있습니다. 연결된 iPhone에서 **Share live sensors**를 켜고 Argos 앱을 열어 두면 UWB 거리, 후방 레이더 감지 수, LoRa 상태도 표시됩니다. 이 센서 요약은 메모리에 잠시만 남고 주행 기록에는 저장되지 않습니다.
 
 > **공개용 사본입니다.** 실제 주행 GPS 데이터, 데이터베이스 백업·덤프, 웹캠 녹화, Pi 시스템 백업,
 > 로그와 검증 기록은 커밋 기록에서 제외했고, 개인 이메일과 tailnet 이름은 예시 값으로 바꿨습니다.
@@ -82,7 +85,7 @@ devices/        하드웨어에서 도는 코드
   jetson-vision/  Jetson Nano YOLO 객체 인식 (Python)
 apps/           라이더가 보는 화면
   ios/            iPhone 앱 (Swift)
-  web/            경로 계획, 팀 실시간 GPS (TypeScript)
+  web/            주행 기록, 길찾기, 팀 GPS 및 센서 표시 (TypeScript)
   pi-dashboard/   Pi Qt 대시보드 프로토타입 (C++)
 server/         Mac에서 도는 서비스
   nats/ ingest/   브로커, GPS 수신, 맵매칭 (Python)
@@ -109,6 +112,8 @@ experiments/    실행 중인 시스템에 속하지 않는 작업
 | 도구 | [tools/](tools/README.md) |
 
 ## 빌드와 테스트
+
+[`server/test-backend`](server/test-backend)를 실행하면 임시 데이터베이스와 브로커로 API와 GPS 수신을 함께 테스트할 수 있습니다.
 
 `make test`는 하드웨어가 필요 없는 테스트를 모두 돌립니다: Pi C 테스트, Python 서비스와 도구,
 웹 앱. `make help`는 `make ios`(시뮬레이터 빌드), `make check-links`를 포함한 대상을 보여 줍니다.

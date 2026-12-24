@@ -20,14 +20,18 @@ eight. All freshness evidence expires.
 Green means detected/connected/responding or live data. Amber means waiting or
 stale; red means a detected disconnection; gray means unknown/unavailable.
 The screen shows relative age plus an absolute timestamp in the phone's local
-timezone. Every sensor uses its `received_at_ms`, on the Pi's clock. Ages add
-the Pi-side age when the newest datagram was sent to the time since that
-datagram arrived, so the Pi's and the phone's clocks are never mixed.
+timezone. A sample must already exist when the Pi sends its datagram. The app
+uses its age at send time plus the larger elapsed interval measured on the
+Pi or the phone between packets. It then adds time since the newest packet
+arrived. A delayed packet cannot make another sensor's expired data live again.
 GPS data expires after 3 seconds, UWB after 8, LoRa after 15, radar after 2.
 
 Validated last readings remain visible during dropouts and tab/background
 pauses, marked stale/unavailable. They are held only in this screen model's
-memory and cleared on Pi/credential changes or model destruction. A malformed
+memory and cleared on Pi or credential changes, stream restarts, backwards
+Pi clock jumps over one second or model destruction. The Pi numbers packets
+across all sensors. The phone uses those sequence numbers to order packets
+and ignores delayed packets from recent sessions. A malformed
 or missing sensor does not hide the remaining sensors. Missing, future,
 invalid, or wrong-peer measurements cannot become live readings.
 
@@ -48,9 +52,8 @@ for each Pi, and `TelemetryModel` reads the body fields directly:
 
 The ride map's supplementary Pi position (`PiFeedState.position`) reads the
 same `gps` body: `fix_valid`, `received_at_ms`, `latitude`, `longitude` and
-`speed_kmh`. The body's other fields (`event_id`, `rider_id`, `device`,
-`session`, `sequence`, `synthetic`, `ts_ms`, `course_deg`, `altitude_m`,
-`fix_quality`, `hdop`) are not read by the app, and unknown fields are ignored.
+`speed_kmh`. The optional web publisher also checks the `synthetic` flag.
+Other body fields are ignored.
 On 2026-10-12 the Pi stopped sending `schema_version`, `type`, `source`,
 `row_id`, `inferred` and `recorded_at_ms` in the `gps` body; the app never read
 them, so builds from before and after that date read both bodies alike
@@ -74,8 +77,37 @@ same code. See [SIMULATION.md](SIMULATION.en.md).
 The Pi API's `GET /v1/telemetry` and `GET /v1/lora` routes, which this screen
 used until 2026-10-12, were removed from `gps-api` and from both Pis.
 
+## Web dashboard
+
+**Settings → Web dashboard → Share live sensors** opts the current Google
+account in on this phone. It defaults to off. The app must be active and
+the selected address must match the account's registered Pi, including known
+IPv4 and IPv6 aliases. Each datagram must come from that Pi's Tailscale IP.
+Simulator sessions, synthetic markers and unverified senders are excluded.
+
+At most once per second, the app takes the latest validated readings from
+the existing UDP listener and sends an authenticated `POST /v1/session/sensors`
+to the Mac API. The body contains the Pi's `device` label, the phone's Unix
+time in `sent_at_ms` and the following optional objects.
+
+| Object | Fields | Live while |
+| --- | --- | --- |
+| `uwb` | `age_ms`, `distance_m` from 0 through 500 | Age under 8 seconds |
+| `radar` | `age_ms`, `targets` count from 0 through 10 | Age under 2 seconds |
+| `lora` | `age_ms` only | Age under 15 seconds |
+
+Each age includes time on the Pi and elapsed time on the phone. The phone
+omits missing and stale values. If all live readings disappear it sends one
+empty update containing just `device` and `sent_at_ms`. The dashboard also
+expires old values if the phone goes offline. There is no upload queue or
+sensor history. This endpoint receives no GPS coordinates, LoRa packet
+contents, raw frames, hardware addresses or individual radar targets.
+
 ## Validation
 
+- `WebSensorSharingTests` checks per-account consent, Pi ownership, UDP
+  sources, simulator exclusion, the exact JSON fields, freshness limits,
+  timeouts and cancellation. All requests use a stub transport.
 - Swift unit tests (`TelemetryTests`, `PiFeedTests`) cover independent
   device/data status, both Pis, no-fix reports, zero-target radar, stale and
   disconnected radar, timestamp aging, a silent feed, dropout retention,

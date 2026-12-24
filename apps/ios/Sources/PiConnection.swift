@@ -27,7 +27,7 @@ struct PiState: Decodable {
     func livePoint(receivedAt: Date, now: Date) -> PiPoint? {
         guard !stale, fixValid,
               let age = sampleAgeS, age.isFinite, age >= 0,
-              age + max(0, now.timeIntervalSince(receivedAt)) <= 3,
+              now >= receivedAt, age + now.timeIntervalSince(receivedAt) <= 3,
               let position, position.coordinate != nil else { return nil }
         return position
     }

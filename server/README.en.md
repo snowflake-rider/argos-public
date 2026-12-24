@@ -7,8 +7,10 @@ Everything except the sensors runs on this Mac. The Pis only send.
 ```text
 Pi argos-sensor-stream → SSH tunnel → argos-jetstream-broker → argos-ingest → PostgreSQL
                                                                     ↕ OSRM (map matching)
-iPhone → argos-web-api (Tailscale) → Caddy → 2 × API → PostgreSQL
-                                             └→ Qwen3-TTS (Mac MLX) → voice to iPhone
+iPhone and web proxy → argos-web-api → Caddy → 2 × API → PostgreSQL
+                                                   ├→ OSRM (bicycle directions)
+                                                   ├↔ Core NATS (live phone summaries)
+                                                   └→ Qwen3-TTS (Mac MLX) → voice to iPhone
 ```
 
 There is no single start script. All containers use `restart: unless-stopped`
@@ -24,7 +26,7 @@ missing, in this order. Run commands from the workspace root.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PostgreSQL, database `argos` | `argos-postgres-postgres-1` | `docker compose -f server/postgres/compose.yaml -f server/postgres/environment.yaml up -d` | same with `stop` | same with `ps` | [postgres](postgres/README.en.md) |
 | 2 | Broker and ingest (GPS, map matching) | `argos-jetstream-broker`, `argos-ingest` | `docker compose -f server/nats/compose.yaml up -d` | same with `stop` | same with `ps` | [nats](nats/README.en.md), [ingest](ingest/README.en.md) |
-| 3 | OSRM bicycle routing, Mac port 15000 | `argos-osrm-osrm-1` | `make -C argos-osrm up` | `make -C argos-osrm stop` | `make -C argos-osrm status` | [argos-osrm](osrm/README.en.md) |
+| 3 | OSRM bicycle routing, Mac port 15000 | `argos-osrm-osrm-1` | `make -C server/osrm up` | `make -C server/osrm stop` | `make -C server/osrm status` | [argos-osrm](osrm/README.en.md) |
 | 4 | API behind Caddy, published over Tailscale | `argos-api-caddy-1`, `argos-api-api-1`, `argos-api-api-2`, `argos-api-tailscale-1` | `docker compose -f server/api/compose.yaml -f server/api/compose.tailscale.yaml --profile tailscale up -d` | same with `stop` | same with `ps` | [api](api/README.en.md), [TAILSCALE](api/README.en.md) |
 
 Notes:
@@ -40,7 +42,11 @@ Notes:
   and reloads the broker. Check that the source matches what is deployed first.
 - Map matching runs inside ingest and calls OSRM, so no `is_raw=false` rows
   appear until step 3 is up.
-- First-time API credentials: `python3 server/api/setup.py`.
+- Follow the [API upgrade order](api/README.en.md#deployment) for web recording,
+  sensor sharing and phone GPS retries. API setup adds a separate
+  `ARGOS_WEB_RIDE_TOKEN` for the web server. Broker setup adds permissions
+  for the two replicas to exchange live summaries. Neither requires a new
+  container.
 
 ### Optional
 
@@ -87,6 +93,35 @@ a tunnel shows 255 there after any reconnect, which is normal while it has a PID
 
 `argosctl` exit 0 means the status was collected, not that the sensors have
 valid data: read `health` and the freshness fields.
+
+## Full backend tests
+
+From the repository root, run both the [API](api/README.en.md#tests) and
+[ingest](ingest/README.en.md#development-and-tests) suites with one command.
+
+```sh
+server/test-backend
+```
+
+The runner creates an empty PostgreSQL cluster on a private Unix socket
+and starts JetStream on a random loopback port. The tests use the canonical
+schema and their own fixtures. The runner ignores inherited database and
+broker settings, stops the temporary services and removes their files on exit.
+Both suites must run. Any failure or skipped test makes the command fail.
+
+For a new checkout, use Python 3.11 or newer and put PostgreSQL 18
+(`initdb`, `pg_ctl`, `createdb`) and `nats-server` 2.12 on `PATH`.
+PostGIS and TimescaleDB must be installed for that PostgreSQL version.
+Run as a regular user. No running server, Docker stack or device is needed.
+Install the Python dependencies once from the repository root.
+
+```sh
+python3 -m venv server/.venv
+server/.venv/bin/python -m pip install -r server/api/requirements.txt -r server/ingest/requirements.txt
+```
+
+The runner uses `server/.venv` when present. The individual component
+commands remain available for quick checks without PostgreSQL or NATS.
 
 ## Other folders
 

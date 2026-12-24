@@ -1,3 +1,5 @@
+import { errorMessage, fetchAsUser } from "./auth.ts"
+
 export type Point = { lat: number; lng: number; label: string }
 export type RouteStep = {
   name: string
@@ -10,7 +12,7 @@ export type RouteStep = {
 }
 export type BicycleRoute = {
   profile: "bicycle"
-  source: "pi0805"
+  source: "mac-osrm" | "pi0805"
   distance_m: number
   duration_s: number
   geometry: { type: "LineString"; coordinates: [number, number][] }
@@ -41,6 +43,23 @@ export function parsePoint(value: string): Point | null {
   return { lat, lng, label: "Custom location" }
 }
 
+export function routeDrafts(
+  drafts: string[],
+  points: [Point, Point],
+  reverse = false
+) {
+  const order = reverse ? [1, 0] : [0, 1]
+  const values = order.map((index) => drafts[index])
+  const [a, b] = order.map((index) => {
+    const parsed = parsePoint(drafts[index])
+    return parsed && pointText(parsed) === pointText(points[index])
+      ? points[index]
+      : parsed
+  })
+  const endpoints: [Point, Point] | null = a && b ? [a, b] : null
+  return { drafts: values, points: endpoints, invalid: [!a, !b] }
+}
+
 export function distanceText(metres: number) {
   return metres < 1000
     ? `${Math.max(0, Math.round(metres))} m`
@@ -52,6 +71,10 @@ export function durationText(seconds: number) {
   return minutes < 60
     ? `${minutes} min`
     : `${Math.floor(minutes / 60)} hr${minutes % 60 ? ` ${minutes % 60} min` : ""}`
+}
+
+export function isRoundaboutExit(step: RouteStep) {
+  return step.type === "exit roundabout" || step.type === "exit rotary"
 }
 
 export function instruction(step: RouteStep) {
@@ -71,6 +94,7 @@ export function instruction(step: RouteStep) {
     return `Head ${compass[Math.round(step.bearing / 45) % 8]}${step.name ? ` on ${step.name}` : ""}`
   }
   if (step.type === "arrive") return "Arrive at your destination"
+  if (isRoundaboutExit(step)) return `Exit the roundabout${road}`
   if (step.type === "roundabout" || step.type === "rotary")
     return step.exit
       ? `At the roundabout, take exit ${step.exit}${road}`
@@ -85,6 +109,37 @@ export function instruction(step: RouteStep) {
   return `Continue${step.name ? ` on ${step.name}` : " straight"}`
 }
 
+export class UnsupportedRoutePlanning extends Error {}
+
+function validRoute(data: BicycleRoute) {
+  const coordinate = (pair: number[]) =>
+    Array.isArray(pair) &&
+    pair.length === 2 &&
+    pair.every(Number.isFinite) &&
+    Math.abs(pair[0]) <= 180 &&
+    Math.abs(pair[1]) <= 90
+  return (
+    data?.profile === "bicycle" &&
+    Number.isFinite(data.duration_s) &&
+    Number.isFinite(data.distance_m) &&
+    Array.isArray(data.geometry?.coordinates) &&
+    data.geometry.coordinates.length > 1 &&
+    data.geometry.coordinates.every(coordinate) &&
+    Array.isArray(data.steps) &&
+    data.steps.length > 0 &&
+    data.steps.every(
+      (step) =>
+        typeof step?.type === "string" &&
+        typeof step.name === "string" &&
+        typeof step.modifier === "string" &&
+        [step.bearing, step.distance_m, step.exit].every(
+          (n) => Number.isFinite(n) && n >= 0
+        ) &&
+        coordinate(step.location)
+    )
+  )
+}
+
 export async function fetchRoute(
   points: [Point, Point],
   signal: AbortSignal
@@ -96,14 +151,17 @@ export async function fetchRoute(
     destination_lat: String(destination.lat),
     destination_lon: String(destination.lng),
   })
-  const response = await fetch(`/api/route?${query}`, {
-    signal,
+  const failure = "Could not calculate the route. Please try again."
+  const response = await fetchAsUser(`/api/route?${query}`, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(18_000)]),
     cache: "no-store",
   })
-  const result = await response.json()
-  if (!response.ok)
-    throw new Error(
-      result.error || "Could not calculate the route. Please try again."
+  if ([404, 405, 501].includes(response.status))
+    throw new UnsupportedRoutePlanning(
+      await errorMessage(response, "Route planning is unavailable.")
     )
+  if (!response.ok) throw new Error(await errorMessage(response, failure))
+  const result = await response.json().catch(() => null)
+  if (!validRoute(result)) throw new Error(failure)
   return result as BicycleRoute
 }

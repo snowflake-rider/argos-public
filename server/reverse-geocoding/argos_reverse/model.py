@@ -55,7 +55,9 @@ def refresh_age(location, now):
     """Account for upstream latency before describing a fix as live."""
     if location.HasField("point") and location.point.HasField("recorded_at"):
         location.age_seconds = (now - utc_time(location.point.recorded_at)).total_seconds()
-        location.stale = not 0 <= location.age_seconds < STALE_AFTER_SECONDS
+        receipt_age = (now - utc_time(location.point.received_at)).total_seconds()
+        location.stale = not (0 <= location.age_seconds < STALE_AFTER_SECONDS
+                              and 0 <= receipt_age < STALE_AFTER_SECONDS)
     if location.has_fix:
         location.state = pb.STALE if location.stale else pb.LIVE
 
@@ -93,15 +95,13 @@ def location_from_gps(user_id, payload, now):
                 setattr(point, field, number(source[field], -bound, bound))
         if source.get("recorded_at") is not None:
             point.recorded_at = clean_text(source["recorded_at"], 40)
-            location.age_seconds = (now - utc_time(point.recorded_at)).total_seconds()
-            location.stale = not 0 <= location.age_seconds < STALE_AFTER_SECONDS
         location.has_fix = payload["has_fix"] and point.HasField("latitude_deg") and point.HasField("longitude_deg")
         location.point.CopyFrom(point)
         if not location.has_fix:
             location.state, location.display_text = pb.NO_FIX, "No valid GPS fix"
         else:
-            location.state = pb.STALE if location.stale else pb.LIVE
             location.display_text = f"{point.latitude_deg:.6f}, {point.longitude_deg:.6f}"
+        refresh_age(location, now)
         return location
     except (KeyError, TypeError, ValueError, OverflowError):
         raise UpstreamError("invalid GPS response") from None

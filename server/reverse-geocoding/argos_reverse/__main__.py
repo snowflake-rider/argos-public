@@ -2,6 +2,7 @@ import argparse
 import ipaddress
 import logging
 from pathlib import Path
+import signal
 
 from waitress import serve
 
@@ -24,14 +25,25 @@ def main():
     database = args.config_dir / "db.env"
     # Created by server/nats/setup.py; without it the feed reads the database only.
     broker = Path.home() / ".config/argos/jetstream/stm32-subscriber.json"
-    app = create_app(GpsClient(source["ARGOS_API_TOKEN"]), NaverClient(args.config_dir / "naver.env"),
-                     settings["ARGOS_REVERSE_TOKEN"],
-                     environment=EnvironmentStore(database) if database.exists() else None,
-                     phone=PhoneSubscriber("nats://127.0.0.1:4222", broker) if broker.exists() else None)
     logging.basicConfig(level=logging.WARNING)
-    print(f"Argos reverse geocoding API listening on {args.bind}:{args.port}", flush=True)
-    serve(app, host=args.bind, port=args.port, threads=4, channel_timeout=60,
-          max_request_header_size=8192, max_request_body_size=0, clear_untrusted_proxy_headers=True)
+    phone = PhoneSubscriber("nats://127.0.0.1:4222", broker) if broker.exists() else None
+
+    def stop(signum, frame):
+        raise KeyboardInterrupt
+
+    try:
+        signal.signal(signal.SIGTERM, stop)
+        app = create_app(GpsClient(source["ARGOS_API_TOKEN"]), NaverClient(args.config_dir / "naver.env"),
+                         settings["ARGOS_REVERSE_TOKEN"],
+                         environment=EnvironmentStore(database) if database.exists() else None, phone=phone)
+        print(f"Argos reverse geocoding API listening on {args.bind}:{args.port}", flush=True)
+        serve(app, host=args.bind, port=args.port, threads=4, channel_timeout=60,
+              max_request_header_size=8192, max_request_body_size=0, clear_untrusted_proxy_headers=True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if phone:
+            phone.close()
 
 
 if __name__ == "__main__":

@@ -79,6 +79,18 @@ final class RideMetricsTests: XCTestCase {
         XCTAssertEqual(metrics.segments.count, 2)
     }
 
+    func testClockCorrectionBreaksContinuityWithoutAcceptingOrdinaryReplays() {
+        var metrics = RideMetrics()
+        metrics.ingest(fix(600, meters: 0), now: start.addingTimeInterval(600))
+        XCTAssertNil(metrics.currentKilometersPerHour(at: start))
+        XCTAssertTrue(metrics.ingest(fix(0, meters: 900), now: start))
+        XCTAssertFalse(metrics.ingest(fix(-1, meters: 899), now: start))
+        XCTAssertTrue(metrics.ingest(fix(1, meters: 905), now: start.addingTimeInterval(1)))
+        XCTAssertEqual(metrics.segments.count, 2)
+        XCTAssertEqual(metrics.distanceMeters, 5, accuracy: 0.1)
+        XCTAssertEqual(metrics.movingSeconds, 1)
+    }
+
     func testUnknownSpeedRequiresMovementBeyondAccuracy() {
         var metrics = RideMetrics()
         metrics.ingest(fix(0, meters: 0, speed: -1), now: start)
@@ -156,6 +168,29 @@ final class PhoneRideTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.metrics.movingSeconds, 10)
         XCTAssertEqual(tracker.currentSpeed(at: now), 18)
         XCTAssertNil(tracker.status(at: now))
+    }
+
+    func testRecordingRecoversAfterPhoneClockRollsBackPastStart() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = RideRouteStore(userID: "one", directory: directory)
+        let phone = TestPhoneLocation()
+        var now = epoch.addingTimeInterval(600)
+        let tracker = PiRideTracker(phone: phone, now: { now }, routeStore: store)
+        defer { tracker.shutDown() }
+        tracker.requestPhoneAccess()
+        phone.onLocations?([fix(600, meters: 0)])
+        tracker.start()
+        now += 2
+        phone.onLocations?([fix(601, meters: 5), fix(602, meters: 10)])
+        now = epoch
+        phone.onLocations?([fix(-1, meters: 900), fix(0, meters: 1000)])
+        XCTAssertEqual(try XCTUnwrap(store.load()).segments.count, 2)
+        now += 1
+        phone.onLocations?([fix(1, meters: 1005)])
+        XCTAssertEqual(tracker.metrics.distanceMeters, 10, accuracy: 0.1)
+        XCTAssertEqual(tracker.metrics.movingSeconds, 2)
+        XCTAssertEqual(tracker.currentSpeed(at: now), 18)
     }
 
     func testPermissionAndFreshFixRequiredButPiCannotSubstitute() {

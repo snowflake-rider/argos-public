@@ -117,6 +117,12 @@ application contract; confirm that value with the source.
 - A whole incoming message is saved in one transaction before ack_sync().
   Database failures and unknown users receive delayed NAKs; malformed input and
   session ownership conflicts still terminate their invalid delivery.
+- Both subscriptions and the matcher's starting positions must be ready before
+  either GPS consumer fetches a batch. If setup fails, both queues remain
+  available for the next start. Shutdown interrupts broker connection retries
+  and stops both consumers together. A write already underway can finish.
+  A delivery that arrives after shutdown begins goes back to JetStream for retry.
+  The matcher checks for final commits before exiting ([MATCHED.md](MATCHED.en.md)).
 - Every repeated delivery appends rows. Original wire envelopes from before the
   consolidation are preserved in the private recovery archive, not a live batch
   table. New wire messages follow the existing broker's retention policy.
@@ -130,17 +136,19 @@ ORDER BY received_at DESC, point_id DESC LIMIT 100;
 
 ## Development and tests
 
-From `server/ingest`:
+For the full ingest and API suites with temporary PostgreSQL and JetStream, run
+[`server/test-backend`](../README.en.md#full-backend-tests) from the repository root.
+For a quick ingest check, run these commands from `server/ingest`.
 
 ```sh
 uv venv .venv
 uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/python -m unittest discover -s tests -v
+env -u ARGOS_TEST_DATABASE_URL -u ARGOS_TEST_NATS_URL -u ARGOS_MATCH_TEST_POSTGRES \
+  .venv/bin/python -m unittest discover -s tests -v
 ```
 
-With no test variables set this runs the unit tests only (69 tests, 26 skipped
-on 2026-10-12) and touches no database or broker. Never point the variables
-below at the live database or broker.
+This runs the unit tests only and touches no database or broker.
+Never point the variables below at the live database or broker.
 
 Database tests are enabled by `ARGOS_TEST_DATABASE_URL`; use a disposable
 database, since tests initialize the canonical schema and insert synthetic records. Set
