@@ -28,6 +28,10 @@ until PubAck. When full, new readings are dropped and the counter is visible in
 `argosctl doctor`; pending messages are not overwritten. A restart or power loss loses
 unpublished RAM contents.
 
+Initial broker retries run every two seconds and status snapshots every
+second on the monotonic clock. Correcting the Pi's date cannot postpone
+either deadline. Measurements and acknowledgements retain their UTC times.
+
 The payload is exactly the `GpsBatch` declared in `src/proto/gps.proto`. The
 per-session sequence travels only in the JetStream message ID
 (`r<N>:<session>:gps:<seq>`), which the broker uses to discard a resend; the
@@ -87,7 +91,14 @@ broker ports. `src/build/test-direct-pipeline` uses this executable with fake GP
 pseudo-terminal UWB and LoRa sources (a fake REYAX module), a fixture file
 (`DIRECT_TEST_FIXTURE`) and an empty disposable JetStream broker. It checks buffering without
 an available stream, subsequent GPS PubAck delivery, that no UWB, radar or LoRa
-telemetry reaches JetStream, and the UWB, LoRa and disabled-radar status sections.
+telemetry reaches JetStream, the final UWB range, one LoRa receipt with zero
+transmissions by rider 2, disabled radar, and no-fix versus silent GPS.
+Use a synthetic JSON-lines fixture with at least three GPS events and one UWB
+event. Each line needs `sensor` and `data`, with `data.synthetic=true`.
+GPS events require `ts_ms`, `latitude` and `longitude`. UWB requires `distance_m`.
+Set `NATS_TEST_URL` to the isolated broker's loopback URL and `ARGOS_STREAM_STATUS`
+to a new scratch path. Run `./build/test-direct-pipeline` from `src/` after
+building both test executables.
 Never run native pipeline integration tests against production NATS.
 
 ## Phone feed (UDP)
@@ -116,7 +127,7 @@ summary. A GPS body with a fix:
  "received_at_ms":1791800000000,"ts_ms":1791799999000,
  "latitude":37.6555,"longitude":126.765,"speed_kmh":18.4,"course_deg":271.5,
  "altitude_m":18.2,"satellites_used":11,"fix_quality":1,"hdop":0.8,
- "receiver_reporting":true}
+ "receiver_reporting":true,"receiver_age_ms":120}
 ```
 
 | GPS field | Meaning |
@@ -131,6 +142,7 @@ summary. A GPS body with a fix:
 | `speed_kmh`, `course_deg`, `altitude_m`, `hdop` | Present only when the receiver reported them |
 | `satellites_used`, `fix_quality` | From GPSD; 0 when unknown |
 | `receiver_reporting` | True while GPSD has delivered a report from the receiver in the last three seconds, with or without a fix, so the phone can tell an indoor receiver from a missing one |
+| `receiver_age_ms` | Elapsed monotonic milliseconds since the selected device's last GPSD TPV report, measured at this heartbeat. The age survives disconnects. It is `null` before the first report and absent on older streams. |
 
 Without a fix `latitude` and `longitude` are `null` and the optional
 measurements are absent. The fields of retired designs (`schema_version`,

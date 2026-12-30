@@ -34,7 +34,7 @@ static struct gps_data_t session;
 static bool connected;
 static char server_port[6], device_path[GPS_PATH_MAX];
 static gps_data_point latest;
-static double fix_received, sky_received, dop_received, retry_at;
+static double tpv_received = -1, sky_received, dop_received, retry_at;
 static int sky_used;
 static double sky_hdop;
 
@@ -49,12 +49,11 @@ static double monotonic_seconds(void) {
 }
 
 /**
- * @brief 최근 측정값과 수신 시각을 초기화한다.
- * @note 수신 시각 -1은 아직 보고서를 받지 않았다는 표시다.
+ * @brief 재연결할 때 위치와 위성 정보를 비운다. 마지막 TPV 수신 시각은 보존한다.
  */
 static void reset_measurements(void) {
     memset(&latest, 0, sizeof latest);
-    fix_received = sky_received = dop_received = -1;
+    sky_received = dop_received = -1;
     sky_used = 0;
     sky_hdop = 0;
 }
@@ -154,7 +153,8 @@ static void consume_report(double now) {
         return;
     if (session.set & MODE_SET) {
         gpsd_point_from_report(&session, &latest);
-        fix_received = now;
+        latest.receiver_reporting = true;
+        tpv_received = now;
     }
     if (session.set & SATELLITE_SET) {
         sky_used = session.satellites_used;
@@ -185,6 +185,7 @@ void close_gpsd_reader(void) {
     if (connected)
         (void)gps_stream(&session, WATCH_DISABLE, NULL);
     disconnect_gpsd();
+    tpv_received = -1;
 }
 
 /**
@@ -262,14 +263,17 @@ int read_gpsd(gps_data_point *point) {
     }
     double now = monotonic_seconds();
     memset(point, 0, sizeof *point);
-    if (!connected || fix_received < 0 || now - fix_received >= FRESH_SECONDS)
+    if (tpv_received < 0)
         return 0;
-    // 위치가 신선해도 SKY 정보는 별도로 오래됐을 수 있어 각각 나이를 검사한다.
-    *point = latest;
-    point->receiver_reporting = true;
-    if (sky_received >= 0 && now - sky_received < FRESH_SECONDS)
-        point->satellites_used = sky_used >= 0 ? sky_used : 0;
-    if (dop_received >= 0 && now - dop_received < FRESH_SECONDS)
-        point->hdop = isfinite(sky_hdop) && sky_hdop > 0 ? sky_hdop : 0;
+    if (connected && latest.receiver_reporting && now - tpv_received < FRESH_SECONDS) {
+        *point = latest;
+        // 위치가 신선해도 SKY 정보는 별도로 오래됐을 수 있어 각각 나이를 검사한다.
+        if (sky_received >= 0 && now - sky_received < FRESH_SECONDS)
+            point->satellites_used = sky_used >= 0 ? sky_used : 0;
+        if (dop_received >= 0 && now - dop_received < FRESH_SECONDS)
+            point->hdop = isfinite(sky_hdop) && sky_hdop > 0 ? sky_hdop : 0;
+    }
+    point->receiver_age_valid = true;
+    point->receiver_age_ms = (int64_t)((now - tpv_received) * 1000);
     return 0;
 }

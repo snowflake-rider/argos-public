@@ -17,6 +17,8 @@ final class PiConnectionUITests: XCTestCase {
         XCTAssertTrue(app.textFields["piAddress"].exists)
         XCTAssertTrue(connect.isEnabled, "Provision this Pi's API token before connecting.")
         connect.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "piTeamVerified").firstMatch
+            .waitForExistence(timeout: 15), "The Pi team API did not verify the saved token.")
         XCTAssertTrue(app.staticTexts["Pi connected"].waitForExistence(timeout: 15),
                       "Authenticated Pi connection did not succeed.")
         let screenshot = XCTAttachment(screenshot: app.screenshot())

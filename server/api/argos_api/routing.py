@@ -137,7 +137,7 @@ def _step(step):
     exit_number = turn.get('exit', 0)
     if type(exit_number) is not int or not 0 <= exit_number <= 5000:
         raise RoutingUnavailable
-    return dict(name=name, type=kind, modifier=modifier, exit=exit_number,
+    return dict(name=name, type=kind, mode=step['mode'], modifier=modifier, exit=exit_number,
                 bearing=_number(turn.get('bearing_after'), 359),
                 distance_m=_number(step.get('distance')), location=_location(turn.get('location')))
 

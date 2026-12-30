@@ -42,7 +42,15 @@ enum RideSessionError: LocalizedError {
 @MainActor
 protocol RideSessionService {
     func current() async throws -> ServerRideSession?
+    func session(id: String) async throws -> ServerRideSession?
     func send(_ command: RideSessionCommand) async throws -> ServerRideSession
+}
+
+extension RideSessionService {
+    func session(id: String) async throws -> ServerRideSession? {
+        let session = try await current()
+        return session?.id == id ? session : nil
+    }
 }
 
 @MainActor
@@ -68,11 +76,22 @@ struct RideSessionClient: RideSessionService {
         let error: Detail
     }
 
-    private func request(_ command: RideSessionCommand?) async throws -> ServerRideSession? {
+    private func request(_ command: RideSessionCommand?, sessionID: String? = nil) async throws -> ServerRideSession? {
         do {
             let data: Data
-            if let command { data = try await api.post("v1/session", command) }
-            else { data = try await api.get("v1/session") }
+            if let command {
+                data = try await api.post("v1/session", command)
+            } else if let sessionID {
+                do {
+                    data = try await api.get("v1/session", query: [URLQueryItem(name: "session_id", value: sessionID)])
+                } catch MacAPIError.status(400, _) {
+                    // Older servers reject the query. The current ride may have changed.
+                    try Task.checkCancellation()
+                    data = try await api.get("v1/session")
+                }
+            } else {
+                data = try await api.get("v1/session")
+            }
             return try MacAPI.decode(Envelope.self, from: data).session
         } catch let error as MacAPIError {
             switch error {
@@ -92,6 +111,10 @@ struct RideSessionClient: RideSessionService {
     }
 
     func current() async throws -> ServerRideSession? { try await request(nil) }
+    func session(id: String) async throws -> ServerRideSession? {
+        let session = try await request(nil, sessionID: id)
+        return session?.id == id ? session : nil
+    }
     func send(_ command: RideSessionCommand) async throws -> ServerRideSession {
         guard let session = try await request(command) else { throw RideSessionError.unavailable }
         return session

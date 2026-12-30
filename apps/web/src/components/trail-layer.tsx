@@ -69,7 +69,8 @@ export function TeammateMarker({
         direction={direction}
         offset={direction === "right" ? [12, 0] : [0, -10]}
       >
-        {member.name} · Live GPS
+        {member.name}
+        <span className="marker-detail"> · Live GPS</span>
       </Tooltip>
     </CircleMarker>
   )

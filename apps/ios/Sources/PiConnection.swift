@@ -34,10 +34,11 @@ struct PiState: Decodable {
 }
 
 enum PiConnectionError: LocalizedError {
-    case address, unauthorized, response(Int), keychain(OSStatus)
+    case address, missingToken, unauthorized, response(Int), keychain(OSStatus)
     var errorDescription: String? {
         switch self {
         case .address: return "Enter a Tailscale MagicDNS name, IPv4 address or IPv6 address, without a port or path."
+        case .missingToken: return "Enter the Pi API token."
         case .unauthorized: return "The Pi rejected the API token. Open Pi connection to update it."
         case .response(let code): return "The Pi returned HTTP \(code). Check its API service."
         case .keychain: return "Could not securely save the Pi API token. Please try again."
@@ -132,14 +133,8 @@ private enum PiTokenStore {
         return String(data: data, encoding: .utf8) ?? ""
     }
     static func save(_ token: String, address: String) throws {
+        guard !token.isEmpty else { throw PiConnectionError.missingToken }
         let query = query(PiSelection.canonicalAddress(address))
-        if token.isEmpty {
-            for candidate in PiSelection.credentialAddresses(address) {
-                let status = SecItemDelete(Self.query(candidate) as CFDictionary)
-                guard status == errSecSuccess || status == errSecItemNotFound else { throw PiConnectionError.keychain(status) }
-            }
-            return
-        }
         let value = [kSecValueData as String: Data(token.utf8)]
         var status = SecItemUpdate(query as CFDictionary, value as CFDictionary)
         if status == errSecItemNotFound {
@@ -162,6 +157,12 @@ private final class PiRedirectPolicy: NSObject, URLSessionTaskDelegate {
 struct PiClient {
     let configuration: PiConfiguration
     private static let session = URLSession(configuration: .ephemeral, delegate: PiRedirectPolicy(), delegateQueue: nil)
+    private let transport: URLSession
+
+    init(configuration: PiConfiguration, transport: URLSession? = nil) {
+        self.configuration = configuration
+        self.transport = transport ?? Self.session
+    }
 
     func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
         try await request(path, query: query)
@@ -182,7 +183,7 @@ struct PiClient {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         if !configuration.token.isEmpty { request.setValue("Bearer \(configuration.token)", forHTTPHeaderField: "Authorization") }
-        let (data, response) = try await Self.session.data(for: request)
+        let (data, response) = try await transport.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw PiConnectionError.response(0) }
         if http.statusCode == 401 { throw PiConnectionError.unauthorized }
         guard http.statusCode == 200 else { throw PiConnectionError.response(http.statusCode) }

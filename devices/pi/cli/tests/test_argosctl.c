@@ -299,10 +299,36 @@ int main(void) {
         cJSON_Delete(value);
         cJSON_Delete(ctx.errors);
     }
-    captured_gps = NULL;
-    /* Anything other than true or the number 1 is not a fix. */
+    /* A heartbeat can be current while the receiver is silent. The old
+     * numeric fix flag works too, including before receiver_age_ms existed. */
+    const char *silent[] = {
+        "{\"fix_valid\":0,\"receiver_reporting\":false,\"received_at_ms\":" CAPTURED_MS "}",
+        "{\"fix_valid\":false,\"receiver_reporting\":false,\"receiver_age_ms\":null,"
+        "\"received_at_ms\":" CAPTURED_MS "}",
+        "{\"fix_valid\":false,\"receiver_reporting\":false,\"receiver_age_ms\":70000,"
+        "\"received_at_ms\":" CAPTURED_MS "}"};
+    for (size_t i = 0; i < sizeof silent / sizeof *silent; i++) {
+        captured_gps = silent[i];
+        snapshot(status, 0, now, true, now);
+        ctx = context(root);
+        value = ctl_status(&ctx, true);
+        gps = get(get(value, "sensors"), "gps");
+        eq(gps, "state", "receiver_silent");
+        eq(gps, "freshness", "fresh");
+        eq(value, "health", "degraded");
+        assert(has_check(value, "GPS_RECEIVER_SILENT") && !has_check(value, "GPS_NO_FIX"));
+        if (i == 2)
+            assert(cJSON_GetNumberValue(get(get(gps, "sample"), "receiver_age_ms")) == 70000);
+        cJSON_Delete(value);
+        cJSON_Delete(ctx.errors);
+    }
+    /* Missing or malformed flags must not manufacture a receiver failure. */
     const char *not_fixed[] = {"{\"fix_valid\":\"true\",\"received_at_ms\":" CAPTURED_MS "}",
                                "{\"fix_valid\":2,\"received_at_ms\":" CAPTURED_MS "}",
+                               "{\"fix_valid\":false,\"received_at_ms\":" CAPTURED_MS "}",
+                               "{\"fix_valid\":false,\"receiver_reporting\":\"false\","
+                               "\"received_at_ms\":" CAPTURED_MS "}",
+                               "{\"receiver_reporting\":false,\"received_at_ms\":" CAPTURED_MS "}",
                                "{\"received_at_ms\":" CAPTURED_MS "}"};
     for (size_t i = 0; i < sizeof not_fixed / sizeof *not_fixed; i++) {
         captured_gps = not_fixed[i];

@@ -83,7 +83,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Argos connects to your Raspberry Pi to display supplementary GPS points and receive rear radar data.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Argos uses your iPhone GPS to record your ride, speed and distance, including while an active ride continues with the screen locked, and to follow your location and heading on the map.</string>
+	<string>Argos uses GPS for your map and records rides even with the screen locked. While the app is open, it also shares your location with your teammate through the Argos server, including outside a ride.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Argos listens for "아르고스" ride commands on Navigation while voice commands are turned on.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

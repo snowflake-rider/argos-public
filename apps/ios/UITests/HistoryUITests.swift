@@ -34,7 +34,9 @@ final class HistoryUITests: XCTestCase {
     func testSessionMapScrubberAndTabs() throws {
         #if targetEnvironment(simulator)
         let app = XCUIApplication()
-        app.launchArguments = ["--history-preview", "--history"]
+        // Keep the preview offline. An explicit invalid simulator address
+        // prevents the other tabs from falling back to a saved hardware Pi.
+        app.launchArguments = ["--history-preview", "--history", "--pi-simulator", "offline"]
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["History"].waitForExistence(timeout:15))
         for title in ["Navigation", "Metrics", "Telemetry", "Settings"] {
@@ -42,9 +44,11 @@ final class HistoryUITests: XCTestCase {
         }
         let ride = app.descendants(matching:.any).matching(identifier:"historyRide-00000000-0000-4000-8000-000000000001").firstMatch
         XCTAssertTrue(ride.waitForExistence(timeout:10))
+        XCTAssertTrue(ride.label.contains("Includes simulated data"))
         ride.tap()
         let slider = app.sliders["historyTimeline"]
         XCTAssertTrue(slider.waitForExistence(timeout:10))
+        XCTAssertTrue(app.descendants(matching:.any).matching(identifier:"historySimulation").firstMatch.exists)
         let time = app.staticTexts["historySelectedTime"]
         let initial = time.label
         let point = app.descendants(matching:.any).matching(identifier:"historyPlaybackPosition").firstMatch
@@ -74,6 +78,11 @@ final class HistoryUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         app.navigationBars.buttons.element(boundBy:0).tap()
         XCTAssertTrue(ride.waitForExistence(timeout:5))
+        app.tabBars.buttons["Settings"].tap()
+        let notice = app.staticTexts["phoneLocationSharingNotice"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertTrue(notice.label.contains("Outside a ride"))
+        XCTAssertTrue(notice.label.contains("teammate"))
         #else
         throw XCTSkip("Offline history UI fixture is simulator-only.")
         #endif

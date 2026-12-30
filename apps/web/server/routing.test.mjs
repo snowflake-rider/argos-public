@@ -4,7 +4,7 @@ import test from "node:test"
 import express from "express"
 import { sealData } from "iron-session"
 import { createRouting } from "./routing.mjs"
-import { routeDrafts, pointText, parsePoint, instruction, durationText, fetchRoute, examplePoints, UnsupportedRoutePlanning } from "../src/lib/routing.ts"
+import { routeDrafts, pointText, parsePoint, instruction, routeModeText, durationText, fetchRoute, examplePoints, UnsupportedRoutePlanning } from "../src/lib/routing.ts"
 
 const secret = "route-test-only-session-secret-at-least-32-characters"
 const token = "route-test-only-upstream-token-at-least-32-characters"
@@ -118,6 +118,40 @@ test("only valid unique coordinates reach a fixed authenticated HTTPS endpoint",
   const older = await fixture(t, { request: async () => Response.json(legacy) })
   assert.deepEqual(await (await older.request(query, session)).json(), legacy)
 })
+test("walking directions survive the proxy and tell the rider when to dismount and resume", async (t) => {
+  const [first] = route.steps
+  const mixed = { ...route, steps: [
+    { ...first, mode: "cycling" },
+    { ...first, type: "turn", mode: "pushing bike", name: "Lake Road", modifier: "left", distance_m: 345.5 },
+    { ...first, type: "continue", mode: "pushing bike" },
+    { ...first, type: "turn", mode: "cycling", modifier: "right" },
+    { ...first, type: "arrive", mode: "cycling" },
+  ] }
+  const api = await fixture(t, { request: async () => Response.json(mixed) })
+  const response = await api.request(query, await cookie())
+  assert.equal(response.status, 200)
+  t.mock.method(globalThis, "fetch", async () => response)
+  const result = await fetchRoute(examplePoints, new AbortController().signal)
+  assert.deepEqual(result.steps, mixed.steps)
+  const [ride, walk, next, resume, end] = result.steps
+  assert.equal(routeModeText(result.steps), "Includes walking")
+  assert.equal(routeModeText([ride, resume]), "Cycling")
+  assert.equal(routeModeText([first]), "Travel mode unavailable")
+  assert.equal(instruction(walk, ride), "Dismount and walk your bike. Turn left onto Lake Road")
+  assert.equal(instruction(next, walk), "Keep walking your bike. Continue straight")
+  assert.equal(instruction(resume, next), "Resume cycling. Turn right")
+  assert.equal(instruction(end, next), "Arrive at your destination")
+  assert.match(instruction({ ...first, mode: "pushing bike" }), /Dismount/)
+})
+
+test("unrecognized travel modes are rejected by both proxy and browser", async (t) => {
+  const unsupported = { ...route, steps: [{ ...route.steps[0], mode: "driving" }] }
+  const api = await fixture(t, { request: async () => Response.json(unsupported) })
+  assert.equal((await api.request(query, await cookie())).status, 503)
+  t.mock.method(globalThis, "fetch", async () => Response.json(unsupported))
+  await assert.rejects(fetchRoute(examplePoints, new AbortController().signal), /route/i)
+})
+
 test("bicycle directions accept at most 4,000,000 bytes of JSON", async (t) => {
   const session = await cookie()
   let body = JSON.stringify(route).padEnd(4_000_000)

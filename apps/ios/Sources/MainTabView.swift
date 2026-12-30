@@ -92,8 +92,10 @@ struct MainTabView: View {
             team.activate()
             webSensors.update(active: phase == .active, address: tracker.address)
         }
+        .onChange(of: tracker.piConfigurationRevision) {
+            if phase != .background { team.changedPi() }
+        }
         .onChange(of: tracker.address) { _, address in
-            team.changedPi()
             webSensors.update(active: phase == .active, address: address)
         }
         .onChange(of: phase) { _, phase in

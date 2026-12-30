@@ -26,6 +26,10 @@ class SensorTests(unittest.TestCase):
         clock = patch.object(sensors, 'now_ms', side_effect=lambda: self.clock)
         clock.start()
         self.addCleanup(clock.stop)
+        self.tick = 0
+        monotonic = patch.object(sensors, 'monotonic_ms', side_effect=lambda: self.tick)
+        monotonic.start()
+        self.addCleanup(monotonic.stop)
         self.store = Mock()
         self.store.rider_for_email.return_value = {'user_id': 1, 'userpi': 'pi0805'}
         self.gps = dict(batch_id=5, recorded_at=datetime.fromtimestamp(NOW / 1000, timezone.utc),
@@ -126,6 +130,32 @@ class SensorTests(unittest.TestCase):
         self.assertTrue(self.feed.sensors.accept(1, sample(self.clock)))
         self.assertTrue(self.read()['radar']['available'])
         self.assertFalse(self.feed.sensors.accept(1, sample(self.clock - 1)))
+
+    def test_expired_radar_never_returns_when_wall_time_steps_back(self):
+        self.assertEqual(self.send(sample()).status_code, 200)
+        self.clock = NOW + 2500
+        self.assertFalse(self.read()['radar']['available'])
+        self.clock = NOW + 1000
+        self.tick += 100
+        result = self.read()
+        self.assertFalse(result['radar']['available'])
+        self.assertIsNone(result['radar']['value'])
+        self.assertTrue(result['uwb']['available'])
+        # A genuinely newer snapshot can replace the old one.
+        self.assertEqual(self.send(sample(self.clock)).status_code, 200)
+        self.assertTrue(self.read()['radar']['available'])
+
+    def test_monotonic_elapsed_time_includes_transit_even_without_a_poll(self):
+        self.assertEqual(self.send(sample(NOW - 500)).status_code, 200)
+        # The wall clock only advanced 10 ms while 1480 ms elapsed.
+        self.clock += 10
+        self.tick += 1480
+        result = self.read()
+        self.assertEqual(result['radar']['age_ms'], 2000)
+        self.assertFalse(result['radar']['available'])
+        self.assertEqual(result['uwb']['age_ms'], 1981)
+        self.tick = 14500
+        self.assertIsNone(self.feed.sensors.get(1))
 
     def test_gps_has_an_independent_fallback_and_fails_closed_on_clock_errors(self):
         self.client = create_app(self.store, READER, FakeIdentity()).test_client()

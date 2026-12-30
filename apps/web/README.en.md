@@ -38,6 +38,9 @@ the browser tab pauses all four feeds.
 | KHS | `rider1@example.com` | 1 | `pi0805` |
 | LJH | `rider2@example.com` | 2 | `pi2305` |
 
+The web server selects the signed-in rider's display name during sign-in and
+session restoration. The browser bundle contains no roster email addresses.
+
 The browser polls `GET /api/gps/live` for the signed-in rider and `GET /api/team`
 for their partner once per second while each feed is active. The server selects
 the rider IDs and emails from this fixed pair. Neither endpoint accepts query
@@ -105,6 +108,11 @@ older `pi0805` engine. If the graph cannot connect those points, choose two
 locations closer to roads in South Korea. **Reverse** swaps the coordinates
 currently in the form and preserves incomplete entries for correction.
 
+Directions mark where to dismount and walk your bike and when to resume cycling.
+The summary says **Includes walking** on mixed routes. **Travel mode unavailable**
+means an older routing service omitted the mode. Check for walking sections
+before relying on those directions.
+
 **Record** shows the latest ride shared with iOS. Start sends a unique request
 ID that can be retried safely. Stop and Finish send the displayed ride ID and
 revision. If the ride changed elsewhere, the browser refreshes before allowing
@@ -123,6 +131,8 @@ is blocked, retries work until the page reloads.
 
 The map loads the assigned Pi's measured points and separate OSRM estimates in
 pages. **Fit recorded ride** becomes available once all pages have loaded.
+Both fit buttons use the map area between the status bar and the ride controls.
+On short screens, scroll to see the rest of the controls if a warning expands the card.
 You can still finish a ride during loading. A pause, a missing section or a
 ride change cannot join two unrelated paths. Phone and synthetic points stay
 off the web trail. Saved rides for rider 2 can still show data from the retired
@@ -131,7 +141,9 @@ off the web trail. Saved rides for rider 2 can still show data from the retired
 **Settings → Sensor readings** shows GPS satellite counts directly from the Mac.
 For the other readings, turn on **Share live sensors** in Argos Settings on the
 iPhone, connect to the assigned Pi and keep the app active. The web panel
-expires each reading independently, including time in transit.
+expires each reading independently, including time in transit. The server tracks
+elapsed time for cached phone readings with a monotonic clock so that a system
+clock correction cannot bring an expired reading back.
 
 | Reading | Fresh for less than |
 | --- | --- |

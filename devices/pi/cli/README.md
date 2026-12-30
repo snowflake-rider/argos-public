@@ -87,8 +87,9 @@ Linux에서는 빌드가 `cli/build/find-modules`도 만든다. JSON을 출력�
 수신기의 단조 경과 시간에 스냅샷의 경과 시간을 더해 2초 기준으로 판단한다.
 벽시계 타임스탬프가 5초 넘게 미래이면 `clock_skew`다. 타임스탬프가 없으면
 `unknown`이다. 새로 들어온 no-fix GPS 측정값은 fresh이지만 유효한 위치가 없다.
-GPS `state`는 샘플의 `fix_valid`가 `true`(또는 2026-10-12 이전에 빌드된
-스트림이 쓰던 숫자 1)이면 `fix`이고, 아니면 `no_fix`다. GPS와 UWB의 `sample`은
+유효한 위치가 있으면 `fix`, 수신기가 보고 중이지만 위치가 없으면 `no_fix`다.
+위치가 없고 `receiver_reporting=false`이면 `receiver_silent`로 구분한다. 이전 스트림에
+이 필드가 없으면 기존 판정 방식을 유지한다. GPS와 UWB의 `sample`은
 스트림 자체의 측정값을 바꾸지 않고 그대로 전달한 것이다. 필드 목록은
 [docs/STREAM.md](../docs/STREAM.md#폰-피드-udp)에 있다. 스냅샷에 없는 센서는
 `no_data`이고, 스냅샷 자체가 없으면 `unavailable`이다.

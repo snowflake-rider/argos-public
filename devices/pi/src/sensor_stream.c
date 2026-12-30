@@ -279,6 +279,10 @@ static cJSON *gps_payload(const stream_state *s, const gps_data_point *p, uint64
         cJSON_AddNumberToObject(j, "hdop", p->hdop);
     /* Fresh reports from this device prove the receiver without needing a fix. */
     cJSON_AddBoolToObject(j, "receiver_reporting", p->receiver_reporting);
+    if (p->receiver_age_valid)
+        cJSON_AddNumberToObject(j, "receiver_age_ms", (double)p->receiver_age_ms);
+    else
+        cJSON_AddNullToObject(j, "receiver_age_ms");
     return j;
 }
 static void *read_gps(void *arg) {
@@ -598,7 +602,8 @@ int main(void) {
     snprintf(subject, sizeof subject, SUBJECT_ROOT ".rider%d.gps.batch", s.rider);
     snprintf(stream, sizeof stream, RAW_STREAM, s.rider);
     while (!atomic_load(&stopping)) {
-        int64_t now = milliseconds();
+        /* GPS or NTP can move the wall clock while the broker is unavailable. */
+        int64_t now = monotonic_ms();
         if (!bus.connection && now >= retry) {
             gps_bus_connect(&bus);
             retry = now + 2000;

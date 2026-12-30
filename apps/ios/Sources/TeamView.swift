@@ -117,7 +117,7 @@ final class TeamModel: ObservableObject {
     @Published private(set) var members: [TeamMember] = []
     @Published private(set) var receivedAt = Date.distantPast
     @Published private(set) var message = "Connect your Pi."
-    private var configuration: PiConfiguration?
+    private var piClient: PiClient?
     private var polling: Task<Void, Never>?
     private var centralPolling: Task<Void, Never>?
     private var piMembers: [TeamMember] = []
@@ -128,10 +128,10 @@ final class TeamModel: ObservableObject {
     private let session = UUID().uuidString
     private var sequence = 0
 
-    func activate() {
+    func activate(client: PiClient = PiClient(configuration: .load())) {
         pollCentral()
         guard polling == nil else { return }
-        configuration = PiConfiguration.load()
+        piClient = client
         poll()
     }
 
@@ -185,7 +185,7 @@ final class TeamModel: ObservableObject {
 
     private func publish() {
         let now = Date()
-        let state = PiFeed.shared.state(device: PiFeed.device(for: configuration?.address ?? ""))
+        let state = PiFeed.shared.state(device: PiFeed.device(for: piClient?.configuration.address ?? ""))
         let feed = state?.teamUWB(at: now)
         let merged = Self.merge(pi: piMembers, piAt: piAt, central: centralMembers, centralAt: centralAt, now: now)
         members = Self.withLoRa(merged, lora: state?.teamLoRa(at: now), now: now)
@@ -217,9 +217,11 @@ final class TeamModel: ObservableObject {
         }
     }
 
-    func suspend() {
-        let config = configuration
-        configuration = nil
+    /// Stop locally now. Owners of a short-lived transport can wait for the lease release.
+    @discardableResult
+    func suspend() -> Task<Void, Never>? {
+        let client = piClient
+        piClient = nil
         generation = UUID()
         polling?.cancel()
         polling = nil
@@ -229,17 +231,15 @@ final class TeamModel: ObservableObject {
         centralMembers = []
         connected = false
         members = []
-        if let config {
-            let body = sharingBody(false)
-            Task { let _: Lease? = try? await PiClient(configuration: config).post("v1/team", body: body) }
-        }
+        guard let client else { return nil }
+        let body = sharingBody(false)
+        return Task { let _: Lease? = try? await client.post("v1/team", body: body) }
     }
 
-    func changedPi() {
+    func changedPi(client: PiClient = PiClient(configuration: .load())) {
         suspend()
         configured = false
-        configuration = nil
-        activate()
+        activate(client: client)
     }
 
     private struct Lease: Decodable { let enabled: Bool }
@@ -253,8 +253,7 @@ final class TeamModel: ObservableObject {
         generation = UUID()
         let current = generation
         polling?.cancel()
-        guard let configuration else { return }
-        let client = PiClient(configuration: configuration)
+        guard let client = piClient else { return }
         // Assign sequence before launching so a late request cannot undo suspension.
         let initialBody = sharingBody(true)
         polling = Task { [weak self] in
@@ -264,6 +263,7 @@ final class TeamModel: ObservableObject {
                 do {
                     let body = first ? initialBody : self.sharingBody(true)
                     let lease: Lease = try await client.post("v1/team", body: body)
+                    try Task.checkCancellation()
                     guard lease.enabled else { throw PiConnectionError.response(409) }
                     let requestStarted = Date()
                     let snapshot: TeamSnapshot = try await client.get("v1/team")
@@ -281,7 +281,11 @@ final class TeamModel: ObservableObject {
                     self.connected = false
                     self.piMembers = []
                     self.publish()
-                    self.message = "Pi disconnected"
+                    if case PiConnectionError.unauthorized = error {
+                        self.message = "Team access denied. Check the Pi API token."
+                    } else {
+                        self.message = "Pi team service unavailable"
+                    }
                 }
                 first = false
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -295,10 +299,15 @@ struct GPSSharingSettings: View {
 
     var body: some View {
         Group {
-            Section("GPS sharing") {
+            Section {
                 Label(team.message,
                       systemImage: team.connected && team.configured ? "location.fill" : "location.slash")
                     .foregroundStyle(team.connected && team.configured ? .green : .secondary)
+            } header: {
+                Text("Pi team access")
+            } footer: {
+                Text("With location access, this iPhone shares your position with your teammate through the Argos server. Outside a ride, including while paused, it sends a fresh position up to once every three seconds while Argos is open. This works independently of the Pi and the web sensor switch.")
+                    .accessibilityIdentifier("phoneLocationSharingNotice")
             }
             Section("Team members") {
                 if team.members.isEmpty {

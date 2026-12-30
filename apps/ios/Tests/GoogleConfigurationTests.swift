@@ -2,6 +2,13 @@ import XCTest
 @testable import Argos
 
 final class GoogleConfigurationTests: XCTestCase {
+    func testPermissionExplainsWhenPhoneLocationIsShared() throws {
+        let purpose = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") as? String)
+        XCTAssertTrue(purpose.contains("teammate"))
+        XCTAssertTrue(purpose.contains("outside a ride"))
+        XCTAssertTrue(purpose.contains("locked"))
+    }
+
     func testRejectsMissingAndPlaceholderCredentials() {
         for id in ["", "YOUR_IOS_CLIENT_ID.apps.googleusercontent.com", "$(GOOGLE_CLIENT_ID)", "invalid"] {
             XCTAssertThrowsError(try GoogleConfiguration.read(info: ["GIDClientID": id]))

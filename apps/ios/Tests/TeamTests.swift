@@ -1,6 +1,22 @@
 import XCTest
 @testable import Argos
 
+/// A Pi that accepts the replacement token only. Covers both the sharing
+/// lease and the team snapshot without reading or modifying Keychain.
+private final class TeamProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let authorized = request.value(forHTTPHeaderField: "Authorization") == "Bearer replacement"
+        let response = HTTPURLResponse(url: request.url!, statusCode: authorized ? 200 : 401,
+                                       httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"enabled":true,"configured":true,"members":[]}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
 final class TeamTests: XCTestCase {
     func testOnlyFreshValidTeamCoordinatesAppear() {
         let received = Date()
@@ -102,15 +118,32 @@ final class TeamTests: XCTestCase {
     }
 
     @MainActor
-    func testSuspensionClearsMembersAndSharingCanStartAgain() {
+    func testSuspensionClearsMembersAndSameHostTokenChangeRestartsSharing() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [TeamProtocol.self]
+        let transport = URLSession(configuration: configuration)
+        func client(_ token: String) -> PiClient {
+            PiClient(configuration: .init(address: "https://example.invalid", token: token), transport: transport)
+        }
         let model = TeamModel()
-        model.activate()
-        defer { model.suspend() }
-        model.suspend()
+        addTeardownBlock {
+            let release = await model.suspend()
+            await release?.value
+            transport.finishTasksAndInvalidate()
+        }
+        model.activate(client: client("old"))
+        for _ in 0..<100 where !model.message.contains("denied") { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(model.message.contains("denied"))
+        XCTAssertFalse(model.connected)
+        model.changedPi(client: client("replacement"))
+        for _ in 0..<100 where !model.connected { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(model.connected)
+        XCTAssertTrue(model.configured)
+        XCTAssertEqual(model.message, "Sharing on")
+        await model.suspend()?.value
         XCTAssertFalse(model.connected)
         XCTAssertTrue(model.members.isEmpty)
-        model.activate()
-        model.changedPi()
+        model.activate(client: client("replacement"))
         XCTAssertFalse(model.connected)
         XCTAssertTrue(model.members.isEmpty)
     }

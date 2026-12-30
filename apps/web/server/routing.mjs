@@ -46,6 +46,7 @@ function routeResult(result) {
       ![step.name, step.type, step.modifier].every(
         (s) => typeof s === "string" && s.length <= 512
       ) ||
+      (step.mode !== undefined && !["cycling", "pushing bike"].includes(step.mode)) ||
       ![step.distance_m, step.bearing, step.exit].every(
         (n) => Number.isFinite(n) && n >= 0
       ) ||
@@ -55,6 +56,7 @@ function routeResult(result) {
     return {
       name: step.name,
       type: step.type,
+      mode: step.mode,
       modifier: step.modifier,
       distance_m: step.distance_m,
       bearing: step.bearing,

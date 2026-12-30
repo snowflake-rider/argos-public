@@ -1,8 +1,11 @@
 import assert from "node:assert/strict"
 import { once } from "node:events"
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import test from "node:test"
 import express from "express"
 import { sealData } from "iron-session"
+import { createAuth } from "./auth.mjs"
 import { createRider } from "./rider.mjs"
 
 const secret = "team-test-only-session-secret-at-least-32-chars"
@@ -29,9 +32,10 @@ async function cookie(email = emails[0], expiresAt = Date.now() + 60_000) {
 }
 
 async function fixture(t, options = {}) {
-  const { request: upstream, ...rest } = options
+  const { request: upstream, auth, ...rest } = options
   const seen = []
   const app = express()
+  if (auth) app.use("/api/auth", createAuth({ secret, ...auth }).router)
   app.use("/api/team", createRider({
     resource: "team", baseUrl: "https://mac.example", token, secret,
     request: async (url, opts) => {
@@ -45,12 +49,53 @@ async function fixture(t, options = {}) {
   t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections() }))
   return {
     seen,
+    auth: (path, init) => fetch(`http://127.0.0.1:${server.address().port}/api/auth/${path}`, init),
     request: (session, query = "", method = "GET", headers = {}) =>
       fetch(`http://127.0.0.1:${server.address().port}/api/team${query}`, {
         method, headers: { ...(session ? { Cookie: session } : {}), ...headers },
       }),
   }
 }
+
+test("sign-in and session restoration return only the signed-in rider's display name", async (t) => {
+  const origin = "https://argos.example"
+  let identity
+  const api = await fixture(t, { auth: {
+    origins: [origin], clientId: "test-web-client.apps.googleusercontent.com",
+    verifyToken: async () => ({ getPayload: () => identity }),
+  } })
+  for (const [index, email] of emails.entries()) {
+    const initial = await api.auth("session")
+    identity = {
+      sub: "test-subject", name: "Google profile", email: email.toUpperCase(),
+      email_verified: true, nonce: (await initial.json()).nonce, exp: Math.floor(Date.now() / 1000) + 600,
+    }
+    const signedIn = await api.auth("google", {
+      method: "POST", body: JSON.stringify({ credential: "test" }),
+      headers: { Origin: origin, Cookie: initial.headers.get("set-cookie").split(";")[0],
+        "Content-Type": "application/json" },
+    })
+    assert.equal(signedIn.status, 200)
+    const restored = await api.auth("session", {
+      headers: { Cookie: signedIn.headers.get("set-cookie").split(";")[0] },
+    })
+    for (const response of [signedIn, restored]) {
+      const data = await response.json()
+      assert.ok(data.user.name === riders[index].name)
+      assert.ok(data.user.email === identity.email)
+      assert.ok(!JSON.stringify(data).toLowerCase().includes(emails[1 - index]))
+    }
+  }
+})
+
+test("browser sources do not contain registered rider addresses", () => {
+  const src = join(import.meta.dirname, "../src")
+  for (const path of readdirSync(src, { recursive: true })) {
+    if (!/\.[cm]?[jt]sx?$/.test(path)) continue
+    const text = readFileSync(join(src, path), "utf8").toLowerCase()
+    assert.ok(emails.every((email) => !text.includes(email)), `Registered rider address in ${path}`)
+  }
+})
 
 test("team GPS rejects missing, forged, expired and unrelated sessions before upstream access", async (t) => {
   const api = await fixture(t)

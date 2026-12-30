@@ -3,6 +3,8 @@ Description=Argos optional read-only local GPSD
 
 [Service]
 ExecStart=%h/argos-pi/gps-logger/run-gpsd
+# GPSD reopens its devices and clients without restarting the dependent stream.
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
 RestartSec=5
 UMask=0077

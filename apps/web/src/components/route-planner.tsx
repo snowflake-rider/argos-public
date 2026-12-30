@@ -50,6 +50,7 @@ import {
   isRoundaboutExit,
   pointText,
   routeDrafts,
+  routeModeText,
   UnsupportedRoutePlanning,
   type BicycleRoute,
   type Point,
@@ -108,6 +109,7 @@ export default function RoutePlanner({
   const stopFollowing = useCallback(() => setFollowing(false), [])
   const key = `${points.map(pointText).join(";")}:${attempt}`
   const route = result?.key === key ? result.route : null
+  const travel = route ? routeModeText(route.steps) : "Cycling"
   const unsupported = result?.unsupported === true
   const error = unsupported || result?.key === key ? result.error : ""
   const loading = !unsupported && result?.key !== key
@@ -397,7 +399,9 @@ export default function RoutePlanner({
                           <TurnIcon step={step} />
                         </span>
                         <span className="route-step-copy">
-                          <span>{instruction(step)}</span>
+                          <span>
+                            {instruction(step, route.steps[index - 1])}
+                          </span>
                           {step.type !== "arrive" && (
                             <small>{distanceText(step.distance_m)}</small>
                           )}
@@ -465,7 +469,7 @@ export default function RoutePlanner({
             <div className="explorer-status">
               <Badge variant="map">
                 <Bike data-icon="inline-start" />
-                Cycling
+                {travel}
               </Badge>
               <Badge variant="map">
                 <Satellite data-icon="inline-start" />
@@ -558,7 +562,7 @@ export default function RoutePlanner({
                 </strong>
                 <span>
                   {route
-                    ? `${durationText(route.duration_s)} · ${distanceText(route.distance_m)} · Cycling`
+                    ? `${durationText(route.duration_s)} · ${distanceText(route.distance_m)} · ${travel}`
                     : loading
                       ? "Finding your bicycle route…"
                       : unsupported

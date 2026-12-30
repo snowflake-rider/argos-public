@@ -17,7 +17,6 @@ import { useRide } from "@/hooks/use-ride"
 import { useSensors } from "@/hooks/use-sensors"
 import { useTeam } from "@/hooks/use-team"
 import { TeamProfile } from "@/components/team-profile"
-import { riderName } from "@/lib/team"
 import { SensorReadings } from "@/components/sensor-readings"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -71,7 +70,7 @@ export default function AppShell(props: Props) {
   const recording = useRide(props.sessionVersion)
   const sensors = useSensors(onMap || view === "settings")
   const team = useTeam(onMap || view === "profile")
-  const displayName = riderName(user.email, user.name)
+  const displayName = user.name
   const firstName = displayName.trim().split(/\s+/)[0] || "rider"
 
   useEffect(() => {

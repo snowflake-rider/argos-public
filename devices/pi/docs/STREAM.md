@@ -46,6 +46,9 @@ RAM 큐(메시지 2,048개 / 4 MiB)에서 기다린다. 메시지는 PubAck까�
 `~/.config/argos/direct-stream.env`(예제 참고)와 함께 배포한다. 이 서비스는
 기존의 비공개 라이더 NATS 자격 증명과 GPSD 장치 소유권을 그대로 유지한다.
 
+초기 브로커 연결 재시도는 2초마다, 상태 갱신은 1초마다 단조 시계를 기준으로 실행한다.
+시스템 시각이 바뀌어도 두 작업은 지연되지 않는다. 측정 시각은 계속 UTC로 기록한다.
+
 ## 프로세스 하나 안의 센서
 
 | 센서 | 스레드 | 필수 여부 | 실패 시 |
@@ -130,6 +133,7 @@ fix가 있는 GPS 본문:
 | `latitude`, `longitude` | 도 단위. fix가 없으면 `null` |
 | `speed_kmh`, `course_deg`, `altitude_m`, `hdop` | 수신기가 보고했을 때만 있다 |
 | `satellites_used`, `fix_quality` | GPSD에서 온다. 모르면 0 |
+| `receiver_age_ms` | 해당 수신기가 마지막으로 보낸 GPSD 위치 보고 이후의 경과 시간(밀리초). 첫 보고 전에는 `null`이다. |
 | `receiver_reporting` | 최근 3초 안에 GPSD가 수신기의 보고를 전달했으면 fix 여부와 상관없이 true다. 그래서 폰이 실내에 있는 수신기와 없는 수신기를 구별할 수 있다 |
 
 fix가 없으면 `latitude`와 `longitude`는 `null`이고 선택 측정값은

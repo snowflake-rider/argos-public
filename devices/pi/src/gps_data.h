@@ -12,6 +12,7 @@
  */
 #pragma once
 #include <stdbool.h>
+#include <stdint.h>
 
 /**
  * @brief 한 시점의 위치·움직임·UTC 시각과 유효 표시를 함께 담는다.
@@ -47,4 +48,7 @@ typedef struct {
     bool datetime_valid;
     // GPSD가 이 장치의 보고서를 최근 3초 안에 전달했다. 위치를 못 잡아도 true일 수 있다.
     bool receiver_reporting;
+    // 마지막 TPV 수신 이후의 경과 시간. 최초 수신 전에는 알 수 없다.
+    bool receiver_age_valid;
+    int64_t receiver_age_ms;
 } gps_data_point;

@@ -34,11 +34,13 @@ final class PiPositionPoller: ObservableObject {
     }
 
     /// Starts polling the saved Pi; does nothing while already polling.
-    func start() {
+    func start(configuration: PiConfiguration? = nil) {
         guard polling == nil else { return }
-        do { try PiConfiguration.importProvisioningFile() }
-        catch { notice = error.localizedDescription }
-        let config = PiConfiguration.load()
+        if configuration == nil {
+            do { try PiConfiguration.importProvisioningFile() }
+            catch { notice = error.localizedDescription }
+        }
+        let config = configuration ?? PiConfiguration.load()
         address = config.address
         let generation = UUID()
         self.generation = generation
@@ -66,9 +68,9 @@ final class PiPositionPoller: ObservableObject {
     }
 
     /// A reading that just arrived from the selected Pi.
-    func accept(_ state: PiState) {
+    func accept(_ state: PiState, receivedAt: Date? = nil) {
         source = state
-        receivedAt = now()
+        self.receivedAt = receivedAt ?? now()
         connected = true
     }
 

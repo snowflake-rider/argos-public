@@ -107,13 +107,13 @@ struct PiFeedState {
 
     /// The supplementary map position, in the shape the ride tracker already uses.
     func position(now: Date) -> PiState? {
-        guard let gps = latest["gps"],
-              let received = gps.body["received_at_ms"] as? Double, received.isFinite,
-              received <= gps.sentAtMs, now >= gps.receivedAt else { return nil }
+        guard let gps = latest["gps"], let newest, now >= gps.receivedAt, now >= newest.receivedAt,
+              let received = gps.body["received_at_ms"] as? Double,
+              let ageMs = gps.ageMs(of: received, at: newest) else { return nil }
         let fixed = gps.body["fix_valid"] as? Bool == true
         let point = PiPoint(lat: gps.body["latitude"] as? Double, lon: gps.body["longitude"] as? Double,
                             speedKmh: gps.body["speed_kmh"] as? Double, fixValid: fixed)
-        let age = (gps.sentAtMs - received) / 1000 + now.timeIntervalSince(gps.receivedAt)
+        let age = ageMs / 1000 + now.timeIntervalSince(newest.receivedAt)
         return PiState(sampleAgeS: age, stale: age > 3, fixValid: fixed, position: point)
     }
 }

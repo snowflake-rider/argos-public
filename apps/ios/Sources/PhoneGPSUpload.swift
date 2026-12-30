@@ -113,8 +113,8 @@ final class PhoneGPSUploader {
         let waiting: [Pending]
     }
 
-    static let batchSize = 200
-    static let capacity = 20_000
+    nonisolated static let batchSize = 200
+    nonisolated static let capacity = 20_000
     static let shareInterval = 3.0
     private static let uploadInterval = 1.0
     private(set) var waiting: [Pending]

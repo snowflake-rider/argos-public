@@ -13,6 +13,7 @@ SENSORS = {
     'lora': ('LoRa', None, 15000),
 }
 MAX_AGE = max(v[2] for v in SENSORS.values())
+PHONE_SENSORS = ('uwb', 'radar', 'lora')
 # Phone send times tolerate minor clock skew. GPS measurement times stay strict.
 CLOCK_SKEW_MS = 250
 
@@ -21,14 +22,18 @@ def now_ms():
     return time.time_ns() // 1_000_000
 
 
+def monotonic_ms():
+    return time.monotonic_ns() // 1_000_000
+
+
 def valid(user, data):
     """Allow just the phone's three validated summaries, never raw frames or location."""
     if (not isinstance(data, dict) or user not in PI_BY_RIDER or data.get('device') != PI_BY_RIDER[user]
-            or set(data) - {'device', 'sent_at_ms', 'uwb', 'radar', 'lora'}
+            or set(data) - {'device', 'sent_at_ms', *PHONE_SENSORS}
             or type(data.get('sent_at_ms')) is not int
             or not -CLOCK_SKEW_MS <= now_ms() - data['sent_at_ms'] < MAX_AGE):
         return False
-    for kind in ('uwb', 'radar', 'lora'):
+    for kind in PHONE_SENSORS:
         item = data.get(kind)
         if item is None:
             continue
@@ -67,19 +72,34 @@ class Latest:
             # the allowed skew. Do not wait for a browser read to evict it.
             if previous and sent <= previous[0] <= now + CLOCK_SKEW_MS:
                 return False
-            self._readings[user] = (sent, dict(data, sent_at_ms=min(sent, now)))
+            # Translate the phone's send time to a monotonic origin, including
+            # transit before receipt. A fast phone gets no extra lifetime.
+            origin = monotonic_ms() - max(0, now - sent)
+            self._readings[user] = (sent, dict(data, sent_at_ms=min(sent, now)), origin)
         return True
 
     def get(self, user):
+        """Return a snapshot with each reading's age at the time of this read."""
         with self._lock:
             reading = self._readings.get(user)
             if not reading:
                 return None
-            _, data = reading
-            if not 0 <= now_ms() - data['sent_at_ms'] < MAX_AGE:
+            sent, data, origin = reading
+            elapsed = now_ms() - data['sent_at_ms']
+            tick = monotonic_ms()
+            # Wall time can advance faster during sleep or a clock correction.
+            # Keep the greatest observed age even if the clock later rolls back.
+            origin = min(origin, tick - elapsed)
+            age = tick - origin
+            if elapsed < 0 or age >= MAX_AGE:
                 del self._readings[user]
                 return None
-            return data
+            self._readings[user] = (sent, data, origin)
+            current = data.copy()
+            for kind in PHONE_SENSORS:
+                if item := data.get(kind):
+                    current[kind] = dict(item, age_ms=item['age_ms'] + age)
+            return current
 
 
 def _reading(kind, age=None, value=None, status='Live'):
@@ -113,12 +133,12 @@ def panel(rider, row, snapshot):
     """Use GPS from PostgreSQL even when phone sharing is off or the broker is down."""
     now = now_ms()
     readings = [_gps(row, now)]
-    for kind in ('uwb', 'radar', 'lora'):
+    for kind in PHONE_SENSORS:
         item = snapshot.get(kind) if snapshot else None
         if not item or snapshot['sent_at_ms'] > now:
             readings.append(_reading(kind))
             continue
-        age = item['age_ms'] + now - snapshot['sent_at_ms']
+        age = item['age_ms']
         if kind == 'lora':
             status = 'Position sent' if rider['user_id'] == 1 else 'Packet received'
             readings.append(_reading(kind, age, status=status))

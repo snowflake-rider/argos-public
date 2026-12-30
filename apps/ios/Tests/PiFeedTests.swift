@@ -129,6 +129,40 @@ final class PiFeedTests: XCTestCase {
         XCTAssertFalse(model.hasFreshReading(at: now.addingTimeInterval(2)))
     }
 
+    func testLateEmptyRadarCannotClearAWarningAfterNewerGPSAndFreshRadarRecovers() throws {
+        var feed = PiFeedState()
+        let model = RearRadarModel()
+        var warning = radar
+        warning["warning"] = "DANGER"
+        warning["target_count"] = 1
+        warning["targets"] = [["angle_deg": 0, "distance_m": 6, "direction": 1,
+                                "speed_kmh": 30, "snr": 90]]
+        let danger = try datagram("radar", seq: 10, body: warning)
+        XCTAssertTrue(feed.accept(try XCTUnwrap(PiDatagram.decode(danger, receivedAt: now))))
+        model.receive(feed, now: now)
+        XCTAssertEqual(model.snapshot?.warning, "DANGER")
+        let gps = try datagram("gps", seq: 24, sentAt: sent + 3000, body: ["received_at_ms": sent + 3000])
+        XCTAssertTrue(feed.accept(try XCTUnwrap(PiDatagram.decode(gps, receivedAt: now.addingTimeInterval(3)))))
+        let delayed = now.addingTimeInterval(3.05)
+        let old = try XCTUnwrap(PiDatagram.decode(try datagram("radar", seq: 11, body: radar), receivedAt: delayed))
+        XCTAssertTrue(feed.accept(old))
+        XCTAssertFalse(feed.accept(old))
+        model.receive(feed, now: delayed)
+        XCTAssertNil(feed.reading(.radar)?.liveAge(for: .radar, at: delayed))
+        XCTAssertFalse(model.hasFreshReading(at: delayed))
+        XCTAssertEqual(model.snapshot?.warning, "DANGER")
+        XCTAssertEqual(model.requestStartedAt, now)
+
+        var empty = radar
+        empty["received_at_ms"] = sent + 3100
+        let fresh = try datagram("radar", seq: 25, sentAt: sent + 3200, body: empty)
+        let recovered = now.addingTimeInterval(3.2)
+        XCTAssertTrue(feed.accept(try XCTUnwrap(PiDatagram.decode(fresh, receivedAt: recovered))))
+        model.receive(feed, now: recovered)
+        XCTAssertTrue(model.hasFreshReading(at: recovered))
+        XCTAssertEqual(model.snapshot?.warning, "SAFE")
+    }
+
     func testPositionUsesThePiClockAndExpires() throws {
         var state = PiFeedState()
         state.accept(try XCTUnwrap(PiDatagram.decode(try datagram("gps", seq: 3, body: ["fix_valid": true,
@@ -145,6 +179,17 @@ final class PiFeedTests: XCTestCase {
         indoors.accept(try XCTUnwrap(PiDatagram.decode(try datagram("gps", body: ["fix_valid": false,
             "received_at_ms": sent - 400, "latitude": NSNull(), "longitude": NSNull(), "satellites_used": 0]), receivedAt: now)))
         XCTAssertNil(try XCTUnwrap(indoors.position(now: now)).livePoint(receivedAt: now, now: now))
+    }
+
+    func testDelayedGPSPacketCannotResetAgeAfterANewerSensorPacket() throws {
+        var feed = PiFeedState()
+        let newer = try datagram("uwb", seq: 20, sentAt: sent + 4000, body: [:])
+        let old = try datagram("gps", seq: 4, body: ["received_at_ms": sent - 100, "fix_valid": true,
+                                                    "latitude": 37, "longitude": 127])
+        let late = now.addingTimeInterval(4.1)
+        XCTAssertTrue(feed.accept(try XCTUnwrap(PiDatagram.decode(newer, receivedAt: now.addingTimeInterval(4)))))
+        XCTAssertTrue(feed.accept(try XCTUnwrap(PiDatagram.decode(old, receivedAt: late))))
+        XCTAssertNil(feed.position(now: late)?.livePoint(receivedAt: late, now: late))
     }
 
     func testTelemetryRowsFromPushedReadings() throws {

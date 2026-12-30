@@ -73,7 +73,11 @@ API는 자전거 경로 탐색에 Mac의 OSRM을, 음성 안내에 Qwen3-TTS를 
 
 ### 주행 세션: `/v1/session`
 
-GET은 `{"session": null}` 또는 라이더의 최신 세션을 돌려준다. 필드는 `id`, `device`,
+`GET /v1/session?session_id=<uuid>`로 특정 주행을 조회할 수 있다. 앱은 다른 기기에서 주행을 종료한 뒤
+새 주행을 시작했더라도 이전 주행의 종료 시각을 확인할 수 있다. 본인 소유가 아니거나 없는 주행은
+`{"session": null}`을 반환한다. UUID는 소문자 표준 형식으로 한 번만 지정한다.
+
+기본 GET은 `{"session": null}` 또는 라이더의 최신 세션을 돌려준다. 필드는 `id`, `device`,
 `revision`, `status`(`recording`, `paused`, `finished`), `started_at_ms`, 그리고 null일 수
 있는 `paused_at_ms`와 `stopped_at_ms`(UTC Unix 밀리초)다. POST는 명령 하나를 받는다.
 
@@ -111,6 +115,11 @@ Start는 409를 돌려준다. 변경이 있을 때마다 `revision`이 늘어난
 이것을 보내, 다른 라이더가 계속 이 라이더를 볼 수 있게 한다(`GET /v1/team`). 이 점들은
 라이더의 현재 Pi에 해당하는 폰 레이블, `source_session_id='iphone'`과 함께, `session_id`
 없이 저장된다.
+
+### 자전거 경로 안내
+
+`GET /v1/route` 응답의 각 안내 단계에는 `mode`가 있다. `cycling`은 자전거를 타는 구간이고
+`pushing bike`는 내려서 끌고 걷는 구간이다.
 
 ### 현재 주행 음성: `POST /v1/session/narration`
 
