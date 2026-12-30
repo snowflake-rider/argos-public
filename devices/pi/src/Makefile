@@ -80,5 +80,5 @@ test: all test-host $(PI_TESTS:%=build/%)
 # broker (see docs/STREAM.md). Not part of `make test`.
 build/test-direct-runtime: $(STREAM_SOURCES) $(HEADERS) Makefile | build
 	$(CC) $(STREAM_CPPFLAGS) $(GPSD_FLAGS) $(CFLAGS) -DARGOS_STREAM_TEST $(STREAM_SOURCES) -o $@ $(LDFLAGS) $(STREAM_LIBS)
-build/test-direct-pipeline: tests/test_direct_pipeline.c $(JSON)/cJSON.c Makefile | build
-	$(CC) $(STREAM_CPPFLAGS) $(CFLAGS) -UNDEBUG tests/test_direct_pipeline.c $(JSON)/cJSON.c -o $@ $(LDFLAGS) $(LDLIBS) $(NATS_ROOT)/nats-build/lib/libnats_static.a $(GIO_LIBS) -lpthread -lm
+build/test-direct-pipeline: tests/test_direct_pipeline.c lora_protocol.c lora_protocol.h $(JSON)/cJSON.c Makefile | build
+	$(CC) $(STREAM_CPPFLAGS) $(CFLAGS) -UNDEBUG $(filter %.c,$^) -o $@ $(LDFLAGS) $(LDLIBS) $(NATS_ROOT)/nats-build/lib/libnats_static.a $(GIO_LIBS) -lpthread -lm

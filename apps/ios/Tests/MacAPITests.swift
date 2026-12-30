@@ -114,6 +114,36 @@ final class MacAPIClientErrorTests: XCTestCase {
                        ["action": "pause", "session_id": "s", "revision": 1])
     }
 
+    func testRecordingChecksAskForTheRecordedRideAndIgnoreAnyOtherRide() async throws {
+        let client = sessionClient()
+        StubURLProtocol.respond = { _ in (200, self.sessionJSON) }
+        let result = try await client.session(id: "s")
+        XCTAssertEqual(result?.id, "s")
+        let get = try XCTUnwrap(StubURLProtocol.requests.first)
+        XCTAssertEqual(get.httpMethod, "GET")
+        XCTAssertEqual(get.url?.absoluteString, "https://example.invalid/v1/session?session_id=s")
+        XCTAssertEqual(get.value(forHTTPHeaderField: "Authorization"), "Bearer identity")
+        let different = try await client.session(id: "different")
+        XCTAssertNil(different)
+        reply(200, #"{"session":null}"#)
+        let absent = try await client.session(id: "s")
+        XCTAssertNil(absent)
+
+        // A previous server may reject the query and only support current().
+        StubURLProtocol.respond = { request in
+            request.url?.query == nil ? (200, self.sessionJSON) : (400, Data())
+        }
+        let same = try await client.session(id: "s")
+        XCTAssertEqual(same?.id, "s")
+        let replaced = try await client.session(id: "different")
+        XCTAssertNil(replaced)
+        XCTAssertNil(StubURLProtocol.requests.last?.url?.query)
+        reply(401)
+        do { _ = try await client.session(id: "s"); XCTFail("Expected sign-in error") }
+        catch RideSessionError.signIn {}
+        XCTAssertEqual(StubURLProtocol.requests.last?.url?.query, "session_id=s")
+    }
+
     func testSessionStatusesMapToSignInConflictRejectedOrUnavailable() async {
         reply(401)
         if case RideSessionError.signIn? = await sessionError() {} else { XCTFail("401 is sign-in") }

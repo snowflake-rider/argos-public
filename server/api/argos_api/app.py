@@ -375,10 +375,12 @@ def create_app(store, token, google_auth=None, phone_feed=None, *, web_ride_toke
 
     @app.route('/v1/session', methods=['GET', 'POST'])
     def session_control():
-        """GET: the rider's latest ride. POST: start, pause, resume or finish."""
-        args(set())
+        """Read one owned ride or the latest ride, or apply a ride command."""
         if request.method != 'POST':
-            return jsonify(session=journeys.current(g.rider))
+            args({'session_id'})
+            session_id = canonical_uuid(request.args['session_id']) if 'session_id' in request.args else None
+            return jsonify(session=journeys.current(g.rider, session_id))
+        args(set())
         command = session_command(request.get_json(silent=True))
         result = journeys.change(g.rider, **command)
         if result is None:

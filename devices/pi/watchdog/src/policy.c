@@ -1,4 +1,5 @@
 #include "policy.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -55,8 +56,8 @@ static bool safe_unit(const char *unit) {
            length;
 }
 
-static void add(wd_action *out, int max, int *count, const char *unit, const char *why,
-                int attempt) {
+static void add(wd_action *out, int max, int *count, wd_operation operation, const char *unit,
+                const char *why, int attempt) {
     if (!safe_unit(unit))
         return;
     for (int i = 0; i < *count; i++)
@@ -65,6 +66,7 @@ static void add(wd_action *out, int max, int *count, const char *unit, const cha
     if (*count >= max)
         return;
     wd_action *action = &out[(*count)++];
+    action->operation = operation;
     snprintf(action->unit, sizeof action->unit, "%s", unit);
     snprintf(action->reason, sizeof action->reason, "%s (attempt %d)", why, attempt);
 }
@@ -88,22 +90,38 @@ int wd_decide(const cJSON *status, cJSON *state, int64_t now_ms, wd_action *out,
         snprintf(key, sizeof key, "service:%s", service->string);
         if ((attempt = due(state, key, bad, now_ms))) {
             snprintf(why, sizeof why, "%s service is %s", service->string, active);
-            add(out, max, &count, text(service, "unit"), why, attempt);
+            add(out, max, &count, WD_RESTART, text(service, "unit"), why, attempt);
         }
     }
 
-    /* A running stream whose GPS silently stopped producing data. The
-     * optional UWB, LoRa and radar retry on their own inside the stream, so
-     * none of them needs action here.
-     * GPS is only judged while the stream is active; no_fix is not a fault. */
+    /* A stalled stream and a live stream reporting a silent receiver need
+     * different actions. Restarting either unit can lose the stream's RAM queue. */
 #define OWNER(name)   cJSON_GetObjectItemCaseSensitive(services, name)
 #define ACTIVE(name)  (!strcmp(text(OWNER(name), "active_state"), "active"))
-#define STALE(sensor) (!strcmp(text(sensor, "freshness"), "stale"))
     const cJSON *gps = cJSON_GetObjectItemCaseSensitive(sensors, "gps");
-
-    if ((attempt = due(state, "sensor:gps", ACTIVE("gps") && STALE(gps), now_ms)))
-        add(out, max, &count, text(OWNER(attempt > 1 && ACTIVE("gpsd") ? "gpsd" : "gps"), "unit"),
+    const cJSON *publishing = cJSON_GetObjectItemCaseSensitive(data, "publishing");
+    bool pending =
+        number(publishing, "queued_messages") > 0 || number(publishing, "queued_bytes") > 0;
+    bool stalled = ACTIVE("gps") && !strcmp(text(gps, "freshness"), "stale") && !pending;
+    if ((attempt = due(state, "sensor:gps", stalled, now_ms)))
+        add(out, max, &count, WD_RESTART,
+            text(OWNER(attempt > 1 && ACTIVE("gpsd") ? "gpsd" : "gps"), "unit"),
             "GPS samples are stale", attempt);
+
+    /* An indoor no-fix TPV is still a real report. For a known last TPV,
+     * allow a full timer interval before counting consecutive silent checks.
+     * Before the first report and on older streams, rely on those checks alone. */
+    const cJSON *sample = cJSON_GetObjectItemCaseSensitive(gps, "sample");
+    const cJSON *age = cJSON_GetObjectItemCaseSensitive(sample, "receiver_age_ms");
+    bool past_grace = !age || cJSON_IsNull(age) ||
+                      (cJSON_IsNumber(age) && isfinite(age->valuedouble) && age->valuedouble >= 60000);
+    bool silent = ACTIVE("gps") && ACTIVE("gpsd") && past_grace &&
+                  !strcmp(text(gps, "freshness"), "fresh") &&
+                  !strcmp(text(gps, "state"), "receiver_silent") &&
+                  cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(sample, "receiver_reporting"));
+    if ((attempt = due(state, "receiver:gps", silent, now_ms)))
+        add(out, max, &count, WD_RELOAD, text(OWNER("gpsd"), "unit"), "GPS receiver is silent",
+            attempt);
 
     return count;
 }

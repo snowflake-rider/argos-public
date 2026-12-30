@@ -113,10 +113,19 @@ class Sessions:
             self._relink(conn, expired, expired['stopped_at'])
         return stamp
 
-    def current(self, rider):
-        """The rider's latest ride, or None. Writes: it first expires a stale ride."""
+    def current(self, rider, session_id=None):
+        """Return one owned ride or the rider's latest ride, after applying expiry."""
+        user = rider['user_id']
         with self.store.connection(write=True) as conn:
-            return session_json(self.latest_locked(conn, rider['user_id']))
+            if session_id is None:
+                return session_json(self.latest_locked(conn, user))
+            # A second client may have stopped this ride and started another.
+            # The recording phone still needs the first ride's exact cutoff.
+            self._lock_and_expire(conn, user)
+            row = conn.execute(
+                'SELECT * FROM app.sessions WHERE user_id=%s AND session_id=%s',
+                (user, session_id)).fetchone()
+            return session_json(row)
 
     def latest_locked(self, conn, user):
         """Keep expiry, revision and any incremental trail read in the same transaction."""

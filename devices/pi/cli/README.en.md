@@ -88,10 +88,13 @@ stream's volatile `/run/user/<uid>/argos-stream/status.json`; nothing is read
 from disk. GPS samples older than 5 seconds and UWB samples older than 15 seconds
 are stale. Radar uses the receiver's monotonic age plus the snapshot's age and a
 2-second threshold. A wall-clock timestamp over 5 seconds in the future is `clock_skew`.
-Missing timestamps are `unknown`. A new no-fix GPS reading is fresh but has no valid
-position. The GPS `state` is `fix` when the sample's `fix_valid` is `true` (or the
-number 1 written by streams built before 2026-10-12) and `no_fix` otherwise. The
-GPS and UWB `sample` is the stream's own reading, passed through unchanged; its
+Missing timestamps are `unknown`. GPS freshness measures the stream heartbeat.
+A valid position reports `fix`. An indoor receiver reporting without a position
+reports `no_fix`. An explicit `fix_valid=false` and `receiver_reporting=false`
+reports `receiver_silent` and raises `GPS_RECEIVER_SILENT` in `doctor`, even
+when the heartbeat is fresh. Older numeric fix flags (1 or 0) still work.
+A missing receiver flag preserves the previous `fix` or `no_fix` result.
+The GPS and UWB `sample` is the stream's own reading, passed through unchanged; its
 fields are listed in [docs/STREAM.md](../docs/STREAM.en.md#phone-feed-udp). A sensor absent from the snapshot is `no_data`; a missing snapshot is
 `unavailable`.
 

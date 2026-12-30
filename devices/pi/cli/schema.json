@@ -249,7 +249,7 @@
       "unknown",
       "clock_skew"
     ],
-    "gps": "sensors.gps.sample is the stream's GPS reading, unchanged: event_id, rider_id, device, session, sequence, synthetic, fix_valid (boolean), received_at_ms, ts_ms, latitude, longitude, satellites_used, fix_quality, receiver_reporting, and speed_kmh, course_deg, altitude_m, hdop when measured. state is fix when fix_valid is true (or the number 1 from streams built before 2026-10-12), otherwise no_fix. Ignore unknown fields.",
+    "gps": "sensors.gps.sample preserves event_id, rider_id, device, session, sequence, synthetic, fix_valid, received_at_ms, ts_ms, latitude, longitude, satellites_used, fix_quality, receiver_reporting, receiver_age_ms and optional speed_kmh, course_deg, altitude_m and hdop. Freshness measures the stream heartbeat. receiver_age_ms is the monotonic age of the last TPV at that heartbeat, null before the first report and absent on older streams. State is fix for fix_valid true (or 1), receiver_silent for fix_valid false (or 0) with receiver_reporting explicitly false, and no_fix for other samples. Ignore unknown fields.",
     "gps_stale_after_ms": 5000,
     "uwb_stale_after_ms": 15000,
     "radar_stale_after_ms": 2000,

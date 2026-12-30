@@ -1,9 +1,17 @@
 import { randomBytes } from "node:crypto"
 import express from "express"
 import { OAuth2Client } from "google-auth-library"
+import { registeredRider } from "./live-gps.mjs"
 import { isSignedIn, readSession, sessionLifetime, sessionVersion, versionHeader } from "./session.mjs"
 
 const google = new OAuth2Client()
+
+// Keep the roster on the server, including when restoring an existing cookie.
+function sessionUser(user) {
+  if (!user) return null
+  const rider = registeredRider(user.email)
+  return { id: user.id, email: user.email, name: rider?.profile.name ?? user.name }
+}
 
 function setSessionHeaders(res, session) {
   res.set(versionHeader, sessionVersion(session))
@@ -50,7 +58,7 @@ export function createAuth({
     res.json({
       clientId: configured ? clientId : null,
       nonce: req.session.user ? null : req.session.nonce ?? null,
-      user: req.session.user ?? null,
+      user: sessionUser(req.session.user),
     })
   })
 
@@ -69,7 +77,7 @@ export function createAuth({
       payload = ticket.getPayload()
       if (
         !payload?.sub ||
-        !payload.email ||
+        typeof payload.email !== "string" || !payload.email.trim() ||
         payload.email_verified !== true ||
         payload.nonce !== req.session.nonce ||
         !payload.exp ||
@@ -91,7 +99,7 @@ export function createAuth({
     req.session.expiresAt = Math.min(payload.exp * 1000, Date.now() + sessionLifetime)
     await req.session.save()
     setSessionHeaders(res, req.session)
-    res.json({ user })
+    res.json({ user: sessionUser(user) })
   })
 
   router.post("/logout", (req, res) => {

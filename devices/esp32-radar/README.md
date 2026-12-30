@@ -68,6 +68,10 @@ Nordic UART BLE 서비스: `6e400001-b5a3-f393-e0a9-e50e24dcca9e`.
 Notify characteristic: `6e400003-b5a3-f393-e0a9-e50e24dcca9e`.
 `...0002...` write characteristic은 예약되어 있고 현재 쓰지 않는다.
 
+길이가 0인 빈 프레임은 허용한다. 그 외에는 헤더 2바이트와 표적당 5바이트가 정확히 일치해야 한다.
+잘못된 프레임은 마지막 측정값이나 수신 시각을 바꾸지 않는다. 호스트에서 `sh tests/test_radar_frames.sh`로
+두 펌웨어 소스의 파서를 함께 검사한다.
+
 알림은 줄바꿈으로 구분하며, 초당 최대 10개의 레이더 프레임을 보낸다.
 
 ```text

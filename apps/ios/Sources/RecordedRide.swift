@@ -26,6 +26,7 @@ struct RecordedRide: Codable {
     let segments: [[Point]]
     let finished: Bool
     let sessionID: String?
+    let pending: PendingRideMeasurements?
 
     init(metrics: RideMetrics, finished: Bool, sessionID: String? = nil) {
         version = 1
@@ -33,6 +34,7 @@ struct RecordedRide: Codable {
         segments = metrics.segments.map { $0.map(Point.init) }
         self.finished = finished
         self.sessionID = sessionID
+        pending = !finished && sessionID != nil && !metrics.pending.steps.isEmpty ? metrics.pending : nil
     }
 
     var isValid: Bool {

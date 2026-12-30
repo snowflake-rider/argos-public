@@ -29,16 +29,21 @@ private final class NarrationPhoneFixture: PhoneLocationSource {
 @MainActor
 private final class NarrationSessionFixture: RideSessionService {
     let id = UUID().uuidString
+    let startedAt = Date(timeIntervalSince1970: 1_700_000_000)
     var status = "recording"
+    private var revision = 1
     func current() async throws -> ServerRideSession? { snapshot }
     func send(_ command: RideSessionCommand) async throws -> ServerRideSession {
+        revision += 1
         status = command.action == "pause" ? "paused" : "finished"
         return snapshot
     }
     private var snapshot: ServerRideSession {
-        ServerRideSession(id: id, device: "pi0805", revision: 1, startedAtMs: 1,
-            stoppedAtMs: status == "finished" ? 2 : nil,
-            pausedAtMs: status == "paused" ? 2 : nil, status: status)
+        // The two measured fixes at +0s and +2s both precede Pause.
+        let start = Int64(startedAt.timeIntervalSince1970 * 1000)
+        return ServerRideSession(id: id, device: "pi0805", revision: revision, startedAtMs: start,
+            stoppedAtMs: status == "finished" ? start + 4000 : nil,
+            pausedAtMs: status == "paused" ? start + 3000 : nil, status: status)
     }
 }
 
@@ -63,7 +68,7 @@ final class RideNarrationTests: XCTestCase {
 
     func testSnapshotUsesCurrentPhoneRideAndOnlyFreshRecordingSpeed() async throws {
         let phone = NarrationPhoneFixture(), service = NarrationSessionFixture()
-        var now = Date(timeIntervalSince1970: 1_700_000_000)
+        var now = service.startedAt
         let tracker = PiRideTracker(phone: phone, now: { now }, sessionService: service)
         defer { tracker.shutDown() }
         XCTAssertThrowsError(try tracker.narrationSnapshot(at: now))
@@ -84,12 +89,14 @@ final class RideNarrationTests: XCTestCase {
         XCTAssertEqual(recording.maximumSpeedKmh, 18)
         XCTAssertEqual(recording.currentSpeedKmh, 18)
         XCTAssertNil(try tracker.narrationSnapshot(at: now.addingTimeInterval(11)).currentSpeedKmh)
+        now += 1
         tracker.pause()
         await settle { !tracker.sessionBusy }
         let paused = try tracker.narrationSnapshot(at: now)
         XCTAssertNil(paused.currentSpeedKmh)
         XCTAssertEqual(paused.distanceMeters, recording.distanceMeters)
         XCTAssertEqual(paused.movingSeconds, recording.movingSeconds)
+        now += 1
         tracker.finish()
         await settle { !tracker.sessionBusy }
         XCTAssertThrowsError(try tracker.narrationSnapshot(at: now))

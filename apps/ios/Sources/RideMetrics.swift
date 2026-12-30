@@ -1,5 +1,41 @@
 import CoreLocation
 
+/// Keep the contribution of recent fixes until the server confirms Stop or Pause.
+/// A clock correction can leave a valid segment after an out-of-window segment.
+struct PendingRideMeasurements: Codable {
+    struct Step: Codable {
+        let timeMs: Int64
+        let distance: Double
+        let duration: Double
+        let speed: Double?
+        let segment: Int?
+
+        func add(to totals: inout RideTotals) {
+            totals.add(distance: distance, movingTime: duration, maximumSpeed: speed)
+        }
+    }
+
+    private(set) var steps: [Step] = []
+    private(set) var rideBefore = RideTotals()
+    private(set) var accountBefore = RideTotals()
+
+    mutating func append(_ step: Step, ride: RideTotals, account: RideTotals) {
+        if steps.isEmpty {
+            rideBefore = ride
+            accountBefore = account
+        }
+        // Match the offline GPS queue. Fold a batch at once on long rides.
+        if steps.count >= PhoneGPSUploader.capacity {
+            for oldest in steps.prefix(PhoneGPSUploader.batchSize) {
+                oldest.add(to: &rideBefore)
+                oldest.add(to: &accountBefore)
+            }
+            steps.removeFirst(PhoneGPSUploader.batchSize)
+        }
+        steps.append(step)
+    }
+}
+
 /// A deterministic accumulator, independent of permissions and the UI.
 struct RideMetrics {
     static let futureTolerance: TimeInterval = 2
@@ -9,6 +45,7 @@ struct RideMetrics {
     private(set) var maximumSpeedMetersPerSecond: Double?
     private(set) var lastFix: CLLocation?
     private(set) var segments: [[CLLocationCoordinate2D]] = []
+    private(set) var pending = PendingRideMeasurements()
     private var previous: CLLocation?
 
     init() {}
@@ -19,6 +56,7 @@ struct RideMetrics {
         movingSeconds = recordedRide.totals.movingSeconds
         maximumSpeedMetersPerSecond = recordedRide.totals.maximumSpeedMetersPerSecond
         segments = recordedRide.segments.map { $0.map(\.coordinate) }
+        pending = recordedRide.pending ?? PendingRideMeasurements()
         // Resume starts a new segment; an archived fix is never a live location.
     }
 
@@ -46,7 +84,7 @@ struct RideMetrics {
 
     /// Returns false for stale, inaccurate, out-of-order or implausible fixes.
     @discardableResult
-    mutating func ingest(_ location: CLLocation, now: Date) -> Bool {
+    mutating func ingest(_ location: CLLocation, now: Date, account: RideTotals? = nil) -> Bool {
         guard Self.isUsable(location, now: now) else {
             breakContinuity()
             return false
@@ -59,13 +97,15 @@ struct RideMetrics {
         }
 
         let reportedSpeed: Double? = location.speed >= 0 ? location.speed : nil
+        let before = RideTotals(metrics: self)
+        let segmentCount = segments.count
         if let previous {
             let duration = location.timestamp.timeIntervalSince(previous.timestamp)
             let distance = location.distance(from: previous)
             guard duration > 0 else { return false }
             guard duration <= 10 else {
                 breakContinuity()
-                return ingest(location, now: now)
+                return ingest(location, now: now, account: account)
             }
             guard distance / duration <= 45 else {
                 breakContinuity()
@@ -91,7 +131,39 @@ struct RideMetrics {
         }
         previous = location
         lastFix = location
+        if let account {
+            let duration = movingSeconds - before.movingSeconds
+            let addedPoint = segments.count > segmentCount || duration > 0
+            pending.append(.init(timeMs: PhoneGPSPoint(location).timeMs,
+                                 distance: distanceMeters - before.distanceMeters,
+                                 duration: duration, speed: speedMetersPerSecond,
+                                 segment: addedPoint ? segments.count - 1 : nil),
+                           ride: before, account: account)
+        }
         return true
+    }
+
+    /// Rebuild only the tentative portion. The same millisecond rounding is
+    /// used for upload, and times increase within each individual segment.
+    mutating func reconcile(through cutoff: Int64) -> RideTotals? {
+        defer { pending = PendingRideMeasurements() }
+        guard pending.steps.contains(where: { $0.timeMs > cutoff }) else { return nil }
+        var ride = pending.rideBefore, account = pending.accountBefore
+        for step in pending.steps {
+            if step.timeMs <= cutoff {
+                step.add(to: &ride)
+                step.add(to: &account)
+            } else if let segment = step.segment, segments.indices.contains(segment), !segments[segment].isEmpty {
+                segments[segment].removeLast()
+            }
+        }
+        segments.removeAll(where: \.isEmpty)
+        distanceMeters = ride.distanceMeters
+        movingSeconds = ride.movingSeconds
+        maximumSpeedMetersPerSecond = ride.maximumSpeedMetersPerSecond
+        lastFix = nil
+        breakContinuity()
+        return account
     }
 
     func currentKilometersPerHour(at now: Date) -> Double? {

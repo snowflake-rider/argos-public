@@ -25,7 +25,7 @@ struct RearRadarSnapshot: Decodable {
     let connected: Bool
     let stale: Bool
     let radarPresent: Bool?
-    let ageSeconds: Double?
+    var ageSeconds: Double?
     let sequence: UInt32?
     let warning: String
     let targetCount: Int?
@@ -59,8 +59,9 @@ final class RearRadarModel: ObservableObject {
         if PiConfiguration.usesFeed {
             let device = PiFeed.device(for: PiConfiguration.load().address)
             subscription = PiFeed.shared.subscribe { [weak self] datagram in
-                guard let self, self.generation == id, datagram.kind == "radar", datagram.device == device else { return }
-                self.receive(datagram.decodeBody(RearRadarSnapshot.self), requestStartedAt: datagram.receivedAt)
+                guard let self, self.generation == id, datagram.kind == "radar", datagram.device == device,
+                      let feed = PiFeed.shared.state(device: device) else { return }
+                self.receive(feed)
             }
             // A silent feed is a dropout: the last frame stays, marked as not receiving.
             task = Task { [weak self] in
@@ -89,6 +90,19 @@ final class RearRadarModel: ObservableObject {
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             }
         }
+    }
+
+    /// A late UDP packet may be older than GPS already on the phone. Use the
+    /// same age and reference instant as Telemetry before replacing a warning.
+    func receive(_ feed: PiFeedState, now: Date = .now) {
+        guard let packet = feed.latest["radar"], now >= packet.receivedAt,
+              let reading = feed.reading(.radar), reading.liveAge(for: .radar, at: now) != nil,
+              var frame = packet.decodeBody(RearRadarSnapshot.self) else {
+            isReceiving = false
+            return
+        }
+        frame.ageSeconds = reading.ageMs / 1000
+        receive(frame, requestStartedAt: reading.arrivedAt, now: now)
     }
 
     func receive(_ value: RearRadarSnapshot?, requestStartedAt started: Date, now: Date = .now) {

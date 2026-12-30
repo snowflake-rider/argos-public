@@ -19,12 +19,16 @@ final class PiRideTracker: ObservableObject {
     @Published private(set) var sessionBusy = false
     @Published private(set) var sessionNotice: String?
     @Published private(set) var serverSession: ServerRideSession?
+    /// Reconnecting with a new token can leave the Pi address unchanged.
+    @Published private(set) var piConfigurationRevision = 0
     private let sessionService: (any RideSessionService)?
     private let sessionStore: RideSessionStore?
     private let phoneGPS: PhoneGPSUploader?
     private let commentary: RideCommentator?
     private let narrationService: (any RideNarrationService)?
     private var sessionTask: Task<Void, Never>?
+    private var recordingCheck: Task<Void, Never>?
+    private var lastRecordingCheck: Date?
     private var startRequestID: String?
     private var recordedSessionID: String?
     private let phone: any PhoneLocationSource
@@ -140,7 +144,7 @@ final class PiRideTracker: ObservableObject {
             if state == .recording {
                 let previousDistance = metrics.distanceMeters
                 let previousMovingTime = metrics.movingSeconds
-                guard metrics.ingest(location, now: date) else {
+                guard metrics.ingest(location, now: date, account: serverSession == nil ? nil : allRides) else {
                     phoneLocation = nil
                     continue
                 }
@@ -164,7 +168,10 @@ final class PiRideTracker: ObservableObject {
             phoneNotice = nil
         }
         // Checkpoint the first fix after Start or Resume immediately.
-        if state == .recording { saveRoute(force: metrics.segments.count != previousSegments) }
+        if state == .recording {
+            saveRoute(force: metrics.segments.count != previousSegments)
+            checkRecording(at: date)
+        }
     }
 
     private func saveRoute(force: Bool = false) {
@@ -228,6 +235,7 @@ final class PiRideTracker: ObservableObject {
 
     func shutDown() {
         sessionTask?.cancel()
+        cancelRecordingCheck()
         phoneGPS?.stop()
         commentary?.stop()
         running = false
@@ -237,22 +245,24 @@ final class PiRideTracker: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
-    func configure(address: String, token: String) throws {
-        guard state != .recording, state != .paused else { return }
-        try PiConfiguration(address: address, token: token).save()
-        suspendMap()
-        pi.forget()
-        activateMap()
-    }
-
-    /// Persist only after the selected Pi authenticates and returns valid state.
-    func connect(address: String, token: String) async throws {
+    /// UDP shows the sensor is reachable. Only the read-only team request
+    /// can validate the candidate token before it replaces the saved one.
+    func connect(address: String, token: String, transport: URLSession? = nil,
+                 save: (PiConfiguration) throws -> Void = { try $0.save() }) async throws {
         let config = PiConfiguration(address: address, token: token.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !config.token.isEmpty else { throw PiConnectionError.missingToken }
         let state = try await pi.fetch(config)
+        let receivedAt = now()
         try Task.checkCancellation()
-        guard self.state != .recording, self.state != .paused else { return }
-        try configure(address: address, token: config.token)
-        pi.accept(state)
+        let _: TeamSnapshot = try await PiClient(configuration: config, transport: transport).get("v1/team")
+        try Task.checkCancellation()
+        guard running, foreground, self.state != .recording, self.state != .paused else { throw CancellationError() }
+        try save(config)
+        pi.stop()
+        pi.forget()
+        pi.start(configuration: config)
+        pi.accept(state, receivedAt: receivedAt)
+        piConfigurationRevision += 1
     }
 
     func start() {
@@ -302,8 +312,45 @@ final class PiRideTracker: ObservableObject {
         applyRideState()
     }
 
+    /// Location callbacks run while the screen is locked. Never block capture
+    /// or a rider's own controls on this best-effort, single-flight check.
+    private func checkRecording(at date: Date) {
+        guard let service = sessionService, let expected = serverSession, !sessionBusy, recordingCheck == nil else { return }
+        if let lastRecordingCheck, (0..<5).contains(date.timeIntervalSince(lastRecordingCheck)) { return }
+        lastRecordingCheck = date
+        recordingCheck = Task { [weak self] in
+            let session = try? await service.session(id: expected.id)
+            guard let self, !Task.isCancelled else { return }
+            self.recordingCheck = nil
+            guard self.running, self.state == .recording, !self.sessionBusy, self.serverSession == expected,
+                  let session, session.id == expected.id, session.revision > expected.revision else { return }
+            self.acceptSession(session)
+            self.phoneGPS?.flush(force: true)
+        }
+    }
+
+    private func cancelRecordingCheck() {
+        recordingCheck?.cancel()
+        recordingCheck = nil
+    }
+
+    /// The rider may already have started a different ride on another device.
+    /// Only the old ride's own stop time can correct its contribution to totals.
+    private func latestSession(using service: any RideSessionService) async throws -> ServerRideSession? {
+        let current = try await service.current()
+        try Task.checkCancellation()
+        if let current, let id = recordedSessionID, id != current.id, !metrics.pending.steps.isEmpty,
+           let previous = try await service.session(id: id), previous.id == id, previous.status == "finished" {
+            try Task.checkCancellation()
+            acceptSession(previous)
+        }
+        try Task.checkCancellation()
+        return current
+    }
+
     func refreshSession(resuming sessionID: String? = nil) {
         guard let service = sessionService, !sessionBusy else { return }
+        cancelRecordingCheck()
         // A restored upload already has a confirmed ride ID. It need not wait
         // for the current ride lookup, which may fail or return no session.
         phoneGPS?.flush(force: true)
@@ -311,7 +358,7 @@ final class PiRideTracker: ObservableObject {
         sessionTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let current = try await service.current()
+                let current = try await self.latestSession(using: service)
                 try Task.checkCancellation()
                 self.sessionBusy = false
                 self.sessionNotice = nil
@@ -334,6 +381,7 @@ final class PiRideTracker: ObservableObject {
 
     private func changeSession(_ action: String) {
         guard let service = sessionService, !sessionBusy else { return }
+        cancelRecordingCheck()
         let command: RideSessionCommand
         if action == "start" {
             if startRequestID == nil { startRequestID = UUID().uuidString.lowercased() }
@@ -361,7 +409,7 @@ final class PiRideTracker: ObservableObject {
                 guard !Task.isCancelled else { return }
                 self.sessionNotice = error.localizedDescription
                 if case RideSessionError.conflict = error,
-                   let latest = try? await service.current(), !Task.isCancelled {
+                   let latest = try? await self.latestSession(using: service), !Task.isCancelled {
                     self.acceptSession(latest)
                     self.phoneGPS?.flush(force: true)
                 }
@@ -370,6 +418,7 @@ final class PiRideTracker: ObservableObject {
     }
 
     private func acceptSession(_ session: ServerRideSession) {
+        if let current = serverSession, current.id == session.id, session.revision < current.revision { return }
         let next: State
         switch session.status {
         case "recording": next = .recording
@@ -378,7 +427,18 @@ final class PiRideTracker: ObservableObject {
         default: sessionNotice = "The server returned an unknown session state."; return
         }
         let changedRide = recordedSessionID != session.id
-        if changedRide { metrics = RideMetrics() }
+        if changedRide {
+            metrics = RideMetrics()
+        } else {
+            // Database intervals include Stop and exclude the instant of Pause.
+            let cutoff = next == .finished ? session.stoppedAtMs :
+                next == .paused ? session.pausedAtMs.flatMap { $0 > 0 ? $0 - 1 : nil } : nil
+            if let cutoff, let corrected = metrics.reconcile(through: cutoff) {
+                allRides = corrected
+                totalsStore?.save(corrected)
+            }
+        }
+        lastRecordingCheck = next == .recording ? now() : nil
         // A different client can pause and resume between two refreshes.
         if changedRide || state != next || serverSession?.revision != session.revision {
             metrics.breakContinuity()

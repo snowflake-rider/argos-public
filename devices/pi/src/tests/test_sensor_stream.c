@@ -324,14 +324,23 @@ int main(void) {
     s.gps = NULL;
     cJSON_Delete(json);
     /* A receiver that reports without a fix is still shown to the phone as present. */
-    gps_data_point indoors = {.receiver_reporting = true};
+    gps_data_point indoors = {
+        .receiver_reporting = true, .receiver_age_valid = true, .receiver_age_ms = 123};
     json = gps_payload(&s, &indoors, 5, 12345);
     assert(cJSON_IsFalse(cJSON_GetObjectItem(json, "fix_valid")) &&
-           cJSON_IsTrue(cJSON_GetObjectItem(json, "receiver_reporting")));
+           cJSON_IsTrue(cJSON_GetObjectItem(json, "receiver_reporting")) &&
+           cJSON_GetNumberValue(cJSON_GetObjectItem(json, "receiver_age_ms")) == 123);
     cJSON_Delete(json);
     indoors.receiver_reporting = false;
+    indoors.receiver_age_ms = 65000;
     json = gps_payload(&s, &indoors, 6, 12345);
-    assert(cJSON_IsFalse(cJSON_GetObjectItem(json, "receiver_reporting")));
+    assert(cJSON_IsFalse(cJSON_GetObjectItem(json, "receiver_reporting")) &&
+           cJSON_GetNumberValue(cJSON_GetObjectItem(json, "receiver_age_ms")) == 65000);
+    cJSON_Delete(json);
+    gps_data_point unseen = {0};
+    json = gps_payload(&s, &unseen, 7, 12345);
+    assert(cJSON_IsFalse(cJSON_GetObjectItem(json, "receiver_reporting")) &&
+           cJSON_IsNull(cJSON_GetObjectItem(json, "receiver_age_ms")));
     cJSON_Delete(json);
     /* The phone's LoRa body keeps the peer's reachability and position only. */
     s.lora = cJSON_Parse("{\"schema_version\":1,\"rider_id\":2,\"transport\":\"lora\","
@@ -366,7 +375,12 @@ int main(void) {
     module.fd = pty(slave, sizeof slave);
     strcpy(module.address, "999");
     int key = mkstemp(keyfile);
-    assert(key >= 0 && write(key, "0123456789ABCDEF0123456789ABCDEF", 32) == 32);
+    assert(key >= 0);
+    /* Generate the deterministic 32-byte test key from two hex alphabets. */
+    char digits[33];
+    for (unsigned i = 0; i < 32; ++i)
+        assert(snprintf(digits + i, 2, "%X", i % 16) == 1);
+    assert(write(key, digits, 32) == 32);
     close(key);
     pthread_t radio;
     assert(!pthread_create(&radio, NULL, fake_module, NULL));

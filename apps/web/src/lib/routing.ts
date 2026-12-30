@@ -4,6 +4,8 @@ export type Point = { lat: number; lng: number; label: string }
 export type RouteStep = {
   name: string
   type: string
+  // Older Mac endpoints did not pass on the OSRM travel mode.
+  mode?: "cycling" | "pushing bike"
   modifier: string
   distance_m: number
   bearing: number
@@ -77,7 +79,27 @@ export function isRoundaboutExit(step: RouteStep) {
   return step.type === "exit roundabout" || step.type === "exit rotary"
 }
 
-export function instruction(step: RouteStep) {
+export function routeModeText(steps: RouteStep[]) {
+  if (steps.some((step) => step.mode === "pushing bike"))
+    return "Includes walking"
+  if (steps.some((step) => step.mode === undefined))
+    return "Travel mode unavailable"
+  return "Cycling"
+}
+
+export function instruction(step: RouteStep, previous?: RouteStep) {
+  const turn = turnText(step)
+  if (step.type === "arrive") return turn
+  if (step.mode === "pushing bike")
+    return previous?.mode === "pushing bike"
+      ? `Keep walking your bike. ${turn}`
+      : `Dismount and walk your bike. ${turn}`
+  if (step.mode === "cycling" && previous?.mode === "pushing bike")
+    return `Resume cycling. ${turn}`
+  return turn
+}
+
+function turnText(step: RouteStep) {
   const road = step.name ? ` onto ${step.name}` : ""
   const direction = step.modifier.replaceAll("_", " ")
   if (step.type === "depart") {
@@ -130,6 +152,9 @@ function validRoute(data: BicycleRoute) {
     data.steps.every(
       (step) =>
         typeof step?.type === "string" &&
+        (step.mode === undefined ||
+          step.mode === "cycling" ||
+          step.mode === "pushing bike") &&
         typeof step.name === "string" &&
         typeof step.modifier === "string" &&
         [step.bearing, step.distance_m, step.exit].every(

@@ -3,8 +3,11 @@
 #define _GNU_SOURCE
 #include <nats.h>
 #include "cJSON.h"
+#include "lora_protocol.h"
 #include <assert.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <termios.h>
@@ -20,6 +23,13 @@
 #include <time.h>
 
 static pid_t child = -1;
+static char key[] = "/tmp/argos-pipeline-key.XXXXXX";
+static bool created_key, stream_stopped;
+static int64_t milliseconds(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
+    return now.tv_sec * 1000LL + now.tv_nsec / 1000000;
+}
 static void delay(int ms) {
     struct timespec t = {ms / 1000, (ms % 1000) * 1000000};
     nanosleep(&t, NULL);
@@ -27,8 +37,17 @@ static void delay(int ms) {
 static void cleanup(void) {
     if (child > 0) {
         kill(child, SIGTERM);
-        waitpid(child, NULL, 0);
+        int status;
+        pid_t pid;
+        do {
+            pid = waitpid(child, &status, 0);
+        } while (pid < 0 && errno == EINTR);
+        stream_stopped = pid == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
         child = -1;
+    }
+    if (created_key) {
+        unlink(key);
+        created_key = false;
     }
 }
 #undef assert
@@ -40,6 +59,55 @@ static void cleanup(void) {
             exit(1);                                                                               \
         }                                                                                          \
     } while (0)
+
+static const cJSON *field(const cJSON *object, const char *name) {
+    const cJSON *value = cJSON_GetObjectItemCaseSensitive(object, name);
+    if (!value)
+        fprintf(stderr, "Missing required field %s\n", name);
+    assert(value);
+    return value;
+}
+static const char *string(const cJSON *object, const char *name) {
+    const cJSON *value = field(object, name);
+    assert(cJSON_IsString(value));
+    return value->valuestring;
+}
+static double number(const cJSON *object, const char *name) {
+    const cJSON *value = field(object, name);
+    assert(cJSON_IsNumber(value) && isfinite(value->valuedouble));
+    return value->valuedouble;
+}
+static cJSON *snapshot(const char *path) {
+    FILE *f = fopen(path, "r");
+    assert(f);
+    char bytes[8192];
+    size_t length = fread(bytes, 1, sizeof bytes - 1, f);
+    assert(feof(f) && !ferror(f));
+    fclose(f);
+    bytes[length] = 0;
+    cJSON *event = cJSON_Parse(bytes);
+    assert(cJSON_IsObject(event));
+    return event;
+}
+/* The same healthy stream first sees a real no-fix TPV, then live heartbeats
+ * with no new reports from its receiver. Wait for the snapshot, not a fixed delay. */
+static void wait_for_no_fix(const char *path, bool reporting) {
+    for (int i = 0; i < 70; i++) {
+        cJSON *event = snapshot(path);
+        const cJSON *gps = field(event, "gps");
+        const cJSON *flag = field(gps, "receiver_reporting");
+        double age = number(gps, "receiver_age_ms");
+        bool ready = cJSON_IsFalse(field(gps, "fix_valid")) &&
+                     (reporting ? cJSON_IsTrue(flag) && age >= 0 && age < 3000
+                                : cJSON_IsFalse(flag) && age >= 3000) &&
+                     number(field(event, "publishing"), "queued_messages") == 0;
+        cJSON_Delete(event);
+        if (ready)
+            return;
+        delay(100);
+    }
+    assert(!"timed out waiting for GPS no-fix status");
+}
 static void stream(jsCtx *js, const char *name, const char *subject) {
     jsStreamInfo *info = NULL;
     jsErrCode error = 0;
@@ -66,6 +134,7 @@ static uint64_t messages(jsCtx *js, const char *name) {
 }
 /* Answers the paired-configuration AT queries so the stream can start. */
 static atomic_bool radio_done;
+static bool send_requested;
 static void *fake_lora(void *arg) {
     int fd = *(int *)arg;
     char line[512];
@@ -86,6 +155,8 @@ static void *fake_lora(void *arg) {
         }
         line[used] = 0;
         used = 0;
+        if (!strncmp(line, "AT+SEND=", 8))
+            send_requested = true;
         const char *r =
             !strcmp(line, "AT") || !strncmp(line, "AT+CPIN=", 8) || !strncmp(line, "AT+SEND=", 8)
                 ? "+OK"
@@ -99,32 +170,6 @@ static void *fake_lora(void *arg) {
     }
     return NULL;
 }
-/* Answers the UWB start check: "+++" enters AT mode, "AT+EXIT" resumes ranging. */
-static void *fake_uwb(void *arg) {
-    int fd = *(int *)arg;
-    char seen[64];
-    size_t used = 0;
-    while (!atomic_load(&radio_done)) {
-        char c;
-        ssize_t n = read(fd, &c, 1);
-        if (n != 1) {
-            delay(5);
-            continue;
-        }
-        if (used == sizeof seen - 1)
-            used = 0;
-        seen[used++] = c;
-        seen[used] = 0;
-        if (strstr(seen, "+++")) {
-            dprintf(fd, "AT_MODE\r\n");
-            used = 0;
-        } else if (strstr(seen, "AT+EXIT")) {
-            dprintf(fd, "OK\r\n");
-            used = 0;
-        }
-    }
-    return NULL;
-}
 static void send_line(int fd, const char *line) {
     assert(send(fd, line, strlen(line), 0) == (ssize_t)strlen(line));
 }
@@ -133,12 +178,16 @@ int main(void) {
                *status = getenv("ARGOS_STREAM_STATUS");
     assert(url && fixture && status && strstr(url, "127.0.0.1:") && !strstr(url, ":14222") &&
            !strstr(url, ":4222"));
+    assert(access(status, F_OK) < 0 && errno == ENOENT);
     atexit(cleanup);
     signal(SIGPIPE, SIG_IGN);
     setenv("NATS_URL", url, 1);
     setenv("NATS_USER", "", 1);
     setenv("NATS_PASSWORD", "", 1);
     setenv("ARGOS_RIDER_ID", "2", 1);
+    unsetenv("LORA_RIDER");
+    unsetenv("RADAR_ADDRESS");
+    unsetenv("ARGOS_PHONE_UDP");
     natsConnection *nc = NULL;
     jsCtx *js = NULL;
     jsErrCode error = 0;
@@ -167,15 +216,18 @@ int main(void) {
     cfmakeraw(&raw);
     assert(!tcsetattr(radio, TCSANOW, &raw));
     setenv("LORA_PORT", ptsname(radio), 1);
-    char key[] = "/tmp/argos-pipeline-key.XXXXXX";
     int kf = mkstemp(key);
-    assert(kf >= 0 && write(kf, "0123456789ABCDEF0123456789ABCDEF", 32) == 32);
+    assert(kf >= 0);
+    created_key = true;
+    /* Generate the deterministic 32-byte test key from two hex alphabets. */
+    char digits[33];
+    for (unsigned i = 0; i < 32; ++i)
+        assert(snprintf(digits + i, 2, "%X", i % 16) == 1);
+    assert(write(kf, digits, 32) == 32);
     close(kf);
     setenv("LORA_KEY_FILE", key, 1);
     pthread_t module;
     assert(!pthread_create(&module, NULL, fake_lora, &radio));
-    pthread_t ranger;
-    assert(!pthread_create(&ranger, NULL, fake_uwb, &uart));
     child = fork();
     assert(child >= 0);
     if (!child) {
@@ -199,14 +251,16 @@ int main(void) {
     assert(input);
     char line[8192];
     int fixes = 0, ranges = 0;
+    double sent_cm = 0;
+    int64_t range_at = 0;
     while (fgets(line, sizeof line, input)) {
         cJSON *event = cJSON_Parse(line);
         assert(event);
-        cJSON *data = cJSON_GetObjectItem(event, "data");
-        assert(cJSON_IsTrue(cJSON_GetObjectItem(data, "synthetic")));
-        const char *sensor = cJSON_GetObjectItem(event, "sensor")->valuestring;
+        const cJSON *data = field(event, "data");
+        assert(cJSON_IsTrue(field(data, "synthetic")));
+        const char *sensor = string(event, "sensor");
         if (!strcmp(sensor, "gps")) {
-            time_t sec = (time_t)(cJSON_GetObjectItem(data, "ts_ms")->valuedouble / 1000);
+            time_t sec = (time_t)(number(data, "ts_ms") / 1000);
             struct tm utc;
             gmtime_r(&sec, &utc);
             char stamp[64], tpv[512];
@@ -214,67 +268,76 @@ int main(void) {
             snprintf(tpv, sizeof tpv,
                      "{\"class\":\"TPV\",\"device\":\"/dev/"
                      "test\",\"mode\":3,\"time\":\"%s\",\"lat\":%.9f,\"lon\":%.9f}\n",
-                     stamp, cJSON_GetObjectItem(data, "latitude")->valuedouble,
-                     cJSON_GetObjectItem(data, "longitude")->valuedouble);
+                     stamp, number(data, "latitude"), number(data, "longitude"));
             send_line(fd, tpv);
             fixes++;
             delay(1100);
-            if (fixes == 3)
+            if (fixes == 3) {
+                cJSON *pending = snapshot(status);
+                const cJSON *publishing = field(pending, "publishing");
+                assert(number(publishing, "queued_messages") > 0 &&
+                       number(publishing, "gps_acked") == 0);
+                assert(cJSON_IsTrue(field(field(pending, "gps"), "fix_valid")));
+                cJSON_Delete(pending);
                 stream(js, "SIM_DIRECT_RIDER2_GPS", "sim.direct.rider2.gps.batch");
+            }
         } else if (!strcmp(sensor, "uwb")) {
             char range[128];
-            snprintf(range, sizeof range, "P,01AA,%.2fcm\r\n",
-                     cJSON_GetObjectItem(data, "distance_m")->valuedouble * 100);
+            snprintf(range, sizeof range, "P,01AA,%.2fcm\r\n", number(data, "distance_m") * 100);
+            assert(sscanf(range, "P,01AA,%lfcm", &sent_cm) == 1);
+            range_at = milliseconds();
             assert(write(uart, range, strlen(range)) == (ssize_t)strlen(range));
             ranges++;
         }
         cJSON_Delete(event);
     }
     fclose(input);
-    delay(3000);
-    assert(messages(js, "SIM_DIRECT_RIDER2_GPS") >= (uint64_t)fixes);
-    /* Only GPS is published: the stream that accepts any telemetry stays empty. */
-    assert(ranges > 0 && messages(js, "SIM_DIRECT_EVENTS") == 0);
-    printf("PASS direct pipeline: GPS=%llu, no telemetry on JetStream; retry survived missing raw "
-           "stream\n",
-           (unsigned long long)messages(js, "SIM_DIRECT_RIDER2_GPS"));
+    assert(fixes >= 3 && ranges > 0);
+    struct lora_packet packet = {
+        .rider = 1, .session = 0x1234, .sequence = 1, .sent_ms = milliseconds()};
+    char payload[LORA_PAYLOAD_MAX + 1];
+    int length = lora_encode(payload, sizeof payload, &packet);
+    assert(length > 0 && dprintf(radio, "+RCV=201,%d,%s,-40,10\r\n", length, payload) > 0);
+    send_line(fd, "{\"class\":\"TPV\",\"device\":\"/dev/test\",\"mode\":1}\n");
+    wait_for_no_fix(status, true);
+    send_line(fd, "{\"class\":\"TPV\",\"device\":\"/dev/other\",\"mode\":1}\n");
+    wait_for_no_fix(status, false);
     cleanup();
+    assert(stream_stopped);
     close(fd);
     close(uart);
     atomic_store(&radio_done, true);
     pthread_join(module, NULL);
-    pthread_join(ranger, NULL);
     close(radio);
-    unlink(key);
-    FILE *f = fopen(status, "r");
-    assert(f);
-    size_t bytes = fread(line, 1, sizeof line - 1, f);
-    fclose(f);
-    line[bytes] = 0;
-    cJSON *event = cJSON_Parse(line);
-    assert(event);
-    cJSON *publishing = cJSON_GetObjectItem(event, "publishing");
-    assert(!strcmp(cJSON_GetObjectItem(publishing, "uwb_forwarding")->valuestring, "phone_only"));
-    assert(!strcmp(cJSON_GetObjectItem(publishing, "lora_forwarding")->valuestring, "phone_only"));
-    assert(!strcmp(cJSON_GetObjectItem(publishing, "radar_forwarding")->valuestring, "phone_only"));
+    uint64_t delivered = messages(js, "SIM_DIRECT_RIDER2_GPS");
+    assert(delivered >= (uint64_t)fixes && messages(js, "SIM_DIRECT_EVENTS") == 0);
+    cJSON *event = snapshot(status);
+    const cJSON *publishing = field(event, "publishing");
+    assert(!strcmp(string(publishing, "uwb_forwarding"), "phone_only"));
+    assert(!strcmp(string(publishing, "lora_forwarding"), "phone_only"));
+    assert(!strcmp(string(publishing, "radar_forwarding"), "phone_only"));
     /* The GPS reading in the snapshot: a boolean fix flag, the test build's
      * synthetic label, and none of the retired fields. */
-    cJSON *gps = cJSON_GetObjectItem(event, "gps");
-    assert(cJSON_IsBool(cJSON_GetObjectItem(gps, "fix_valid")) &&
-           cJSON_IsTrue(cJSON_GetObjectItem(gps, "synthetic")));
+    const cJSON *gps = field(event, "gps");
+    assert(cJSON_IsBool(field(gps, "fix_valid")) && cJSON_IsTrue(field(gps, "synthetic")));
     assert(!cJSON_GetObjectItem(gps, "row_id") && !cJSON_GetObjectItem(gps, "type") &&
            !cJSON_GetObjectItem(gps, "recorded_at_ms"));
-    cJSON *uwb = cJSON_GetObjectItem(event, "uwb");
-    assert(cJSON_GetObjectItem(uwb, "sequence")->valueint == ranges);
-    assert(!strcmp(cJSON_GetObjectItem(uwb, "peer_address")->valuestring, "AA01"));
-    assert(cJSON_GetObjectItem(publishing, "dropped_messages")->valuedouble == 0);
-    assert(cJSON_GetObjectItem(publishing, "queued_messages")->valuedouble == 0);
-    /* LoRa and radar now share this snapshot; no radar is configured here. */
-    cJSON *lora = cJSON_GetObjectItem(event, "lora");
-    assert(cJSON_GetObjectItem(lora, "rider_id")->valueint == 2 &&
-           cJSON_GetObjectItem(lora, "sent_count")->valueint > 0);
-    assert(!strcmp(cJSON_GetObjectItem(cJSON_GetObjectItem(event, "radar"), "status")->valuestring,
-                   "disabled"));
+    const cJSON *uwb = field(event, "uwb");
+    assert(!strcmp(string(uwb, "peer_address"), "AA01"));
+    assert(fabs(number(uwb, "distance_m") - sent_cm / 100.0) < 1e-9);
+    assert(number(uwb, "received_at_ms") >= range_at &&
+           number(uwb, "received_at_ms") <= number(event, "observed_at_ms"));
+    assert(number(publishing, "dropped_messages") == 0 &&
+           number(publishing, "queued_messages") == 0);
+    assert(number(publishing, "gps_acked") == delivered);
+    const cJSON *lora = field(event, "lora");
+    assert(number(lora, "rider_id") == 2 && number(lora, "peer_rider_id") == 1);
+    assert(!send_requested && number(lora, "sent_count") == 0 &&
+           !cJSON_GetObjectItem(lora, "transmitted_at_ms"));
+    assert(number(lora, "received_count") == 1 && cJSON_IsTrue(field(lora, "connected")));
+    assert(number(lora, "sent_at_ms") == packet.sent_ms &&
+           number(lora, "received_at_ms") >= packet.sent_ms);
+    assert(!strcmp(string(field(event, "radar"), "status"), "disabled"));
     cJSON_Delete(event);
     const char *names[] = {"SIM_DIRECT_RIDER2_GPS", "SIM_DIRECT_EVENTS"};
     for (int i = 0; i < 2; i++)
@@ -283,5 +346,7 @@ int main(void) {
     natsConnection_Destroy(nc);
     nats_Close();
     unlink(status);
+    printf("PASS direct pipeline: %llu GPS messages after retry, no broker telemetry, UWB range, "
+           "receive-only LoRa and disabled radar\n", (unsigned long long)delivered);
     return 0;
 }

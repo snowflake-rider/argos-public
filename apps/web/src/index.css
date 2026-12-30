@@ -1176,12 +1176,20 @@
 .trail-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .trail-key-raw { width: 7px; height: 7px; border-radius: 50%; background: #2563eb; }
 .trail-key-estimated { width: 18px; height: 4px; border-radius: 3px; background: #197954; }
-/* The retry warning can grow the card. Keep the map buttons above it. */
-.record-explorer .planner-map-region {
-  display: grid;
-  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+/* Short screens and retry warnings need room for the map buttons. Let the
+   card scroll below the map before it pushes the controls off the top. */
+.record-explorer .planner-workspace {
+  height: auto;
+  min-height: 100dvh;
 }
-.record-explorer .route-map { grid-area: 1 / 1 / -1 / -1; }
+.record-explorer .planner-map-region {
+  position: relative;
+  height: auto;
+  min-height: 100dvh;
+  display: grid;
+  grid-template: minmax(184px, 1fr) auto / minmax(0, 1fr);
+}
+.record-explorer .route-map { position: absolute; inset: 0; }
 .record-map-actions { grid-area: 1 / 1 / 2 / 2; bottom: 16px; }
 .record-control[data-slot="card"] {
   grid-area: 2 / 1;
@@ -1200,6 +1208,28 @@
 .record-metrics dt { color: var(--muted-foreground); font-size: 11px; }
 .record-metrics dd { margin: 4px 0 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .record-control [data-slot="alert"] { margin-top: 12px; }
+@media (max-width: 380px), (max-height: 640px) {
+  .record-explorer .marker-detail { display: none; }
+}
+@media (max-height: 640px) {
+  .record-control[data-slot="card"] { gap: 6px; padding-block: 8px; border-radius: 18px; }
+  .record-control [data-slot="card-footer"] { padding-block: 0; border: 0; background: none; }
+  .record-control [data-slot="button"] { height: 44px; }
+  .record-metrics dt { line-height: 14px; }
+  .record-metrics dd { margin-top: 0; font-size: 16px; line-height: 20px; }
+}
+@media (max-height: 500px) {
+  .record-control .record-tip { display: none; }
+}
+@media (max-height: 419px) and (min-width: 430px) {
+  .record-explorer .planner-map-region { grid-template-rows: minmax(152px, 1fr) auto; }
+  .record-map-actions { bottom: 6px; gap: 4px; }
+  .record-map-actions [data-slot="button"] { width: 44px; height: 44px; }
+  .record-control[data-slot="card"] { display: grid; grid-template-columns: 1fr auto; }
+  .record-control [data-slot="card-header"],
+  .record-control [data-slot="card-content"] { padding-inline: 12px 0; }
+  .record-control [data-slot="card-footer"] { grid-area: 1 / 2 / 3; padding-inline: 0 12px; }
+}
 .sensor-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
 .sensor-list li { display: flex; align-items: center; gap: 12px; padding-block: 16px; }
 .sensor-list li + li { border-top: 1px solid var(--border); }

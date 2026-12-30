@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import {
   CircleDot,
   LocateFixed,
@@ -30,6 +30,7 @@ import {
 import { liveStatusText, type LivePoint } from "@/lib/live-gps"
 import type { Teammate } from "@/lib/team"
 import { elapsedText } from "@/lib/ride"
+import { recordFitOptions } from "@/lib/record-map"
 import type { useLiveGps } from "@/hooks/use-live-gps"
 import type { useRide } from "@/hooks/use-ride"
 import type { Sensor } from "@/hooks/use-sensors"
@@ -52,14 +53,38 @@ function RecordMapBehavior({
   stopFollowing,
   fitVersion,
   focus,
+  topBar,
+  card,
 }: Pick<Props, "live" | "recording"> & {
   following: boolean
   stopFollowing: () => void
   fitVersion: number
   focus: LivePoint[] | null
+  topBar: RefObject<HTMLDivElement | null>
+  card: RefObject<HTMLDivElement | null>
 }) {
   const map = useMap()
   const pointsRef = useRef(recording.trail.raw)
+  const fit = useCallback(
+    (points: LivePoint[], showNames: boolean, maxZoom = 17) => {
+      const bounds = map.getContainer().getBoundingClientRect()
+      if (!points.length || !bounds.width || !bounds.height) return
+      const top = topBar.current?.getBoundingClientRect().bottom ?? bounds.top
+      const bottom = card.current?.getBoundingClientRect().top ?? bounds.bottom
+      const options = recordFitOptions(
+        bounds.width,
+        bounds.height,
+        Math.max(0, top - bounds.top),
+        Math.max(0, bounds.bottom - bottom),
+        showNames
+      )
+      map.fitBounds(latLngBounds(points.map((p) => [p.lat, p.lng])), {
+        ...options,
+        maxZoom,
+      })
+    },
+    [map, topBar, card]
+  )
   useEffect(() => {
     pointsRef.current = recording.trail.raw
   }, [recording.trail.raw])
@@ -71,39 +96,14 @@ function RecordMapBehavior({
   }, [map])
   useEffect(() => {
     if (following && live.point)
-      map.setView(
-        [live.point.lat, live.point.lng],
-        Math.max(map.getZoom(), 17),
-        { animate: false }
-      )
-  }, [map, following, live.point])
+      fit([live.point], true, Math.max(map.getZoom(), 17))
+  }, [map, fit, following, live.point])
   useEffect(() => {
-    if (!focus?.length) return
-    if (focus.length === 1) {
-      map.setView([focus[0].lat, focus[0].lng], 17, { animate: false })
-    } else {
-      map.fitBounds(
-        latLngBounds(focus.map((point) => [point.lat, point.lng])),
-        {
-          paddingTopLeft: [100, 240],
-          paddingBottomRight: [100, 370],
-          maxZoom: 17,
-          animate: false,
-        }
-      )
-    }
-  }, [map, focus])
+    if (focus) fit(focus, true)
+  }, [fit, focus])
   useEffect(() => {
-    if (!fitVersion || !map.getSize().x) return
-    const points = pointsRef.current
-    if (points.length)
-      map.fitBounds(latLngBounds(points.map((p) => [p.lat, p.lng])), {
-        paddingTopLeft: [36, 150],
-        paddingBottomRight: [36, 370],
-        maxZoom: 17,
-        animate: false,
-      })
-  }, [map, fitVersion])
+    if (fitVersion) fit(pointsRef.current, false)
+  }, [fit, fitVersion])
   return null
 }
 
@@ -118,6 +118,8 @@ export default function RecordView({
   const [following, setFollowing] = useState(true)
   const [fitVersion, setFitVersion] = useState(0)
   const [focus, setFocus] = useState<LivePoint[] | null>(null)
+  const topBar = useRef<HTMLDivElement>(null)
+  const card = useRef<HTMLDivElement>(null)
   const active = recording.ride?.status === "recording"
   const paused = recording.ride?.status === "paused"
   const canFinish = active || paused
@@ -163,6 +165,8 @@ export default function RecordView({
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
             />
             <RecordMapBehavior
+              topBar={topBar}
+              card={card}
               live={live}
               recording={recording}
               focus={focus}
@@ -174,7 +178,7 @@ export default function RecordView({
             <LiveMarker point={live.point} name={riderName} />
             <TeammateMarker member={teammate} direction="right" />
           </MapContainer>
-          <div className="explorer-topbar">
+          <div ref={topBar} className="explorer-topbar">
             <div className="explorer-status">
               <Badge variant="map">
                 <Satellite data-icon="inline-start" />
@@ -242,7 +246,7 @@ export default function RecordView({
               <Route />
             </Button>
           </div>
-          <Card className="record-control">
+          <Card ref={card} className="record-control">
             <CardHeader>
               <div className="record-heading">
                 <CardTitle id="record-title">{title}</CardTitle>
@@ -257,7 +261,14 @@ export default function RecordView({
                   </Badge>
                 )}
               </div>
-              <CardDescription role="status">
+              <CardDescription
+                role="status"
+                className={
+                  !unavailable && !recording.loadingTrail
+                    ? "record-tip"
+                    : undefined
+                }
+              >
                 {recording.loadingTrail && !unavailable
                   ? "Loading ride points…"
                   : description}

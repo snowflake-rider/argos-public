@@ -1,6 +1,6 @@
 /* One recovery pass, meant to be started by argos-watchdog.timer. It reads
- * the read-only `argosctl status` snapshot and restarts stopped services or
- * sensors that stopped producing data. argosctl itself stays observational. */
+ * the read-only `argosctl status` snapshot and requests service recovery.
+ * argosctl itself stays observational. */
 #define _POSIX_C_SOURCE 200809L
 #include "argosctl.h"
 #include "policy.h"
@@ -76,12 +76,13 @@ int main(int argc, char **argv) {
     }
     int failures = 0;
     for (int i = 0; i < count; i++) {
-        const char *restart_argv[] = {"systemctl", "--user", "restart", actions[i].unit, NULL};
-        fprintf(stderr, "argos-watchdog: %s: restart %s%s\n", actions[i].reason, actions[i].unit,
-                dry_run ? " [dry run]" : "");
+        const char *operation = actions[i].operation == WD_RELOAD ? "reload" : "restart";
+        const char *action_argv[] = {"systemctl", "--user", operation, actions[i].unit, NULL};
+        fprintf(stderr, "argos-watchdog: %s: %s %s%s\n", actions[i].reason, operation,
+                actions[i].unit, dry_run ? " [dry run]" : "");
         if (dry_run)
             continue;
-        int code = run(restart_argv, 90000);
+        int code = run(action_argv, 90000);
         if (code != 0) {
             failures++;
             fprintf(stderr, "argos-watchdog: action failed (exit %d)\n", code);

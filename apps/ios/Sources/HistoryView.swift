@@ -25,7 +25,7 @@ struct HistoryView: View {
                             Text(timeRange(session)).font(.subheadline).monospacedDigit()
                             HStack(spacing: 6) {
                                 Image(systemName: "bicycle")
-                                Text("Completed ride")
+                                Text(session.synthetic ? "Includes simulated data" : "Completed ride")
                                 if let end = session.end {
                                     Text("· " + Self.duration(end.timeIntervalSince(session.start)))
                                 }
@@ -173,12 +173,18 @@ struct HistoryRideView: View {
         .mapControls { MapCompass(); MapScaleView() }
         .accessibilityIdentifier("historyRouteMap")
         .overlay(alignment: .topLeading) {
-            HStack(spacing: 8) {
-                Text(track.source == "iphone" ? "iPhone GPS" : "Pi GPS")
-                Text(String(format: "· %.2f km", track.distanceMeters / 1000))
+            VStack(alignment: .leading, spacing: 4) {
+                if track.synthetic {
+                    Label("Includes simulated data", systemImage: "testtube.2")
+                        .accessibilityIdentifier("historySimulation")
+                }
+                HStack(spacing: 8) {
+                    Text(track.source == "iphone" ? "iPhone GPS" : "Pi GPS")
+                    Text(String(format: "· %.2f km", track.distanceMeters / 1000))
+                }
             }
             .font(.caption.weight(.semibold)).padding(10)
-            .background(.ultraThinMaterial, in: Capsule()).padding(12)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16)).padding(12)
         }
         .overlay {
             if track.points.isEmpty {

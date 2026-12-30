@@ -75,6 +75,47 @@ class JourneyTests(unittest.TestCase):
         with psycopg.connect(self.dsn) as db:
             return db.execute('SELECT source_session_id,session_id FROM app.gps_points ORDER BY point_id').fetchall()
 
+    def test_lookup_tracks_one_owned_ride_across_finish_and_a_new_start(self):
+        def lookup(session_id, headers=None):
+            result = self.client.get('/v1/session', headers=headers or self.headers,
+                                     query_string={'session_id': session_id})
+            self.assertEqual(result.status_code, 200)
+            return result.json['session']
+
+        first = self.action('start')
+        self.assertEqual(lookup(first['id']), first)
+        paused = self.action('pause', first)
+        self.assertEqual(lookup(first['id']), paused)
+        finished = self.action('finish', paused)
+        latest = self.action('start')
+        self.assertEqual(self.client.get('/v1/session', headers=self.headers).json['session'], latest)
+        self.assertEqual(lookup(first['id']), finished)
+        self.assertEqual(lookup(latest['id']), latest)
+        self.assertIsNone(lookup(first['id'], {'Authorization': 'Bearer google-two'}))
+        self.assertIsNone(lookup(str(uuid.uuid4())))
+
+    def test_lookup_expires_a_ride_and_rejects_ambiguous_or_unowned_queries(self):
+        ride = self.action('start')
+        query = {'session_id': ride['id']}
+        with psycopg.connect(self.dsn) as db:
+            db.execute("UPDATE app.sessions SET started_at=now()-interval '13 hours' WHERE session_id=%s",
+                       (ride['id'],))
+        response = self.client.get('/v1/session', headers=self.headers, query_string=query)
+        self.assertEqual(response.status_code, 200)
+        closed = response.json['session']
+        self.assertEqual(closed['status'], 'finished')
+        self.assertEqual(closed['revision'], ride['revision'] + 1)
+        self.assertEqual(closed['stopped_at_ms'] - closed['started_at_ms'], 12 * 3600 * 1000)
+        self.assertEqual(self.client.get('/v1/session', query_string=query).status_code, 401)
+        for invalid in ({'session_id': ''}, {'session_id': 'legacy'}, {'session_id': 'A'*32},
+                        {**query, 'user_id': '1'}, [('session_id', ride['id'])]*2):
+            with self.subTest(query=invalid):
+                self.assertEqual(self.client.get('/v1/session', headers=self.headers,
+                                                 query_string=invalid).status_code, 400)
+        result = self.client.post('/v1/session', headers=self.headers, query_string=query,
+                                  json={'action': 'start', 'request_id': str(uuid.uuid4())})
+        self.assertEqual(result.status_code, 400)
+
     def test_start_pause_resume_finish_and_late_samples(self):
         self.gps('boot-a',datetime.now(timezone.utc)-timedelta(seconds=1))
         key=str(uuid.uuid4()); start=self.action('start',request_id=key)

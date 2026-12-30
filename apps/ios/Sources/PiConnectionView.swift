@@ -5,16 +5,14 @@ struct PiConnectionControls: View {
     @State private var host = ""
     @State private var token = ""
     @State private var checking = false
+    @State private var verified = false
     @State private var error: String?
     @State private var attempt = UUID()
     @State private var connectionTask: Task<Void, Never>?
 
     private var address: String? { try? PiSelection.address(magicDNS: host) }
     private var rideInProgress: Bool { tracker.state == .recording || tracker.state == .paused }
-    private var connected: Bool {
-        tracker.connected && address == tracker.address && error == nil && !checking
-            && token.trimmingCharacters(in: .whitespacesAndNewlines) == address.map { PiConfiguration.token(for: $0) }
-    }
+    private var connected: Bool { tracker.connected && address == tracker.address }
 
     var body: some View {
         Section {
@@ -33,6 +31,7 @@ struct PiConnectionControls: View {
                 let currentAttempt = UUID()
                 attempt = currentAttempt
                 checking = true
+                verified = false
                 error = nil
                 connectionTask = Task { @MainActor in
                     defer { if attempt == currentAttempt { checking = false } }
@@ -40,6 +39,7 @@ struct PiConnectionControls: View {
                         try Task.checkCancellation()
                         let address = try PiSelection.address(magicDNS: candidateHost)
                         try await tracker.connect(address: address, token: candidateToken)
+                        if attempt == currentAttempt { verified = true }
                     } catch is CancellationError {
                     } catch { if attempt == currentAttempt { self.error = error.localizedDescription } }
                 }
@@ -49,16 +49,22 @@ struct PiConnectionControls: View {
                     Text(checking ? "Connecting…" : "Connect Pi")
                 }
             }
-            .disabled(checking || rideInProgress || host.isEmpty || token.isEmpty)
+            .disabled(checking || rideInProgress || host.isEmpty || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityIdentifier("connectPi")
 
             HStack(spacing: 8) {
+                Text("Sensor feed")
+                Spacer()
                 Circle().fill(connected ? Color.green : checking ? Color.orange : Color.gray)
                     .frame(width: 10, height: 10)
                     .accessibilityHidden(true)
                 Text(connected ? "Pi connected" : checking ? "Checking connection…" : "Pi not connected")
             }
             .accessibilityIdentifier("piConnectionStatus")
+            if verified {
+                Label("Team API token verified", systemImage: "checkmark.circle")
+                    .accessibilityIdentifier("piTeamVerified")
+            }
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
             if connected {
                 Text(tracker.piStatus(at: .now)).font(.footnote).foregroundStyle(.secondary)
@@ -73,6 +79,7 @@ struct PiConnectionControls: View {
             attempt = UUID()
             connectionTask?.cancel()
             checking = false
+            verified = false
             error = nil
             token = address.map { PiConfiguration.token(for: $0) } ?? ""
         }
@@ -80,6 +87,7 @@ struct PiConnectionControls: View {
             attempt = UUID()
             connectionTask?.cancel()
             checking = false
+            verified = false
             error = nil
         }
         .onDisappear { connectionTask?.cancel() }

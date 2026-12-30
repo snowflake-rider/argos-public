@@ -6,7 +6,9 @@ Native SwiftUI + MapKit app for iOS 17 and later, with real Google sign-in.
 The signed-in tabs are **Navigation**, **History**, **Metrics**, **Telemetry**, and
 **Settings**, in that order.
 
-- Pi GPS sharing over Tailscale starts automatically; Settings shows its status.
+- Pi GPS sharing over Tailscale starts automatically. With location access,
+  the open app also shares your iPhone position with your teammate through
+  the Argos server, including outside a ride. Settings explains both paths.
 - Navigation uses orange teammate markers and edge glows, with GPS direction
   and fresh UWB radio-to-radio distance for approximate positioning.
   Its arrow follows the iPhone's GPS and compass heading.
@@ -52,11 +54,13 @@ to `pi2305.example-tailnet.ts.net`. Full MagicDNS names from other shared tailne
 are accepted. Enter IP addresses without a port; IPv6 brackets are optional.
 Argos uses API port 8766 automatically.
 
-The connection indicator is gray when disconnected, amber while checking,
-and green after a fresh GPS datagram arrives from the selected Pi. A GPS fix
-is not required. The API token authenticates team-sharing requests; it is not
-part of the UDP feed. A successful connection saves the Pi selection for the
-signed-in Google account. Continued silence clears the connected state.
+The **Sensor feed** indicator turns green after a fresh GPS datagram arrives
+from the selected Pi. The receiver can report even while waiting for a fix.
+Continued silence clears the connected state. **Connect Pi** also verifies a
+nonblank API token with a read-only `GET /v1/team`. The app saves the selection
+and token only after both checks succeed. A typo or an unavailable Pi leaves
+the previous settings intact. Saving a replacement token restarts team polling
+even if the address stays the same. **Pi team access** shows the sharing status.
 
 Initial defaults for the two registered riders:
 
@@ -184,7 +188,10 @@ colors, and distance scale until another valid frame arrives. The panel has no
 shows only the lane and rider.
 
 On hardware, Navigation and Telemetry both read the Pi's radar UDP feed,
-selected by **Settings → Raspberry Pi**. The Pi is the ESP32's BLE consumer;
+selected by **Settings → Raspberry Pi**. Both measure age against the newest
+packet from that Pi, including packets from other sensors. A delayed empty
+frame at least two seconds old cannot clear a recent warning or turn the
+live indicator on. The Pi is the ESP32's BLE consumer;
 the iPhone needs no Bluetooth pairing. The old HTTP radar receiver and port
 8768 are retired. In simulation mode only, Navigation polls the simulator's
 `/v1/rear-radar` endpoint.
@@ -214,7 +221,8 @@ flags, distance and recorded time range. Drag the horizontal timeline to move
 the cyan point to that time and show its recorded speed. Tap START or END to
 jump to the exact boundary, including fixes at fractional milliseconds. The
 toolbar button fits the entire route. Reopening History starts a fresh request
-even if a previous download is still winding down.
+even if a previous download is still winding down. The list and route display
+**Includes simulated data** for sessions the server marks as synthetic.
 
 The app reads PostgreSQL through the existing Google-authenticated Mac API.
 The server prefers iPhone GPS and fills gaps with Pi fixes. Pauses, GPS gaps
@@ -258,8 +266,11 @@ lets the app save and send a smaller batch under a new key. The app keeps
 points at both boundaries. Other HTTP 400, 404, 409 or 413 responses retire
 the rejected batch.
 
-Outside a recording ride the app shares the latest position for the other
-rider's map at most every three seconds, without queuing it. A newer upload
+While the signed-in app is open with location access, it also sends fresh
+iPhone positions to the Argos server for the other rider's map in Ready,
+Paused and Finished. It sends at most one every three seconds outside recording,
+without queuing it. Backgrounding the app stops these outside-ride updates.
+The **Share live sensors** switch controls a separate web feature. A newer upload
 or signing out cancels any pending position share. The Pi simulator does not
 upload positions to the Mac API.
 
@@ -422,7 +433,7 @@ and background catch-up on a real ride.
 ### Team GPS sharing
 
 GPS sharing starts automatically for the selected Pi during the signed-in
-foreground session. **Settings → GPS sharing** shows its status and team
+foreground session. **Settings → Pi team access** shows its status and team
 members, with no on/off toggle. A previously saved off preference is ignored;
 nothing reads it. The teammate's Pi always shares its fix, so the
 teammate's phone need not be open to show their marker on Navigation; their positions do not affect ride metrics or
@@ -438,7 +449,8 @@ starts sharing again. Peer positions older than three seconds are omitted.
 The teammate's Pi GPS receiver needs a current fix.
 Where the Pi has none, the app uses the Mac API (`GET /v1/team`, every 3
 seconds): the teammate's newest fix from their Pi or their iPhone, shown for up
-to 15 seconds. The iPhone uploads its GPS only while a ride is recording.
+to 15 seconds. The [iPhone GPS upload](#iphone-gps-upload) works independently
+of the Pi sharing lease, including before Start and after Finish.
 
 Last comes LoRa. Rider 2's Pi hears rider 1's position over the one-way LoRa
 link and passes it on in its UDP feed; the app uses it only where the Pi and the
@@ -507,6 +519,18 @@ Finish records stopped_at. Reopening the app restores the server session state.
 If the app reopens offline, Resume first checks the saved ride. It resumes
 only if that same ride is still paused. If the ride ended elsewhere, starting
 a new one requires an explicit Start.
+
+While recording, location callbacks check the ride's own
+`GET /v1/session?session_id=…` at most once every five seconds, including when
+the screen is locked. A failed check leaves recording active until another
+callback can confirm the change. Remote Stop ends background capture and
+keeps fixes through the Stop instant. Pause excludes the Pause instant.
+The app corrects the local route, moving time, distance and peak speed using
+up to 20,000 recent fixes saved with the active route. Earlier measurements
+remain in totals. The upload queue retains delayed fixes for the server to
+assign by measurement time. If another ride has started, the app asks for
+the previous ride separately. An older server that only returns the new
+ride cannot supply the previous cutoff.
 
 Pi GPS continues to arrive during pauses and after Finish. Those samples have
 NULL session_id. Completed pauses are retained so delayed samples are assigned

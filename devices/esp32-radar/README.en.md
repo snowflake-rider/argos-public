@@ -86,6 +86,15 @@ targets are sent. The Pi owns warning calculations. USB serial runs at 115200;
 commands `info`, `dump`, and `clear` inspect, export, and erase local radar logs.
 `tools/radar_log.py` is the optional host-side log reader.
 
+The firmware accepts a zero-length empty UART report or a two-byte count and
+alarm followed by exactly five bytes per target (up to ten). An incomplete
+report, a count mismatch or a direction outside 0–1 leaves the previous
+frame and its receive time untouched. Once the timeout expires, only `N`
+can be sent until the next valid report.
+
+Run `sh tests/test_radar_frames.sh` here with a C++11 compiler to compare both
+firmware entry points and exercise the parser, timeout and BLE output on the host.
+
 `radar-restart` requests an LD2451 software restart over UART (command `0x00A3`).
 It preserves sensor settings and ESP32 logs. An acknowledgement only confirms
 the command was accepted; compare successive `info` frame counters and frame

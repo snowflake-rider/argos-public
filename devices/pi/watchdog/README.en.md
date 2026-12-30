@@ -9,7 +9,20 @@ pass a minute: it reads `argosctl status --json` and acts on what it finds.
 | Finding | Action |
 | --- | --- |
 | Required or enabled service is `failed` or `inactive` | Restart that service |
-| GPS samples stale (no-fix is not a fault) | Restart the sensor stream, then GPSD |
+| GPS heartbeat stale | Restart the stream, then GPSD. Defer while the snapshot shows pending messages or bytes. |
+| Fresh heartbeat, `receiver_silent` with both services active | Reload GPSD only. The sensor stream and its RAM queue stay alive. |
+
+An indoor receiver that reports without a position (`no_fix`) needs no action.
+When the age of the last receiver report is known, it must reach one minute
+before the watchdog starts counting silent checks. Before the first report
+or on a stream without the age field, the two checks still require an explicit
+`receiver_reporting=false`. An absent flag alone never triggers recovery.
+
+The GPSD unit handles reload with [SIGHUP](https://gpsd.gitlab.io/gpsd/gpsd.html).
+GPSD reopens its devices and closes client connections. The stream reconnects
+automatically. A failed or unsupported reload is logged without falling back to
+a restart. Install the updated `argos-gpsd.service` template with the watchdog
+and preserve any device-specific drop-ins.
 
 LoRa and the radar run inside the sensor stream. LoRa is optional: the
 stream reconfigures the radio itself after a module reset. UWB is optional:
@@ -46,6 +59,7 @@ A Pi 4 (pi2304) has no such switch; unplug and replug the adapter.
 
 ```sh
 make -C watchdog all test
+cp config/systemd/argos-gpsd.service ~/.config/systemd/user/
 cp config/systemd/argos-watchdog.service config/systemd/argos-watchdog.timer ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now argos-watchdog.timer

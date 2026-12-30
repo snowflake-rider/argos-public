@@ -16,6 +16,7 @@ help: ## List the targets
 test: test-pi test-python test-web test-osrm check-links ## Every suite that needs no hardware
 
 test-pi: ## Pi C tests that need only a C compiler, and the Pi release allowlist
+	sh devices/esp32-radar/tests/test_radar_frames.sh
 	$(MAKE) -C devices/pi test-host
 	$(MAKE) -C devices/pi test-package SENSOR_PACKAGE=../../build/argos-pi-sensors.tar.gz
 

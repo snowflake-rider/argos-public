@@ -368,33 +368,30 @@ void parseRadarByte(uint8_t b)
 		case 7:
 			if(b != TAIL[idx])
 			{
-				state = 0;
+				state = (b == HEAD[0]) ? 1 : 0;
 				return;
 			}
 			if(++idx < 4)
 				return;
 			state = 0;
 
-			// 프레임 완성
-			radar.count = 0;
-			radar.alarm = 0;
-			if(len >= 2)
+			// 전체 보고서를 확인한 뒤에만 마지막 정상 프레임을 교체한다.
+			RadarFrame frame = {};
+			if(len)
 			{
-				radar.alarm = buf[1];
-				uint8_t n = buf[0];
-				if(n > (len - 2) / 5)
-					n = (len - 2) / 5;
-				for(uint8_t i = 0; i < n; i++)
+				if(len < 2 || buf[0] > RADAR_MAX_TARGET || len != 2 + 5 * buf[0])
+					return;
+				frame.count = buf[0];
+				frame.alarm = buf[1];
+				for(uint8_t i = 0; i < frame.count; i++)
 				{
-					uint8_t* p = buf + 2 + i * 5;
-					radar.t[i].angle = (int)p[0] - 0x80;
-					radar.t[i].dist = p[1];
-					radar.t[i].dir = p[2];
-					radar.t[i].speed = p[3];
-					radar.t[i].snr = p[4];
+					const uint8_t* p = buf + 2 + i * 5;
+					if(p[2] > 1)
+						return;
+					frame.t[i] = {static_cast<int8_t>(p[0] - 0x80), p[1], p[2], p[3], p[4]};
 				}
-				radar.count = n;
 			}
+			radar = frame;
 			logRadarFrame();
 			radarPending = true;
 			lastRadarFrame = millis();
@@ -566,6 +563,8 @@ void sendRadar()
 {
 	unsigned long now = millis();
 
+	if(now - lastRadarFrame >= RADAR_TIMEOUT)
+		radarPending = false;
 	if(radarPending && now - lastRadarSend >= 1000 / RADAR_MAX_HZ)
 	{
 		radarPending = false;

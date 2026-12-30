@@ -392,8 +392,14 @@ static cJSON *lora_snapshot(ctl_context *ctx, const cJSON *snapshot) {
 
 /* The stream writes fix_valid as a boolean. Streams built before 2026-10-12
  * wrote the number 1 or 0, which is still accepted. */
-static bool gps_fixed(const cJSON *value) {
-    return cJSON_IsTrue(value) || (cJSON_IsNumber(value) && value->valuedouble == 1);
+static const char *gps_state(const cJSON *sample) {
+    const cJSON *fix = item(sample, "fix_valid");
+    if (cJSON_IsTrue(fix) || (cJSON_IsNumber(fix) && fix->valuedouble == 1))
+        return "fix";
+    /* A missing flag in an older snapshot is not evidence of receiver failure. */
+    bool no_fix = cJSON_IsFalse(fix) || (cJSON_IsNumber(fix) && fix->valuedouble == 0);
+    return no_fix && cJSON_IsFalse(item(sample, "receiver_reporting")) ? "receiver_silent"
+                                                                       : "no_fix";
 }
 
 /* Every sensor is read from one stream snapshot, loaded once per command. */
@@ -426,9 +432,8 @@ static cJSON *latest(ctl_context *ctx, const char *sensor, const cJSON *snapshot
         cJSON_AddStringToObject(out, "state",
                                 !snapshot ? "unavailable"
                                 : !sample ? "no_data"
-                                : !strcmp(sensor, "gps")
-                                    ? (gps_fixed(item(sample, "fix_valid")) ? "fix" : "no_fix")
-                                    : "available");
+                                : !strcmp(sensor, "gps") ? gps_state(sample)
+                                                          : "available");
         add_freshness(out, item(sample, "received_at_ms"), !strcmp(sensor, "gps") ? 5000 : 15000);
     }
     cJSON_AddItemToObject(out, "sample", sample ? sample : cJSON_CreateNull());
@@ -533,9 +538,13 @@ cJSON *ctl_status(ctl_context *ctx, bool doctor) {
                   "No usable measurement timestamp is available.",
                   "Inspect this sensor's data source and power; do not infer that old measurements "
                   "are current.");
-        if (!strcmp(s, "no_fix"))
+        if (!strcmp(s, "receiver_silent"))
+            check(checks, "GPS_RECEIVER_SILENT", "warning", path,
+                  "The stream has no recent GPS report from the selected receiver.",
+                  "Check receiver power, the device path and GPSD logs.");
+        else if (!strcmp(s, "no_fix"))
             check(checks, "GPS_NO_FIX", "warning", path,
-                  "GPS observations exist, but the latest has no position fix.",
+                  "The latest GPS sample has no position fix.",
                   "Check antenna and sky visibility. An active stream does not imply a valid GPS "
                   "fix.");
         else if (!strcmp(s, "no_data"))

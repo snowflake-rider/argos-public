@@ -7,8 +7,10 @@
 
 #define WD_MAX_ACTIONS 8
 
-/* The only recovery action is restarting a user service. */
+typedef enum { WD_RESTART, WD_RELOAD } wd_operation;
+
 typedef struct {
+    wd_operation operation;
     char unit[128];
     char reason[160];
 } wd_action;

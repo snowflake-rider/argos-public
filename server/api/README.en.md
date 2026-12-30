@@ -88,8 +88,15 @@ Every response carries `Cache-Control: no-store`.
 
 GET returns `{"session": null}` or the rider's latest session: `id`, `device`,
 `revision`, `status` (`recording`, `paused`, `finished`), `started_at_ms`,
-nullable `paused_at_ms` and `stopped_at_ms` (UTC Unix milliseconds). POST takes
-one command:
+nullable `paused_at_ms` and `stopped_at_ms` (UTC Unix milliseconds).
+
+`GET /v1/session?session_id=<uuid>` returns that rider's specific session even
+after the web dashboard has stopped it and started a new ride. The phone uses
+the returned cutoff to reconcile background recording. An unknown ID or a
+different rider's ID returns `{"session": null}`. Use one canonical lower-case
+UUID. Both forms apply the same 12-hour expiry.
+
+POST accepts one command per request.
 
 ```json
 {"action":"start","request_id":"a-client-generated-retry-uuid"}
@@ -196,6 +203,8 @@ seconds. The direct UDP route still supplies the phone's local radar alerts.
 `GET /v1/route` accepts only `origin_lat`, `origin_lon`, `destination_lat` and
 `destination_lon` in decimal degrees. It returns the snapped waypoints, GeoJSON
 line, distance, duration and ordered turns from the private South Korea graph.
+Every turn includes a `mode` of `cycling` or `pushing bike` so clients can
+indicate where to dismount and when to resume cycling.
 The API checks that both snaps stay within the requested 200 m radius, that
 turns occur in travel order and that the line starts and ends at those snaps.
 It allows 2 m for vertex rounding or trimmed edges and the larger of 5 m or

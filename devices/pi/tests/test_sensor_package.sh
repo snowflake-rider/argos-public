@@ -25,5 +25,6 @@ grep -q '^Environment=LORA_KEY_FILE=' config/systemd/argos-jetstream.service
 # Every sensor source lives in src/; the former component directories are gone.
 ! grep -Eq 'argos-lora.service$|argos-rear-radar.service$|^(jetstream|lora|rear-radar-c)/' config/sensors-package.files
 grep -q '^ExecStart=%h/argos-pi/src/build/argos-sensor-stream$' config/systemd/argos-jetstream.service
+grep -Fxq 'ExecReload=/bin/kill -HUP $MAINPID' config/systemd/argos-gpsd.service
 grep -Fxq 'NATS_URL=nats://127.0.0.1:14222' config/jetstream.env.example
 printf 'Sensor package membership and exclusions passed.\n'

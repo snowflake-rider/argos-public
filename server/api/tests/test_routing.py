@@ -83,7 +83,9 @@ class RoutingTests(unittest.TestCase):
         start, circle, turn, end = result['steps']
         self.assertEqual((start['name'], start['modifier'], start['type']), ('자전거길', '', 'depart'))
         self.assertEqual((circle['type'], circle['exit']), ('roundabout', 2))
-        self.assertEqual(turn, dict(type='turn', name='Lake Road', modifier='left', exit=0,
+        self.assertEqual([step['mode'] for step in result['steps']],
+                         ['cycling', 'cycling', 'pushing bike', 'cycling'])
+        self.assertEqual(turn, dict(type='turn', mode='pushing bike', name='Lake Road', modifier='left', exit=0,
                                     bearing=270, distance_m=345.5, location=POINTS[2]))
         self.assertEqual((end['type'], end['distance_m']), ('arrive', 0))
 
